@@ -1,9 +1,16 @@
+/** Pipeline behaviour beyond "which reason": what gets signed, sent, counted and skipped. */
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { Keypair, Networks, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
-import { decodeRelayBody, type Decoded } from "../src/allowlist.ts";
+import {
+  Keypair,
+  Networks,
+  TransactionBuilder,
+  type FeeBumpTransaction,
+  type Transaction,
+} from "@stellar/stellar-sdk";
+import { decodeRelayBody, type DecodedCall } from "../src/allowlist.ts";
 import { MemoryRateLimitStore } from "../src/rate-limit.ts";
-import { sponsorCall, type SponsorDeps } from "../src/sponsor.ts";
+import { SerialQueue, sponsorCall, type SponsorDeps } from "../src/sponsor.ts";
 import {
   FakeNetwork,
   LATEST,
@@ -23,175 +30,216 @@ import {
 } from "./fixtures.ts";
 
 const cfg = testConfig();
-let net: FakeNetwork;
-let deps: SponsorDeps;
 const sponsor = Keypair.random();
 const meta = { ip: "203.0.113.7" };
+let net: FakeNetwork;
+let deps: SponsorDeps;
 
-const dec = (c: Call): Decoded => {
+function dec(c: Call): DecodedCall {
   const d = decodeRelayBody(toBody(c));
-  assert.ok(!("ok" in d));
-  return d as Decoded;
-};
+  assert.ok(d.ok);
+  return d;
+}
+
+function isTx(t: Transaction | FeeBumpTransaction | undefined): t is Transaction {
+  return t !== undefined && "operations" in t;
+}
 
 beforeEach(() => {
   net = new FakeNetwork(cfg);
-  deps = { config: cfg, sponsor, network: net, limits: new MemoryRateLimitStore(), now: () => 1_000_000 };
+  deps = {
+    config: cfg,
+    sponsor,
+    network: net,
+    limits: new MemoryRateLimitStore(),
+    queue: new SerialQueue(),
+    now: () => 1,
+  };
 });
 
 describe("sponsorCall", () => {
-  it("sponsors wallet creation: sponsor is source, signs, fee within ceiling, auth untouched", async () => {
+  it("wallet creation: sponsor is source and only signer, fee within ceiling, auth byte-identical", async () => {
     const call = createWallet(cfg);
     const r = await sponsorCall(dec(call), meta, deps);
-    assert.equal(r.ok, true, r.ok ? "" : r.reason);
-    assert.equal(net.sent.length, 1);
-    const tx = net.sent[0] as Transaction;
+    assert.ok(r.ok, r.ok ? "" : r.reason);
+    assert.equal(r.status, "SUCCESS");
+    assert.match(r.hash, /^[0-9a-f]{64}$/);
+    const [tx] = net.sent;
+    assert.ok(isTx(tx));
     assert.equal(tx.source, sponsor.publicKey());
     assert.ok(BigInt(tx.fee) <= BigInt(cfg.feeCeilingStroops));
     assert.equal(tx.signatures.length, 1);
-    assert.ok(sponsor.verify(Buffer.from(tx.hash()), Buffer.from(tx.signatures[0]!.signature.toBytes())));
-    const op = tx.operations[0];
+    const [sig] = tx.signatures;
+    assert.ok(sig && sponsor.verify(Buffer.from(tx.hash()), Buffer.from(sig.signature.toBytes())));
+    const [op] = tx.operations;
     assert.ok(op?.type === "invokeHostFunction");
-    assert.equal(op.auth![0]!.toXdr("base64"), call.auth[0]!.toXdr("base64"));
-    assert.ok(r.ok && r.status === "SUCCESS" && /^[0-9a-f]{64}$/.test(r.hash));
-    assert.deepEqual(net.simModes, ["enforce"], "relay never lets simulation record new auth");
+    assert.equal(op.auth?.[0]?.toXdr("base64"), call.auth[0]?.toXdr("base64"));
+    assert.deepEqual(net.simModes, ["enforce"], "the relay never lets simulation record new auth");
   });
 
-  it("sponsors payer calls on a verified Arrha wallet", async () => {
+  it("payer calls on a verified Arrha wallet", async () => {
     const account = net.wallet();
-    for (const c of [addHoldRule(cfg, account), executeTransfer(cfg, account, gAddress()), removeRule(account)]) {
+    for (const c of [
+      addHoldRule(cfg, account),
+      executeTransfer(cfg, account, gAddress()),
+      removeRule(account),
+    ]) {
       const r = await sponsorCall(dec(c), meta, deps);
-      assert.equal(r.ok, true, r.ok ? "" : r.reason);
+      assert.ok(r.ok, r.ok ? "" : r.reason);
     }
   });
 
-  it("sponsors capture and release when the hold belongs to the merchant", async () => {
+  it("capture and release when the hold belongs to the merchant", async () => {
     const account = net.wallet();
     const merchant = gAddress();
     net.hold(account, 3, merchant);
-    assert.equal((await sponsorCall(dec(capture(cfg, account, merchant)), meta, deps)).ok, true);
-    assert.equal((await sponsorCall(dec(release(cfg, account, merchant)), meta, deps)).ok, true);
+    assert.ok((await sponsorCall(dec(capture(cfg, account, merchant)), meta, deps)).ok);
+    assert.ok((await sponsorCall(dec(release(cfg, account, merchant)), meta, deps)).ok);
   });
 
-  it("denies a wallet that does not run the kit wasm", async () => {
+  it("reports PENDING when the network has not confirmed yet", async () => {
+    net.pollStatus = "NOT_FOUND";
+    const r = await sponsorCall(dec(createWallet(cfg)), meta, deps);
+    assert.ok(r.ok && r.status === "PENDING");
+  });
+
+  it("a wallet without the kit wasm is refused even with a guard", async () => {
     const account = net.wallet();
     net.wasm.set(account, "00".repeat(32));
     const r = await sponsorCall(dec(removeRule(account)), meta, deps);
-    assert.ok(!r.ok && r.code === "UNAUTHORIZED" && /wasm/.test(r.reason));
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "NOT_ARRHA_WALLET");
     assert.equal(net.sent.length, 0);
   });
 
-  it("denies a kit wallet without the Arrha USDC guard", async () => {
+  it("a kit wallet without the Arrha USDC guard is refused", async () => {
     const account = net.wallet();
     net.guarded.delete(account);
     const r = await sponsorCall(dec(executeTransfer(cfg, account, gAddress())), meta, deps);
-    assert.ok(!r.ok && /guard/.test(r.reason));
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "NOT_ARRHA_WALLET");
   });
 
-  it("denies capture without a hold, or by another merchant, or for another token", async () => {
+  it("a hold in another token is refused", async () => {
     const account = net.wallet();
     const merchant = gAddress();
-    let r = await sponsorCall(dec(capture(cfg, account, merchant)), meta, deps);
-    assert.ok(!r.ok && /no such hold/.test(r.reason));
-    net.hold(account, 3, gAddress());
-    r = await sponsorCall(dec(capture(cfg, account, merchant)), meta, deps);
-    assert.ok(!r.ok && /merchant/.test(r.reason));
     net.hold(account, 3, merchant, contract());
-    r = await sponsorCall(dec(release(cfg, account, merchant)), meta, deps);
-    assert.ok(!r.ok && /USDC/.test(r.reason));
-    assert.equal(net.sent.length, 0);
+    const r = await sponsorCall(dec(release(cfg, account, merchant)), meta, deps);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "HOLD_TOKEN");
   });
 
-  it("fails closed when chain state cannot be read", async () => {
+  it("an unexpected contract return shape is a refusal, not a pass", async () => {
     const account = net.wallet();
-    net.readFails = true;
+    net.readOverride = u32(7);
     const r = await sponsorCall(dec(removeRule(account)), meta, deps);
-    assert.ok(!r.ok && r.code === "UNAVAILABLE");
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "CHAIN_STATE_UNAVAILABLE");
   });
 
-  it("denies when the resource fee is over the ceiling", async () => {
-    net.minResourceFee = String(cfg.feeCeilingStroops + 1);
-    const r = await sponsorCall(dec(createWallet(cfg)), meta, deps);
-    assert.ok(!r.ok && r.code === "FEE_LIMIT_EXCEEDED");
-    assert.equal(net.sent.length, 0);
-  });
-
-  it("denies when resource + inclusion fee is over the ceiling", async () => {
+  it("resource + inclusion fee over the ceiling is refused", async () => {
     net.minResourceFee = String(cfg.feeCeilingStroops - 50);
     const r = await sponsorCall(dec(createWallet(cfg)), meta, deps);
-    assert.ok(!r.ok && r.code === "FEE_LIMIT_EXCEEDED");
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "FEE_OVER_CEILING");
+    assert.equal(net.sent.length, 0);
   });
 
-  it("honours a configured lower ceiling", async () => {
-    deps.config = testConfig({ ...cfg, feeCeilingStroops: 10_000 });
-    const r = await sponsorCall(dec(createWallet(deps.config)), meta, deps);
-    assert.ok(!r.ok && r.code === "FEE_LIMIT_EXCEEDED");
+  it("a configured lower ceiling is honoured", async () => {
+    const low = testConfig({ ...cfg, feeCeilingStroops: 10_000 });
+    const r = await sponsorCall(dec(createWallet(low)), meta, { ...deps, config: low });
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "FEE_OVER_CEILING");
   });
 
-  it("returns SIMULATION_FAILED when the policy rejects in simulation", async () => {
-    net.simError = "HostError: Error(Auth, InvalidAction)\nmore";
+  it("simulation errors are reported with the first line as detail", async () => {
+    net.simError = "HostError: Error(Auth, InvalidAction)\nbacktrace…";
     const r = await sponsorCall(dec(createWallet(cfg)), meta, deps);
-    assert.ok(!r.ok && r.code === "SIMULATION_FAILED" && r.reason === "HostError: Error(Auth, InvalidAction)");
+    assert.ok(!r.ok);
+    assert.equal(r.detail, "HostError: Error(Auth, InvalidAction)");
   });
 
-  it("reports on-chain failure", async () => {
-    net.pollStatus = "FAILED";
-    const r = await sponsorCall(dec(createWallet(cfg)), meta, deps);
-    assert.ok(!r.ok && r.code === "ONCHAIN_FAILED");
-  });
-
-  it("denies before touching the network for non-allowlisted calls", async () => {
+  it("non-allowlisted calls never reach simulation or the rate limiter", async () => {
     const account = net.wallet();
-    const r = await sponsorCall(dec(invoke(account, "upgrade", [], account)), meta, deps);
-    assert.ok(!r.ok && r.code === "UNAUTHORIZED");
+    for (let i = 0; i < 20; i++) {
+      const r = await sponsorCall(dec(invoke(account, "upgrade", [], account)), meta, deps);
+      assert.equal(r.ok ? "ALLOWED" : r.reason, "CONTRACT_UNKNOWN");
+    }
     assert.equal(net.simulated.length, 0);
+    assert.ok(
+      (await sponsorCall(dec(removeRule(account)), meta, deps)).ok,
+      "budget untouched by denied calls",
+    );
   });
 
-  it("denies auth that expires or lives too long against the live ledger", async () => {
+  it("auth expiry is judged against the live ledger", async () => {
     const account = net.wallet();
     net.latest = LATEST + 800; // entry signed for LATEST + 720 is now expired
-    const r = await sponsorCall(dec(removeRule(account)), meta, deps);
-    assert.ok(!r.ok && r.code === "INVALID_AUTH");
-    net.latest = LATEST - 500; // same entry is now valid for 1220 ledgers
-    const r2 = await sponsorCall(dec(removeRule(account)), meta, deps);
-    assert.ok(!r2.ok && r2.code === "INVALID_AUTH");
+    let r = await sponsorCall(dec(removeRule(account)), meta, deps);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "AUTH_EXPIRED");
+    net.latest = LATEST - 500; // the same entry is now valid for 1220 ledgers
+    r = await sponsorCall(dec(removeRule(account)), meta, deps);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "AUTH_TOO_LONG");
   });
 
-  it("rate limits per wallet", async () => {
-    const account = net.wallet();
+  it("wallet limit is per wallet; IP limit is per IP", async () => {
+    const a = net.wallet();
     for (let i = 0; i < cfg.relayLimits.perWalletPerHour; i++) {
-      const r = await sponsorCall(dec(invoke(account, "remove_context_rule", [u32(i)], account)), { ip: `10.0.0.${i}` }, deps);
-      assert.equal(r.ok, true);
+      assert.ok((await sponsorCall(dec(removeRule(a, i)), { ip: `10.0.0.${String(i)}` }, deps)).ok);
     }
-    const r = await sponsorCall(dec(removeRule(account)), { ip: "10.0.0.99" }, deps);
-    assert.ok(!r.ok && r.code === "RATE_LIMITED");
-    // another wallet is unaffected
-    const other = net.wallet();
-    assert.equal((await sponsorCall(dec(removeRule(other)), { ip: "10.0.0.99" }, deps)).ok, true);
+    assert.ok(
+      (await sponsorCall(dec(removeRule(net.wallet())), { ip: "10.0.0.99" }, deps)).ok,
+      "other wallet fine",
+    );
+    assert.ok(
+      (await sponsorCall(dec(removeRule(net.wallet())), { ip: "198.51.100.1" }, deps)).ok,
+      "other IP fine",
+    );
   });
 
-  it("rate limits per IP", async () => {
-    for (let i = 0; i < cfg.relayLimits.perIpPerHour; i++) {
-      assert.equal((await sponsorCall(dec(removeRule(net.wallet())), meta, deps)).ok, true);
+  it("a refused rate limit does not consume the other limit", async () => {
+    const a = net.wallet();
+    for (let i = 0; i < cfg.relayLimits.perWalletPerHour; i++) {
+      await sponsorCall(dec(removeRule(a, i)), { ip: `10.1.0.${String(i)}` }, deps);
     }
-    const r = await sponsorCall(dec(removeRule(net.wallet())), meta, deps);
-    assert.ok(!r.ok && r.code === "RATE_LIMITED");
-    assert.equal((await sponsorCall(dec(removeRule(net.wallet())), { ip: "198.51.100.1" }, deps)).ok, true);
+    for (let i = 0; i < cfg.relayLimits.perIpPerHour + 3; i++) {
+      const r = await sponsorCall(dec(removeRule(a)), { ip: "10.9.9.9" }, deps);
+      assert.equal(r.ok ? "ALLOWED" : r.reason, "RATE_LIMIT_WALLET");
+    }
+    assert.ok((await sponsorCall(dec(removeRule(net.wallet())), { ip: "10.9.9.9" }, deps)).ok);
   });
 
-  it("serializes concurrent submissions (distinct sequence numbers)", async () => {
+  it("concurrent submissions get distinct sequence numbers", async () => {
     const results = await Promise.all(
-      Array.from({ length: 5 }, () => sponsorCall(dec(removeRule(net.wallet())), { ip: String(Math.random()) }, deps)),
+      Array.from({ length: 5 }, (_, i) =>
+        sponsorCall(dec(removeRule(net.wallet())), { ip: `ip${String(i)}` }, deps),
+      ),
     );
     assert.ok(results.every((r) => r.ok));
-    const seqs = net.sent.map((t) => (t as Transaction).sequence);
+    const seqs = net.sent.filter(isTx).map((t) => t.sequence);
     assert.equal(new Set(seqs).size, 5);
   });
 
-  it("re-encodes the signed envelope deterministically for the network", async () => {
+  it("the signed envelope round-trips through XDR", async () => {
     await sponsorCall(dec(createWallet(cfg)), meta, deps);
-    const env = (net.sent[0] as Transaction).toXDR();
-    const back = TransactionBuilder.fromXDR(env, Networks.TESTNET) as Transaction;
+    const [tx] = net.sent;
+    assert.ok(isTx(tx));
+    const back = TransactionBuilder.fromXdr(tx.toXdr(), Networks.TESTNET);
+    assert.ok(isTx(back));
     assert.equal(back.source, sponsor.publicKey());
+  });
+});
+
+describe("SerialQueue", () => {
+  it("runs tasks in order and keeps going after a failure", async () => {
+    const q = new SerialQueue();
+    const order: number[] = [];
+    const slow = q.run(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+      order.push(1);
+    });
+    const failing = q.run(() => Promise.reject(new Error("boom")));
+    const fast = q.run(() => {
+      order.push(3);
+      return Promise.resolve();
+    });
+    await slow;
+    await assert.rejects(failing);
+    await fast;
+    assert.deepEqual(order, [1, 3]);
   });
 });

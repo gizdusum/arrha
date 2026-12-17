@@ -1,31 +1,32 @@
+/**
+ * Allow paths and the second (and third) ways into each deny reason. The one-per-reason
+ * guarantee lives in deny-matrix.test.ts.
+ */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
-import { checkRelayCall, decodeRelayBody, type Decision } from "../src/allowlist.ts";
+import { Keypair, xdr } from "@stellar/stellar-sdk";
+import { checkRelayCall, type Allowed } from "../src/allowlist.ts";
+import type { DenyReason } from "../src/errors.ts";
 import {
   LATEST,
   addHoldRule,
   addr,
+  authPayload,
   capture,
   contract,
-  contractFn,
   createWallet,
   delegated,
-  entry,
   executeTransfer,
   external,
   gAddress,
   guardParams,
   holdParams,
   invoke,
-  invokeArgs,
   map,
   release,
   removeRule,
-  sourceAccountEntry,
   sym,
   testConfig,
-  toBody,
   u32,
   vec,
   type Call,
@@ -34,226 +35,268 @@ import {
 const cfg = testConfig();
 const sponsor = Keypair.random().publicKey();
 const ctx = { latestLedger: LATEST, sponsor };
-const check = (c: Call) => checkRelayCall(c.func, c.auth, cfg, ctx);
 
-function allowed(d: Decision, action: string) {
-  assert.equal(d.ok, true, d.ok ? "" : `${d.code}: ${d.reason}`);
-  if (d.ok) assert.equal(d.action, action);
+function allowed(c: Call, action: Allowed["action"]): Allowed {
+  const d = checkRelayCall(c, cfg, ctx);
+  assert.ok(d.ok, d.ok ? "" : d.reason);
+  assert.equal(d.action, action);
   return d;
 }
-function denied(d: Decision, code = "UNAUTHORIZED", re?: RegExp) {
-  assert.equal(d.ok, false, "expected deny");
-  if (!d.ok) {
-    assert.equal(d.code, code, d.reason);
-    if (re) assert.match(d.reason, re);
-  }
+
+function denied(c: Call, reason: DenyReason): void {
+  const d = checkRelayCall(c, cfg, ctx);
+  assert.equal(d.ok ? "ALLOWED" : d.reason, reason);
 }
 
 describe("allow paths", () => {
-  it("(a) wallet creation with kit wasm, one passkey signer, Guard{usdc}", () => {
-    const d = allowed(check(createWallet(cfg)), "createWallet");
-    assert.ok(d.ok && /^C/.test(d.account));
-    assert.deepEqual(d.ok && d.checks, []);
+  it("(a) wallet creation: kit wasm, one passkey signer, Guard{usdc}, deployer entry", () => {
+    const d = allowed(createWallet(cfg), "createWallet");
+    assert.match(d.account, /^C[A-Z2-7]{55}$/);
+    assert.deepEqual(d.checks, []);
   });
 
   it("(b) add_context_rule installing only the Arrha Hold policy", () => {
     const account = contract();
-    const d = allowed(check(addHoldRule(cfg, account)), "addHold");
-    assert.deepEqual(d.ok && d.checks, [{ kind: "arrhaWallet", account }]);
+    assert.deepEqual(allowed(addHoldRule(cfg, account), "addHold").checks, [
+      { kind: "arrhaWallet", account },
+    ]);
   });
 
-  it("(c) merchant capture through a hold rule (V2 credentials)", () => {
-    const account = contract();
-    const merchant = gAddress();
-    const d = allowed(check(capture(cfg, account, merchant)), "capture");
-    assert.deepEqual(d.ok && d.checks, [{ kind: "hold", account, ruleId: 3, merchants: [merchant] }]);
+  it("(b) hold expiring exactly at the 31-day limit", () => {
+    allowed(
+      addHoldRule(cfg, contract(), { validUntil: u32(LATEST + cfg.maxHoldLedgers) }),
+      "addHold",
+    );
   });
 
-  it("(d) account.execute(usdc, transfer, …)", () => {
+  it("(c) merchant capture through a hold rule (V2 credentials + signer entry)", () => {
     const account = contract();
-    allowed(check(executeTransfer(cfg, account, gAddress())), "execute");
+    const m = gAddress();
+    assert.deepEqual(allowed(capture(cfg, account, m), "capture").checks, [
+      { kind: "hold", account, ruleId: 3, merchants: [m] },
+    ]);
+  });
+
+  it("(c) capture by a C-address merchant", () => {
+    allowed(capture(cfg, contract(), contract()), "capture");
+  });
+
+  it("(d) account.execute(usdc, transfer, …) to a G or C address", () => {
+    allowed(executeTransfer(cfg, contract(), gAddress()), "execute");
+    allowed(executeTransfer(cfg, contract(), contract()), "execute");
   });
 
   it("(e) policy.release signed by the merchant", () => {
     const account = contract();
-    const merchant = gAddress();
-    const d = allowed(check(release(cfg, account, merchant)), "release");
-    assert.deepEqual(d.ok && d.checks, [{ kind: "hold", account, ruleId: 3, merchants: [merchant] }]);
+    const m = gAddress();
+    assert.deepEqual(allowed(release(cfg, account, m), "release").checks, [
+      { kind: "hold", account, ruleId: 3, merchants: [m] },
+    ]);
   });
 
   it("(f) account.remove_context_rule", () => {
-    allowed(check(removeRule(contract())), "removeRule");
+    allowed(removeRule(contract()), "removeRule");
   });
-});
 
-describe("wallet creation denies", () => {
-  it("wrong wasm hash", () => denied(check(createWallet(cfg, { wasm: "ab".repeat(32) })), "UNAUTHORIZED", /wasm/));
-  it("extra policy", () =>
-    denied(
-      check(
-        createWallet(cfg, {
-          policies: map([
-            [addr(cfg.policyId), guardParams(cfg.usdcSacId)],
-            [addr(contract()), guardParams(cfg.usdcSacId)],
-          ]),
-        }),
-      ),
-      "UNAUTHORIZED",
-      /exactly one policy/,
-    ));
-  it("no policy", () => denied(check(createWallet(cfg, { policies: map([]) }))));
-  it("a policy that is not Arrha's", () =>
-    denied(check(createWallet(cfg, { policies: map([[addr(contract()), guardParams(cfg.usdcSacId)]]) })), "UNAUTHORIZED", /not the Arrha policy/));
-  it("guard for another token", () => denied(check(createWallet(cfg, { policies: map([[addr(cfg.policyId), guardParams(contract())]]) }))));
-  it("Hold params at construction", () =>
-    denied(check(createWallet(cfg, { policies: map([[addr(cfg.policyId), holdParams(1n, gAddress(), cfg.usdcSacId)]]) }))));
-  it("two signers", () =>
-    denied(check(createWallet(cfg, { signers: [external(cfg.webauthnVerifier), external(cfg.webauthnVerifier)] }))));
-  it("a Delegated (G) signer instead of a passkey", () => denied(check(createWallet(cfg, { signers: [delegated(gAddress())] }))));
-  it("a passkey on another verifier", () => denied(check(createWallet(cfg, { signers: [external(contract())] }))));
-  it("unexpected deployer", () => denied(check(createWallet(cfg, { deployer: gAddress() })), "UNAUTHORIZED", /deployer/));
-  it("extra constructor argument", () => denied(check(createWallet(cfg, { ctorExtra: [u32(1)] }))));
-  it("deployer entry for a different deployment", () => {
-    const other = createWallet(cfg);
-    const f = other.func;
-    assert.ok(f.type === "hostFunctionTypeCreateContractV2");
-    denied(check(createWallet(cfg, { authArgs: f.createContractV2 })), "UNAUTHORIZED", /does not match/);
-  });
-  it("auth entry from someone other than the deployer", () => denied(check(createWallet(cfg, { authDeployer: gAddress() }))));
-  it("upload wasm host function", () => {
-    const func = xdr.HostFunction.hostFunctionTypeUploadContractWasm(new Uint8Array([0, 97, 115, 109]));
-    denied(checkRelayCall(func, [], cfg, ctx), "UNAUTHORIZED", /not sponsored/);
-  });
-});
-
-describe("hold rule denies", () => {
-  const account = contract();
-  it("extra policy on the hold rule", () => {
-    const m = gAddress();
-    denied(
-      check(
-        addHoldRule(cfg, account, {
-          merchant: m,
-          policies: map([
-            [addr(cfg.policyId), holdParams(5n, m, cfg.usdcSacId)],
-            [addr(contract()), holdParams(5n, m, cfg.usdcSacId)],
-          ]),
-        }),
-      ),
+  it("auth expiring exactly at the cap is allowed", () => {
+    const a = contract();
+    allowed(
+      invoke(a, "remove_context_rule", [u32(1)], a, { exp: LATEST + cfg.maxAuthLedgers }),
+      "removeRule",
     );
   });
-  it("Guard params instead of Hold", () =>
-    denied(check(addHoldRule(cfg, account, { policies: map([[addr(cfg.policyId), guardParams(cfg.usdcSacId)]]) }))));
-  it("Default rule type (unguarded bypass)", () => denied(check(addHoldRule(cfg, account, { ctxType: vec([sym("Default")]) }))));
-  it("rule on another contract", () =>
-    denied(check(addHoldRule(cfg, account, { ctxType: vec([sym("CallContract"), addr(contract())]) }))));
-  it("no expiry", () => denied(check(addHoldRule(cfg, account, { validUntil: xdr.ScVal.scvVoid() })), "UNAUTHORIZED", /expire/));
-  it("expiry beyond 31 days", () => denied(check(addHoldRule(cfg, account, { validUntil: u32(LATEST + 31 * 17_280 + 1) }))));
-  it("expiry in the past", () => denied(check(addHoldRule(cfg, account, { validUntil: u32(LATEST) }))));
-  it("Hold merchant differs from the rule signer", () => {
+
+  it("the allowed decision carries the exact func and auth it checked", () => {
+    const c = removeRule(contract());
+    const d = allowed(c, "removeRule");
+    assert.equal(d.func, c.func);
+    assert.equal(d.auth, c.auth);
+  });
+});
+
+describe("wallet creation: more deny variants", () => {
+  it("no policy at all", () => {
+    denied(createWallet(cfg, { policies: map([]) }), "POLICY_COUNT");
+  });
+  it("policies not a map", () => {
+    denied(createWallet(cfg, { policies: vec([]) }), "ARGS_INVALID");
+  });
+  it("two passkeys", () => {
+    denied(
+      createWallet(cfg, {
+        signers: [external(cfg.webauthnVerifier), external(cfg.webauthnVerifier)],
+      }),
+      "WALLET_SIGNER",
+    );
+  });
+  it("no signer", () => {
+    denied(createWallet(cfg, { signers: [] }), "WALLET_SIGNER");
+  });
+  it("a passkey on another verifier", () => {
+    denied(createWallet(cfg, { signers: [external(contract())] }), "WALLET_SIGNER");
+  });
+  it("extra constructor argument", () => {
+    denied(createWallet(cfg, { ctorExtra: [u32(1)] }), "ARGS_INVALID");
+  });
+  it("guard with extra fields", () => {
+    const g = vec([
+      sym("Guard"),
+      map([
+        [sym("token"), addr(cfg.usdcSacId)],
+        [sym("x"), u32(1)],
+      ]),
+    ]);
+    denied(createWallet(cfg, { policies: map([[addr(cfg.policyId), g]]) }), "GUARD_TOKEN");
+  });
+  it("deployer entry for a different deployment", () => {
+    const other = createWallet(cfg).func;
+    assert.ok(other.type === "hostFunctionTypeCreateContractV2");
+    denied(createWallet(cfg, { authArgs: other.createContractV2 }), "WALLET_DEPLOYER_AUTH");
+  });
+  it("deployer entry plus a second entry", () => {
+    const c = createWallet(cfg);
+    denied(
+      { func: c.func, auth: [...c.auth, ...removeRule(contract()).auth] },
+      "WALLET_DEPLOYER_AUTH",
+    );
+  });
+  it("Stellar Asset Contract executable instead of wasm", () => {
+    denied(
+      createWallet(cfg, { executable: xdr.ContractExecutable.contractExecutableStellarAsset() }),
+      "WALLET_WASM",
+    );
+  });
+});
+
+describe("hold rule: more deny variants", () => {
+  const account = contract();
+  it("extra policy next to the Hold policy", () => {
     const m = gAddress();
-    denied(check(addHoldRule(cfg, account, { merchant: m, policies: map([[addr(cfg.policyId), holdParams(5n, gAddress(), cfg.usdcSacId)]]) })));
+    const policies = map([
+      [addr(cfg.policyId), holdParams(5n, m, cfg.usdcSacId)],
+      [addr(contract()), holdParams(5n, m, cfg.usdcSacId)],
+    ]);
+    denied(addHoldRule(cfg, account, { merchant: m, policies }), "POLICY_COUNT");
   });
-  it("two signers on the rule", () => denied(check(addHoldRule(cfg, account, { signers: [delegated(gAddress()), delegated(gAddress())] }))));
-  it("zero amount", () => denied(check(addHoldRule(cfg, account, { amount: 0n }))));
-  it("negative amount", () => denied(check(addHoldRule(cfg, account, { amount: -1n }))));
-});
-
-describe("call denies", () => {
-  it("unknown contract", () => {
-    const account = contract();
-    denied(check(invoke(contract(), "transfer", [addr(account), addr(gAddress()), u32(1)], account)), "UNAUTHORIZED", /unknown/);
+  it("Guard params instead of Hold", () => {
+    denied(
+      addHoldRule(cfg, account, {
+        policies: map([[addr(cfg.policyId), guardParams(cfg.usdcSacId)]]),
+      }),
+      "POLICY_PARAMS",
+    );
   });
-  it("unknown function on the wallet (upgrade)", () => {
-    const account = contract();
-    denied(check(invoke(account, "upgrade", [], account)));
+  it("rule on another contract", () => {
+    denied(
+      addHoldRule(cfg, account, { ctxType: vec([sym("CallContract"), addr(contract())]) }),
+      "RULE_CONTEXT",
+    );
   });
-  it("USDC approve", () => {
-    const account = contract();
-    denied(check(invoke(cfg.usdcSacId, "approve", [addr(account)], account)), "UNAUTHORIZED", /approve/);
+  it("expiry in the past or now", () => {
+    denied(addHoldRule(cfg, account, { validUntil: u32(LATEST) }), "RULE_EXPIRY_RANGE");
   });
-  it("policy.enforce called directly", () => {
-    const account = contract();
-    denied(check(invoke(cfg.policyId, "enforce", [addr(account)], account)), "UNAUTHORIZED", /enforce/);
+  it("the wallet as its own merchant", () => {
+    denied(addHoldRule(cfg, account, { merchant: account }), "RULE_SIGNER");
   });
-  it("execute into another token", () => denied(check(executeTransfer(cfg, contract(), gAddress(), 1n, contract()))));
-  it("execute a non-transfer function", () => denied(check(executeTransfer(cfg, contract(), gAddress(), 1n, cfg.usdcSacId, "approve"))));
-  it("execute with zero amount", () => denied(check(executeTransfer(cfg, contract(), gAddress(), 0n))));
-  it("capture from a G-address (not a smart account)", () => {
-    const merchant = gAddress();
-    denied(check(capture(cfg, gAddress(), merchant)));
+  it("passkey signer on a hold rule", () => {
+    denied(addHoldRule(cfg, account, { signers: [external(cfg.webauthnVerifier)] }), "RULE_SIGNER");
   });
-  it("capture signed by someone other than the recipient", () =>
-    denied(check(capture(cfg, contract(), gAddress(), { signer: gAddress() })), "UNAUTHORIZED", /recipient/));
-  it("capture over two rules", () => denied(check(capture(cfg, contract(), gAddress(), { ruleIds: [3, 4] }))));
-  it("capture with zero amount", () => denied(check(capture(cfg, contract(), gAddress(), { amount: 0n }))));
-  it("account entry missing", () => {
-    const account = contract();
-    denied(check(invoke(account, "remove_context_rule", [u32(1)], gAddress())), "UNAUTHORIZED", /smart account/);
+  it("zero and negative amounts", () => {
+    denied(addHoldRule(cfg, account, { amount: 0n }), "AMOUNT_NOT_POSITIVE");
+    denied(addHoldRule(cfg, account, { amount: -1n }), "AMOUNT_NOT_POSITIVE");
   });
-});
-
-describe("auth entry denies", () => {
-  it("source-account credentials", () => {
-    const account = contract();
-    const c = removeRule(account);
-    const fn = c.auth[0]!.rootInvocation.function;
-    denied(check({ func: c.func, auth: [sourceAccountEntry(fn)] }), "UNAUTHORIZED", /source-account/);
+  it("Hold params with a missing field", () => {
+    const m = gAddress();
+    const p = vec([
+      sym("Hold"),
+      map([
+        [sym("amount"), u32(1)],
+        [sym("merchant"), addr(m)],
+      ]),
+    ]);
+    denied(
+      addHoldRule(cfg, account, { merchant: m, policies: map([[addr(cfg.policyId), p]]) }),
+      "POLICY_PARAMS",
+    );
   });
-  it("auth entry for the sponsor", () => {
-    const c = release(cfg, contract(), sponsor);
-    denied(check(c), "UNAUTHORIZED", /sponsor/);
-  });
-  it("expired signature", () => denied(check(invoke(contract(), "remove_context_rule", [u32(1)], contract(), { exp: LATEST })), "INVALID_AUTH"));
-  it("signature valid for too long", () => {
-    const account = contract();
-    denied(check(invoke(account, "remove_context_rule", [u32(1)], account, { exp: LATEST + 1_001 })), "INVALID_AUTH", /1000/);
-  });
-  it("signature at exactly the cap is fine", () => {
-    const account = contract();
-    allowed(check(invoke(account, "remove_context_rule", [u32(1)], account, { exp: LATEST + 1_000 })), "removeRule");
-  });
-  it("extra entry authorizing an unrelated call", () => {
-    const account = contract();
-    const c = removeRule(account);
-    const other = entry(gAddress(), contractFn(invokeArgs(contract(), "transfer", [])));
-    denied(check({ func: c.func, auth: [...c.auth, other] }), "UNAUTHORIZED", /does not authorize/);
-  });
-  it("too many entries", () => {
-    const account = contract();
-    const c = removeRule(account);
-    denied(check({ func: c.func, auth: [...c.auth, ...c.auth, ...c.auth, ...c.auth, ...c.auth] }), "UNAUTHORIZED", /too many/);
+  it("extra argument", () => {
+    denied(addHoldRule(cfg, account, { extraArg: true }), "ARGS_INVALID");
   });
 });
 
-describe("decodeRelayBody", () => {
-  it("accepts {func, auth}", () => {
-    const d = decodeRelayBody(toBody(removeRule(contract())));
-    assert.ok(!("ok" in d));
-  });
-  it("accepts {xdr} with one invokeHostFunction", () => {
-    const account = contract();
-    const c = removeRule(account);
-    const tx = new TransactionBuilder(new Account(gAddress(), "1"), { fee: "100", networkPassphrase: Networks.TESTNET })
-      .addOperation(Operation.invokeHostFunction({ func: c.func, auth: c.auth }))
-      .setTimeout(30)
-      .build();
-    const d = decodeRelayBody({ xdr: tx.toXDR() });
-    assert.ok(!("ok" in d));
-    if (!("ok" in d)) allowed(checkRelayCall(d.func, d.auth, cfg, ctx), "removeRule");
-  });
-  it("rejects a classic payment envelope", () => {
-    const tx = new TransactionBuilder(new Account(gAddress(), "1"), { fee: "100", networkPassphrase: Networks.TESTNET })
-      .addOperation(Operation.payment({ destination: gAddress(), asset: Asset.native(), amount: "1" }))
-      .setTimeout(30)
-      .build();
-    const d = decodeRelayBody({ xdr: tx.toXDR() });
-    assert.ok("ok" in d);
-  });
-  it("rejects garbage", () => {
-    for (const body of [null, {}, { func: "!!!!", auth: [] }, { func: "AAAA", auth: [] }, { xdr: "AAAA" }, { func: "AAAA" }, { func: "AAAA", auth: [], x: 1 }]) {
-      const d = decodeRelayBody(body);
-      assert.ok("ok" in d && !d.ok, JSON.stringify(body));
+describe("calls: more deny variants", () => {
+  it("USDC functions other than transfer", () => {
+    const a = contract();
+    for (const fn of ["approve", "burn", "transfer_from", "set_admin", "mint"]) {
+      denied(invoke(cfg.usdcSacId, fn, [addr(a)], a), "FUNCTION_NOT_SPONSORED");
     }
+  });
+  it("policy functions other than release (e.g. faking a capture through enforce)", () => {
+    const a = contract();
+    for (const fn of ["enforce", "install", "uninstall"]) {
+      denied(invoke(cfg.policyId, fn, [addr(a)], a), "FUNCTION_NOT_SPONSORED");
+    }
+  });
+  it("wallet functions other than the three allowed", () => {
+    const a = contract();
+    for (const fn of [
+      "upgrade",
+      "add_signer",
+      "remove_policy",
+      "update_context_rule_valid_until",
+      "add_policy",
+    ]) {
+      denied(invoke(a, fn, [], a), "CONTRACT_UNKNOWN");
+    }
+  });
+  it("execute a non-transfer function on USDC", () => {
+    denied(executeTransfer(cfg, contract(), gAddress(), { fn: "approve" }), "EXECUTE_TARGET");
+  });
+  it("capture from a G-address", () => {
+    denied(capture(cfg, gAddress(), gAddress()), "TRANSFER_FROM");
+  });
+  it("capture with zero amount", () => {
+    denied(capture(cfg, contract(), gAddress(), { amount: 0n }), "AMOUNT_NOT_POSITIVE");
+  });
+  it("capture signed with the payer's passkey (default rule)", () => {
+    const signature = authPayload([0], [external(cfg.webauthnVerifier)]);
+    denied(capture(cfg, contract(), gAddress(), { signature }), "CAPTURE_SIGNATURE");
+  });
+  it("capture with two signers", () => {
+    const m = gAddress();
+    const signature = authPayload([3], [delegated(m), delegated(gAddress())]);
+    denied(capture(cfg, contract(), m, { signature }), "CAPTURE_SIGNATURE");
+  });
+  it("release with a G-address as the wallet", () => {
+    denied(invoke(cfg.policyId, "release", [addr(gAddress()), u32(1)], gAddress()), "ARGS_INVALID");
+  });
+  it("release plus an unrelated entry", () => {
+    const c = release(cfg, contract(), gAddress());
+    denied(
+      { func: c.func, auth: [...c.auth, ...removeRule(contract()).auth] },
+      "AUTH_NOT_FOR_CALL",
+    );
+  });
+  it("auth entry whose __check_auth has sub-invocations", () => {
+    const account = contract();
+    const c = capture(cfg, account, gAddress());
+    const [acct, signerEntry] = c.auth;
+    assert.ok(acct && signerEntry);
+    const nested = new xdr.SorobanAuthorizationEntry({
+      credentials: signerEntry.credentials,
+      rootInvocation: new xdr.SorobanAuthorizedInvocation({
+        function: signerEntry.rootInvocation.function,
+        subInvocations: [acct.rootInvocation],
+      }),
+    });
+    denied({ func: c.func, auth: [acct, nested] }, "AUTH_NOT_FOR_CALL");
+  });
+  it("auth expiry checked on every entry, not just the first", () => {
+    const account = contract();
+    const c = removeRule(account);
+    const late = invoke(account, "remove_context_rule", [u32(3)], account, {
+      exp: LATEST + cfg.maxAuthLedgers + 1,
+    });
+    denied({ func: c.func, auth: [...c.auth, ...late.auth] }, "AUTH_TOO_LONG");
   });
 });

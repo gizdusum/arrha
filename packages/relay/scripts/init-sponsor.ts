@@ -17,7 +17,7 @@ if (existsSync(file) && /^ARRHA_SPONSOR_SECRET=/m.test(readFileSync(file, "utf8"
 }
 const kp = Keypair.random();
 const res = await fetch(`https://friendbot.stellar.org?addr=${kp.publicKey()}`);
-if (!res.ok) throw new Error(`friendbot failed: ${res.status}`);
+if (!res.ok) throw new Error(`friendbot failed: ${String(res.status)}`);
 appendFileSync(
   file,
   `# Arrha testnet fee sponsor (testnet only, created ${new Date().toISOString()})\n` +

@@ -1,23 +1,28 @@
 /**
- * Framework-agnostic HTTP handlers (Web `Request` → `Response`). A Next.js
- * route handler can mount them directly:
+ * Framework-agnostic HTTP handlers (Web `Request` → `Response`). A Next.js route
+ * handler can mount them directly:
  *
- *   export const POST = (req: Request) => handleRelay(req);
+ * ```ts
+ * // app/api/relay/route.ts
+ * export const POST = (req: Request) => handleRelay(req);
+ * ```
  *
- * Response shape follows smart-account-kit's RelayerClient:
- *   200 {success: true, data: {hash, status, ...}}
- *   4xx/5xx {success: false, error, code}
+ * Response shape follows smart-account-kit's `RelayerClient`:
+ * - `200 {success: true, data: {...}}`
+ * - `4xx/5xx {success: false, error: <user message>, code: <category>, reason: <stable code>}`
  */
-import { decodeRelayBody, type DenyCode } from "./allowlist.ts";
-import { loadConfig, loadSponsor, readEnv } from "./config.ts";
+import { decodeRelayBody } from "./allowlist.ts";
+import { allowedOrigins, loadConfig, loadSponsor, readEnv } from "./config.ts";
+import { deny, isDenied, type Denied, type DenyCode } from "./errors.ts";
 import { FaucetBodySchema, dripUsdc, type FaucetDeps } from "./faucet.ts";
 import { RpcNetwork } from "./network.ts";
 import { MemoryRateLimitStore } from "./rate-limit.ts";
 import { sponsorCall, type SponsorDeps } from "./sponsor.ts";
 
+/** Largest accepted request body. */
 export const MAX_BODY_BYTES = 256 * 1024;
 
-const STATUS: Record<DenyCode, number> = {
+const STATUS: Readonly<Record<DenyCode, number>> = {
   INVALID_PARAMS: 400,
   INVALID_XDR: 400,
   UNAUTHORIZED: 403,
@@ -29,118 +34,197 @@ const STATUS: Record<DenyCode, number> = {
   UNAVAILABLE: 503,
 };
 
+/** Transport options. */
 export interface HandlerOptions {
-  /** Client IP. Default: first X-Forwarded-For hop, then X-Real-IP, else "unknown". Only trust these behind your own proxy. */
-  getIp?: (req: Request) => string;
-  /** If set, requests with an Origin header outside this list are refused. */
-  allowedOrigins?: string[];
+  /**
+   * Client IP. Default: first `X-Forwarded-For` hop, then `X-Real-IP`, else `"unknown"`.
+   * Only trust those headers behind your own proxy.
+   */
+  readonly getIp?: (req: Request) => string;
+  /** If set, requests whose `Origin` header is outside this list are refused. */
+  readonly allowedOrigins?: readonly string[];
 }
 
+/** A request handler. */
+export type Handler = (req: Request) => Promise<Response>;
+
+/**
+ * Default client-IP lookup from proxy headers.
+ *
+ * @example
+ * ```ts
+ * defaultGetIp(new Request("http://x", { headers: { "x-forwarded-for": "1.2.3.4, 10.0.0.1" } })); // "1.2.3.4"
+ * ```
+ */
 export function defaultGetIp(req: Request): string {
   const xff = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return xff || req.headers.get("x-real-ip")?.trim() || "unknown";
+  if (xff !== undefined && xff !== "") return xff;
+  const real = req.headers.get("x-real-ip")?.trim();
+  return real !== undefined && real !== "" ? real : "unknown";
 }
 
-const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), {
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
+}
 
-const fail = (code: DenyCode, error: string) => json(STATUS[code], { success: false, error, code });
+/**
+ * The HTTP response for a refusal.
+ *
+ * @example
+ * ```ts
+ * const res = deniedResponse(deny("WALLET_WASM")); // 403 {success:false, code:"UNAUTHORIZED", reason:"WALLET_WASM", …}
+ * ```
+ */
+export function deniedResponse(d: Denied): Response {
+  return json(STATUS[d.code], { success: false, error: d.message, code: d.code, reason: d.reason });
+}
 
-async function readJson(req: Request): Promise<unknown | Response> {
-  if (req.method !== "POST") return fail("INVALID_PARAMS", "POST only");
-  const len = Number(req.headers.get("content-length") ?? "0");
-  if (len > MAX_BODY_BYTES) return fail("INVALID_PARAMS", "body too large");
+/** Read a JSON body with method, size and syntax checks. */
+async function readJson(req: Request): Promise<{ ok: true; body: unknown } | Denied> {
+  if (req.method !== "POST") return deny("METHOD_NOT_ALLOWED");
+  if (Number(req.headers.get("content-length") ?? "0") > MAX_BODY_BYTES)
+    return deny("BODY_TOO_LARGE");
   const text = await req.text();
-  if (text.length > MAX_BODY_BYTES) return fail("INVALID_PARAMS", "body too large");
+  if (text.length > MAX_BODY_BYTES) return deny("BODY_TOO_LARGE");
   try {
-    return JSON.parse(text);
+    const body: unknown = JSON.parse(text);
+    return { ok: true, body };
   } catch {
-    return fail("INVALID_PARAMS", "invalid JSON");
+    return deny("BODY_NOT_JSON");
   }
 }
 
 function originAllowed(req: Request, opts: HandlerOptions): boolean {
   const origin = req.headers.get("origin");
-  return !opts.allowedOrigins || !origin || opts.allowedOrigins.includes(origin);
+  return (
+    opts.allowedOrigins === undefined || origin === null || opts.allowedOrigins.includes(origin)
+  );
 }
 
-export function createRelayHandler(deps: SponsorDeps, opts: HandlerOptions = {}) {
-  return async (req: Request): Promise<Response> => {
-    if (!originAllowed(req, opts)) return fail("UNAUTHORIZED", "origin not allowed");
-    const body = await readJson(req);
-    if (body instanceof Response) return body;
-    const decoded = decodeRelayBody(body);
-    if ("ok" in decoded) return fail(decoded.code, decoded.reason);
+/** Shared envelope: origin check, body read, and a last-resort catch that answers 503. */
+function guarded(
+  opts: HandlerOptions,
+  inner: (body: unknown, ip: string) => Promise<Response>,
+): Handler {
+  return async (req) => {
     try {
-      const r = await sponsorCall(decoded, { ip: (opts.getIp ?? defaultGetIp)(req) }, deps);
-      if (!r.ok) return fail(r.code, r.reason);
-      return json(200, {
-        success: true,
-        data: { hash: r.hash, status: r.status, action: r.action, account: r.account, feeStroops: r.feeStroops },
-      });
+      if (!originAllowed(req, opts)) return deniedResponse(deny("ORIGIN_NOT_ALLOWED"));
+      const read = await readJson(req);
+      if (isDenied(read)) return deniedResponse(read);
+      return await inner(read.body, (opts.getIp ?? defaultGetIp)(req));
     } catch {
-      return fail("UNAVAILABLE", "relay error");
+      return deniedResponse(deny("INTERNAL"));
     }
   };
 }
 
-export function createFaucetHandler(deps: FaucetDeps, opts: HandlerOptions = {}) {
-  return async (req: Request): Promise<Response> => {
-    if (!originAllowed(req, opts)) return fail("UNAUTHORIZED", "origin not allowed");
-    const body = await readJson(req);
-    if (body instanceof Response) return body;
+/**
+ * Build a fee-sponsor handler from explicit dependencies (tests, custom wiring).
+ *
+ * @example
+ * ```ts
+ * const relay = createRelayHandler({ config, sponsor, network, limits: new MemoryRateLimitStore() });
+ * const res = await relay(new Request(url, { method: "POST", body: JSON.stringify({ func, auth }) }));
+ * ```
+ */
+export function createRelayHandler(deps: SponsorDeps, opts: HandlerOptions = {}): Handler {
+  return guarded(opts, async (body, ip) => {
+    const call = decodeRelayBody(body);
+    if (isDenied(call)) return deniedResponse(call);
+    const r = await sponsorCall(call, { ip }, deps);
+    if (isDenied(r)) return deniedResponse(r);
+    return json(200, {
+      success: true,
+      data: {
+        hash: r.hash,
+        status: r.status,
+        action: r.action,
+        account: r.account,
+        feeStroops: r.feeStroops,
+      },
+    });
+  });
+}
+
+/**
+ * Build a faucet handler from explicit dependencies.
+ *
+ * @example
+ * ```ts
+ * const faucet = createFaucetHandler({ config, sponsor, network, limits });
+ * await faucet(new Request(url, { method: "POST", body: JSON.stringify({ address: "C…" }) }));
+ * ```
+ */
+export function createFaucetHandler(deps: FaucetDeps, opts: HandlerOptions = {}): Handler {
+  return guarded(opts, async (body, ip) => {
     const parsed = FaucetBodySchema.safeParse(body);
-    if (!parsed.success) return fail("INVALID_PARAMS", "expected {address: C…}");
-    try {
-      const r = await dripUsdc(parsed.data.address, { ip: (opts.getIp ?? defaultGetIp)(req) }, deps);
-      if (!r.ok) return fail(r.code, r.reason);
-      return json(200, { success: true, data: r });
-    } catch {
-      return fail("UNAVAILABLE", "faucet error");
-    }
-  };
+    if (!parsed.success) return deniedResponse(deny("FAUCET_BODY_INVALID"));
+    const r = await dripUsdc(parsed.data.address, { ip }, deps);
+    if (isDenied(r)) return deniedResponse(r);
+    return json(200, { success: true, data: r });
+  });
 }
 
-// ---------- default singletons from env / ~/.arrha/testnet.env (lazy, so imports have no side effects)
+// ---------- default singletons from env / ~/.arrha/testnet.env (lazy: importing has no side effects)
 
-let defaults: { relay: (r: Request) => Promise<Response>; faucet: (r: Request) => Promise<Response> } | null = null;
+interface Defaults {
+  readonly relay: Handler;
+  readonly faucet: Handler;
+}
+let defaults: Defaults | null = null;
 
-function getDefaults() {
-  if (!defaults) {
+function getDefaults(): Defaults {
+  if (defaults === null) {
     const env = readEnv();
     const config = loadConfig(env);
-    const sponsor = loadSponsor(env);
-    const network = new RpcNetwork(config.rpcUrl, config.horizonUrl, config.networkPassphrase);
-    const limits = new MemoryRateLimitStore();
-    const origins = env.ARRHA_ALLOWED_ORIGINS?.split(",").map((s) => s.trim()).filter(Boolean);
-    const opts: HandlerOptions = origins?.length ? { allowedOrigins: origins } : {};
-    const deps = { config, sponsor, network, limits };
+    const deps = {
+      config,
+      sponsor: loadSponsor(env),
+      network: new RpcNetwork(config.rpcUrl, config.horizonUrl, config.networkPassphrase),
+      limits: new MemoryRateLimitStore(),
+    };
+    const origins = allowedOrigins(env);
+    const opts: HandlerOptions = origins === undefined ? {} : { allowedOrigins: origins };
     defaults = { relay: createRelayHandler(deps, opts), faucet: createFaucetHandler(deps, opts) };
   }
   return defaults;
 }
 
-/** Fee sponsor endpoint for smart-account-kit's `relayerUrl`. Misconfiguration → 503 (fail closed). */
-export async function handleRelay(req: Request): Promise<Response> {
-  let h;
-  try {
-    h = getDefaults();
-  } catch {
-    return fail("UNAVAILABLE", "relay is not configured");
-  }
-  return h.relay(req);
+function withDefaults(pick: (d: Defaults) => Handler): Handler {
+  return async (req) => {
+    let handler: Handler;
+    try {
+      handler = pick(getDefaults());
+    } catch {
+      // Misconfiguration (RelayConfigError) refuses everything: fail closed.
+      return deniedResponse(deny("NOT_CONFIGURED"));
+    }
+    return handler(req);
+  };
 }
 
-/** Test-USDC faucet endpoint: POST {address: C…}. */
-export async function handleFaucet(req: Request): Promise<Response> {
-  let h;
-  try {
-    h = getDefaults();
-  } catch {
-    return fail("UNAVAILABLE", "faucet is not configured");
-  }
-  return h.faucet(req);
-}
+/**
+ * Fee-sponsor endpoint for smart-account-kit's `relayerUrl`, configured from env /
+ * `~/.arrha/testnet.env`. Misconfiguration answers 503 `NOT_CONFIGURED`.
+ *
+ * @example
+ * ```ts
+ * // app/api/relay/route.ts
+ * export const POST = (req: Request) => handleRelay(req);
+ * ```
+ */
+export const handleRelay: Handler = withDefaults((d) => d.relay);
+
+/**
+ * Test-USDC faucet endpoint: `POST {address: "C…"}`, configured like {@link handleRelay}.
+ *
+ * @example
+ * ```ts
+ * // app/api/faucet/route.ts
+ * export const POST = (req: Request) => handleFaucet(req);
+ * ```
+ */
+export const handleFaucet: Handler = withDefaults((d) => d.faucet);

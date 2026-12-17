@@ -1,75 +1,121 @@
 /**
  * Fixed-window rate limits. The store is an interface so the in-memory default
- * can be swapped for Redis, Postgres or similar without touching callers.
+ * can be replaced by Redis, Postgres or similar without touching callers.
  */
-export interface RateLimitStore {
-  /**
-   * Count one hit for `key` in a window of `windowMs`. Returns whether the hit
-   * is within `limit` (the hit is recorded only when it is).
-   */
-  hit(key: string, limit: number, windowMs: number, now: number): Promise<RateLimitResult>;
-  /** Undo the last recorded hit for `key` (e.g. the request failed before doing anything). */
-  undo(key: string, now: number): Promise<void>;
+
+/** Outcome of one counted hit. */
+export interface RateLimitResult {
+  readonly allowed: boolean;
+  readonly remaining: number;
+  readonly retryAfterMs: number;
 }
 
-export interface RateLimitResult {
-  allowed: boolean;
-  remaining: number;
-  retryAfterMs: number;
+/** Storage for fixed-window counters. Implementations must fail closed (refuse) when unsure. */
+export interface RateLimitStore {
+  /** Count one hit for `key` in a window of `windowMs`; the hit is recorded only if it is within `limit`. */
+  hit(key: string, limit: number, windowMs: number, now: number): Promise<RateLimitResult>;
+  /** Undo the last recorded hit for `key` (the request was refused or failed before doing anything). */
+  undo(key: string, now: number): Promise<void>;
 }
 
 interface Bucket {
   count: number;
-  resetAt: number;
+  readonly resetAt: number;
 }
 
+/** Default number of live keys before the in-memory store starts refusing (bounded memory). */
+export const DEFAULT_MAX_KEYS = 100_000;
+
+/**
+ * In-process store. Resets on restart and is not shared between instances
+ * (see docs/LIMITATIONS.md).
+ *
+ * @example
+ * ```ts
+ * const limits = new MemoryRateLimitStore();
+ * await limits.hit("relay:ip:1.2.3.4", 60, HOUR_MS, Date.now()); // { allowed: true, remaining: 59, … }
+ * ```
+ */
 export class MemoryRateLimitStore implements RateLimitStore {
-  private buckets = new Map<string, Bucket>();
+  private readonly buckets = new Map<string, Bucket>();
   private readonly maxKeys: number;
 
-  constructor(maxKeys = 100_000) {
+  /**
+   * @example
+   * ```ts
+   * new MemoryRateLimitStore(10_000);
+   * ```
+   */
+  constructor(maxKeys = DEFAULT_MAX_KEYS) {
     this.maxKeys = maxKeys;
   }
 
-  async hit(key: string, limit: number, windowMs: number, now: number): Promise<RateLimitResult> {
+  /**
+   * @example
+   * ```ts
+   * const r = await store.hit("k", 2, 1000, now);
+   * if (!r.allowed) console.log(`retry in ${String(r.retryAfterMs)} ms`);
+   * ```
+   */
+  hit(key: string, limit: number, windowMs: number, now: number): Promise<RateLimitResult> {
     let b = this.buckets.get(key);
-    if (!b || b.resetAt <= now) {
+    if (b === undefined || b.resetAt <= now) {
       if (this.buckets.size >= this.maxKeys) this.sweep(now);
       // Fail closed when the table is still full of live buckets.
-      if (this.buckets.size >= this.maxKeys) return { allowed: false, remaining: 0, retryAfterMs: windowMs };
+      if (this.buckets.size >= this.maxKeys) {
+        return Promise.resolve({ allowed: false, remaining: 0, retryAfterMs: windowMs });
+      }
       b = { count: 0, resetAt: now + windowMs };
       this.buckets.set(key, b);
     }
-    if (b.count >= limit) return { allowed: false, remaining: 0, retryAfterMs: b.resetAt - now };
+    if (b.count >= limit)
+      return Promise.resolve({ allowed: false, remaining: 0, retryAfterMs: b.resetAt - now });
     b.count += 1;
-    return { allowed: true, remaining: limit - b.count, retryAfterMs: 0 };
+    return Promise.resolve({ allowed: true, remaining: limit - b.count, retryAfterMs: 0 });
   }
 
-  async undo(key: string, now: number): Promise<void> {
+  /**
+   * @example
+   * ```ts
+   * await store.undo("faucet:wallet:C…", now);
+   * ```
+   */
+  undo(key: string, now: number): Promise<void> {
     const b = this.buckets.get(key);
-    if (b && b.resetAt > now && b.count > 0) b.count -= 1;
+    if (b !== undefined && b.resetAt > now && b.count > 0) b.count -= 1;
+    return Promise.resolve();
   }
 
-  private sweep(now: number) {
+  private sweep(now: number): void {
     for (const [k, b] of this.buckets) if (b.resetAt <= now) this.buckets.delete(k);
   }
 }
 
+/** One limit to apply. */
 export interface LimitRule {
-  key: string;
-  limit: number;
-  windowMs: number;
+  readonly key: string;
+  readonly limit: number;
+  readonly windowMs: number;
 }
 
 /**
- * Apply several limits together: either all are counted or none.
- * Returns the first rule that blocked, or null.
+ * Apply several limits as one: either all are counted or none (rolled back).
+ * Returns the first rule that blocked, or null when every limit had room.
+ *
+ * @example
+ * ```ts
+ * const blocked = await hitAll(store, [
+ *   { key: "relay:ip:1.2.3.4", limit: 60, windowMs: HOUR_MS },
+ *   { key: "relay:wallet:C…", limit: 30, windowMs: HOUR_MS },
+ * ], Date.now());
+ * if (blocked) console.log(blocked.rule.key);
+ * ```
  */
 export async function hitAll(
   store: RateLimitStore,
-  rules: LimitRule[],
+  rules: readonly LimitRule[],
   now: number,
-): Promise<{ rule: LimitRule; retryAfterMs: number } | null> {
+): Promise<{ readonly rule: LimitRule; readonly retryAfterMs: number } | null> {
   const done: LimitRule[] = [];
   for (const r of rules) {
     const res = await store.hit(r.key, r.limit, r.windowMs, now);
@@ -82,5 +128,23 @@ export async function hitAll(
   return null;
 }
 
+/**
+ * Undo one counted hit for each rule (the request failed after counting).
+ *
+ * @example
+ * ```ts
+ * await undoAll(store, rules, now);
+ * ```
+ */
+export async function undoAll(
+  store: RateLimitStore,
+  rules: readonly LimitRule[],
+  now: number,
+): Promise<void> {
+  for (const r of rules) await store.undo(r.key, now);
+}
+
+/** One hour in milliseconds. */
 export const HOUR_MS = 3_600_000;
+/** One day in milliseconds. */
 export const DAY_MS = 24 * HOUR_MS;

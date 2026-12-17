@@ -1,3 +1,4 @@
+/** Builders for real XDR calls and a scriptable fake network. */
 import {
   Account,
   Address,
@@ -8,17 +9,17 @@ import {
   nativeToScVal,
   rpc,
   xdr,
-  type Asset,
   type FeeBumpTransaction,
   type Transaction,
 } from "@stellar/stellar-sdk";
 import { randomBytes } from "node:crypto";
-import { RelayConfigSchema, type RelayConfig, KIT_ACCOUNT_WASM_HASH } from "../src/config.ts";
-import type { PollResult, SendResult, StellarNetwork } from "../src/network.ts";
+import { KIT_ACCOUNT_WASM_HASH, RelayConfigSchema, type RelayConfig } from "../src/config.ts";
+import type { PollResult, SendResult, SimulationAuthMode, StellarNetwork } from "../src/network.ts";
+import { MemoryRateLimitStore, type RateLimitResult } from "../src/rate-limit.ts";
 
 export const LATEST = 1_000_000;
-export const contract = () => StrKey.encodeContract(randomBytes(32));
-export const gAddress = () => Keypair.random().publicKey();
+export const contract = (): string => StrKey.encodeContract(randomBytes(32));
+export const gAddress = (): string => Keypair.random().publicKey();
 
 export function testConfig(over: Partial<RelayConfig> = {}): RelayConfig {
   return RelayConfigSchema.parse({
@@ -35,24 +36,32 @@ export function testConfig(over: Partial<RelayConfig> = {}): RelayConfig {
     maxAuthLedgers: 1_000,
     maxHoldLedgers: 31 * 17_280,
     relayLimits: { perWalletPerHour: 5, perIpPerHour: 8 },
-    faucet: { amount: "50", perIpPerDay: 3, totalPerDay: 10, maxXlmPerRefill: "500", refillDrips: 4 },
+    faucet: {
+      amount: "50",
+      perIpPerDay: 3,
+      totalPerDay: 10,
+      maxXlmPerRefill: "500",
+      refillDrips: 4,
+    },
     ...over,
   });
 }
 
 // ------------------------------------------------------------------ ScVal helpers
-export const sym = (s: string) => xdr.ScVal.scvSymbol(s);
-export const addr = (a: string) => Address.fromString(a).toScVal();
-export const i128 = (n: bigint) => nativeToScVal(n, { type: "i128" });
-export const u32 = (n: number) => xdr.ScVal.scvU32(n);
-export const str = (s: string) => xdr.ScVal.scvString(s);
-export const vec = (v: xdr.ScVal[]) => xdr.ScVal.scvVec(v);
-export const map = (entries: [xdr.ScVal, xdr.ScVal][]) =>
+export const sym = (s: string): xdr.ScVal => xdr.ScVal.scvSymbol(s);
+export const addr = (a: string): xdr.ScVal => Address.fromString(a).toScVal();
+export const i128 = (n: bigint): xdr.ScVal => nativeToScVal(n, { type: "i128" });
+export const u32 = (n: number): xdr.ScVal => xdr.ScVal.scvU32(n);
+export const str = (s: string): xdr.ScVal => xdr.ScVal.scvString(s);
+export const vec = (v: xdr.ScVal[]): xdr.ScVal => xdr.ScVal.scvVec(v);
+export const map = (entries: [xdr.ScVal, xdr.ScVal][]): xdr.ScVal =>
   xdr.ScVal.scvMap(entries.map(([key, val]) => new xdr.ScMapEntry({ key, val })));
-export const delegated = (a: string) => vec([sym("Delegated"), addr(a)]);
-export const external = (verifier: string) => vec([sym("External"), addr(verifier), xdr.ScVal.scvBytes(randomBytes(65))]);
-export const guardParams = (token: string) => vec([sym("Guard"), map([[sym("token"), addr(token)]])]);
-export const holdParams = (amount: bigint, merchant: string, token: string) =>
+export const delegated = (a: string): xdr.ScVal => vec([sym("Delegated"), addr(a)]);
+export const external = (verifier: string): xdr.ScVal =>
+  vec([sym("External"), addr(verifier), xdr.ScVal.scvBytes(randomBytes(65))]);
+export const guardParams = (token: string): xdr.ScVal =>
+  vec([sym("Guard"), map([[sym("token"), addr(token)]])]);
+export const holdParams = (amount: bigint, merchant: string, token: string): xdr.ScVal =>
   vec([
     sym("Hold"),
     map([
@@ -63,169 +72,258 @@ export const holdParams = (amount: bigint, merchant: string, token: string) =>
   ]);
 
 // ------------------------------------------------------------------ auth entries
-export function entry(
-  address: string,
+export interface EntryOptions {
+  readonly exp?: number;
+  readonly signature?: xdr.ScVal;
+  readonly v2?: boolean;
+  readonly sub?: xdr.SorobanAuthorizedInvocation[];
+}
+
+export function entryFor(
+  address: xdr.ScAddress,
   fn: xdr.SorobanAuthorizedFunction,
-  opts: { exp?: number; signature?: xdr.ScVal; v2?: boolean; sub?: xdr.SorobanAuthorizedInvocation[] } = {},
+  opts: EntryOptions = {},
 ): xdr.SorobanAuthorizationEntry {
   const creds = new xdr.SorobanAddressCredentials({
-    address: Address.fromString(address).toScAddress(),
+    address,
     nonce: 7n,
     signatureExpirationLedger: opts.exp ?? LATEST + 720,
     signature: opts.signature ?? xdr.ScVal.scvVoid(),
   });
   return new xdr.SorobanAuthorizationEntry({
-    credentials: opts.v2
-      ? xdr.SorobanCredentials.sorobanCredentialsAddressV2(creds)
-      : xdr.SorobanCredentials.sorobanCredentialsAddress(creds),
-    rootInvocation: new xdr.SorobanAuthorizedInvocation({ function: fn, subInvocations: opts.sub ?? [] }),
+    credentials:
+      opts.v2 === true
+        ? xdr.SorobanCredentials.sorobanCredentialsAddressV2(creds)
+        : xdr.SorobanCredentials.sorobanCredentialsAddress(creds),
+    rootInvocation: new xdr.SorobanAuthorizedInvocation({
+      function: fn,
+      subInvocations: opts.sub ?? [],
+    }),
   });
 }
 
-export function sourceAccountEntry(fn: xdr.SorobanAuthorizedFunction) {
+export const entry = (
+  address: string,
+  fn: xdr.SorobanAuthorizedFunction,
+  opts: EntryOptions = {},
+): xdr.SorobanAuthorizationEntry => entryFor(Address.fromString(address).toScAddress(), fn, opts);
+
+export function sourceAccountEntry(
+  fn: xdr.SorobanAuthorizedFunction,
+): xdr.SorobanAuthorizationEntry {
   return new xdr.SorobanAuthorizationEntry({
     credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
     rootInvocation: new xdr.SorobanAuthorizedInvocation({ function: fn, subInvocations: [] }),
   });
 }
 
-export const invokeArgs = (target: string, fn: string, args: xdr.ScVal[]) =>
-  new xdr.InvokeContractArgs({ contractAddress: Address.fromString(target).toScAddress(), functionName: fn, args });
-export const contractFn = (c: xdr.InvokeContractArgs) => xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(c);
+export const invokeArgs = (target: string, fn: string, args: xdr.ScVal[]): xdr.InvokeContractArgs =>
+  new xdr.InvokeContractArgs({
+    contractAddress: Address.fromString(target).toScAddress(),
+    functionName: fn,
+    args,
+  });
+export const contractFn = (c: xdr.InvokeContractArgs): xdr.SorobanAuthorizedFunction =>
+  xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(c);
 
-/** Smart-account AuthPayload {context_rule_ids: [ruleIds], signers: {signer: sig}}. */
-export const authPayload = (ruleIds: number[], signers: xdr.ScVal[]) =>
+/** Smart-account AuthPayload `{context_rule_ids: [ids], signers: {signer: sig}}`. */
+export const authPayload = (ruleIds: number[], signers: xdr.ScVal[]): xdr.ScVal =>
   map([
     [sym("context_rule_ids"), vec(ruleIds.map(u32))],
     [sym("signers"), map(signers.map((s) => [s, xdr.ScVal.scvBytes(new Uint8Array())]))],
   ]);
 
 export interface Call {
-  func: xdr.HostFunction;
-  auth: xdr.SorobanAuthorizationEntry[];
+  readonly func: xdr.HostFunction;
+  readonly auth: readonly xdr.SorobanAuthorizationEntry[];
 }
 
-/** Call `target.fn(args)` with one address-credential entry for `signerAddress` authorizing the call. */
+/** `target.fn(args)` with one address-credential entry for `signer` authorizing exactly that call. */
 export function invoke(
   target: string,
   fn: string,
   args: xdr.ScVal[],
-  signerAddress: string,
-  opts: Parameters<typeof entry>[2] = {},
+  signer: string,
+  opts: EntryOptions = {},
 ): Call {
   const c = invokeArgs(target, fn, args);
-  return { func: xdr.HostFunction.hostFunctionTypeInvokeContract(c), auth: [entry(signerAddress, contractFn(c), opts)] };
+  return {
+    func: xdr.HostFunction.hostFunctionTypeInvokeContract(c),
+    auth: [entry(signer, contractFn(c), opts)],
+  };
 }
 
-export function createWallet(
+export interface WalletOptions {
+  readonly wasm?: string;
+  readonly signers?: xdr.ScVal[];
+  readonly policies?: xdr.ScVal;
+  readonly deployer?: string;
+  readonly authDeployer?: string;
+  readonly authArgs?: xdr.CreateContractArgsV2;
+  readonly ctorExtra?: xdr.ScVal[];
+  readonly preimage?: xdr.ContractIdPreimage;
+  readonly executable?: xdr.ContractExecutable;
+}
+
+export function createWalletArgs(
   cfg: RelayConfig,
-  o: {
-    wasm?: string;
-    signers?: xdr.ScVal[];
-    policies?: xdr.ScVal;
-    deployer?: string;
-    authDeployer?: string;
-    authArgs?: xdr.CreateContractArgsV2;
-    ctorExtra?: xdr.ScVal[];
-  } = {},
-): Call {
-  const deployer = o.deployer ?? cfg.deployer;
-  const args = new xdr.CreateContractArgsV2({
-    contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
-      new xdr.ContractIdPreimageFromAddress({ address: Address.fromString(deployer).toScAddress(), salt: randomBytes(32) }),
-    ),
-    executable: xdr.ContractExecutable.contractExecutableWasm(Buffer.from(o.wasm ?? cfg.accountWasmHash, "hex")),
+  o: WalletOptions = {},
+): xdr.CreateContractArgsV2 {
+  return new xdr.CreateContractArgsV2({
+    contractIdPreimage:
+      o.preimage ??
+      xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+        new xdr.ContractIdPreimageFromAddress({
+          address: Address.fromString(o.deployer ?? cfg.deployer).toScAddress(),
+          salt: randomBytes(32),
+        }),
+      ),
+    executable:
+      o.executable ??
+      xdr.ContractExecutable.contractExecutableWasm(
+        Buffer.from(o.wasm ?? cfg.accountWasmHash, "hex"),
+      ),
     constructorArgs: [
       vec(o.signers ?? [external(cfg.webauthnVerifier)]),
       o.policies ?? map([[addr(cfg.policyId), guardParams(cfg.usdcSacId)]]),
       ...(o.ctorExtra ?? []),
     ],
   });
-  const fn = xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeCreateContractV2HostFn(o.authArgs ?? args);
+}
+
+/** Kit-style wallet deployment: CreateContractV2 + the deployer's auth entry. */
+export function createWallet(cfg: RelayConfig, o: WalletOptions = {}): Call {
+  const args = createWalletArgs(cfg, o);
+  const fn = xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeCreateContractV2HostFn(
+    o.authArgs ?? args,
+  );
   return {
     func: xdr.HostFunction.hostFunctionTypeCreateContractV2(args),
-    auth: [entry(o.authDeployer ?? deployer, fn)],
+    auth: [entry(o.authDeployer ?? o.deployer ?? cfg.deployer, fn)],
   };
 }
 
-export function addHoldRule(
-  cfg: RelayConfig,
-  account: string,
-  o: {
-    ctxType?: xdr.ScVal;
-    validUntil?: xdr.ScVal;
-    signers?: xdr.ScVal[];
-    policies?: xdr.ScVal;
-    merchant?: string;
-    amount?: bigint;
-  } = {},
-): Call {
+export interface HoldRuleOptions {
+  readonly ctxType?: xdr.ScVal;
+  readonly name?: xdr.ScVal;
+  readonly validUntil?: xdr.ScVal;
+  readonly signers?: xdr.ScVal[];
+  readonly policies?: xdr.ScVal;
+  readonly merchant?: string;
+  readonly amount?: bigint;
+  readonly extraArg?: boolean;
+}
+
+export function addHoldRule(cfg: RelayConfig, account: string, o: HoldRuleOptions = {}): Call {
   const merchant = o.merchant ?? gAddress();
   return invoke(
     account,
     "add_context_rule",
     [
       o.ctxType ?? vec([sym("CallContract"), addr(cfg.usdcSacId)]),
-      str("hotel hold"),
+      o.name ?? str("hotel hold"),
       o.validUntil ?? u32(LATEST + 2_000),
       vec(o.signers ?? [delegated(merchant)]),
-      o.policies ?? map([[addr(cfg.policyId), holdParams(o.amount ?? 200_0000000n, merchant, cfg.usdcSacId)]]),
+      o.policies ??
+        map([[addr(cfg.policyId), holdParams(o.amount ?? 200_0000000n, merchant, cfg.usdcSacId)]]),
+      ...(o.extraArg === true ? [u32(0)] : []),
     ],
     account,
     { signature: authPayload([0], [external(cfg.webauthnVerifier)]) },
   );
 }
 
-/** Merchant capture: usdc.transfer(account, merchant, amount) with the account entry signed by Delegated(merchant) on rule `ruleId`, plus the merchant's __check_auth entry. */
+export interface CaptureOptions {
+  readonly ruleIds?: number[];
+  readonly signer?: string;
+  readonly amount?: bigint;
+  readonly to?: string;
+  readonly signature?: xdr.ScVal;
+}
+
+/**
+ * Merchant capture: `usdc.transfer(account, merchant, amount)`; the account entry is signed by
+ * `Delegated(merchant)` on one rule (V2 credentials), plus the merchant's `__check_auth` entry.
+ */
 export function capture(
   cfg: RelayConfig,
   account: string,
   merchant: string,
-  o: { ruleIds?: number[]; signer?: string; amount?: bigint; to?: string } = {},
+  o: CaptureOptions = {},
 ): Call {
-  const c = invokeArgs(cfg.usdcSacId, "transfer", [addr(account), addr(o.to ?? merchant), i128(o.amount ?? 140_0000000n)]);
+  const c = invokeArgs(cfg.usdcSacId, "transfer", [
+    addr(account),
+    addr(o.to ?? merchant),
+    i128(o.amount ?? 140_0000000n),
+  ]);
   const accountEntry = entry(account, contractFn(c), {
-    signature: authPayload(o.ruleIds ?? [3], [delegated(o.signer ?? merchant)]),
+    signature: o.signature ?? authPayload(o.ruleIds ?? [3], [delegated(o.signer ?? merchant)]),
     v2: true,
   });
-  const checkAuth = invokeArgs(account, "__check_auth", [map([[sym("signature_payload"), xdr.ScVal.scvBytes(randomBytes(32))]])]);
+  const checkAuth = invokeArgs(account, "__check_auth", [
+    map([[sym("signature_payload"), xdr.ScVal.scvBytes(randomBytes(32))]]),
+  ]);
   return {
     func: xdr.HostFunction.hostFunctionTypeInvokeContract(c),
     auth: [accountEntry, entry(o.signer ?? merchant, contractFn(checkAuth))],
   };
 }
 
-export const executeTransfer = (cfg: RelayConfig, account: string, to: string, amount = 10_0000000n, token = cfg.usdcSacId, fn = "transfer") =>
-  invoke(account, "execute", [addr(token), sym(fn), vec([addr(account), addr(to), i128(amount)])], account);
+export function executeTransfer(
+  cfg: RelayConfig,
+  account: string,
+  to: string,
+  o: { amount?: bigint; token?: string; fn?: string; from?: string } = {},
+): Call {
+  return invoke(
+    account,
+    "execute",
+    [
+      addr(o.token ?? cfg.usdcSacId),
+      sym(o.fn ?? "transfer"),
+      vec([addr(o.from ?? account), addr(to), i128(o.amount ?? 10_0000000n)]),
+    ],
+    account,
+  );
+}
 
-export const release = (cfg: RelayConfig, account: string, merchant: string, ruleId = 3) =>
+export const release = (cfg: RelayConfig, account: string, merchant: string, ruleId = 3): Call =>
   invoke(cfg.policyId, "release", [addr(account), u32(ruleId)], merchant);
 
-export const removeRule = (account: string, ruleId = 3) => invoke(account, "remove_context_rule", [u32(ruleId)], account);
+export const removeRule = (account: string, ruleId = 3): Call =>
+  invoke(account, "remove_context_rule", [u32(ruleId)], account);
 
-export const toBody = (c: Call) => ({ func: c.func.toXdr("base64"), auth: c.auth.map((a) => a.toXdr("base64")) });
+export const toBody = (c: Call): { func: string; auth: string[] } => ({
+  func: c.func.toXdr("base64"),
+  auth: c.auth.map((a) => a.toXdr("base64")),
+});
 
 // ------------------------------------------------------------------ fake network
 
 export interface FakeHold {
-  merchant: string;
-  token: string;
+  readonly merchant: string;
+  readonly token: string;
 }
 
+/** A scriptable {@link StellarNetwork}: set a field, then exercise the code under test. */
 export class FakeNetwork implements StellarNetwork {
   latest = LATEST;
+  latestFails = false;
   wasm = new Map<string, string>();
   guarded = new Map<string, string>();
   holds = new Map<string, FakeHold>();
+  /** Raw return value for every `read`, overriding the policy model. */
+  readOverride: xdr.ScVal | null = null;
   minResourceFee = "50000";
   simError: string | null = null;
+  simRestore = false;
   readFails = false;
   sendStatus: SendResult["status"] = "PENDING";
   pollStatus: PollResult["status"] = "SUCCESS";
   usdcBalance: string | null = null;
-  sent: (Transaction | FeeBumpTransaction)[] = [];
-  simulated: Transaction[] = [];
-  simModes: string[] = [];
+  readonly sent: (Transaction | FeeBumpTransaction)[] = [];
+  readonly simulated: Transaction[] = [];
+  readonly simModes: SimulationAuthMode[] = [];
   private seq = 100n;
   private readonly cfg: RelayConfig;
 
@@ -240,66 +338,102 @@ export class FakeNetwork implements StellarNetwork {
     return account;
   }
 
-  hold(account: string, ruleId: number, merchant: string, token = this.cfg.usdcSacId) {
-    this.holds.set(`${account}:${ruleId}`, { merchant, token });
+  hold(account: string, ruleId: number, merchant: string, token = this.cfg.usdcSacId): void {
+    this.holds.set(`${account}:${String(ruleId)}`, { merchant, token });
   }
 
-  async latestLedger() {
-    return this.latest;
+  latestLedger(): Promise<number> {
+    return this.latestFails ? Promise.reject(new Error("rpc down")) : Promise.resolve(this.latest);
   }
-  async getAccount(a: string) {
-    return new Account(a, (this.seq++).toString());
+
+  getAccount(a: string): Promise<Account> {
+    this.seq += 1n;
+    return Promise.resolve(new Account(a, this.seq.toString()));
   }
-  async simulate(tx: Transaction, mode: "enforce" | "record" = "enforce"): Promise<rpc.Api.SimulateTransactionResponse> {
+
+  simulate(
+    tx: Transaction,
+    mode: SimulationAuthMode,
+  ): Promise<rpc.Api.SimulateTransactionResponse> {
     this.simulated.push(tx);
     this.simModes.push(mode);
-    if (this.simError) {
-      return rpc.parseRawSimulation({ id: "1", latestLedger: this.latest, error: this.simError, events: [], _parsed: false } as never);
-    }
-    return rpc.parseRawSimulation({
+    const data = new SorobanDataBuilder()
+      .setResourceFee(BigInt(this.minResourceFee))
+      .build()
+      .toXdr("base64");
+    const base: rpc.Api.RawSimulateTransactionResponse = {
       id: "1",
       latestLedger: this.latest,
-      transactionData: new SorobanDataBuilder().setResourceFee(BigInt(this.minResourceFee)).build().toXdr("base64"),
-      minResourceFee: this.minResourceFee,
-      results: [{ auth: [], xdr: xdr.ScVal.scvVoid().toXdr("base64") }],
       events: [],
-      _parsed: false,
-    } as never);
+    };
+    const raw: rpc.Api.RawSimulateTransactionResponse =
+      this.simError !== null
+        ? { ...base, error: this.simError }
+        : {
+            ...base,
+            transactionData: data,
+            minResourceFee: this.minResourceFee,
+            results: [{ auth: [], xdr: xdr.ScVal.scvVoid().toXdr("base64") }],
+            ...(this.simRestore
+              ? { restorePreamble: { minResourceFee: "100", transactionData: data } }
+              : {}),
+          };
+    return Promise.resolve(rpc.parseRawSimulation(raw));
   }
-  async send(tx: Transaction | FeeBumpTransaction): Promise<SendResult> {
+
+  send(tx: Transaction | FeeBumpTransaction): Promise<SendResult> {
     this.sent.push(tx);
-    return { hash: Buffer.from(tx.hash()).toString("hex"), status: this.sendStatus };
+    return Promise.resolve({
+      hash: Buffer.from(tx.hash()).toString("hex"),
+      status: this.sendStatus,
+    });
   }
-  async poll(): Promise<PollResult> {
-    return { status: this.pollStatus };
+
+  poll(): Promise<PollResult> {
+    return Promise.resolve({ status: this.pollStatus });
   }
-  async contractWasmHash(c: string) {
-    return this.wasm.get(c) ?? null;
+
+  contractWasmHash(c: string): Promise<string | null> {
+    return Promise.resolve(this.wasm.get(c) ?? null);
   }
-  async read(_source: string, _contract: string, fn: string, args: xdr.ScVal[]): Promise<xdr.ScVal> {
-    if (this.readFails) throw new Error("rpc down");
-    const account = Address.fromScVal(args[0]!).toString();
+
+  read(_source: string, _contract: string, fn: string, args: xdr.ScVal[]): Promise<xdr.ScVal> {
+    if (this.readFails) return Promise.reject(new Error("rpc down"));
+    if (this.readOverride !== null) return Promise.resolve(this.readOverride);
+    const [accountArg, ruleArg] = args;
+    if (accountArg === undefined) return Promise.reject(new Error("no account"));
+    const account = Address.fromScVal(accountArg).toString();
     if (fn === "guarded_token") {
       const t = this.guarded.get(account);
-      return t ? addr(t) : xdr.ScVal.scvVoid();
+      return Promise.resolve(t === undefined ? xdr.ScVal.scvVoid() : addr(t));
     }
     if (fn === "get_hold") {
-      const id = args[1]!.type === "scvU32" ? args[1]!.u32 : -1;
-      const h = this.holds.get(`${account}:${id}`);
-      if (!h) return xdr.ScVal.scvVoid();
-      return map([
-        [sym("authorized"), i128(200n)],
-        [sym("captured"), i128(0n)],
-        [sym("merchant"), addr(h.merchant)],
-        [sym("released"), xdr.ScVal.scvBool(false)],
-        [sym("rule_id"), u32(id)],
-        [sym("token"), addr(h.token)],
-        [sym("valid_until"), u32(this.latest + 100)],
-      ]);
+      const id = ruleArg?.type === "scvU32" ? ruleArg.u32 : -1;
+      const h = this.holds.get(`${account}:${String(id)}`);
+      if (h === undefined) return Promise.resolve(xdr.ScVal.scvVoid());
+      return Promise.resolve(
+        map([
+          [sym("authorized"), i128(200n)],
+          [sym("captured"), i128(0n)],
+          [sym("merchant"), addr(h.merchant)],
+          [sym("released"), xdr.ScVal.scvBool(false)],
+          [sym("rule_id"), u32(id)],
+          [sym("token"), addr(h.token)],
+          [sym("valid_until"), u32(this.latest + 100)],
+        ]),
+      );
     }
-    throw new Error(`unexpected read ${fn}`);
+    return Promise.reject(new Error(`unexpected read ${fn}`));
   }
-  async classicBalance(_a: string, _asset: Asset) {
-    return this.usdcBalance;
+
+  classicBalance(): Promise<string | null> {
+    return Promise.resolve(this.usdcBalance);
+  }
+}
+
+/** A rate-limit store whose storage is broken (to prove the handler's last-resort catch). */
+export class BrokenRateLimitStore extends MemoryRateLimitStore {
+  override hit(): Promise<RateLimitResult> {
+    return Promise.reject(new Error("storage down"));
   }
 }

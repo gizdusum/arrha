@@ -3,86 +3,119 @@
  * the core can be unit tested with a fake.
  */
 import {
-  Account,
   Address,
-  Asset,
   Horizon,
   Operation,
   TransactionBuilder,
   rpc,
   xdr,
+  type Account,
+  type Asset,
   type FeeBumpTransaction,
   type Transaction,
 } from "@stellar/stellar-sdk";
 import { hex } from "./xdr.ts";
 
+/** Result of submitting a transaction. */
 export interface SendResult {
-  hash: string;
-  status: "PENDING" | "DUPLICATE" | "TRY_AGAIN_LATER" | "ERROR";
-  error?: string;
+  readonly hash: string;
+  readonly status: "PENDING" | "DUPLICATE" | "TRY_AGAIN_LATER" | "ERROR";
+  /** Result code name when `status` is `ERROR` (e.g. `txInsufficientBalance`). */
+  readonly error?: string;
 }
 
+/** Final state of a submitted transaction. */
 export interface PollResult {
-  status: "SUCCESS" | "FAILED" | "NOT_FOUND";
-  ledger?: number;
+  readonly status: "SUCCESS" | "FAILED" | "NOT_FOUND";
 }
 
+/** How simulation treats auth entries. */
+export type SimulationAuthMode = "enforce" | "record";
+
+/** Stellar access used by the relay and faucet. */
 export interface StellarNetwork {
   latestLedger(): Promise<number>;
   getAccount(address: string): Promise<Account>;
   /**
-   * Simulate. "enforce" (default) requires the attached auth entries to be valid
-   * as they are (relay); "record" lets the sponsor's own source-account auth be
-   * recorded (faucet transfer from the sponsor).
+   * Simulate. `enforce` requires the attached auth entries to be valid as they are (relay);
+   * `record` lets the sponsor's own source-account auth be recorded (faucet transfer).
    */
-  simulate(tx: Transaction, mode?: "enforce" | "record"): Promise<rpc.Api.SimulateTransactionResponse>;
+  simulate(tx: Transaction, mode: SimulationAuthMode): Promise<rpc.Api.SimulateTransactionResponse>;
   send(tx: Transaction | FeeBumpTransaction): Promise<SendResult>;
   poll(hash: string): Promise<PollResult>;
-  /** Hex wasm hash of a deployed contract, or null if it is not a wasm contract / not found. */
+  /** Hex wasm hash of a deployed contract, or null if it is not a wasm contract or not found. */
   contractWasmHash(contract: string): Promise<string | null>;
   /** Read-only contract call (simulation). Throws if the call fails. */
   read(source: string, contract: string, fn: string, args: xdr.ScVal[]): Promise<xdr.ScVal>;
-  /** Classic balance of an asset (string, 7 decimals) or null if no trustline. */
+  /** Classic balance of an asset (decimal string, 7 places) or null if there is no trustline. */
   classicBalance(account: string, asset: Asset): Promise<string | null>;
 }
 
+/** Poll for up to ~30 s, once a second. */
+const POLL_ATTEMPTS = 30;
+const POLL_INTERVAL_MS = 1_000;
+
+/**
+ * Soroban RPC + Horizon implementation.
+ *
+ * @example
+ * ```ts
+ * const network = new RpcNetwork(config.rpcUrl, config.horizonUrl, config.networkPassphrase);
+ * await network.latestLedger(); // 1234567
+ * ```
+ */
 export class RpcNetwork implements StellarNetwork {
   readonly server: rpc.Server;
   readonly horizon: Horizon.Server;
   private readonly passphrase: string;
 
+  /**
+   * @example
+   * ```ts
+   * new RpcNetwork("https://soroban-testnet.stellar.org", "https://horizon-testnet.stellar.org", Networks.TESTNET);
+   * ```
+   */
   constructor(rpcUrl: string, horizonUrl: string, passphrase: string) {
     this.server = new rpc.Server(rpcUrl);
     this.horizon = new Horizon.Server(horizonUrl);
     this.passphrase = passphrase;
   }
 
-  async latestLedger() {
+  /** @example `await network.latestLedger()` */
+  async latestLedger(): Promise<number> {
     return (await this.server.getLatestLedger()).sequence;
   }
 
-  getAccount(address: string) {
+  /** @example `await network.getAccount(sponsor.publicKey())` */
+  getAccount(address: string): Promise<Account> {
     return this.server.getAccount(address);
   }
 
-  simulate(tx: Transaction, mode: "enforce" | "record" = "enforce") {
+  /** @example `await network.simulate(tx, "enforce")` */
+  simulate(
+    tx: Transaction,
+    mode: SimulationAuthMode,
+  ): Promise<rpc.Api.SimulateTransactionResponse> {
     return this.server.simulateTransaction(tx, undefined, mode);
   }
 
+  /** @example `const { hash, status } = await network.send(signedTx)` */
   async send(tx: Transaction | FeeBumpTransaction): Promise<SendResult> {
     const r = await this.server.sendTransaction(tx);
-    return {
-      hash: r.hash,
-      status: r.status,
-      ...(r.status === "ERROR" && r.errorResult ? { error: r.errorResult.result.type } : {}),
-    };
+    const error = r.status === "ERROR" ? r.errorResult?.result.type : undefined;
+    return { hash: r.hash, status: r.status, ...(error === undefined ? {} : { error }) };
   }
 
+  /** @example `(await network.poll(hash)).status // "SUCCESS"` */
   async poll(hash: string): Promise<PollResult> {
-    const r = await this.server.pollTransaction(hash, { attempts: 30, sleepStrategy: () => 1000 });
-    return { status: r.status, ...("ledger" in r && r.ledger ? { ledger: r.ledger } : {}) };
+    const r = await this.server.pollTransaction(hash, {
+      attempts: POLL_ATTEMPTS,
+      sleepStrategy: () => POLL_INTERVAL_MS,
+    });
+    return { status: r.status };
   }
 
+  /** @example `await network.contractWasmHash("C…") // "c514d35e…" or null` */
   async contractWasmHash(contract: string): Promise<string | null> {
     const key = xdr.LedgerKey.contractData(
       new xdr.LedgerKeyContractData({
@@ -91,16 +124,15 @@ export class RpcNetwork implements StellarNetwork {
         durability: xdr.ContractDataDurability.persistent,
       }),
     );
-    const res = await this.server.getLedgerEntries(key);
-    const entry = res.entries[0];
-    if (!entry) return null;
-    if (entry.val.type !== "contractData") return null;
+    const [entry] = (await this.server.getLedgerEntries(key)).entries;
+    if (entry?.val.type !== "contractData") return null;
     const val = entry.val.contractData.val;
     if (val.type !== "scvContractInstance") return null;
     const exe = val.instance.executable;
     return exe.type === "contractExecutableWasm" ? hex(exe.wasmHash) : null;
   }
 
+  /** @example `await network.read(sponsor.publicKey(), policyId, "held_total", [account])` */
   async read(source: string, contract: string, fn: string, args: xdr.ScVal[]): Promise<xdr.ScVal> {
     const acc = await this.getAccount(source);
     const tx = new TransactionBuilder(acc, { fee: "100", networkPassphrase: this.passphrase })
@@ -109,19 +141,23 @@ export class RpcNetwork implements StellarNetwork {
       .build();
     const sim = await this.server.simulateTransaction(tx);
     if (rpc.Api.isSimulationError(sim)) throw new Error(sim.error);
-    if (!sim.result) throw new Error("no simulation result");
+    if (!rpc.Api.isSimulationSuccess(sim) || sim.result === undefined)
+      throw new Error("no simulation result");
     return sim.result.retval;
   }
 
+  /** @example `await network.classicBalance(sponsor.publicKey(), usdc) // "200.0000000"` */
   async classicBalance(account: string, asset: Asset): Promise<string | null> {
     const acc = await this.horizon.loadAccount(account);
-    const b = acc.balances.find(
-      (x) =>
-        "asset_code" in x &&
-        x.asset_code === asset.getCode() &&
-        "asset_issuer" in x &&
-        x.asset_issuer === asset.getIssuer(),
-    );
-    return b ? b.balance : null;
+    for (const b of acc.balances) {
+      if (
+        (b.asset_type === "credit_alphanum4" || b.asset_type === "credit_alphanum12") &&
+        b.asset_code === asset.getCode() &&
+        b.asset_issuer === asset.getIssuer()
+      ) {
+        return b.balance;
+      }
+    }
+    return null;
   }
 }

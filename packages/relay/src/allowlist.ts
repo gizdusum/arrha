@@ -1,14 +1,17 @@
 /**
  * Fail-closed allowlist for the fee sponsor. Pure: no network, no clock.
  *
- * Input is a HostFunction plus its auth entries (base64). The sponsor pays only
- * for these Arrha calls; everything else is denied:
- *   createWallet      createContractV2(kit account wasm, [one passkey signer], {policy: Guard{usdc}})
- *   addHold           account.add_context_rule(CallContract(usdc), name, until, [Delegated(m)], {policy: Hold{…}})
- *   capture           usdc.transfer(account, merchant, amount) signed by Delegated(merchant) on one rule
- *   execute           account.execute(usdc, "transfer", [account, to, amount])
- *   release           policy.release(account, rule_id)
- *   removeRule        account.remove_context_rule(rule_id)
+ * Input is a `HostFunction` plus its auth entries. The sponsor pays only for these
+ * Arrha calls; anything not matched below is denied:
+ *
+ * | Action         | Call                                                                                 |
+ * |----------------|--------------------------------------------------------------------------------------|
+ * | `createWallet` | `createContractV2(kit wasm, [one passkey], {ArrhaPolicy: Guard{usdc}})`              |
+ * | `addHold`      | `account.add_context_rule(CallContract(usdc), name, until, [Delegated(m)], {ArrhaPolicy: Hold{…}})` |
+ * | `capture`      | `usdc.transfer(account, m, amount)` signed by `Delegated(m)` on one rule             |
+ * | `execute`      | `account.execute(usdc, "transfer", [account, to, amount])`                            |
+ * | `release`      | `policy.release(account, rule_id)` signed by the merchant                             |
+ * | `removeRule`   | `account.remove_context_rule(rule_id)`                                                |
  *
  * Checks that need chain state (is this an Arrha wallet, does the hold exist and
  * belong to this merchant) are returned as `checks` for the pipeline to run.
@@ -16,6 +19,7 @@
 import { StrKey, hash, xdr } from "@stellar/stellar-sdk";
 import { z } from "zod";
 import type { RelayConfig } from "./config.ts";
+import { deny, type Denied } from "./errors.ts";
 import {
   addressCredentials,
   asAddress,
@@ -29,125 +33,151 @@ import {
   asSymbolMap,
   asU32,
   asVec,
+  hasExactKeys,
   hex,
   isB64,
-  hasExactKeys,
   sameXdr,
   scAddressToString,
 } from "./xdr.ts";
 
-export type DenyCode =
-  | "INVALID_PARAMS"
-  | "INVALID_XDR"
-  | "UNAUTHORIZED"
-  | "INVALID_AUTH"
-  | "FEE_LIMIT_EXCEEDED"
-  | "RATE_LIMITED"
-  | "SIMULATION_FAILED"
-  | "ONCHAIN_FAILED"
-  | "UNAVAILABLE";
-
+/** The calls the sponsor pays for. */
 export type Action = "createWallet" | "addHold" | "capture" | "execute" | "release" | "removeRule";
 
+/** A fact about chain state the pipeline must confirm before paying. */
 export type ChainCheck =
-  /** Account runs the kit wasm and is guarded by the Arrha policy for USDC. */
-  | { kind: "arrhaWallet"; account: string }
-  /** policy.get_hold(account, ruleId) exists, is for USDC, and its merchant is one of `merchants`. */
-  | { kind: "hold"; account: string; ruleId: number; merchants: string[] };
+  /** The account runs the kit wasm and the Arrha policy guards USDC for it. */
+  | { readonly kind: "arrhaWallet"; readonly account: string }
+  /** `policy.get_hold(account, ruleId)` exists, is in USDC, and its merchant is one of `merchants`. */
+  | {
+      readonly kind: "hold";
+      readonly account: string;
+      readonly ruleId: number;
+      readonly merchants: readonly string[];
+    };
 
+/** A host function and its auth entries, decoded from base64. */
+export interface DecodedCall {
+  readonly ok: true;
+  readonly func: xdr.HostFunction;
+  readonly auth: readonly xdr.SorobanAuthorizationEntry[];
+}
+
+/** An allowlisted call, with the chain checks still to run. */
 export interface Allowed {
-  ok: true;
-  action: Action;
+  readonly ok: true;
+  readonly action: Action;
   /** The smart account the call is about (rate-limit key). */
-  account: string;
-  func: xdr.HostFunction;
-  auth: xdr.SorobanAuthorizationEntry[];
-  checks: ChainCheck[];
+  readonly account: string;
+  readonly func: xdr.HostFunction;
+  readonly auth: readonly xdr.SorobanAuthorizationEntry[];
+  readonly checks: readonly ChainCheck[];
 }
-export interface Denied {
-  ok: false;
-  code: DenyCode;
-  reason: string;
-}
+
+/** Outcome of {@link checkRelayCall}. */
 export type Decision = Allowed | Denied;
 
-export const deny = (code: DenyCode, reason: string): Denied => ({ ok: false, code, reason });
-
+/** At most: the wallet's entry, a signer's `__check_auth` entry, and slack for a second signer. */
 export const MAX_AUTH_ENTRIES = 4;
-const MAX_B64 = 64 * 1024;
-const b64 = z.string().min(4).max(MAX_B64);
+const MAX_B64_CHARS = 64 * 1024;
+const MAX_RULE_NAME = 64;
+const b64 = z.string().min(4).max(MAX_B64_CHARS);
 
+/** Request body: smart-account-kit's `RelayerClient.send` (`{func, auth}`) or `sendXdr` (`{xdr}`). */
 export const RelayBodySchema = z.union([
-  z.object({ func: b64, auth: z.array(b64).max(MAX_AUTH_ENTRIES) }).strict(),
-  z.object({ xdr: b64 }).strict(),
+  z.strictObject({ func: b64, auth: z.array(b64).max(MAX_AUTH_ENTRIES) }),
+  z.strictObject({ xdr: b64 }),
 ]);
-export type RelayBody = z.infer<typeof RelayBodySchema>;
 
-export interface Decoded {
-  func: xdr.HostFunction;
-  auth: xdr.SorobanAuthorizationEntry[];
-}
-
-/** Decode `{func, auth}` (preferred, what smart-account-kit sends) or `{xdr}` (a transaction envelope). */
-export function decodeRelayBody(body: unknown): Decoded | Denied {
+/**
+ * Decode a relay request body. `{func, auth}` is preferred (what smart-account-kit
+ * sends); `{xdr}` is a transaction envelope whose single `invokeHostFunction` is used.
+ *
+ * @example
+ * ```ts
+ * const call = decodeRelayBody(await req.json());
+ * if (!call.ok) return call.reason; // e.g. "BODY_INVALID", "XDR_INVALID"
+ * call.func.type;                    // "hostFunctionTypeInvokeContract"
+ * ```
+ */
+export function decodeRelayBody(body: unknown): DecodedCall | Denied {
   const parsed = RelayBodySchema.safeParse(body);
-  if (!parsed.success) return deny("INVALID_PARAMS", "expected {func, auth[]} or {xdr} as base64");
+  if (!parsed.success) return deny("BODY_INVALID");
+  const data = parsed.data;
   try {
-    if ("func" in parsed.data) {
-      const all = [parsed.data.func, ...parsed.data.auth];
-      if (!all.every(isB64)) return deny("INVALID_XDR", "not base64");
+    if ("func" in data) {
+      if (![data.func, ...data.auth].every(isB64)) return deny("XDR_INVALID");
       return {
-        func: xdr.HostFunction.fromXdr(parsed.data.func, "base64"),
-        auth: parsed.data.auth.map((a) => xdr.SorobanAuthorizationEntry.fromXdr(a, "base64")),
+        ok: true,
+        func: xdr.HostFunction.fromXdr(data.func, "base64"),
+        auth: data.auth.map((a) => xdr.SorobanAuthorizationEntry.fromXdr(a, "base64")),
       };
     }
-    if (!isB64(parsed.data.xdr)) return deny("INVALID_XDR", "not base64");
-    const env = xdr.TransactionEnvelope.fromXdr(parsed.data.xdr, "base64");
+    if (!isB64(data.xdr)) return deny("XDR_INVALID");
+    const env = xdr.TransactionEnvelope.fromXdr(data.xdr, "base64");
     let tx: xdr.Transaction;
     if (env.type === "envelopeTypeTx") tx = env.v1.tx;
     else if (env.type === "envelopeTypeTxFeeBump") tx = env.feeBump.tx.innerTx.v1.tx;
-    else return deny("INVALID_XDR", "unsupported envelope type");
-    const ops = tx.operations;
-    if (ops.length !== 1) return deny("UNAUTHORIZED", "exactly one operation is allowed");
-    const body0 = ops[0]!.body;
-    if (body0.type !== "invokeHostFunction") return deny("UNAUTHORIZED", "only invokeHostFunction is allowed");
-    const ihf = body0.invokeHostFunctionOp;
-    return { func: ihf.hostFunction, auth: ihf.auth };
+    else return deny("ENVELOPE_UNSUPPORTED");
+    const [op, ...rest] = tx.operations;
+    if (op === undefined || rest.length > 0) return deny("OPERATION_COUNT");
+    if (op.body.type !== "invokeHostFunction") return deny("OPERATION_NOT_INVOKE");
+    const ihf = op.body.invokeHostFunctionOp;
+    return { ok: true, func: ihf.hostFunction, auth: ihf.auth };
   } catch {
-    return deny("INVALID_XDR", "could not decode XDR");
+    return deny("XDR_INVALID");
   }
 }
 
+/** Live facts the pure check needs. */
 export interface CheckContext {
-  latestLedger: number;
-  sponsor: string;
+  readonly latestLedger: number;
+  /** The sponsor's G-address; it may never appear in an auth entry. */
+  readonly sponsor: string;
 }
 
 interface EntryInfo {
-  entry: xdr.SorobanAuthorizationEntry;
-  address: string;
-  creds: xdr.SorobanAddressCredentials;
+  readonly entry: xdr.SorobanAuthorizationEntry;
+  readonly address: string;
+  readonly creds: xdr.SorobanAddressCredentials;
 }
+
+interface Match {
+  readonly ok: true;
+  readonly action: Action;
+  readonly account: string;
+  readonly checks: readonly ChainCheck[];
+}
+
+const match = (action: Action, account: string, checks: readonly ChainCheck[]): Match => ({
+  ok: true,
+  action,
+  account,
+  checks,
+});
 
 /** Generic auth rules: address credentials only, never the sponsor, bounded expiry. */
 function checkAuthEntries(
-  auth: xdr.SorobanAuthorizationEntry[],
+  auth: readonly xdr.SorobanAuthorizationEntry[],
   cfg: RelayConfig,
   ctx: CheckContext,
 ): EntryInfo[] | Denied {
-  if (auth.length > MAX_AUTH_ENTRIES) return deny("UNAUTHORIZED", "too many auth entries");
+  if (auth.length > MAX_AUTH_ENTRIES) return deny("AUTH_TOO_MANY");
   const out: EntryInfo[] = [];
   for (const entry of auth) {
     const creds = addressCredentials(entry.credentials);
-    if (!creds) return deny("UNAUTHORIZED", "only address credentials are sponsored (no source-account auth)");
+    if (!creds) return deny("AUTH_SOURCE_ACCOUNT");
+    // Only accounts (G…) and contracts (C…) can sign; muxed, pool or balance addresses never should.
     const address = scAddressToString(creds.address);
-    if (!address) return deny("UNAUTHORIZED", "unsupported auth address");
-    if (address === ctx.sponsor) return deny("UNAUTHORIZED", "auth entry for the sponsor account");
-    const exp = creds.signatureExpirationLedger;
-    if (exp <= ctx.latestLedger) return deny("INVALID_AUTH", "auth entry signature has expired");
-    if (exp > ctx.latestLedger + cfg.maxAuthLedgers) {
-      return deny("INVALID_AUTH", `auth entry valid for more than ${cfg.maxAuthLedgers} ledgers`);
+    if (
+      address === null ||
+      !(StrKey.isValidEd25519PublicKey(address) || StrKey.isValidContract(address))
+    ) {
+      return deny("AUTH_ADDRESS_UNSUPPORTED");
     }
+    if (address === ctx.sponsor) return deny("AUTH_FOR_SPONSOR");
+    const exp = creds.signatureExpirationLedger;
+    if (exp <= ctx.latestLedger) return deny("AUTH_EXPIRED");
+    if (exp > ctx.latestLedger + cfg.maxAuthLedgers) return deny("AUTH_TOO_LONG");
     out.push({ entry, address, creds });
   }
   return out;
@@ -158,295 +188,319 @@ function rootContractFn(e: xdr.SorobanAuthorizationEntry): xdr.InvokeContractArg
   return f.type === "sorobanAuthorizedFunctionTypeContractFn" ? f.contractFn : null;
 }
 
-/** Entry authorizes exactly the top-level call. */
+/** The entry authorizes exactly the top-level call. */
 function rootIsCall(e: xdr.SorobanAuthorizationEntry, call: xdr.InvokeContractArgs): boolean {
   const fn = rootContractFn(e);
   return fn !== null && sameXdr(fn, call);
 }
 
-/** Entry is a signer's authorization of `account.__check_auth(...)` (Delegated signers). */
+/** The entry is a signer authorizing `account.__check_auth(…)` (Delegated signers) and nothing else. */
 function rootIsCheckAuthOn(e: xdr.SorobanAuthorizationEntry, account: string): boolean {
   const fn = rootContractFn(e);
   return (
-    fn !== null &&
-    fn.functionName.toString() === "__check_auth" &&
+    fn?.functionName.toString() === "__check_auth" &&
     scAddressToString(fn.contractAddress) === account &&
     e.rootInvocation.subInvocations.length === 0
   );
 }
 
-/** Every entry must be either the call itself or a signer entry for `account.__check_auth`. */
-function entriesMatchCall(
-  entries: EntryInfo[],
+/** Every entry is either the call itself or a signer entry for one of `checkAuthAccounts`. */
+function entriesOnlyFor(
+  entries: readonly EntryInfo[],
   call: xdr.InvokeContractArgs,
-  account: string,
+  checkAuthAccounts: readonly string[],
 ): Denied | null {
-  for (const { entry } of entries) {
-    if (!rootIsCall(entry, call) && !rootIsCheckAuthOn(entry, account)) {
-      return deny("UNAUTHORIZED", "auth entry does not authorize this call");
-    }
-  }
-  return null;
+  const ok = entries.every(
+    ({ entry }) =>
+      rootIsCall(entry, call) || checkAuthAccounts.some((a) => rootIsCheckAuthOn(entry, a)),
+  );
+  return ok ? null : deny("AUTH_NOT_FOR_CALL");
 }
 
-function requireAccountEntry(entries: EntryInfo[], account: string, call: xdr.InvokeContractArgs): EntryInfo | Denied {
-  const e = entries.find((x) => x.address === account && rootIsCall(x.entry, call));
-  return e ?? deny("UNAUTHORIZED", "missing the smart account's auth entry");
+function accountEntry(
+  entries: readonly EntryInfo[],
+  account: string,
+  call: xdr.InvokeContractArgs,
+): EntryInfo | null {
+  return entries.find((x) => x.address === account && rootIsCall(x.entry, call)) ?? null;
 }
 
-const delegatedOf = (v: xdr.ScVal | undefined): string | null => {
+function delegatedOf(v: xdr.ScVal | undefined): string | null {
   const t = asEnumTuple(v);
-  if (!t || t[0] !== "Delegated" || t[1].length !== 1) return null;
+  if (t?.[0] !== "Delegated" || t[1].length !== 1) return null;
   return asAddress(t[1][0]);
-};
+}
 
-/** Install params `Hold{amount, merchant, token}` / `Guard{token}`. */
-function installParams(v: xdr.ScVal | undefined): ["Hold" | "Guard", Map<string, xdr.ScVal>] | null {
+/** Install params `Hold{amount, merchant, token}` / `Guard{token}` as a symbol map. */
+function installParams(v: xdr.ScVal, want: "Hold" | "Guard"): Map<string, xdr.ScVal> | null {
   const t = asEnumTuple(v);
-  if (!t || (t[0] !== "Hold" && t[0] !== "Guard") || t[1].length !== 1) return null;
-  const m = asSymbolMap(t[1][0]);
-  return m ? [t[0], m] : null;
+  if (t?.[0] !== want || t[1].length !== 1) return null;
+  return asSymbolMap(t[1][0]);
 }
 
-/** Policies map must be exactly `{cfg.policyId: <variant>{...}}`. */
-function onlyArrhaPolicy(v: xdr.ScVal | undefined, cfg: RelayConfig, want: "Hold" | "Guard") {
+/** The policies map must be exactly `{cfg.policyId: want{…}}`; returns the params. */
+function onlyArrhaPolicy(
+  v: xdr.ScVal | undefined,
+  cfg: RelayConfig,
+  want: "Hold" | "Guard",
+): Map<string, xdr.ScVal> | Denied {
   const entries = asMapEntries(v);
-  if (!entries) return deny("UNAUTHORIZED", "policies must be a map");
-  if (entries.length !== 1) return deny("UNAUTHORIZED", "exactly one policy (the Arrha policy) is allowed");
-  const [e] = entries;
-  if (asAddress(e!.key) !== cfg.policyId) return deny("UNAUTHORIZED", "policy is not the Arrha policy");
-  const p = installParams(e!.val);
-  if (!p || p[0] !== want) return deny("UNAUTHORIZED", `policy params must be ${want}`);
-  return p[1];
+  if (!entries) return deny("ARGS_INVALID");
+  const [only, ...rest] = entries;
+  if (only === undefined || rest.length > 0) return deny("POLICY_COUNT");
+  if (asAddress(only.key) !== cfg.policyId) return deny("POLICY_NOT_ARRHA");
+  return installParams(only.val, want) ?? deny("POLICY_PARAMS");
 }
+
+const positive = (n: bigint | null): boolean => n !== null && n > 0n;
 
 // ------------------------------------------------------------------ actions
 
 function checkCreateWallet(
   func: xdr.HostFunctionCreateContractV2,
-  entries: EntryInfo[],
+  entries: readonly EntryInfo[],
   cfg: RelayConfig,
-): Decision {
+): Match | Denied {
   const args = func.createContractV2;
   const preimage = args.contractIdPreimage;
-  if (preimage.type !== "contractIdPreimageFromAddress") {
-    return deny("UNAUTHORIZED", "wallet must be deployed from an address");
-  }
-  if (scAddressToString(preimage.fromAddress.address) !== cfg.deployer) return deny("UNAUTHORIZED", "unexpected deployer");
+  if (preimage.type !== "contractIdPreimageFromAddress") return deny("WALLET_DEPLOYER");
+  if (scAddressToString(preimage.fromAddress.address) !== cfg.deployer)
+    return deny("WALLET_DEPLOYER");
   const exe = args.executable;
-  if (exe.type !== "contractExecutableWasm") return deny("UNAUTHORIZED", "not a wasm contract");
-  if (hex(exe.wasmHash) !== cfg.accountWasmHash) return deny("UNAUTHORIZED", "wrong account wasm hash");
-
-  const ctor = args.constructorArgs;
-  if (ctor.length !== 2) return deny("UNAUTHORIZED", "unexpected constructor arguments");
-  const signers = asVec(ctor[0]);
-  if (!signers || signers.length !== 1) return deny("UNAUTHORIZED", "wallet must have exactly one passkey signer");
-  const signer = asEnumTuple(signers[0]);
-  if (
-    !signer ||
-    signer[0] !== "External" ||
-    signer[1].length !== 2 ||
-    asAddress(signer[1][0]) !== cfg.webauthnVerifier ||
-    !asBytes(signer[1][1])
-  ) {
-    return deny("UNAUTHORIZED", "signer must be a passkey on the WebAuthn verifier");
+  if (exe.type !== "contractExecutableWasm" || hex(exe.wasmHash) !== cfg.accountWasmHash) {
+    return deny("WALLET_WASM");
   }
-  const guard = onlyArrhaPolicy(ctor[1], cfg, "Guard");
+
+  const [signersArg, policiesArg, ...extra] = args.constructorArgs;
+  if (extra.length > 0) return deny("ARGS_INVALID");
+  const [signer, ...moreSigners] = asVec(signersArg) ?? [];
+  if (signer === undefined || moreSigners.length > 0) return deny("WALLET_SIGNER");
+  const passkey = asEnumTuple(signer);
+  const [verifier, keyData, ...more] = passkey?.[1] ?? [];
+  if (
+    passkey?.[0] !== "External" ||
+    more.length > 0 ||
+    asAddress(verifier) !== cfg.webauthnVerifier ||
+    asBytes(keyData) === null
+  ) {
+    return deny("WALLET_SIGNER");
+  }
+  const guard = onlyArrhaPolicy(policiesArg, cfg, "Guard");
   if (!(guard instanceof Map)) return guard;
   if (!hasExactKeys(guard, ["token"]) || asAddress(guard.get("token")) !== cfg.usdcSacId) {
-    return deny("UNAUTHORIZED", "guard must protect the configured USDC");
+    return deny("GUARD_TOKEN");
   }
 
-  if (entries.length !== 1 || entries[0]!.address !== cfg.deployer) {
-    return deny("UNAUTHORIZED", "wallet creation needs exactly the deployer's auth entry");
-  }
-  const root = entries[0]!.entry.rootInvocation;
+  const [deployerEntry, ...otherEntries] = entries;
+  if (deployerEntry?.address !== cfg.deployer || otherEntries.length > 0)
+    return deny("WALLET_DEPLOYER_AUTH");
+  const root = deployerEntry.entry.rootInvocation;
   const rf = root.function;
   if (
     rf.type !== "sorobanAuthorizedFunctionTypeCreateContractV2HostFn" ||
     !sameXdr(rf.createContractV2HostFn, args) ||
-    root.subInvocations.length !== 0
+    root.subInvocations.length > 0
   ) {
-    return deny("UNAUTHORIZED", "deployer auth entry does not match the deployment");
+    return deny("WALLET_DEPLOYER_AUTH");
   }
-  return {
-    ok: true,
-    action: "createWallet",
-    account: walletAddress(preimage, cfg.networkPassphrase),
-    func,
-    auth: entries.map((e) => e.entry),
-    checks: [],
-  };
+  return match("createWallet", walletAddress(preimage, cfg.networkPassphrase), []);
 }
 
-/** The C-address a createContract will produce. */
+/**
+ * The `C…` address a `createContract` from this preimage will produce on this network.
+ *
+ * @example
+ * ```ts
+ * walletAddress(func.createContractV2.contractIdPreimage, Networks.TESTNET); // "C…"
+ * ```
+ */
 export function walletAddress(preimage: xdr.ContractIdPreimage, passphrase: string): string {
   const id = xdr.HashIdPreimage.envelopeTypeContractId(
-    new xdr.HashIdPreimageContractId({ networkId: hash(Buffer.from(passphrase)), contractIdPreimage: preimage }),
+    new xdr.HashIdPreimageContractId({
+      networkId: hash(Buffer.from(passphrase)),
+      contractIdPreimage: preimage,
+    }),
   );
   return StrKey.encodeContract(hash(Buffer.from(id.toXdr())));
+}
+
+function checkAddHold(
+  account: string,
+  args: readonly xdr.ScVal[],
+  cfg: RelayConfig,
+  ctx: CheckContext,
+): Denied | null {
+  const [ctxType, name, validUntil, signers, policies, ...extra] = args;
+  if (policies === undefined || extra.length > 0) return deny("ARGS_INVALID");
+  const t = asEnumTuple(ctxType);
+  if (t?.[0] !== "CallContract" || t[1].length !== 1 || asAddress(t[1][0]) !== cfg.usdcSacId) {
+    return deny("RULE_CONTEXT");
+  }
+  const n = asString(name);
+  if (n === null || n.length > MAX_RULE_NAME) return deny("RULE_NAME");
+  const until = asU32(validUntil);
+  if (until === null) return deny("RULE_EXPIRY_MISSING");
+  if (until <= ctx.latestLedger || until > ctx.latestLedger + cfg.maxHoldLedgers)
+    return deny("RULE_EXPIRY_RANGE");
+  const [signer, ...moreSigners] = asVec(signers) ?? [];
+  const merchant = moreSigners.length === 0 ? delegatedOf(signer) : null;
+  if (merchant === null || merchant === account) return deny("RULE_SIGNER");
+  const hold = onlyArrhaPolicy(policies, cfg, "Hold");
+  if (!(hold instanceof Map)) return hold;
+  if (!hasExactKeys(hold, ["amount", "merchant", "token"])) return deny("POLICY_PARAMS");
+  if (!positive(asI128(hold.get("amount")))) return deny("AMOUNT_NOT_POSITIVE");
+  if (asAddress(hold.get("merchant")) !== merchant) return deny("HOLD_MERCHANT_MISMATCH");
+  if (asAddress(hold.get("token")) !== cfg.usdcSacId) return deny("HOLD_TOKEN");
+  return null;
+}
+
+function checkExecute(
+  account: string,
+  args: readonly xdr.ScVal[],
+  cfg: RelayConfig,
+): Denied | null {
+  const [target, fn, inner, ...extra] = args;
+  if (inner === undefined || extra.length > 0) return deny("ARGS_INVALID");
+  if (asAddress(target) !== cfg.usdcSacId || asSymbol(fn) !== "transfer")
+    return deny("EXECUTE_TARGET");
+  const [from, to, amount, ...more] = asVec(inner) ?? [];
+  if (amount === undefined || more.length > 0) return deny("ARGS_INVALID");
+  if (asAddress(from) !== account) return deny("TRANSFER_FROM");
+  const recipient = asAddress(to);
+  if (recipient === null || recipient === account) return deny("TRANSFER_RECIPIENT");
+  if (!positive(asI128(amount))) return deny("AMOUNT_NOT_POSITIVE");
+  return null;
 }
 
 function checkAccountCall(
   call: xdr.InvokeContractArgs,
   account: string,
-  fn: string,
-  args: xdr.ScVal[],
-  entries: EntryInfo[],
+  entries: readonly EntryInfo[],
   cfg: RelayConfig,
   ctx: CheckContext,
-): Decision {
+): Match | Denied {
+  const args = call.args;
   let action: Action;
-  if (fn === "add_context_rule") {
-    action = "addHold";
-    if (args.length !== 5) return deny("UNAUTHORIZED", "add_context_rule: wrong arity");
-    const [ctxType, name, validUntil, signers, policies] = args;
-    const t = asEnumTuple(ctxType);
-    if (!t || t[0] !== "CallContract" || t[1].length !== 1 || asAddress(t[1][0]) !== cfg.usdcSacId) {
-      return deny("UNAUTHORIZED", "hold rule must be CallContract(USDC)");
-    }
-    const n = asString(name);
-    if (n === null || n.length > 64) return deny("UNAUTHORIZED", "rule name must be a short string");
-    const until = asU32(validUntil);
-    if (until === null) return deny("UNAUTHORIZED", "hold rule must expire");
-    if (until <= ctx.latestLedger || until > ctx.latestLedger + cfg.maxHoldLedgers) {
-      return deny("UNAUTHORIZED", "hold expiry out of range");
-    }
-    const s = asVec(signers);
-    const merchant = s && s.length === 1 ? delegatedOf(s[0]) : null;
-    if (!merchant) return deny("UNAUTHORIZED", "hold rule must have exactly one Delegated merchant signer");
-    if (merchant === account) return deny("UNAUTHORIZED", "merchant cannot be the wallet itself");
-    const hold = onlyArrhaPolicy(policies, cfg, "Hold");
-    if (!(hold instanceof Map)) return hold;
-    if (!hasExactKeys(hold, ["amount", "merchant", "token"])) return deny("UNAUTHORIZED", "malformed Hold params");
-    const amount = asI128(hold.get("amount"));
-    if (amount === null || amount <= 0n) return deny("UNAUTHORIZED", "hold amount must be positive");
-    if (asAddress(hold.get("merchant")) !== merchant) return deny("UNAUTHORIZED", "Hold merchant must be the rule signer");
-    if (asAddress(hold.get("token")) !== cfg.usdcSacId) return deny("UNAUTHORIZED", "Hold token must be USDC");
-  } else if (fn === "execute") {
-    action = "execute";
-    if (args.length !== 3) return deny("UNAUTHORIZED", "execute: wrong arity");
-    if (asAddress(args[0]) !== cfg.usdcSacId) return deny("UNAUTHORIZED", "execute target must be USDC");
-    if (asSymbol(args[1]) !== "transfer") return deny("UNAUTHORIZED", "execute function must be transfer");
-    const inner = asVec(args[2]);
-    if (!inner || inner.length !== 3) return deny("UNAUTHORIZED", "transfer: wrong arity");
-    if (asAddress(inner[0]) !== account) return deny("UNAUTHORIZED", "transfer must be from the wallet");
-    const to = asAddress(inner[1]);
-    if (!to || to === account) return deny("UNAUTHORIZED", "invalid recipient");
-    const amount = asI128(inner[2]);
-    if (amount === null || amount <= 0n) return deny("UNAUTHORIZED", "amount must be positive");
-  } else if (fn === "remove_context_rule") {
-    action = "removeRule";
-    if (args.length !== 1 || asU32(args[0]) === null) return deny("UNAUTHORIZED", "remove_context_rule(u32)");
-  } else {
-    return deny("UNAUTHORIZED", `function ${fn} is not sponsored`);
+  let bad: Denied | null;
+  switch (call.functionName.toString()) {
+    case "add_context_rule":
+      action = "addHold";
+      bad = checkAddHold(account, args, cfg, ctx);
+      break;
+    case "execute":
+      action = "execute";
+      bad = checkExecute(account, args, cfg);
+      break;
+    case "remove_context_rule":
+      action = "removeRule";
+      bad = args.length === 1 && asU32(args[0]) !== null ? null : deny("ARGS_INVALID");
+      break;
+    default:
+      return deny("CONTRACT_UNKNOWN");
   }
-  const acct = requireAccountEntry(entries, account, call);
-  if ("ok" in acct) return acct;
-  const bad = entriesMatchCall(entries, call, account);
   if (bad) return bad;
-  return { ok: true, action, account, func: undefined as never, auth: [], checks: [{ kind: "arrhaWallet", account }] };
+  if (!accountEntry(entries, account, call)) return deny("AUTH_ACCOUNT_MISSING");
+  return (
+    entriesOnlyFor(entries, call, [account]) ??
+    match(action, account, [{ kind: "arrhaWallet", account }])
+  );
 }
 
-/** AuthPayload {context_rule_ids: [id], signers: {Delegated(m): bytes}} → [id, m]. */
-function delegatedRuleSignature(sig: xdr.ScVal): [number, string] | null {
+/** Smart-account `AuthPayload {context_rule_ids: [id], signers: {Delegated(m): sig}}` → `[id, m]`. */
+function delegatedRuleSignature(sig: xdr.ScVal): readonly [number, string] | null {
   const m = asSymbolMap(sig);
   if (!m || !hasExactKeys(m, ["context_rule_ids", "signers"])) return null;
-  const ids = asVec(m.get("context_rule_ids"));
-  if (!ids || ids.length !== 1) return null;
-  const id = asU32(ids[0]);
-  const signers = asMapEntries(m.get("signers"));
-  if (id === null || !signers || signers.length !== 1) return null;
-  const signer = delegatedOf(signers[0]!.key);
-  return signer ? [id, signer] : null;
+  const [id, ...moreIds] = asVec(m.get("context_rule_ids")) ?? [];
+  const [signer, ...moreSigners] = asMapEntries(m.get("signers")) ?? [];
+  const ruleId = asU32(id);
+  if (ruleId === null || moreIds.length > 0 || signer === undefined || moreSigners.length > 0)
+    return null;
+  const merchant = delegatedOf(signer.key);
+  return merchant === null ? null : [ruleId, merchant];
 }
 
-function checkCapture(
-  call: xdr.InvokeContractArgs,
-  args: xdr.ScVal[],
-  entries: EntryInfo[],
-): Decision {
-  if (args.length !== 3) return deny("UNAUTHORIZED", "transfer: wrong arity");
-  const account = asContract(args[0]);
-  if (!account) return deny("UNAUTHORIZED", "capture must be from a smart account");
-  const merchant = asAddress(args[1]);
-  if (!merchant || merchant === account) return deny("UNAUTHORIZED", "invalid capture recipient");
-  const amount = asI128(args[2]);
-  if (amount === null || amount <= 0n) return deny("UNAUTHORIZED", "amount must be positive");
-  const acct = requireAccountEntry(entries, account, call);
-  if ("ok" in acct) return acct;
+function checkCapture(call: xdr.InvokeContractArgs, entries: readonly EntryInfo[]): Match | Denied {
+  const [fromArg, toArg, amountArg, ...extra] = call.args;
+  if (amountArg === undefined || extra.length > 0) return deny("ARGS_INVALID");
+  const account = asContract(fromArg);
+  if (account === null) return deny("TRANSFER_FROM");
+  const merchant = asAddress(toArg);
+  if (merchant === null || merchant === account) return deny("TRANSFER_RECIPIENT");
+  if (!positive(asI128(amountArg))) return deny("AMOUNT_NOT_POSITIVE");
+  const acct = accountEntry(entries, account, call);
+  if (!acct) return deny("AUTH_ACCOUNT_MISSING");
   const rs = delegatedRuleSignature(acct.creds.signature);
-  if (!rs) return deny("UNAUTHORIZED", "capture must be signed by one Delegated signer on one hold rule");
+  if (!rs) return deny("CAPTURE_SIGNATURE");
   const [ruleId, signer] = rs;
-  if (signer !== merchant) return deny("UNAUTHORIZED", "capture signer must be the recipient merchant");
-  const bad = entriesMatchCall(entries, call, account);
-  if (bad) return bad;
-  return {
-    ok: true,
-    action: "capture",
-    account,
-    func: undefined as never,
-    auth: [],
-    checks: [{ kind: "hold", account, ruleId, merchants: [merchant] }],
-  };
+  if (signer !== merchant) return deny("CAPTURE_SIGNER_NOT_RECIPIENT");
+  return (
+    entriesOnlyFor(entries, call, [account]) ??
+    match("capture", account, [{ kind: "hold", account, ruleId, merchants: [merchant] }])
+  );
 }
 
-function checkRelease(
-  call: xdr.InvokeContractArgs,
-  args: xdr.ScVal[],
-  entries: EntryInfo[],
-): Decision {
-  if (args.length !== 2) return deny("UNAUTHORIZED", "release: wrong arity");
-  const account = asContract(args[0]);
-  const ruleId = asU32(args[1]);
-  if (!account || ruleId === null) return deny("UNAUTHORIZED", "release(account, rule_id)");
+function checkRelease(call: xdr.InvokeContractArgs, entries: readonly EntryInfo[]): Match | Denied {
+  const [accountArg, ruleArg, ...extra] = call.args;
+  const account = asContract(accountArg);
+  const ruleId = asU32(ruleArg);
+  if (account === null || ruleId === null || extra.length > 0) return deny("ARGS_INVALID");
   const signers = entries.filter((e) => rootIsCall(e.entry, call)).map((e) => e.address);
-  if (signers.length === 0) return deny("UNAUTHORIZED", "release needs the merchant's auth entry");
-  for (const e of entries) {
-    if (!rootIsCall(e.entry, call) && !signers.some((s) => rootIsCheckAuthOn(e.entry, s))) {
-      return deny("UNAUTHORIZED", "auth entry does not authorize this call");
-    }
-  }
-  return {
-    ok: true,
-    action: "release",
-    account,
-    func: undefined as never,
-    auth: [],
-    checks: [{ kind: "hold", account, ruleId, merchants: signers }],
-  };
+  if (signers.length === 0) return deny("RELEASE_AUTH_MISSING");
+  return (
+    entriesOnlyFor(entries, call, signers) ??
+    match("release", account, [{ kind: "hold", account, ruleId, merchants: signers }])
+  );
 }
 
-/** Decide whether the sponsor may pay for `func` with `auth`. */
+function checkInvoke(
+  call: xdr.InvokeContractArgs,
+  entries: readonly EntryInfo[],
+  cfg: RelayConfig,
+  ctx: CheckContext,
+): Match | Denied {
+  const target = scAddressToString(call.contractAddress);
+  if (target === null || !StrKey.isValidContract(target)) return deny("CONTRACT_UNKNOWN");
+  const fn = call.functionName.toString();
+  if (target === cfg.usdcSacId)
+    return fn === "transfer" ? checkCapture(call, entries) : deny("FUNCTION_NOT_SPONSORED");
+  if (target === cfg.policyId)
+    return fn === "release" ? checkRelease(call, entries) : deny("FUNCTION_NOT_SPONSORED");
+  // Any other contract can only be the wallet itself; the arrhaWallet chain check proves it is one.
+  return checkAccountCall(call, target, entries, cfg, ctx);
+}
+
+/**
+ * Decide whether the sponsor may pay for `call`. Pure and fail-closed: anything not
+ * explicitly allowlisted is denied with a stable reason.
+ *
+ * @example
+ * ```ts
+ * const call = decodeRelayBody(body);
+ * if (!call.ok) return call;
+ * const d = checkRelayCall(call, config, { latestLedger, sponsor: sponsor.publicKey() });
+ * if (!d.ok) console.log(d.reason); // e.g. "WALLET_WASM", "POLICY_COUNT", "AUTH_TOO_LONG"
+ * else d.checks;                    // chain checks to run before paying
+ * ```
+ */
 export function checkRelayCall(
-  func: xdr.HostFunction,
-  auth: xdr.SorobanAuthorizationEntry[],
+  call: Pick<DecodedCall, "func" | "auth">,
   cfg: RelayConfig,
   ctx: CheckContext,
 ): Decision {
-  const entries = checkAuthEntries(auth, cfg, ctx);
+  const entries = checkAuthEntries(call.auth, cfg, ctx);
   if (!Array.isArray(entries)) return entries;
-
-  if (func.type === "hostFunctionTypeCreateContractV2") return checkCreateWallet(func, entries, cfg);
-  if (func.type !== "hostFunctionTypeInvokeContract") return deny("UNAUTHORIZED", `${func.type} is not sponsored`);
-
-  const call = func.invokeContract;
-  const target = scAddressToString(call.contractAddress);
-  const fn = call.functionName.toString();
-  const args = call.args;
-  if (!target || !StrKey.isValidContract(target)) return deny("UNAUTHORIZED", "unknown contract");
-
-  let d: Decision;
-  if (target === cfg.usdcSacId) {
-    d = fn === "transfer" ? checkCapture(call, args, entries) : deny("UNAUTHORIZED", `USDC.${fn} is not sponsored`);
-  } else if (target === cfg.policyId) {
-    d = fn === "release" ? checkRelease(call, args, entries) : deny("UNAUTHORIZED", `policy.${fn} is not sponsored`);
-  } else if (fn === "add_context_rule" || fn === "execute" || fn === "remove_context_rule") {
-    // Target must be the wallet itself; the arrhaWallet chain check proves it is one.
-    d = checkAccountCall(call, target, fn, args, entries, cfg, ctx);
-  } else {
-    d = deny("UNAUTHORIZED", "unknown contract or function");
+  const { func } = call;
+  let m: Match | Denied;
+  switch (func.type) {
+    case "hostFunctionTypeCreateContractV2":
+      m = checkCreateWallet(func, entries, cfg);
+      break;
+    case "hostFunctionTypeInvokeContract":
+      m = checkInvoke(func.invokeContract, entries, cfg, ctx);
+      break;
+    case "hostFunctionTypeCreateContract":
+    case "hostFunctionTypeUploadContractWasm":
+      return deny("HOST_FUNCTION_NOT_SPONSORED");
   }
-  return d.ok ? { ...d, func, auth } : d;
+  return m.ok ? { ...m, func, auth: call.auth } : m;
 }
-
