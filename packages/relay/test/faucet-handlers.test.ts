@@ -325,12 +325,12 @@ describe("handlers", () => {
     assert.equal(res.status, 403);
     const body = ErrorBody.parse(await res.json());
     assert.deepEqual([body.code, body.reason], ["UNAUTHORIZED", "NOT_ARRHA_WALLET"]);
-    assert.equal(body.error, "This is not an Arrha wallet.");
+    assert.equal(body.error, "This is not an Arrha wallet (one the Arrha factory deployed).");
   });
 
   it("maps categories to HTTP statuses", () => {
     assert.equal(deniedResponse(deny("BODY_INVALID")).status, 400);
-    assert.equal(deniedResponse(deny("WALLET_WASM")).status, 403);
+    assert.equal(deniedResponse(deny("WALLET_SIGNER")).status, 403);
     assert.equal(deniedResponse(deny("FEE_OVER_CEILING")).status, 422);
     assert.equal(deniedResponse(deny("RATE_LIMIT_IP")).status, 429);
     assert.equal(deniedResponse(deny("TX_FAILED")).status, 502);
@@ -459,7 +459,7 @@ describe("config", () => {
     assert.equal(c.feeCeilings.capture, DEFAULT_FEE_CEILING_STROOPS);
     assert.equal(DEFAULT_FEE_CEILING_STROOPS, 2_500_000);
     assert.equal(c.feeCeilings.addHold, 5_000_000);
-    assert.equal(c.feeCeilings.createWallet, 1_850_000);
+    assert.equal(c.feeCeilings.createWallet, 4_500_000);
     assert.equal(c.maxAuthLedgers, 1_000);
     assert.equal(c.usdcSacId, "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA");
   });

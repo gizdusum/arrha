@@ -50,6 +50,7 @@ import {
   map,
   markCreated,
   release,
+  kitCreateWallet,
   removeRule,
   sourceAccountEntry,
   str,
@@ -268,30 +269,39 @@ const CASES = {
   RULE_PROTECTED: () => check(removeRule(contract(), 0)),
   AMOUNT_NOT_POSITIVE: () => check(executeTransfer(cfg, contract(), gAddress(), { amount: 0n })),
   // wallet creation
-  WALLET_DEPLOYER: () => check(createWallet(cfg, { deployer: gAddress() })),
-  WALLET_WASM: () => check(createWallet(cfg, { wasm: "ab".repeat(32) })),
+  // The kit's shared-deployer path the relay used to sponsor.
+  WALLET_NOT_FROM_FACTORY: () => check(kitCreateWallet(cfg)),
+  WALLET_SALT: () => check(createWallet(cfg, { salt: xdr.ScVal.scvBytes(Buffer.alloc(16)) })),
   WALLET_SIGNER: () => check(createWallet(cfg, { signers: [delegated(gAddress())] })),
-  WALLET_DEPLOYER_AUTH: () => check(createWallet(cfg, { authDeployer: gAddress() })),
+  WALLET_AUTH_UNEXPECTED: () => check(createWallet(cfg, { auth: removeRule(contract()).auth })),
   // policies
-  POLICY_COUNT: () =>
-    check(
-      createWallet(cfg, {
+  POLICY_COUNT: () => {
+    const m = gAddress();
+    return check(
+      addHoldRule(cfg, contract(), {
+        merchant: m,
         policies: map([
-          [addr(cfg.policyId), guardParams(cfg.usdcSacId)],
-          [addr(contract()), guardParams(cfg.usdcSacId)],
+          [addr(cfg.policyId), holdParams(1n, m, cfg.usdcSacId)],
+          [addr(contract()), holdParams(1n, m, cfg.usdcSacId)],
         ]),
       }),
-    ),
-  POLICY_NOT_ARRHA: () =>
-    check(createWallet(cfg, { policies: map([[addr(contract()), guardParams(cfg.usdcSacId)]]) })),
+    );
+  },
+  POLICY_NOT_ARRHA: () => {
+    const m = gAddress();
+    return check(
+      addHoldRule(cfg, contract(), {
+        merchant: m,
+        policies: map([[addr(contract()), holdParams(1n, m, cfg.usdcSacId)]]),
+      }),
+    );
+  },
   POLICY_PARAMS: () =>
     check(
-      createWallet(cfg, {
-        policies: map([[addr(cfg.policyId), holdParams(1n, gAddress(), cfg.usdcSacId)]]),
+      addHoldRule(cfg, contract(), {
+        policies: map([[addr(cfg.policyId), guardParams(cfg.usdcSacId)]]),
       }),
     ),
-  GUARD_TOKEN: () =>
-    check(createWallet(cfg, { policies: map([[addr(cfg.policyId), guardParams(contract())]]) })),
   // hold rule
   RULE_CONTEXT: () => check(addHoldRule(cfg, contract(), { ctxType: vec([sym("Default")]) })),
   RULE_NAME: () => check(addHoldRule(cfg, contract(), { name: str("x".repeat(65)) })),

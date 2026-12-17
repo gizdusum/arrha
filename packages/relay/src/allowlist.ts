@@ -6,17 +6,19 @@
  *
  * | Action         | Call                                                                                 |
  * |----------------|--------------------------------------------------------------------------------------|
- * | `createWallet` | `createContractV2(kit wasm, [one passkey], {ArrhaPolicy: Guard{usdc}})`              |
+ * | `createWallet` | `factory.deploy(salt, [one passkey])`, no auth entries (the factory pins wasm and guard) |
  * | `addHold`      | `account.add_context_rule(CallContract(usdc), name, until, [Delegated(m)], {ArrhaPolicy: Hold{…}})` |
  * | `capture`      | `usdc.transfer(account, m, amount)` signed by `Delegated(m)` on one rule             |
  * | `execute`      | `account.execute(usdc, "transfer", [account, to, amount])`                            |
  * | `release`      | `policy.release(account, rule_id)` signed by the merchant                             |
  * | `removeRule`   | `account.remove_context_rule(rule_id)`                                                |
  *
- * Checks that need chain state (is this an Arrha wallet, does the hold exist and
- * belong to this merchant) are returned as `checks` for the pipeline to run.
+ * Checks that need chain state (did the Arrha factory deploy this wallet, does the hold
+ * exist and belong to this merchant) are returned as `checks` for the pipeline to run.
+ * Any other way to deploy a wallet (`createContractV2`, e.g. the kit's shared deployer) is
+ * refused: only the factory installs the guard before any other rule can exist.
  */
-import { StrKey, hash, xdr } from "@stellar/stellar-sdk";
+import { Address, StrKey, hash, xdr } from "@stellar/stellar-sdk";
 import { z } from "zod";
 import { MIN_AUTH_MARGIN_LEDGERS, type RelayConfig } from "./config.ts";
 import { deny, type Denied } from "./errors.ts";
@@ -34,7 +36,6 @@ import {
   asU32,
   asVec,
   hasExactKeys,
-  hex,
   isB64,
   sameXdr,
   scAddressToString,
@@ -45,7 +46,7 @@ export type Action = "createWallet" | "addHold" | "capture" | "execute" | "relea
 
 /** A fact about chain state the pipeline must confirm before paying. */
 export type ChainCheck =
-  /** The account runs the kit wasm and the Arrha policy guards USDC for it. */
+  /** The account runs the kit wasm and `factory.is_arrha_account(account)` is true. */
   | { readonly kind: "arrhaWallet"; readonly account: string }
   /** `policy.get_hold(account, ruleId)` exists, is in USDC, and its merchant is one of `merchants`. */
   | {
@@ -232,25 +233,24 @@ function delegatedOf(v: xdr.ScVal | undefined): string | null {
   return asAddress(t[1][0]);
 }
 
-/** Install params `Hold{amount, merchant, token}` / `Guard{token}` as a symbol map. */
-function installParams(v: xdr.ScVal, want: "Hold" | "Guard"): Map<string, xdr.ScVal> | null {
+/** Install params `Hold{amount, merchant, token}` as a symbol map. */
+function holdParams(v: xdr.ScVal): Map<string, xdr.ScVal> | null {
   const t = asEnumTuple(v);
-  if (t?.[0] !== want || t[1].length !== 1) return null;
+  if (t?.[0] !== "Hold" || t[1].length !== 1) return null;
   return asSymbolMap(t[1][0]);
 }
 
-/** The policies map must be exactly `{cfg.policyId: want{…}}`; returns the params. */
-function onlyArrhaPolicy(
+/** The policies map must be exactly `{cfg.policyId: Hold{…}}`; returns the params. */
+function onlyArrhaHold(
   v: xdr.ScVal | undefined,
   cfg: RelayConfig,
-  want: "Hold" | "Guard",
 ): Map<string, xdr.ScVal> | Denied {
   const entries = asMapEntries(v);
   if (!entries) return deny("ARGS_INVALID");
   const [only, ...rest] = entries;
   if (only === undefined || rest.length > 0) return deny("POLICY_COUNT");
   if (asAddress(only.key) !== cfg.policyId) return deny("POLICY_NOT_ARRHA");
-  return installParams(only.val, want) ?? deny("POLICY_PARAMS");
+  return holdParams(only.val) ?? deny("POLICY_PARAMS");
 }
 
 const positive = (n: bigint | null): boolean => n !== null && n > 0n;
@@ -258,22 +258,15 @@ const positive = (n: bigint | null): boolean => n !== null && n > 0n;
 // ------------------------------------------------------------------ actions
 
 function checkCreateWallet(
-  func: xdr.HostFunctionCreateContractV2,
+  call: xdr.InvokeContractArgs,
   entries: readonly EntryInfo[],
   cfg: RelayConfig,
 ): Match | Denied {
-  const args = func.createContractV2;
-  const preimage = args.contractIdPreimage;
-  if (preimage.type !== "contractIdPreimageFromAddress") return deny("WALLET_DEPLOYER");
-  if (scAddressToString(preimage.fromAddress.address) !== cfg.deployer)
-    return deny("WALLET_DEPLOYER");
-  const exe = args.executable;
-  if (exe.type !== "contractExecutableWasm" || hex(exe.wasmHash) !== cfg.accountWasmHash) {
-    return deny("WALLET_WASM");
-  }
-
-  const [signersArg, policiesArg, ...extra] = args.constructorArgs;
-  if (extra.length > 0) return deny("ARGS_INVALID");
+  if (call.functionName.toString() !== "deploy") return deny("FUNCTION_NOT_SPONSORED");
+  const [saltArg, signersArg, ...extra] = call.args;
+  if (saltArg === undefined || signersArg === undefined || extra.length > 0)
+    return deny("ARGS_INVALID");
+  if (asBytes(saltArg)?.length !== 32) return deny("WALLET_SALT");
   const [signer, ...moreSigners] = asVec(signersArg) ?? [];
   if (signer === undefined || moreSigners.length > 0) return deny("WALLET_SIGNER");
   const passkey = asEnumTuple(signer);
@@ -286,25 +279,34 @@ function checkCreateWallet(
   ) {
     return deny("WALLET_SIGNER");
   }
-  const guard = onlyArrhaPolicy(policiesArg, cfg, "Guard");
-  if (!(guard instanceof Map)) return guard;
-  if (!hasExactKeys(guard, ["token"]) || asAddress(guard.get("token")) !== cfg.usdcSacId) {
-    return deny("GUARD_TOKEN");
-  }
+  // The factory needs no authorization; any entry would be the sponsor paying for something else.
+  if (entries.length > 0) return deny("WALLET_AUTH_UNEXPECTED");
+  return match("createWallet", factoryWalletAddress(cfg, saltArg, signersArg), []);
+}
 
-  const [deployerEntry, ...otherEntries] = entries;
-  if (deployerEntry?.address !== cfg.deployer || otherEntries.length > 0)
-    return deny("WALLET_DEPLOYER_AUTH");
-  const root = deployerEntry.entry.rootInvocation;
-  const rf = root.function;
-  if (
-    rf.type !== "sorobanAuthorizedFunctionTypeCreateContractV2HostFn" ||
-    !sameXdr(rf.createContractV2HostFn, args) ||
-    root.subInvocations.length > 0
-  ) {
-    return deny("WALLET_DEPLOYER_AUTH");
-  }
-  return match("createWallet", walletAddress(preimage, cfg.networkPassphrase), []);
+/**
+ * The address `factory.deploy(salt, signers)` gives a wallet: the factory deploys from its own
+ * address with salt `sha256(xdr(salt) || xdr(signers))` (`arrha-factory` `derived_salt`), the
+ * same as its read-only `account_address(salt, signers)`.
+ *
+ * @example
+ * ```ts
+ * factoryWalletAddress(config, xdr.ScVal.scvBytes(salt), signersVec); // "C…"
+ * ```
+ */
+export function factoryWalletAddress(
+  cfg: Pick<RelayConfig, "factoryId" | "networkPassphrase">,
+  salt: xdr.ScVal,
+  signers: xdr.ScVal,
+): string {
+  const derived = hash(Buffer.concat([salt.toXdr(), signers.toXdr()]));
+  const preimage = xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+    new xdr.ContractIdPreimageFromAddress({
+      address: Address.fromString(cfg.factoryId).toScAddress(),
+      salt: derived,
+    }),
+  );
+  return walletAddress(preimage, cfg.networkPassphrase);
 }
 
 /**
@@ -346,7 +348,7 @@ function checkAddHold(
   const [signer, ...moreSigners] = asVec(signers) ?? [];
   const merchant = moreSigners.length === 0 ? delegatedOf(signer) : null;
   if (merchant === null || merchant === account) return deny("RULE_SIGNER");
-  const hold = onlyArrhaPolicy(policies, cfg, "Hold");
+  const hold = onlyArrhaHold(policies, cfg);
   if (!(hold instanceof Map)) return hold;
   if (!hasExactKeys(hold, ["amount", "merchant", "token"])) return deny("POLICY_PARAMS");
   if (!positive(asI128(hold.get("amount")))) return deny("AMOUNT_NOT_POSITIVE");
@@ -476,6 +478,7 @@ function checkInvoke(
   const fn = call.functionName.toString();
   if (target === cfg.usdcSacId)
     return fn === "transfer" ? checkCapture(call, entries) : deny("FUNCTION_NOT_SPONSORED");
+  if (target === cfg.factoryId) return checkCreateWallet(call, entries, cfg);
   if (target === cfg.policyId)
     return fn === "release" ? checkRelease(call, entries) : deny("FUNCTION_NOT_SPONSORED");
   // Any other contract can only be the wallet itself; the arrhaWallet chain check proves it is one.
@@ -491,7 +494,7 @@ function checkInvoke(
  * const call = decodeRelayBody(body);
  * if (!call.ok) return call;
  * const d = checkRelayCall(call, config, { latestLedger, sponsor: sponsor.publicKey() });
- * if (!d.ok) console.log(d.reason); // e.g. "WALLET_WASM", "POLICY_COUNT", "AUTH_TOO_LONG"
+ * if (!d.ok) console.log(d.reason); // e.g. "WALLET_SIGNER", "POLICY_COUNT", "AUTH_TOO_LONG"
  * else d.checks;                    // chain checks to run before paying
  * ```
  */
@@ -506,8 +509,8 @@ export function checkRelayCall(
   let m: Match | Denied;
   switch (func.type) {
     case "hostFunctionTypeCreateContractV2":
-      m = checkCreateWallet(func, entries, cfg);
-      break;
+      // Kit shared-deployer (or any direct) deployments: such wallets could add the guard late.
+      return deny("WALLET_NOT_FROM_FACTORY");
     case "hostFunctionTypeInvokeContract":
       m = checkInvoke(func.invokeContract, entries, cfg, ctx);
       break;

@@ -4,8 +4,13 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Keypair, xdr } from "@stellar/stellar-sdk";
-import { checkRelayCall, type Allowed } from "../src/allowlist.ts";
+import { Address, Keypair, hash, xdr } from "@stellar/stellar-sdk";
+import {
+  checkRelayCall,
+  factoryWalletAddress,
+  walletAddress,
+  type Allowed,
+} from "../src/allowlist.ts";
 import { MIN_AUTH_MARGIN_LEDGERS } from "../src/config.ts";
 import type { DenyReason } from "../src/errors.ts";
 import {
@@ -24,6 +29,8 @@ import {
   guardParams,
   holdParams,
   invoke,
+  invokeArgs,
+  kitCreateWallet,
   map,
   release,
   removeRule,
@@ -51,10 +58,29 @@ function denied(c: Call, reason: DenyReason): void {
 }
 
 describe("allow paths", () => {
-  it("(a) wallet creation: kit wasm, one passkey signer, Guard{usdc}, deployer entry", () => {
-    const d = allowed(createWallet(cfg), "createWallet");
-    assert.match(d.account, /^C[A-Z2-7]{55}$/);
+  it("(a) wallet creation: factory.deploy(salt, [one passkey]) with no auth entries", () => {
+    const salt = xdr.ScVal.scvBytes(Buffer.alloc(32, 7));
+    const passkey = external(cfg.webauthnVerifier);
+    const signers = vec([passkey]);
+    const d = allowed(createWallet(cfg, { salt, signers: [passkey] }), "createWallet");
     assert.deepEqual(d.checks, []);
+    // The address the factory derives: its own address, salt sha256(xdr(salt) || xdr(signers)).
+    assert.equal(d.account, factoryWalletAddress(cfg, salt, signers));
+    const derived = hash(Buffer.concat([salt.toXdr(), signers.toXdr()]));
+    const preimage = xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+      new xdr.ContractIdPreimageFromAddress({
+        address: Address.fromString(cfg.factoryId).toScAddress(),
+        salt: derived,
+      }),
+    );
+    assert.equal(d.account, walletAddress(preimage, cfg.networkPassphrase));
+  });
+
+  it("(a) the wallet address depends on the signers, so nobody can take it with other keys", () => {
+    const salt = xdr.ScVal.scvBytes(Buffer.alloc(32, 7));
+    const a = allowed(createWallet(cfg, { salt }), "createWallet").account;
+    const b = allowed(createWallet(cfg, { salt }), "createWallet").account;
+    assert.notEqual(a, b, "same salt, different passkeys: different wallets");
   });
 
   it("(b) add_context_rule installing only the Arrha Hold policy", () => {
@@ -133,11 +159,11 @@ describe("allow paths", () => {
 });
 
 describe("wallet creation: more deny variants", () => {
-  it("no policy at all", () => {
-    denied(createWallet(cfg, { policies: map([]) }), "POLICY_COUNT");
+  it("the kit's shared-deployer path (CreateContractV2) is refused", () => {
+    denied(kitCreateWallet(cfg), "WALLET_NOT_FROM_FACTORY");
   });
-  it("policies not a map", () => {
-    denied(createWallet(cfg, { policies: vec([]) }), "ARGS_INVALID");
+  it("any other factory function", () => {
+    denied(createWallet(cfg, { fn: "account_address" }), "FUNCTION_NOT_SPONSORED");
   });
   it("two passkeys", () => {
     denied(
@@ -153,36 +179,26 @@ describe("wallet creation: more deny variants", () => {
   it("a passkey on another verifier", () => {
     denied(createWallet(cfg, { signers: [external(contract())] }), "WALLET_SIGNER");
   });
-  it("extra constructor argument", () => {
-    denied(createWallet(cfg, { ctorExtra: [u32(1)] }), "ARGS_INVALID");
-  });
-  it("guard with extra fields", () => {
-    const g = vec([
-      sym("Guard"),
-      map([
-        [sym("token"), addr(cfg.usdcSacId)],
-        [sym("x"), u32(1)],
-      ]),
-    ]);
-    denied(createWallet(cfg, { policies: map([[addr(cfg.policyId), g]]) }), "GUARD_TOKEN");
-  });
-  it("deployer entry for a different deployment", () => {
-    const other = createWallet(cfg).func;
-    assert.ok(other.type === "hostFunctionTypeCreateContractV2");
-    denied(createWallet(cfg, { authArgs: other.createContractV2 }), "WALLET_DEPLOYER_AUTH");
-  });
-  it("deployer entry plus a second entry", () => {
+  it("signers not a vec", () => {
     const c = createWallet(cfg);
+    assert.ok(c.func.type === "hostFunctionTypeInvokeContract");
+    const [salt] = c.func.invokeContract.args;
+    assert.ok(salt);
+    const bad = invokeArgs(cfg.factoryId, "deploy", [salt, u32(1)]);
     denied(
-      { func: c.func, auth: [...c.auth, ...removeRule(contract()).auth] },
-      "WALLET_DEPLOYER_AUTH",
+      { func: xdr.HostFunction.hostFunctionTypeInvokeContract(bad), auth: [] },
+      "WALLET_SIGNER",
     );
   });
-  it("Stellar Asset Contract executable instead of wasm", () => {
-    denied(
-      createWallet(cfg, { executable: xdr.ContractExecutable.contractExecutableStellarAsset() }),
-      "WALLET_WASM",
-    );
+  it("a salt that is not 32 bytes", () => {
+    denied(createWallet(cfg, { salt: xdr.ScVal.scvBytes(Buffer.alloc(31)) }), "WALLET_SALT");
+    denied(createWallet(cfg, { salt: u32(1) }), "WALLET_SALT");
+  });
+  it("an extra argument", () => {
+    denied(createWallet(cfg, { extraArg: u32(1) }), "ARGS_INVALID");
+  });
+  it("any auth entry", () => {
+    denied(createWallet(cfg, { auth: removeRule(contract()).auth }), "WALLET_AUTH_UNEXPECTED");
   });
 });
 

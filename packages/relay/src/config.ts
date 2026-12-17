@@ -1,4 +1,4 @@
-import { Asset, Keypair, Networks, StrKey, hash } from "@stellar/stellar-sdk";
+import { Asset, Keypair, Networks, StrKey } from "@stellar/stellar-sdk";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -12,10 +12,12 @@ export const KIT_ACCOUNT_WASM_HASH =
 export const TESTNET_WEBAUTHN_VERIFIER = "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F";
 /** Circle's testnet USDC issuer. */
 export const TESTNET_USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
-/** The kit's shared, sign-only default deployer: `Keypair.fromRawEd25519Seed(hash("openzeppelin-smart-account-kit"))`. */
-export const KIT_SHARED_DEPLOYER = Keypair.fromRawEd25519Seed(
-  hash(Buffer.from("openzeppelin-smart-account-kit")),
-).publicKey();
+/**
+ * Testnet `arrha-factory` for USDC (17 Dec 2026): deploys kit wallets with the Arrha guard
+ * on rule 0 and records them (`is_arrha_account`). Its config pins the kit wasm, the Arrha
+ * policy and the USDC SAC.
+ */
+export const TESTNET_FACTORY_ID = "CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B";
 
 /**
  * 0.25 XLM in stroops: the per-transaction fee cap for ordinary calls (capture, spend,
@@ -23,10 +25,10 @@ export const KIT_SHARED_DEPLOYER = Keypair.fromRawEd25519Seed(
  */
 export const DEFAULT_FEE_CEILING_STROOPS = 2_500_000;
 /**
- * 0.185 XLM: wallet deployment with the guard measured 1,433,434 and 1,460,364 stroops on
- * testnet (17 Dec 2026); ~25 % margin over the higher one.
+ * 0.45 XLM: `factory.deploy` (kit wallet + guard + the factory's record) measured 3,564,429,
+ * 3,564,430 and 3,570,195 stroops on testnet (17 Dec 2026); ~25 % margin over the highest.
  */
-export const DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS = 1_850_000;
+export const DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS = 4_500_000;
 /**
  * 0.5 XLM: hold approval (`add_context_rule` installing the Arrha policy) measured up to
  * 3,930,000 stroops offered (3,420,000 charged) in the web app's testnet run (17 Dec 2026);
@@ -73,8 +75,8 @@ export const RelayConfigSchema = z
     usdcIssuer: accountId,
     accountWasmHash: hex32,
     webauthnVerifier: contractId,
-    /** Deployer address allowed in wallet creation (the kit's shared deployer). */
-    deployer: accountId,
+    /** The `arrha-factory` that deploys wallets and vouches for them. */
+    factoryId: contractId,
     /** Most fee (stroops) the sponsor offers for one transaction, per sponsored action. */
     feeCeilings: z.strictObject({
       createWallet: feeCap,
@@ -160,7 +162,7 @@ export const RelayEnvSchema = z.object({
   ARRHA_USDC_ISSUER: optionalStr,
   ARRHA_ACCOUNT_WASM_HASH: optionalStr,
   ARRHA_WEBAUTHN_VERIFIER: optionalStr,
-  ARRHA_DEPLOYER: optionalStr,
+  ARRHA_FACTORY_ID: optionalStr,
   ARRHA_FEE_CEILING_STROOPS: optionalInt,
   ARRHA_FEE_CEILING_CREATE_WALLET_STROOPS: optionalInt,
   ARRHA_FEE_CEILING_ADD_HOLD_STROOPS: optionalInt,
@@ -292,7 +294,7 @@ export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
     usdcIssuer: issuer,
     accountWasmHash: env.ARRHA_ACCOUNT_WASM_HASH ?? KIT_ACCOUNT_WASM_HASH,
     webauthnVerifier: env.ARRHA_WEBAUTHN_VERIFIER ?? TESTNET_WEBAUTHN_VERIFIER,
-    deployer: env.ARRHA_DEPLOYER ?? KIT_SHARED_DEPLOYER,
+    factoryId: env.ARRHA_FACTORY_ID ?? TESTNET_FACTORY_ID,
     feeCeilings: feeCeilings(env),
     maxAuthLedgers: env.ARRHA_MAX_AUTH_LEDGERS ?? DEFAULT_MAX_AUTH_LEDGERS,
     maxHoldLedgers: env.ARRHA_MAX_HOLD_LEDGERS ?? MAX_HOLD_LEDGERS,
@@ -303,9 +305,9 @@ export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
       globalPerHour: env.ARRHA_RELAY_GLOBAL_PER_HOUR ?? 120,
       walletCreationsPerHour: env.ARRHA_RELAY_WALLETS_PER_HOUR ?? 20,
       failuresPerMinute: env.ARRHA_RELAY_FAILURES_PER_MINUTE ?? 30,
-      // 50 XLM. At the ceilings (worst case) that is 100 hold approvals, 270 wallet
+      // 50 XLM. At the ceilings (worst case) that is 100 hold approvals, 111 wallet
       // deployments or 200 ordinary calls a day; at measured fees (0.34 XLM per approval,
-      // 0.146 per deployment) about 145 approvals or 340 deployments.
+      // 0.357 per deployment) about 145 approvals or 140 deployments.
       feeBudgetStroopsPerDay: env.ARRHA_SPONSOR_FEE_BUDGET_STROOPS_PER_DAY ?? 500_000_000,
     },
     faucet: {

@@ -82,18 +82,15 @@ export const DENY_REASONS = {
   ARGS_INVALID: { code: "UNAUTHORIZED", message: "The call arguments are malformed." },
   AMOUNT_NOT_POSITIVE: { code: "UNAUTHORIZED", message: "The amount must be positive." },
   // wallet creation
-  WALLET_DEPLOYER: {
+  WALLET_NOT_FROM_FACTORY: {
     code: "UNAUTHORIZED",
-    message: "Wallets must come from the expected deployer.",
+    message: "Wallets are created only through the Arrha factory.",
   },
-  WALLET_WASM: {
-    code: "UNAUTHORIZED",
-    message: "Wallets must use the Smart Account Kit account code.",
-  },
+  WALLET_SALT: { code: "UNAUTHORIZED", message: "The wallet salt must be 32 bytes." },
   WALLET_SIGNER: { code: "UNAUTHORIZED", message: "Wallets must have exactly one passkey signer." },
-  WALLET_DEPLOYER_AUTH: {
+  WALLET_AUTH_UNEXPECTED: {
     code: "UNAUTHORIZED",
-    message: "The deployer authorization does not match the wallet.",
+    message: "Wallet creation takes no signatures.",
   },
   // policies
   POLICY_COUNT: {
@@ -102,7 +99,6 @@ export const DENY_REASONS = {
   },
   POLICY_NOT_ARRHA: { code: "UNAUTHORIZED", message: "Only the Arrha policy may be installed." },
   POLICY_PARAMS: { code: "UNAUTHORIZED", message: "The Arrha policy parameters are malformed." },
-  GUARD_TOKEN: { code: "UNAUTHORIZED", message: "The guard must protect the configured USDC." },
   // hold rule
   RULE_CONTEXT: {
     code: "UNAUTHORIZED",
@@ -141,7 +137,10 @@ export const DENY_REASONS = {
     message: "A release needs the merchant's authorization.",
   },
   // chain state
-  NOT_ARRHA_WALLET: { code: "UNAUTHORIZED", message: "This is not an Arrha wallet." },
+  NOT_ARRHA_WALLET: {
+    code: "UNAUTHORIZED",
+    message: "This is not an Arrha wallet (one the Arrha factory deployed).",
+  },
   HOLD_NOT_FOUND: { code: "UNAUTHORIZED", message: "No such hold." },
   HOLD_WRONG_MERCHANT: { code: "UNAUTHORIZED", message: "The signer is not this hold's merchant." },
   CHAIN_STATE_UNAVAILABLE: {
@@ -243,7 +242,7 @@ export interface Denied {
  *
  * @example
  * ```ts
- * const d = deny("WALLET_WASM");
+ * const d = deny("WALLET_SIGNER");
  * d.code;    // "UNAUTHORIZED"
  * d.message; // "Wallets must use the Smart Account Kit account code."
  * ```

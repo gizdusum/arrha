@@ -6,6 +6,7 @@ import {
   Networks,
   SorobanDataBuilder,
   StrKey,
+  hash,
   nativeToScVal,
   rpc,
   xdr,
@@ -33,9 +34,9 @@ export function testConfig(over: Partial<RelayConfig> = {}): RelayConfig {
     usdcIssuer: gAddress(),
     accountWasmHash: KIT_ACCOUNT_WASM_HASH,
     webauthnVerifier: contract(),
-    deployer: gAddress(),
+    factoryId: contract(),
     feeCeilings: {
-      createWallet: 1_850_000,
+      createWallet: 4_500_000,
       addHold: 5_000_000,
       capture: 1_000_000,
       execute: 1_000_000,
@@ -172,53 +173,60 @@ export function invoke(
   };
 }
 
-export interface WalletOptions {
-  readonly wasm?: string;
-  readonly signers?: xdr.ScVal[];
-  readonly policies?: xdr.ScVal;
-  readonly deployer?: string;
-  readonly authDeployer?: string;
-  readonly authArgs?: xdr.CreateContractArgsV2;
-  readonly ctorExtra?: xdr.ScVal[];
-  readonly preimage?: xdr.ContractIdPreimage;
-  readonly executable?: xdr.ContractExecutable;
-}
+/** The kit's shared, sign-only default deployer (the path the relay no longer sponsors). */
+export const KIT_SHARED_DEPLOYER = Keypair.fromRawEd25519Seed(
+  hash(Buffer.from("openzeppelin-smart-account-kit")),
+).publicKey();
 
-export function createWalletArgs(
-  cfg: RelayConfig,
-  o: WalletOptions = {},
-): xdr.CreateContractArgsV2 {
-  return new xdr.CreateContractArgsV2({
-    contractIdPreimage:
-      o.preimage ??
-      xdr.ContractIdPreimage.contractIdPreimageFromAddress(
-        new xdr.ContractIdPreimageFromAddress({
-          address: Address.fromString(o.deployer ?? cfg.deployer).toScAddress(),
-          salt: randomBytes(32),
-        }),
-      ),
-    executable:
-      o.executable ??
-      xdr.ContractExecutable.contractExecutableWasm(
-        Buffer.from(o.wasm ?? cfg.accountWasmHash, "hex"),
-      ),
+/**
+ * Kit-style wallet deployment through the shared deployer: CreateContractV2 of the kit wasm
+ * with the guard, plus the deployer's auth entry. Exactly what the relay used to sponsor.
+ */
+export function kitCreateWallet(cfg: RelayConfig): Call {
+  const args = new xdr.CreateContractArgsV2({
+    contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+      new xdr.ContractIdPreimageFromAddress({
+        address: Address.fromString(KIT_SHARED_DEPLOYER).toScAddress(),
+        salt: randomBytes(32),
+      }),
+    ),
+    executable: xdr.ContractExecutable.contractExecutableWasm(
+      Buffer.from(cfg.accountWasmHash, "hex"),
+    ),
     constructorArgs: [
-      vec(o.signers ?? [external(cfg.webauthnVerifier)]),
-      o.policies ?? map([[addr(cfg.policyId), guardParams(cfg.usdcSacId)]]),
-      ...(o.ctorExtra ?? []),
+      vec([external(cfg.webauthnVerifier)]),
+      map([[addr(cfg.policyId), guardParams(cfg.usdcSacId)]]),
     ],
   });
-}
-
-/** Kit-style wallet deployment: CreateContractV2 + the deployer's auth entry. */
-export function createWallet(cfg: RelayConfig, o: WalletOptions = {}): Call {
-  const args = createWalletArgs(cfg, o);
-  const fn = xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeCreateContractV2HostFn(
-    o.authArgs ?? args,
-  );
+  const fn =
+    xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeCreateContractV2HostFn(args);
   return {
     func: xdr.HostFunction.hostFunctionTypeCreateContractV2(args),
-    auth: [entry(o.authDeployer ?? o.deployer ?? cfg.deployer, fn)],
+    auth: [entry(KIT_SHARED_DEPLOYER, fn)],
+  };
+}
+
+export interface WalletOptions {
+  readonly fn?: string;
+  readonly salt?: xdr.ScVal;
+  readonly signers?: xdr.ScVal[];
+  readonly extraArg?: xdr.ScVal;
+  /** Auth entries to attach (the factory needs none). */
+  readonly auth?: readonly xdr.SorobanAuthorizationEntry[];
+}
+
+/** `factory.deploy(salt, [passkey])`, no auth entries: how Arrha wallets are created. */
+export function createWallet(cfg: RelayConfig, o: WalletOptions = {}): Call {
+  const args = [
+    o.salt ?? xdr.ScVal.scvBytes(randomBytes(32)),
+    vec(o.signers ?? [external(cfg.webauthnVerifier)]),
+    ...(o.extraArg ? [o.extraArg] : []),
+  ];
+  return {
+    func: xdr.HostFunction.hostFunctionTypeInvokeContract(
+      invokeArgs(cfg.factoryId, o.fn ?? "deploy", args),
+    ),
+    auth: o.auth ?? [],
   };
 }
 
@@ -329,7 +337,8 @@ export class FakeNetwork implements StellarNetwork {
   latest = LATEST;
   latestFails = false;
   wasm = new Map<string, string>();
-  guarded = new Map<string, string>();
+  /** Wallets the factory vouches for (`is_arrha_account`). */
+  arrha = new Set<string>();
   holds = new Map<string, FakeHold>();
   /** Raw return value for every `read`, overriding the policy model. */
   readOverride: xdr.ScVal | null = null;
@@ -359,10 +368,10 @@ export class FakeNetwork implements StellarNetwork {
     this.cfg = cfg;
   }
 
-  /** Register a guarded Arrha wallet. */
+  /** Register an Arrha wallet: kit wasm, deployed by the factory. */
   wallet(account: string = contract()): string {
     this.wasm.set(account, this.cfg.accountWasmHash);
-    this.guarded.set(account, this.cfg.usdcSacId);
+    this.arrha.add(account);
     return account;
   }
 
@@ -434,15 +443,15 @@ export class FakeNetwork implements StellarNetwork {
     return Promise.resolve(this.wasm.get(c) ?? null);
   }
 
-  read(_source: string, _contract: string, fn: string, args: xdr.ScVal[]): Promise<xdr.ScVal> {
+  read(_source: string, target: string, fn: string, args: xdr.ScVal[]): Promise<xdr.ScVal> {
     if (this.readFails) return Promise.reject(new Error("rpc down"));
     if (this.readOverride !== null) return Promise.resolve(this.readOverride);
     const [accountArg, ruleArg] = args;
     if (accountArg === undefined) return Promise.reject(new Error("no account"));
     const account = Address.fromScVal(accountArg).toString();
-    if (fn === "guarded_token") {
-      const t = this.guarded.get(account);
-      return Promise.resolve(t === undefined ? xdr.ScVal.scvVoid() : addr(t));
+    if (fn === "is_arrha_account") {
+      if (target !== this.cfg.factoryId) return Promise.reject(new Error("not the factory"));
+      return Promise.resolve(xdr.ScVal.scvBool(this.arrha.has(account)));
     }
     if (fn === "get_hold") {
       const id = ruleArg?.type === "scvU32" ? ruleArg.u32 : -1;

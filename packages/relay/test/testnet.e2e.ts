@@ -3,8 +3,9 @@
  *   pnpm --filter @arrha/relay test:testnet
  *
  * Needs ARRHA_SPONSOR_SECRET (env or ~/.arrha/testnet.env). ARRHA_POLICY_ID defaults to
- * the production `arrha-policy` deployment listed in docs/testnet.md. The spike policy
- * deployments are unsafe (docs/spike-results.md) and must not be used.
+ * the production `arrha-policy` deployment and ARRHA_FACTORY_ID to the USDC `arrha-factory`
+ * listed in docs/testnet.md. The spike policy deployments are unsafe
+ * (docs/spike-results.md) and must not be used.
  */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -21,7 +22,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { z } from "zod";
-import { KIT_SHARED_DEPLOYER, loadConfig, loadSponsor, readEnv } from "../src/config.ts";
+import { loadConfig, loadSponsor, readEnv } from "../src/config.ts";
 import { dripUsdc, toUnits } from "../src/faucet.ts";
 import { createRelayHandler } from "../src/handlers.ts";
 import { RpcNetwork } from "../src/network.ts";
@@ -29,10 +30,10 @@ import { MemoryRateLimitStore } from "../src/rate-limit.ts";
 import { MemoryWalletRegistry } from "../src/registry.ts";
 
 /**
- * Current `arrha-policy` deployment on testnet (wasm 811253f6…102b, 17 Dec 2026). Earlier
- * deployments (CBSNMFRG…, CDAH5MCI…) are superseded; see docs/testnet.md.
+ * Current `arrha-policy` deployment on testnet, the one the USDC factory pins (17 Dec 2026).
+ * Earlier deployments (CBSNMFRG…, CDAH5MCI…, CAT7WERE…) are superseded; see docs/testnet.md.
  */
-const TESTNET_POLICY = "CAT7WEREWP7OL25FVLIK45AGGTQ4BAZ6PGDAXAQI5JQOVCP4KWDQBKHV";
+const TESTNET_POLICY = "CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY";
 const enabled = process.env.ARRHA_TESTNET === "1";
 
 const RelayOk = z.object({
@@ -60,8 +61,8 @@ describe("testnet (opt-in)", { skip: enabled ? false : "set ARRHA_TESTNET=1" }, 
     registry: new MemoryWalletRegistry(),
   };
   const relay = createRelayHandler(deps, { getIp: () => "testnet-e2e" });
+  /** The kit's shared deployer: the old wallet path, which the relay must now refuse. */
   const deployer = Keypair.fromRawEd25519Seed(hash(Buffer.from("openzeppelin-smart-account-kit")));
-  assert.equal(deployer.publicKey(), KIT_SHARED_DEPLOYER);
   const sym = (s: string): xdr.ScVal => xdr.ScVal.scvSymbol(s);
   const addr = (a: string): xdr.ScVal => Address.fromString(a).toScVal();
   let wallet = "";
@@ -79,14 +80,29 @@ describe("testnet (opt-in)", { skip: enabled ? false : "set ARRHA_TESTNET=1" }, 
       }),
     ]);
 
-  /** `{func, auth}` for a kit-style wallet deployment, built the way smart-account-kit does with the shared deployer. */
-  async function walletDeployment(policies: xdr.ScVal): Promise<{ func: string; auth: string[] }> {
-    const passkey = xdr.ScVal.scvVec([
+  const passkey = (): xdr.ScVal =>
+    xdr.ScVal.scvVec([
       sym("External"),
       addr(config.webauthnVerifier),
       // 65-byte uncompressed P-256 point + credential id; never used to sign here.
       xdr.ScVal.scvBytes(Buffer.concat([Buffer.from([4]), randomBytes(64), randomBytes(16)])),
     ]);
+
+  /** `{func, auth}` for `factory.deploy(salt, [passkey])`: no auth entries. */
+  function factoryDeployment(): { body: { func: string; auth: string[] }; args: xdr.ScVal[] } {
+    const args = [xdr.ScVal.scvBytes(randomBytes(32)), xdr.ScVal.scvVec([passkey()])];
+    const func = xdr.HostFunction.hostFunctionTypeInvokeContract(
+      new xdr.InvokeContractArgs({
+        contractAddress: Address.fromString(config.factoryId).toScAddress(),
+        functionName: "deploy",
+        args,
+      }),
+    );
+    return { body: { func: func.toXdr("base64"), auth: [] }, args };
+  }
+
+  /** `{func, auth}` for a kit-style deployment through the shared deployer, signed as the kit does. */
+  async function kitDeployment(): Promise<{ func: string; auth: string[] }> {
     const func = xdr.HostFunction.hostFunctionTypeCreateContractV2(
       new xdr.CreateContractArgsV2({
         contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
@@ -98,7 +114,7 @@ describe("testnet (opt-in)", { skip: enabled ? false : "set ARRHA_TESTNET=1" }, 
         executable: xdr.ContractExecutable.contractExecutableWasm(
           Buffer.from(config.accountWasmHash, "hex"),
         ),
-        constructorArgs: [xdr.ScVal.scvVec([passkey]), policies],
+        constructorArgs: [xdr.ScVal.scvVec([passkey()]), guardOnly()],
       }),
     );
     const source = await network.getAccount(sponsor.publicKey());
@@ -123,40 +139,43 @@ describe("testnet (opt-in)", { skip: enabled ? false : "set ARRHA_TESTNET=1" }, 
     return { func: func.toXdr("base64"), auth: auth.map((a) => a.toXdr("base64")) };
   }
 
+  const read = async (contract: string, fn: string, args: xdr.ScVal[]): Promise<unknown> =>
+    scValToNative(await network.read(sponsor.publicKey(), contract, fn, args));
+
   const post = (body: unknown): Promise<Response> =>
     relay(
       new Request("http://localhost/api/relay", { method: "POST", body: JSON.stringify(body) }),
     );
 
-  it("sponsors a kit wallet deployment with the Arrha guard", { timeout: 120_000 }, async () => {
-    const res = await post(await walletDeployment(guardOnly()));
+  it("the factory pins the relay's wasm, policy and token", { timeout: 60_000 }, async () => {
+    const c = z
+      .object({
+        account_wasm_hash: z.instanceof(Uint8Array),
+        policy: z.string(),
+        token: z.string(),
+      })
+      .parse(await read(config.factoryId, "config", []));
+    assert.equal(Buffer.from(c.account_wasm_hash).toString("hex"), config.accountWasmHash);
+    assert.equal(c.policy, config.policyId);
+    assert.equal(c.token, config.usdcSacId);
+  });
+
+  it("sponsors a wallet deployment through the factory", { timeout: 120_000 }, async () => {
+    const { body: call, args } = factoryDeployment();
+    const predicted = z.string().parse(await read(config.factoryId, "account_address", args));
+    const res = await post(call);
     const body = RelayOk.parse(await res.json());
     wallet = body.data.account;
     console.log(`wallet ${wallet} deploy tx ${body.data.hash} fee ${body.data.feeStroops}`);
+    assert.equal(wallet, predicted, "the relay derives the factory's address offline");
     assert.equal(await network.contractWasmHash(wallet), config.accountWasmHash);
+    assert.equal(await read(config.factoryId, "is_arrha_account", [addr(wallet)]), true);
   });
 
-  it("refuses a signed deployment tampered to add a policy", { timeout: 60_000 }, async () => {
-    const ok = await walletDeployment(guardOnly());
-    const f = xdr.HostFunction.fromXdr(ok.func, "base64");
-    assert.ok(f.type === "hostFunctionTypeCreateContractV2");
-    const a = f.createContractV2;
-    const [signers, policies] = a.constructorArgs;
-    assert.ok(signers !== undefined && policies?.type === "scvMap");
-    const extra = xdr.ScVal.scvMap([
-      ...(policies.map ?? []),
-      new xdr.ScMapEntry({ key: addr(Keypair.random().publicKey()), val: xdr.ScVal.scvVoid() }),
-    ]);
-    const tampered = xdr.HostFunction.hostFunctionTypeCreateContractV2(
-      new xdr.CreateContractArgsV2({
-        contractIdPreimage: a.contractIdPreimage,
-        executable: a.executable,
-        constructorArgs: [signers, extra],
-      }),
-    );
-    const res = await post({ func: tampered.toXdr("base64"), auth: ok.auth });
+  it("refuses the kit shared-deployer path", { timeout: 60_000 }, async () => {
+    const res = await post(await kitDeployment());
     assert.equal(res.status, 403);
-    assert.equal(RelayError.parse(await res.json()).reason, "POLICY_COUNT");
+    assert.equal(RelayError.parse(await res.json()).reason, "WALLET_NOT_FROM_FACTORY");
   });
 
   it("drips test USDC to a verified Arrha wallet once", { timeout: 180_000 }, async () => {

@@ -1,5 +1,5 @@
 /**
- * Chain-state checks the allowlist cannot do offline: is this an Arrha wallet,
+ * Chain-state checks the allowlist cannot do offline: did the Arrha factory deploy this wallet,
  * does this hold exist and belong to this merchant. Contract return values are
  * decoded with `scValToNative` and validated with Zod before use.
  */
@@ -28,15 +28,15 @@ export const HoldSchema = z
   .nullable();
 export type Hold = NonNullable<z.infer<typeof HoldSchema>>;
 
-/** `ArrhaPolicy.guarded_token` → `Option<Address>`. */
-export const GuardedTokenSchema = strkey.nullable();
+/** `ArrhaFactory.is_arrha_account` → `bool`. */
+export const IsArrhaAccountSchema = z.boolean();
 
 /**
  * Decode a contract return value with a Zod schema; `null` if it does not fit.
  *
  * @example
  * ```ts
- * decodeReturn(GuardedTokenSchema, xdr.ScVal.scvVoid()); // { ok: true, value: null }
+ * decodeReturn(IsArrhaAccountSchema, xdr.ScVal.scvBool(true)); // { ok: true, value: true }
  * ```
  */
 export function decodeReturn<T>(
@@ -67,12 +67,13 @@ async function checkOne(c: ChainCheck, deps: ChainDeps): Promise<Denied | null> 
   if (c.kind === "arrhaWallet") {
     if ((await net.contractWasmHash(c.account)) !== cfg.accountWasmHash)
       return deny("NOT_ARRHA_WALLET");
-    const token = decodeReturn(
-      GuardedTokenSchema,
-      await net.read(reader, cfg.policyId, "guarded_token", [account]),
+    // Only the factory deploys with the guard on rule 0 before any other rule can exist.
+    const vouched = decodeReturn(
+      IsArrhaAccountSchema,
+      await net.read(reader, cfg.factoryId, "is_arrha_account", [account]),
     );
-    if (!token.ok) return deny("CHAIN_STATE_UNAVAILABLE");
-    return token.value === cfg.usdcSacId ? null : deny("NOT_ARRHA_WALLET");
+    if (!vouched.ok) return deny("CHAIN_STATE_UNAVAILABLE");
+    return vouched.value ? null : deny("NOT_ARRHA_WALLET");
   }
   const raw = await net.read(reader, cfg.policyId, "get_hold", [
     account,

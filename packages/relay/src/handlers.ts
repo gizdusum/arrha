@@ -105,7 +105,7 @@ function json(status: number, body: unknown): Response {
  *
  * @example
  * ```ts
- * const res = deniedResponse(deny("WALLET_WASM")); // 403 {success:false, code:"UNAUTHORIZED", reason:"WALLET_WASM", …}
+ * const res = deniedResponse(deny("WALLET_SIGNER")); // 403 {success:false, code:"UNAUTHORIZED", reason:"WALLET_SIGNER", …}
  * ```
  */
 export function deniedResponse(d: Denied): Response {

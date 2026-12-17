@@ -111,7 +111,7 @@ describe("sponsorCall", () => {
     assert.ok(r.ok && r.status === "PENDING");
   });
 
-  it("a wallet without the kit wasm is refused even with a guard", async () => {
+  it("a wallet without the kit wasm is refused even if the factory vouches for it", async () => {
     const account = net.wallet();
     net.wasm.set(account, "00".repeat(32));
     const r = await sponsorCall(dec(removeRule(account)), meta, deps);
@@ -119,9 +119,9 @@ describe("sponsorCall", () => {
     assert.equal(net.sent.length, 0);
   });
 
-  it("a kit wallet without the Arrha USDC guard is refused", async () => {
+  it("a kit wallet the factory did not deploy is refused (e.g. guard added late)", async () => {
     const account = net.wallet();
-    net.guarded.delete(account);
+    net.arrha.delete(account);
     const r = await sponsorCall(dec(executeTransfer(cfg, account, gAddress())), meta, deps);
     assert.equal(r.ok ? "ALLOWED" : r.reason, "NOT_ARRHA_WALLET");
   });
@@ -207,7 +207,7 @@ describe("sponsorCall", () => {
   it("default ceilings: wallet creation fits its measured cost, ordinary calls keep 0.25 XLM", () => {
     const c = feeCeilings({});
     assert.equal(c.createWallet, DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS);
-    assert.ok(c.createWallet >= 1_460_364 * 1.25, "25 % over the measured 1,460,364 stroops");
+    assert.ok(c.createWallet >= 3_570_195 * 1.25, "25 % over the measured 3,570,195 stroops");
     assert.equal(c.addHold, DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS);
     for (const k of ["capture", "execute", "release", "removeRule", "faucetTransfer"] as const) {
       assert.equal(c[k], DEFAULT_FEE_CEILING_STROOPS);
