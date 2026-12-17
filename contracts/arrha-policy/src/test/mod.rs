@@ -63,7 +63,11 @@ pub fn sv<T: IntoVal<Env, Val>>(e: &Env, v: T) -> ScVal {
     ScVal::try_from_val(e, &v.into_val(e)).unwrap()
 }
 
-pub fn inv(contract: &Address, name: &str, args: std::vec::Vec<ScVal>) -> SorobanAuthorizedInvocation {
+pub fn inv(
+    contract: &Address,
+    name: &str,
+    args: std::vec::Vec<ScVal>,
+) -> SorobanAuthorizedInvocation {
     SorobanAuthorizedInvocation {
         function: SorobanAuthorizedFunction::ContractFn(InvokeContractArgs {
             contract_address: contract.into(),
@@ -85,7 +89,12 @@ pub fn payload_hash(e: &Env, nonce: i64, i: &SorobanAuthorizedInvocation) -> Byt
     e.crypto().sha256(&Bytes::from_slice(e, &xdr)).to_bytes()
 }
 
-pub fn entry(addr: &Address, nonce: i64, sig: ScVal, root: SorobanAuthorizedInvocation) -> SorobanAuthorizationEntry {
+pub fn entry(
+    addr: &Address,
+    nonce: i64,
+    sig: ScVal,
+    root: SorobanAuthorizedInvocation,
+) -> SorobanAuthorizationEntry {
     SorobanAuthorizationEntry {
         credentials: SorobanCredentials::Address(SorobanAddressCredentials {
             address: addr.into(),
@@ -110,18 +119,33 @@ pub struct T {
 
 impl T {
     pub fn new() -> T {
+        T::build(None)
+    }
+
+    /// Like [`T::new`], but with the policy loaded from a compiled wasm instead of
+    /// native Rust, so budget numbers match on-chain execution.
+    pub fn with_policy_wasm(wasm: &[u8]) -> T {
+        T::build(Some(wasm))
+    }
+
+    fn build(policy_wasm: Option<&[u8]>) -> T {
         let e = Env::default();
         e.ledger().set_sequence_number(START);
         e.cost_estimate().budget().reset_unlimited();
         let payer = e.register(Approver, ());
         let merchant = e.register(Approver, ());
         let other_merchant = e.register(Approver, ());
-        let policy = e.register(ArrhaPolicy, ());
+        let policy = match policy_wasm {
+            Some(wasm) => e.register(wasm, ()),
+            None => e.register(ArrhaPolicy, ()),
+        };
         let issuer = Address::generate(&e);
         let token = e.register_stellar_asset_contract_v2(issuer).address();
 
         let signers: Vec<Signer> = vec![&e, Signer::Delegated(payer.clone())];
-        let guard = InstallParams::Guard(GuardParams { token: token.clone() });
+        let guard = InstallParams::Guard(GuardParams {
+            token: token.clone(),
+        });
         let policies: Map<Address, Val> = map![&e, (policy.clone(), guard.into_val(&e))];
         let account = e.register(kit::WASM, (signers, policies));
 
@@ -129,7 +153,16 @@ impl T {
         StellarAssetClient::new(&e, &token).mint(&account, &1_000);
         e.set_auths(&[]);
 
-        T { e, account, payer, merchant, other_merchant, token, policy, nonce: core::cell::Cell::new(1) }
+        T {
+            e,
+            account,
+            payer,
+            merchant,
+            other_merchant,
+            token,
+            policy,
+            nonce: core::cell::Cell::new(1),
+        }
     }
 
     pub fn next_nonce(&self) -> i64 {
@@ -143,7 +176,10 @@ impl T {
         let e = &self.e;
         let n = self.next_nonce();
         let s = Signer::Delegated(signer.clone());
-        let payload = AuthPayload { signers: map![e, (s, Bytes::new(e))], context_rule_ids: vec![e, rule_id] };
+        let payload = AuthPayload {
+            signers: map![e, (s, Bytes::new(e))],
+            context_rule_ids: vec![e, rule_id],
+        };
         let pre = AuthDigestPreimage {
             account: self.account.clone(),
             signature_payload: payload_hash(e, n, &root),
@@ -151,7 +187,12 @@ impl T {
         };
         e.set_auths(&[
             entry(&self.account, n, sv(e, payload), root),
-            entry(signer, n + 1, ScVal::Void, inv(&self.account, "__check_auth", std::vec![sv(e, pre)])),
+            entry(
+                signer,
+                n + 1,
+                ScVal::Void,
+                inv(&self.account, "__check_auth", std::vec![sv(e, pre)]),
+            ),
         ]);
     }
 
@@ -159,7 +200,10 @@ impl T {
     pub fn auth_unsigned(&self, rule_id: u32, root: SorobanAuthorizedInvocation) {
         let e = &self.e;
         let n = self.next_nonce();
-        let payload = AuthPayload { signers: Map::new(e), context_rule_ids: vec![e, rule_id] };
+        let payload = AuthPayload {
+            signers: Map::new(e),
+            context_rule_ids: vec![e, rule_id],
+        };
         e.set_auths(&[entry(&self.account, n, sv(e, payload), root)]);
     }
 
@@ -173,9 +217,18 @@ impl T {
         ArrhaPolicyClient::new(&self.e, &self.policy)
     }
 
-    pub fn transfer_inv(&self, from: &Address, to: &Address, amount: i128) -> SorobanAuthorizedInvocation {
+    pub fn transfer_inv(
+        &self,
+        from: &Address,
+        to: &Address,
+        amount: i128,
+    ) -> SorobanAuthorizedInvocation {
         let e = &self.e;
-        inv(&self.token, "transfer", std::vec![sv(e, from.clone()), sv(e, to.clone()), sv(e, amount)])
+        inv(
+            &self.token,
+            "transfer",
+            std::vec![sv(e, from.clone()), sv(e, to.clone()), sv(e, amount)],
+        )
     }
 
     /// Payer approves a hold: adds a CallContract(token) rule signed by the merchant.
@@ -184,7 +237,11 @@ impl T {
         let name = String::from_str(e, "hold");
         let ctype = kit::ContextRuleType::CallContract(self.token.clone());
         let signers: Vec<kit::Signer> = vec![e, kit::Signer::Delegated(merchant.clone())];
-        let params = InstallParams::Hold(HoldParams { token: self.token.clone(), merchant: merchant.clone(), amount });
+        let params = InstallParams::Hold(HoldParams {
+            token: self.token.clone(),
+            merchant: merchant.clone(),
+            amount,
+        });
         let policies: Map<Address, Val> = map![e, (self.policy.clone(), params.into_val(e))];
         let root = inv(
             &self.account,
@@ -198,12 +255,16 @@ impl T {
             ],
         );
         self.auth(&self.payer, 0, root);
-        self.acct().add_context_rule(&ctype, &name, &Some(valid_until), &signers, &policies).id
+        self.acct()
+            .add_context_rule(&ctype, &name, &Some(valid_until), &signers, &policies)
+            .id
     }
 
     pub fn capture(&self, signer: &Address, rule: u32, to: &Address, amount: i128) -> bool {
         self.auth(signer, rule, self.transfer_inv(&self.account, to, amount));
-        self.token().try_transfer(&self.account, to, &amount).is_ok()
+        self.token()
+            .try_transfer(&self.account, to, &amount)
+            .is_ok()
     }
 
     pub fn payer_transfer(&self, to: &Address, amount: i128) -> std::string::String {
@@ -217,7 +278,15 @@ impl T {
     pub fn payer_execute(&self, target: &Address, f: &str, args: Vec<Val>) -> std::string::String {
         let e = &self.e;
         let sym = Symbol::new(e, f);
-        let root = inv(&self.account, "execute", std::vec![sv(e, target.clone()), sv(e, sym.clone()), sv(e, args.clone())]);
+        let root = inv(
+            &self.account,
+            "execute",
+            std::vec![
+                sv(e, target.clone()),
+                sv(e, sym.clone()),
+                sv(e, args.clone())
+            ],
+        );
         self.auth(&self.payer, 0, root);
         match self.acct().try_execute(target, &sym, &args) {
             Ok(_) => "ok".into(),
@@ -225,7 +294,6 @@ impl T {
         }
     }
 }
-
 
 mod integration;
 mod unit;
@@ -244,10 +312,19 @@ impl T {
         let root = inv(
             &self.account,
             "add_context_rule",
-            std::vec![sv(e, ctype.clone()), sv(e, name.clone()), sv(e, valid_until), sv(e, signers.clone()), sv(e, policies.clone())],
+            std::vec![
+                sv(e, ctype.clone()),
+                sv(e, name.clone()),
+                sv(e, valid_until),
+                sv(e, signers.clone()),
+                sv(e, policies.clone())
+            ],
         );
         self.auth(&self.payer, 0, root);
-        match self.acct().try_add_context_rule(&ctype, &name, &valid_until, &signers, &policies) {
+        match self
+            .acct()
+            .try_add_context_rule(&ctype, &name, &valid_until, &signers, &policies)
+        {
             Ok(Ok(r)) => Ok(r.id),
             other => Err(std::format!("{other:?}")),
         }
@@ -255,7 +332,11 @@ impl T {
 
     pub fn hold_policies(&self, merchant: &Address, amount: i128) -> Map<Address, Val> {
         let e = &self.e;
-        let params = InstallParams::Hold(HoldParams { token: self.token.clone(), merchant: merchant.clone(), amount });
+        let params = InstallParams::Hold(HoldParams {
+            token: self.token.clone(),
+            merchant: merchant.clone(),
+            amount,
+        });
         map![e, (self.policy.clone(), params.into_val(e))]
     }
 
@@ -264,21 +345,35 @@ impl T {
     }
 
     /// Payer calls one of the account's own management functions.
-    pub fn payer_self_call(&self, f: &str, args: std::vec::Vec<ScVal>, call: impl FnOnce() -> bool) -> bool {
+    pub fn payer_self_call(
+        &self,
+        f: &str,
+        args: std::vec::Vec<ScVal>,
+        call: impl FnOnce() -> bool,
+    ) -> bool {
         self.auth(&self.payer, 0, inv(&self.account, f, args));
         call()
     }
 
     pub fn release(&self, rule: u32) -> bool {
         let e = &self.e;
-        let root = inv(&self.policy, "release", std::vec![sv(e, self.account.clone()), sv(e, rule)]);
+        let root = inv(
+            &self.policy,
+            "release",
+            std::vec![sv(e, self.account.clone()), sv(e, rule)],
+        );
         e.set_auths(&[entry(&self.merchant, self.next_nonce(), ScVal::Void, root)]);
         self.pol().try_release(&self.account, &rule).is_ok()
     }
 
     pub fn exec_transfer_args(&self, to: &Address, amount: i128) -> Vec<Val> {
         let e = &self.e;
-        vec![e, self.account.into_val(e), to.into_val(e), amount.into_val(e)]
+        vec![
+            e,
+            self.account.into_val(e),
+            to.into_val(e),
+            amount.into_val(e),
+        ]
     }
 
     pub fn balance(&self) -> i128 {

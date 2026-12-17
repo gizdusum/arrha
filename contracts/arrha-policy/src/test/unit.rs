@@ -12,8 +12,9 @@ use stellar_accounts::smart_account::{ContextRule, ContextRuleType, Signer};
 
 use crate::{
     storage::{Key, EXTEND_THRESHOLD, EXTEND_TO, MAX_HOLDS_PER_ACCOUNT},
-    ArrhaError, ArrhaPolicy, ArrhaPolicyClient, GuardInstalled, GuardParams, HoldCaptured, HoldCreated,
-    HoldParams, HoldReleased, HoldStatus, InstallParams, MAX_HOLD_LEDGERS,
+    ArrhaError, ArrhaPolicy, ArrhaPolicyClient, GuardInstalled, GuardParams, GuardRemoved,
+    HoldCaptured, HoldCreated, HoldParams, HoldReleased, HoldStatus, InstallParams,
+    MAX_HOLD_LEDGERS,
 };
 
 const NOW: u32 = 1_000;
@@ -36,7 +37,8 @@ impl U {
     /// Fresh env with the guard installed on rule 0 and 1 000 tokens on the account.
     fn new() -> U {
         let u = U::bare();
-        u.pol().install(&u.guard_params(), &u.guard_rule(), &u.account);
+        u.pol()
+            .install(&u.guard_params(), &u.guard_rule(), &u.account);
         u
     }
 
@@ -46,19 +48,35 @@ impl U {
         e.mock_all_auths();
         e.ledger().set_sequence_number(NOW);
         let policy = e.register(ArrhaPolicy, ());
-        let token = e.register_stellar_asset_contract_v2(Address::generate(&e)).address();
+        let token = e
+            .register_stellar_asset_contract_v2(Address::generate(&e))
+            .address();
         let account = Address::generate(&e);
         StellarAssetClient::new(&e, &token).mint(&account, &1_000);
         let payer = Address::generate(&e);
         let merchant = Address::generate(&e);
-        U { e, policy, token, account, payer, merchant }
+        U {
+            e,
+            policy,
+            token,
+            account,
+            payer,
+            merchant,
+        }
     }
 
     fn pol(&self) -> ArrhaPolicyClient<'_> {
         ArrhaPolicyClient::new(&self.e, &self.policy)
     }
 
-    fn rule(&self, id: u32, ctype: ContextRuleType, signers: Vec<Signer>, policies: Vec<Address>, valid_until: Option<u32>) -> ContextRule {
+    fn rule(
+        &self,
+        id: u32,
+        ctype: ContextRuleType,
+        signers: Vec<Signer>,
+        policies: Vec<Address>,
+        valid_until: Option<u32>,
+    ) -> ContextRule {
         let e = &self.e;
         let mut signer_ids = Vec::new(e);
         for i in 0..signers.len() {
@@ -68,15 +86,32 @@ impl U {
         for i in 0..policies.len() {
             policy_ids.push_back(i + 20);
         }
-        ContextRule { id, context_type: ctype, name: String::from_str(e, "r"), signers, signer_ids, policies, policy_ids, valid_until }
+        ContextRule {
+            id,
+            context_type: ctype,
+            name: String::from_str(e, "r"),
+            signers,
+            signer_ids,
+            policies,
+            policy_ids,
+            valid_until,
+        }
     }
 
     fn guard_rule(&self) -> ContextRule {
-        self.rule(GUARD_RULE, ContextRuleType::Default, vec![&self.e, Signer::Delegated(self.payer.clone())], vec![&self.e, self.policy.clone()], None)
+        self.rule(
+            GUARD_RULE,
+            ContextRuleType::Default,
+            vec![&self.e, Signer::Delegated(self.payer.clone())],
+            vec![&self.e, self.policy.clone()],
+            None,
+        )
     }
 
     fn guard_params(&self) -> InstallParams {
-        InstallParams::Guard(GuardParams { token: self.token.clone() })
+        InstallParams::Guard(GuardParams {
+            token: self.token.clone(),
+        })
     }
 
     fn hold_rule(&self, id: u32, valid_until: Option<u32>) -> ContextRule {
@@ -90,58 +125,110 @@ impl U {
     }
 
     fn hold_params(&self, amount: i128) -> InstallParams {
-        InstallParams::Hold(HoldParams { token: self.token.clone(), merchant: self.merchant.clone(), amount })
+        InstallParams::Hold(HoldParams {
+            token: self.token.clone(),
+            merchant: self.merchant.clone(),
+            amount,
+        })
     }
 
     /// Installs a valid hold on rule `id`.
     fn hold(&self, id: u32, amount: i128) {
-        self.pol().install(&self.hold_params(amount), &self.hold_rule(id, Some(NOW + 100)), &self.account);
+        self.pol().install(
+            &self.hold_params(amount),
+            &self.hold_rule(id, Some(NOW + 100)),
+            &self.account,
+        );
     }
 
-    fn try_install_hold(&self, params: InstallParams, rule: ContextRule) -> Result<Error, InvokeError> {
-        self.pol().try_install(&params, &rule, &self.account).unwrap_err()
+    fn try_install_hold(
+        &self,
+        params: InstallParams,
+        rule: ContextRule,
+    ) -> Result<Error, InvokeError> {
+        self.pol()
+            .try_install(&params, &rule, &self.account)
+            .unwrap_err()
     }
 
     fn call(&self, contract: &Address, f: &str, args: Vec<Val>) -> Context {
-        Context::Contract(ContractContext { contract: contract.clone(), fn_name: Symbol::new(&self.e, f), args })
+        Context::Contract(ContractContext {
+            contract: contract.clone(),
+            fn_name: Symbol::new(&self.e, f),
+            args,
+        })
     }
 
     fn transfer_ctx(&self, from: &Address, to: &Address, amount: i128) -> Context {
         let e = &self.e;
-        self.call(&self.token, "transfer", vec![e, from.into_val(e), to.into_val(e), amount.into_val(e)])
+        self.call(
+            &self.token,
+            "transfer",
+            vec![e, from.into_val(e), to.into_val(e), amount.into_val(e)],
+        )
     }
 
     /// Merchant capture through hold rule `id`.
     fn capture(&self, id: u32, amount: i128) -> Result<(), Result<Error, InvokeError>> {
-        self.capture_with(id, self.transfer_ctx(&self.account, &self.merchant, amount), &self.merchant)
+        self.capture_with(
+            id,
+            self.transfer_ctx(&self.account, &self.merchant, amount),
+            &self.merchant,
+        )
     }
 
-    fn capture_with(&self, id: u32, ctx: Context, signer: &Address) -> Result<(), Result<Error, InvokeError>> {
+    fn capture_with(
+        &self,
+        id: u32,
+        ctx: Context,
+        signer: &Address,
+    ) -> Result<(), Result<Error, InvokeError>> {
         let signers = vec![&self.e, Signer::Delegated(signer.clone())];
         let rule = self.hold_rule(id, Some(NOW + 100));
-        self.pol().try_enforce(&ctx, &signers, &rule, &self.account).map(|_| ())
+        self.pol()
+            .try_enforce(&ctx, &signers, &rule, &self.account)
+            .map(|_| ())
     }
 
     /// Payer action through the guard rule, signed by the payer.
     fn guard(&self, ctx: Context) -> Result<(), Result<Error, InvokeError>> {
         let signers = vec![&self.e, Signer::Delegated(self.payer.clone())];
-        self.pol().try_enforce(&ctx, &signers, &self.guard_rule(), &self.account).map(|_| ())
+        self.pol()
+            .try_enforce(&ctx, &signers, &self.guard_rule(), &self.account)
+            .map(|_| ())
     }
 
     fn self_call(&self, f: &str, args: Vec<Val>) -> Result<(), Result<Error, InvokeError>> {
         self.guard(self.call(&self.account, f, args))
     }
 
-    fn execute(&self, target: &Address, f: &str, args: Vec<Val>) -> Result<(), Result<Error, InvokeError>> {
+    fn execute(
+        &self,
+        target: &Address,
+        f: &str,
+        args: Vec<Val>,
+    ) -> Result<(), Result<Error, InvokeError>> {
         let e = &self.e;
         let sym = Symbol::new(e, f);
-        self.self_call("execute", vec![e, target.into_val(e), sym.into_val(e), args.into_val(e)])
+        self.self_call(
+            "execute",
+            vec![e, target.into_val(e), sym.into_val(e), args.into_val(e)],
+        )
     }
 
     fn exec_transfer(&self, amount: i128) -> Result<(), Result<Error, InvokeError>> {
         let e = &self.e;
         let shop = Address::generate(e);
-        self.execute(&self.token, "transfer", vec![e, self.account.into_val(e), shop.into_val(e), amount.into_val(e)])
+        self.execute(
+            &self.token,
+            "transfer",
+            vec![
+                e,
+                self.account.into_val(e),
+                shop.into_val(e),
+                amount.into_val(e),
+            ],
+        )
     }
 
     fn events(&self) -> soroban_sdk::testutils::ContractEvents {
@@ -156,7 +243,12 @@ impl U {
 fn guard_install_requires_default_rule() {
     let u = U::bare();
     let rule = u.hold_rule(GUARD_RULE, None);
-    assert_eq!(u.pol().try_install(&u.guard_params(), &rule, &u.account).unwrap_err(), err(ArrhaError::InvalidInstall));
+    assert_eq!(
+        u.pol()
+            .try_install(&u.guard_params(), &rule, &u.account)
+            .unwrap_err(),
+        err(ArrhaError::InvalidInstall)
+    );
 }
 
 #[test]
@@ -164,16 +256,27 @@ fn guard_install_twice_rejected() {
     let u = U::new();
     let mut rule = u.guard_rule();
     rule.id = 5;
-    assert_eq!(u.pol().try_install(&u.guard_params(), &rule, &u.account).unwrap_err(), err(ArrhaError::GuardExists));
+    assert_eq!(
+        u.pol()
+            .try_install(&u.guard_params(), &rule, &u.account)
+            .unwrap_err(),
+        err(ArrhaError::GuardExists)
+    );
 }
 
 #[test]
 fn guard_install_emits_event() {
     let u = U::bare();
-    u.pol().install(&u.guard_params(), &u.guard_rule(), &u.account);
+    u.pol()
+        .install(&u.guard_params(), &u.guard_rule(), &u.account);
     assert_eq!(
         u.events(),
-        [GuardInstalled { account: u.account.clone(), rule_id: GUARD_RULE, token: u.token.clone() }.to_xdr(&u.e, &u.policy)]
+        [GuardInstalled {
+            account: u.account.clone(),
+            rule_id: GUARD_RULE,
+            token: u.token.clone()
+        }
+        .to_xdr(&u.e, &u.policy)]
     );
     assert_eq!(u.pol().guarded_token(&u.account), Some(u.token.clone()));
 }
@@ -183,7 +286,11 @@ fn guard_install_emits_event() {
 #[test]
 fn hold_install_valid_emits_event() {
     let u = U::new();
-    u.pol().install(&u.hold_params(200), &u.hold_rule(1, Some(NOW + 100)), &u.account);
+    u.pol().install(
+        &u.hold_params(200),
+        &u.hold_rule(1, Some(NOW + 100)),
+        &u.account,
+    );
     assert_eq!(
         u.events(),
         [HoldCreated {
@@ -197,14 +304,20 @@ fn hold_install_valid_emits_event() {
         .to_xdr(&u.e, &u.policy)]
     );
     let h = u.pol().get_hold(&u.account, &1).unwrap();
-    assert_eq!((h.authorized, h.captured, h.valid_until, h.released), (200, 0, NOW + 100, false));
+    assert_eq!(
+        (h.authorized, h.captured, h.valid_until, h.released),
+        (200, 0, NOW + 100, false)
+    );
     assert_eq!(u.pol().held_total(&u.account), 200);
 }
 
 #[test]
 fn hold_install_without_guard() {
     let u = U::bare();
-    assert_eq!(u.try_install_hold(u.hold_params(10), u.hold_rule(1, Some(NOW + 1))), err(ArrhaError::GuardMissing));
+    assert_eq!(
+        u.try_install_hold(u.hold_params(10), u.hold_rule(1, Some(NOW + 1))),
+        err(ArrhaError::GuardMissing)
+    );
 }
 
 #[test]
@@ -213,18 +326,30 @@ fn hold_install_wrong_context_type() {
     let e = &u.e;
     let mut rule = u.hold_rule(1, Some(NOW + 1));
     rule.context_type = ContextRuleType::Default;
-    assert_eq!(u.try_install_hold(u.hold_params(10), rule.clone()), err(ArrhaError::InvalidInstall));
+    assert_eq!(
+        u.try_install_hold(u.hold_params(10), rule.clone()),
+        err(ArrhaError::InvalidInstall)
+    );
     rule.context_type = ContextRuleType::CallContract(Address::generate(e));
-    assert_eq!(u.try_install_hold(u.hold_params(10), rule), err(ArrhaError::InvalidInstall));
+    assert_eq!(
+        u.try_install_hold(u.hold_params(10), rule),
+        err(ArrhaError::InvalidInstall)
+    );
 }
 
 #[test]
 fn hold_install_token_other_than_guarded() {
     let u = U::new();
-    let other = u.e.register_stellar_asset_contract_v2(Address::generate(&u.e)).address();
+    let other =
+        u.e.register_stellar_asset_contract_v2(Address::generate(&u.e))
+            .address();
     let mut rule = u.hold_rule(1, Some(NOW + 1));
     rule.context_type = ContextRuleType::CallContract(other.clone());
-    let p = InstallParams::Hold(HoldParams { token: other, merchant: u.merchant.clone(), amount: 10 });
+    let p = InstallParams::Hold(HoldParams {
+        token: other,
+        merchant: u.merchant.clone(),
+        amount: 10,
+    });
     assert_eq!(u.try_install_hold(p, rule), err(ArrhaError::InvalidInstall));
 }
 
@@ -235,15 +360,27 @@ fn hold_install_extra_signers() {
     let mut rule = u.hold_rule(1, Some(NOW + 1));
     rule.signers.push_back(Signer::Delegated(u.payer.clone()));
     rule.signer_ids.push_back(99);
-    assert_eq!(u.try_install_hold(u.hold_params(10), rule), err(ArrhaError::InvalidInstall));
+    assert_eq!(
+        u.try_install_hold(u.hold_params(10), rule),
+        err(ArrhaError::InvalidInstall)
+    );
     // An external (passkey) signer instead of the merchant.
     let mut rule = u.hold_rule(1, Some(NOW + 1));
-    rule.signers = vec![e, Signer::External(Address::generate(e), Bytes::from_slice(e, &[1, 2, 3]))];
-    assert_eq!(u.try_install_hold(u.hold_params(10), rule), err(ArrhaError::InvalidInstall));
+    rule.signers = vec![
+        e,
+        Signer::External(Address::generate(e), Bytes::from_slice(e, &[1, 2, 3])),
+    ];
+    assert_eq!(
+        u.try_install_hold(u.hold_params(10), rule),
+        err(ArrhaError::InvalidInstall)
+    );
     // The signer is someone other than the merchant in the params.
     let mut rule = u.hold_rule(1, Some(NOW + 1));
     rule.signers = vec![e, Signer::Delegated(Address::generate(e))];
-    assert_eq!(u.try_install_hold(u.hold_params(10), rule), err(ArrhaError::InvalidInstall));
+    assert_eq!(
+        u.try_install_hold(u.hold_params(10), rule),
+        err(ArrhaError::InvalidInstall)
+    );
 }
 
 #[test]
@@ -252,7 +389,11 @@ fn hold_install_merchant_is_account() {
     let e = &u.e;
     let mut rule = u.hold_rule(1, Some(NOW + 1));
     rule.signers = vec![e, Signer::Delegated(u.account.clone())];
-    let p = InstallParams::Hold(HoldParams { token: u.token.clone(), merchant: u.account.clone(), amount: 10 });
+    let p = InstallParams::Hold(HoldParams {
+        token: u.token.clone(),
+        merchant: u.account.clone(),
+        amount: 10,
+    });
     assert_eq!(u.try_install_hold(p, rule), err(ArrhaError::InvalidInstall));
 }
 
@@ -262,44 +403,78 @@ fn hold_install_extra_policies() {
     let mut rule = u.hold_rule(1, Some(NOW + 1));
     rule.policies.push_back(Address::generate(&u.e));
     rule.policy_ids.push_back(98);
-    assert_eq!(u.try_install_hold(u.hold_params(10), rule), err(ArrhaError::InvalidInstall));
+    assert_eq!(
+        u.try_install_hold(u.hold_params(10), rule),
+        err(ArrhaError::InvalidInstall)
+    );
 }
 
 #[test]
 fn hold_install_zero_or_negative_amount() {
     let u = U::new();
-    assert_eq!(u.try_install_hold(u.hold_params(0), u.hold_rule(1, Some(NOW + 1))), err(ArrhaError::InvalidAmount));
-    assert_eq!(u.try_install_hold(u.hold_params(-1), u.hold_rule(1, Some(NOW + 1))), err(ArrhaError::InvalidAmount));
+    assert_eq!(
+        u.try_install_hold(u.hold_params(0), u.hold_rule(1, Some(NOW + 1))),
+        err(ArrhaError::InvalidAmount)
+    );
+    assert_eq!(
+        u.try_install_hold(u.hold_params(-1), u.hold_rule(1, Some(NOW + 1))),
+        err(ArrhaError::InvalidAmount)
+    );
 }
 
 #[test]
 fn hold_install_duration() {
     let u = U::new();
-    assert_eq!(u.try_install_hold(u.hold_params(10), u.hold_rule(1, None)), err(ArrhaError::InvalidDuration));
-    assert_eq!(u.try_install_hold(u.hold_params(10), u.hold_rule(1, Some(NOW))), err(ArrhaError::InvalidDuration));
-    assert_eq!(u.try_install_hold(u.hold_params(10), u.hold_rule(1, Some(NOW - 1))), err(ArrhaError::InvalidDuration));
     assert_eq!(
-        u.try_install_hold(u.hold_params(10), u.hold_rule(1, Some(NOW + MAX_HOLD_LEDGERS + 1))),
+        u.try_install_hold(u.hold_params(10), u.hold_rule(1, None)),
+        err(ArrhaError::InvalidDuration)
+    );
+    assert_eq!(
+        u.try_install_hold(u.hold_params(10), u.hold_rule(1, Some(NOW))),
+        err(ArrhaError::InvalidDuration)
+    );
+    assert_eq!(
+        u.try_install_hold(u.hold_params(10), u.hold_rule(1, Some(NOW - 1))),
+        err(ArrhaError::InvalidDuration)
+    );
+    assert_eq!(
+        u.try_install_hold(
+            u.hold_params(10),
+            u.hold_rule(1, Some(NOW + MAX_HOLD_LEDGERS + 1))
+        ),
         err(ArrhaError::InvalidDuration)
     );
     // Exactly the maximum is allowed.
-    u.pol().install(&u.hold_params(10), &u.hold_rule(1, Some(NOW + MAX_HOLD_LEDGERS)), &u.account);
+    u.pol().install(
+        &u.hold_params(10),
+        &u.hold_rule(1, Some(NOW + MAX_HOLD_LEDGERS)),
+        &u.account,
+    );
 }
 
 #[test]
 fn hold_install_same_rule_twice() {
     let u = U::new();
     u.hold(1, 10);
-    assert_eq!(u.try_install_hold(u.hold_params(10), u.hold_rule(1, Some(NOW + 1))), err(ArrhaError::InvalidInstall));
+    assert_eq!(
+        u.try_install_hold(u.hold_params(10), u.hold_rule(1, Some(NOW + 1))),
+        err(ArrhaError::InvalidInstall)
+    );
 }
 
 #[test]
 fn hold_install_only_against_free_balance() {
     let u = U::new();
-    assert_eq!(u.try_install_hold(u.hold_params(1_001), u.hold_rule(1, Some(NOW + 1))), err(ArrhaError::InsufficientFunds));
+    assert_eq!(
+        u.try_install_hold(u.hold_params(1_001), u.hold_rule(1, Some(NOW + 1))),
+        err(ArrhaError::InsufficientFunds)
+    );
     u.hold(1, 700);
     // 300 free: a second hold of 301 would double-book 1 token.
-    assert_eq!(u.try_install_hold(u.hold_params(301), u.hold_rule(2, Some(NOW + 1))), err(ArrhaError::InsufficientFunds));
+    assert_eq!(
+        u.try_install_hold(u.hold_params(301), u.hold_rule(2, Some(NOW + 1))),
+        err(ArrhaError::InsufficientFunds)
+    );
     u.hold(2, 300);
     assert_eq!(u.pol().held_total(&u.account), 1_000);
 }
@@ -311,7 +486,10 @@ fn hold_install_15th_rejected() {
         u.hold(id, 10);
     }
     assert_eq!(u.pol().get_holds(&u.account).len(), MAX_HOLDS_PER_ACCOUNT);
-    assert_eq!(u.try_install_hold(u.hold_params(10), u.hold_rule(15, Some(NOW + 1))), err(ArrhaError::TooManyHolds));
+    assert_eq!(
+        u.try_install_hold(u.hold_params(10), u.hold_rule(15, Some(NOW + 1))),
+        err(ArrhaError::TooManyHolds)
+    );
 }
 
 // ------------------------------------------------------------------ capture
@@ -352,7 +530,10 @@ fn capture_sum_of_partials() {
     u.capture(1, 50).unwrap();
     // Fully captured: the hold is closed.
     assert_eq!(u.capture(1, 1).unwrap_err(), err(ArrhaError::HoldClosed));
-    assert_eq!(u.pol().get_hold(&u.account, &1).unwrap().status(&u.e), HoldStatus::Captured);
+    assert_eq!(
+        u.pol().get_hold(&u.account, &1).unwrap().status(&u.e),
+        HoldStatus::Captured
+    );
 }
 
 #[test]
@@ -360,7 +541,10 @@ fn capture_zero_or_negative() {
     let u = U::new();
     u.hold(1, 200);
     assert_eq!(u.capture(1, 0).unwrap_err(), err(ArrhaError::InvalidAmount));
-    assert_eq!(u.capture(1, -1).unwrap_err(), err(ArrhaError::InvalidAmount));
+    assert_eq!(
+        u.capture(1, -1).unwrap_err(),
+        err(ArrhaError::InvalidAmount)
+    );
 }
 
 #[test]
@@ -380,7 +564,10 @@ fn capture_wrong_recipient() {
     u.hold(1, 200);
     let thief = Address::generate(&u.e);
     let ctx = u.transfer_ctx(&u.account, &thief, 10);
-    assert_eq!(u.capture_with(1, ctx, &u.merchant).unwrap_err(), err(ArrhaError::WrongCall));
+    assert_eq!(
+        u.capture_with(1, ctx, &u.merchant).unwrap_err(),
+        err(ArrhaError::WrongCall)
+    );
 }
 
 #[test]
@@ -389,7 +576,10 @@ fn capture_wrong_from() {
     u.hold(1, 200);
     let other = Address::generate(&u.e);
     let ctx = u.transfer_ctx(&other, &u.merchant, 10);
-    assert_eq!(u.capture_with(1, ctx, &u.merchant).unwrap_err(), err(ArrhaError::WrongCall));
+    assert_eq!(
+        u.capture_with(1, ctx, &u.merchant).unwrap_err(),
+        err(ArrhaError::WrongCall)
+    );
 }
 
 #[test]
@@ -398,14 +588,38 @@ fn capture_wrong_token_or_fn() {
     let e = &u.e;
     u.hold(1, 200);
     let other = Address::generate(e);
-    let args = vec![e, u.account.into_val(e), u.merchant.into_val(e), 10i128.into_val(e)];
+    let args = vec![
+        e,
+        u.account.into_val(e),
+        u.merchant.into_val(e),
+        10i128.into_val(e),
+    ];
     let ctx = u.call(&other, "transfer", args.clone());
-    assert_eq!(u.capture_with(1, ctx, &u.merchant).unwrap_err(), err(ArrhaError::WrongCall));
-    let approve = vec![e, u.account.into_val(e), u.merchant.into_val(e), 10i128.into_val(e), 500u32.into_val(e)];
+    assert_eq!(
+        u.capture_with(1, ctx, &u.merchant).unwrap_err(),
+        err(ArrhaError::WrongCall)
+    );
+    let approve = vec![
+        e,
+        u.account.into_val(e),
+        u.merchant.into_val(e),
+        10i128.into_val(e),
+        500u32.into_val(e),
+    ];
     let ctx = u.call(&u.token, "approve", approve);
-    assert_eq!(u.capture_with(1, ctx, &u.merchant).unwrap_err(), err(ArrhaError::WrongCall));
-    let ctx = u.call(&u.token, "burn", vec![e, u.account.into_val(e), 10i128.into_val(e)]);
-    assert_eq!(u.capture_with(1, ctx, &u.merchant).unwrap_err(), err(ArrhaError::WrongCall));
+    assert_eq!(
+        u.capture_with(1, ctx, &u.merchant).unwrap_err(),
+        err(ArrhaError::WrongCall)
+    );
+    let ctx = u.call(
+        &u.token,
+        "burn",
+        vec![e, u.account.into_val(e), 10i128.into_val(e)],
+    );
+    assert_eq!(
+        u.capture_with(1, ctx, &u.merchant).unwrap_err(),
+        err(ArrhaError::WrongCall)
+    );
 }
 
 #[test]
@@ -413,8 +627,20 @@ fn capture_malformed_args() {
     let u = U::new();
     let e = &u.e;
     u.hold(1, 200);
-    let ctx = u.call(&u.token, "transfer", vec![e, u.account.into_val(e), u.merchant.into_val(e), 10u32.into_val(e)]);
-    assert_eq!(u.capture_with(1, ctx, &u.merchant).unwrap_err(), err(ArrhaError::BadArgs));
+    let ctx = u.call(
+        &u.token,
+        "transfer",
+        vec![
+            e,
+            u.account.into_val(e),
+            u.merchant.into_val(e),
+            10u32.into_val(e),
+        ],
+    );
+    assert_eq!(
+        u.capture_with(1, ctx, &u.merchant).unwrap_err(),
+        err(ArrhaError::BadArgs)
+    );
 }
 
 #[test]
@@ -422,9 +648,14 @@ fn capture_merchant_not_signed() {
     let u = U::new();
     u.hold(1, 200);
     let ctx = u.transfer_ctx(&u.account, &u.merchant, 10);
-    assert_eq!(u.capture_with(1, ctx.clone(), &u.payer).unwrap_err(), err(ArrhaError::MerchantNotSigned));
+    assert_eq!(
+        u.capture_with(1, ctx.clone(), &u.payer).unwrap_err(),
+        err(ArrhaError::MerchantNotSigned)
+    );
     let none: Vec<Signer> = Vec::new(&u.e);
-    let r = u.pol().try_enforce(&ctx, &none, &u.hold_rule(1, Some(NOW + 100)), &u.account);
+    let r = u
+        .pol()
+        .try_enforce(&ctx, &none, &u.hold_rule(1, Some(NOW + 100)), &u.account);
     assert_eq!(r.unwrap_err(), err(ArrhaError::MerchantNotSigned));
 }
 
@@ -433,7 +664,11 @@ fn enforce_on_unknown_rule() {
     let u = U::new();
     assert_eq!(u.capture(7, 1).unwrap_err(), err(ArrhaError::NotInstalled));
     let b = U::bare();
-    assert_eq!(b.guard(b.transfer_ctx(&b.account, &b.merchant, 1)).unwrap_err(), err(ArrhaError::NotInstalled));
+    assert_eq!(
+        b.guard(b.transfer_ctx(&b.account, &b.merchant, 1))
+            .unwrap_err(),
+        err(ArrhaError::NotInstalled)
+    );
 }
 
 // ------------------------------------------------------------------ release
@@ -446,8 +681,13 @@ fn release_emits_event_and_frees() {
     u.pol().release(&u.account, &1);
     assert_eq!(
         u.events(),
-        [HoldReleased { account: u.account.clone(), merchant: u.merchant.clone(), rule_id: 1, released: 150 }
-            .to_xdr(&u.e, &u.policy)]
+        [HoldReleased {
+            account: u.account.clone(),
+            merchant: u.merchant.clone(),
+            rule_id: 1,
+            released: 150
+        }
+        .to_xdr(&u.e, &u.policy)]
     );
     assert_eq!(u.pol().held_total(&u.account), 0);
     assert_eq!(u.capture(1, 1).unwrap_err(), err(ArrhaError::HoldClosed));
@@ -458,13 +698,19 @@ fn release_twice() {
     let u = U::new();
     u.hold(1, 200);
     u.pol().release(&u.account, &1);
-    assert_eq!(u.pol().try_release(&u.account, &1).unwrap_err(), err(ArrhaError::HoldClosed));
+    assert_eq!(
+        u.pol().try_release(&u.account, &1).unwrap_err(),
+        err(ArrhaError::HoldClosed)
+    );
 }
 
 #[test]
 fn release_unknown_hold() {
     let u = U::new();
-    assert_eq!(u.pol().try_release(&u.account, &3).unwrap_err(), err(ArrhaError::NotInstalled));
+    assert_eq!(
+        u.pol().try_release(&u.account, &3).unwrap_err(),
+        err(ArrhaError::NotInstalled)
+    );
 }
 
 #[test]
@@ -487,21 +733,36 @@ fn guard_requires_payer_signature() {
     let u = U::new();
     let ctx = u.transfer_ctx(&u.account, &u.merchant, 1);
     let none: Vec<Signer> = Vec::new(&u.e);
-    assert_eq!(u.pol().try_enforce(&ctx, &none, &u.guard_rule(), &u.account).unwrap_err(), err(ArrhaError::Unauthorized));
+    assert_eq!(
+        u.pol()
+            .try_enforce(&ctx, &none, &u.guard_rule(), &u.account)
+            .unwrap_err(),
+        err(ArrhaError::Unauthorized)
+    );
     // A rule with two signers needs both, as on a rule without policies.
     let mut rule = u.guard_rule();
     let second = Signer::Delegated(Address::generate(&u.e));
     rule.signers.push_back(second.clone());
     rule.signer_ids.push_back(11);
     let only_payer = vec![&u.e, Signer::Delegated(u.payer.clone())];
-    assert_eq!(u.pol().try_enforce(&ctx, &only_payer, &rule, &u.account).unwrap_err(), err(ArrhaError::Unauthorized));
+    assert_eq!(
+        u.pol()
+            .try_enforce(&ctx, &only_payer, &rule, &u.account)
+            .unwrap_err(),
+        err(ArrhaError::Unauthorized)
+    );
     let both = vec![&u.e, Signer::Delegated(u.payer.clone()), second];
     u.pol().enforce(&ctx, &both, &rule, &u.account);
     // A rule left without signers would authorize anyone.
     let mut empty = u.guard_rule();
     empty.signers = Vec::new(&u.e);
     empty.signer_ids = Vec::new(&u.e);
-    assert_eq!(u.pol().try_enforce(&ctx, &none, &empty, &u.account).unwrap_err(), err(ArrhaError::Unauthorized));
+    assert_eq!(
+        u.pol()
+            .try_enforce(&ctx, &none, &empty, &u.account)
+            .unwrap_err(),
+        err(ArrhaError::Unauthorized)
+    );
 }
 
 // ------------------------------------------------------------------ guard: token calls
@@ -510,25 +771,50 @@ fn guard_requires_payer_signature() {
 fn guard_approve_always_forbidden() {
     let u = U::new();
     let e = &u.e;
-    let args = vec![e, u.account.into_val(e), u.merchant.into_val(e), 1i128.into_val(e), 500u32.into_val(e)];
-    assert_eq!(u.guard(u.call(&u.token, "approve", args.clone())).unwrap_err(), err(ArrhaError::Forbidden));
-    assert_eq!(u.execute(&u.token, "approve", args).unwrap_err(), err(ArrhaError::Forbidden));
+    let args = vec![
+        e,
+        u.account.into_val(e),
+        u.merchant.into_val(e),
+        1i128.into_val(e),
+        500u32.into_val(e),
+    ];
+    assert_eq!(
+        u.guard(u.call(&u.token, "approve", args.clone()))
+            .unwrap_err(),
+        err(ArrhaError::Forbidden)
+    );
+    assert_eq!(
+        u.execute(&u.token, "approve", args).unwrap_err(),
+        err(ArrhaError::Forbidden)
+    );
 }
 
 #[test]
 fn guard_direct_transfer_free_when_nothing_held() {
     let u = U::new();
-    u.guard(u.transfer_ctx(&u.account, &u.merchant, 1_000)).unwrap();
+    u.guard(u.transfer_ctx(&u.account, &u.merchant, 1_000))
+        .unwrap();
 }
 
 #[test]
 fn guard_direct_transfer_blocked_while_held() {
     let u = U::new();
     u.hold(1, 200);
-    assert_eq!(u.guard(u.transfer_ctx(&u.account, &u.merchant, 1)).unwrap_err(), err(ArrhaError::BlockedWhileHeld));
+    assert_eq!(
+        u.guard(u.transfer_ctx(&u.account, &u.merchant, 1))
+            .unwrap_err(),
+        err(ArrhaError::BlockedWhileHeld)
+    );
     let e = &u.e;
-    let burn = u.call(&u.token, "burn", vec![e, u.account.into_val(e), 1i128.into_val(e)]);
-    assert_eq!(u.guard(burn).unwrap_err(), err(ArrhaError::BlockedWhileHeld));
+    let burn = u.call(
+        &u.token,
+        "burn",
+        vec![e, u.account.into_val(e), 1i128.into_val(e)],
+    );
+    assert_eq!(
+        u.guard(burn).unwrap_err(),
+        err(ArrhaError::BlockedWhileHeld)
+    );
 }
 
 #[test]
@@ -536,8 +822,14 @@ fn guard_execute_transfer_against_free_balance() {
     let u = U::new();
     u.hold(1, 200);
     u.exec_transfer(800).unwrap();
-    assert_eq!(u.exec_transfer(801).unwrap_err(), err(ArrhaError::BelowHeld));
-    assert_eq!(u.exec_transfer(-1).unwrap_err(), err(ArrhaError::InvalidAmount));
+    assert_eq!(
+        u.exec_transfer(801).unwrap_err(),
+        err(ArrhaError::BelowHeld)
+    );
+    assert_eq!(
+        u.exec_transfer(-1).unwrap_err(),
+        err(ArrhaError::InvalidAmount)
+    );
 }
 
 #[test]
@@ -545,7 +837,13 @@ fn guard_execute_burn_against_free_balance() {
     let u = U::new();
     let e = &u.e;
     u.hold(1, 200);
-    let burn = |a: i128| u.execute(&u.token, "burn", vec![e, u.account.into_val(e), a.into_val(e)]);
+    let burn = |a: i128| {
+        u.execute(
+            &u.token,
+            "burn",
+            vec![e, u.account.into_val(e), a.into_val(e)],
+        )
+    };
     burn(800).unwrap();
     assert_eq!(burn(801).unwrap_err(), err(ArrhaError::BelowHeld));
 }
@@ -557,7 +855,13 @@ fn guard_ignores_transfers_not_from_account() {
     u.hold(1, 200);
     let other = Address::generate(e);
     // transfer_from with the account as spender moves someone else's balance.
-    let args = vec![e, u.account.into_val(e), other.into_val(e), u.merchant.into_val(e), 5i128.into_val(e)];
+    let args = vec![
+        e,
+        u.account.into_val(e),
+        other.into_val(e),
+        u.merchant.into_val(e),
+        5i128.into_val(e),
+    ];
     u.guard(u.call(&u.token, "transfer_from", args)).unwrap();
     u.guard(u.transfer_ctx(&other, &u.merchant, 5)).unwrap();
 }
@@ -568,8 +872,15 @@ fn guard_bad_execute_args() {
     let e = &u.e;
     u.hold(1, 200);
     let short = vec![e, u.account.into_val(e)];
-    assert_eq!(u.execute(&u.token, "transfer", short).unwrap_err(), err(ArrhaError::BadArgs));
-    assert_eq!(u.self_call("execute", vec![e, u.token.into_val(e)]).unwrap_err(), err(ArrhaError::BadArgs));
+    assert_eq!(
+        u.execute(&u.token, "transfer", short).unwrap_err(),
+        err(ArrhaError::BadArgs)
+    );
+    assert_eq!(
+        u.self_call("execute", vec![e, u.token.into_val(e)])
+            .unwrap_err(),
+        err(ArrhaError::BadArgs)
+    );
 }
 
 // ------------------------------------------------------------------ guard: policy calls
@@ -580,14 +891,21 @@ fn guard_direct_policy_call_forbidden() {
     let e = &u.e;
     let ctx = u.call(&u.policy, "enforce", Vec::new(e));
     assert_eq!(u.guard(ctx).unwrap_err(), err(ArrhaError::Forbidden));
-    let ctx = u.call(&u.policy, "release", vec![e, u.account.into_val(e), 1u32.into_val(e)]);
+    let ctx = u.call(
+        &u.policy,
+        "release",
+        vec![e, u.account.into_val(e), 1u32.into_val(e)],
+    );
     assert_eq!(u.guard(ctx).unwrap_err(), err(ArrhaError::Forbidden));
 }
 
 #[test]
 fn guard_execute_into_policy_forbidden() {
     let u = U::new();
-    assert_eq!(u.execute(&u.policy, "enforce", Vec::new(&u.e)).unwrap_err(), err(ArrhaError::Forbidden));
+    assert_eq!(
+        u.execute(&u.policy, "enforce", Vec::new(&u.e)).unwrap_err(),
+        err(ArrhaError::Forbidden)
+    );
 }
 
 // ------------------------------------------------------------------ guard: account management
@@ -596,8 +914,15 @@ fn guard_execute_into_policy_forbidden() {
 fn guard_upgrade_forbidden() {
     let u = U::new();
     let e = &u.e;
-    let args = vec![e, soroban_sdk::BytesN::from_array(e, &[7u8; 32]).into_val(e), u.payer.into_val(e)];
-    assert_eq!(u.self_call("upgrade", args).unwrap_err(), err(ArrhaError::Forbidden));
+    let args = vec![
+        e,
+        soroban_sdk::BytesN::from_array(e, &[7u8; 32]).into_val(e),
+        u.payer.into_val(e),
+    ];
+    assert_eq!(
+        u.self_call("upgrade", args).unwrap_err(),
+        err(ArrhaError::Forbidden)
+    );
 }
 
 fn add_rule_args(u: &U, policies: Map<Address, Val>) -> Vec<Val> {
@@ -618,13 +943,33 @@ fn guard_add_rule_only_with_arrha_policy() {
     let u = U::new();
     let e = &u.e;
     let empty: Map<Address, Val> = Map::new(e);
-    assert_eq!(u.self_call("add_context_rule", add_rule_args(&u, empty)).unwrap_err(), err(ArrhaError::Forbidden));
+    assert_eq!(
+        u.self_call("add_context_rule", add_rule_args(&u, empty))
+            .unwrap_err(),
+        err(ArrhaError::Forbidden)
+    );
     let other: Map<Address, Val> = Map::from_array(e, [(Address::generate(e), ().into_val(e))]);
-    assert_eq!(u.self_call("add_context_rule", add_rule_args(&u, other)).unwrap_err(), err(ArrhaError::Forbidden));
-    let both: Map<Address, Val> = Map::from_array(e, [(u.policy.clone(), ().into_val(e)), (Address::generate(e), ().into_val(e))]);
-    assert_eq!(u.self_call("add_context_rule", add_rule_args(&u, both)).unwrap_err(), err(ArrhaError::Forbidden));
-    let ours: Map<Address, Val> = Map::from_array(e, [(u.policy.clone(), u.hold_params(1).into_val(e))]);
-    u.self_call("add_context_rule", add_rule_args(&u, ours)).unwrap();
+    assert_eq!(
+        u.self_call("add_context_rule", add_rule_args(&u, other))
+            .unwrap_err(),
+        err(ArrhaError::Forbidden)
+    );
+    let both: Map<Address, Val> = Map::from_array(
+        e,
+        [
+            (u.policy.clone(), ().into_val(e)),
+            (Address::generate(e), ().into_val(e)),
+        ],
+    );
+    assert_eq!(
+        u.self_call("add_context_rule", add_rule_args(&u, both))
+            .unwrap_err(),
+        err(ArrhaError::Forbidden)
+    );
+    let ours: Map<Address, Val> =
+        Map::from_array(e, [(u.policy.clone(), u.hold_params(1).into_val(e))]);
+    u.self_call("add_context_rule", add_rule_args(&u, ours))
+        .unwrap();
 }
 
 fn rule_calls(u: &U, rule_id: u32) -> std::vec::Vec<(&'static str, Vec<Val>)> {
@@ -633,12 +978,32 @@ fn rule_calls(u: &U, rule_id: u32) -> std::vec::Vec<(&'static str, Vec<Val>)> {
     let signers: Vec<Signer> = vec![e, s.clone()];
     std::vec![
         ("remove_context_rule", vec![e, rule_id.into_val(e)]),
-        ("update_context_rule_valid_until", vec![e, rule_id.into_val(e), Some(NOW + 5).into_val(e)]),
-        ("remove_policy", vec![e, rule_id.into_val(e), 20u32.into_val(e)]),
-        ("add_policy", vec![e, rule_id.into_val(e), Address::generate(e).into_val(e), ().into_val(e)]),
-        ("remove_signer", vec![e, rule_id.into_val(e), 10u32.into_val(e)]),
+        (
+            "update_context_rule_valid_until",
+            vec![e, rule_id.into_val(e), Some(NOW + 5).into_val(e)]
+        ),
+        (
+            "remove_policy",
+            vec![e, rule_id.into_val(e), 20u32.into_val(e)]
+        ),
+        (
+            "add_policy",
+            vec![
+                e,
+                rule_id.into_val(e),
+                Address::generate(e).into_val(e),
+                ().into_val(e)
+            ]
+        ),
+        (
+            "remove_signer",
+            vec![e, rule_id.into_val(e), 10u32.into_val(e)]
+        ),
         ("add_signer", vec![e, rule_id.into_val(e), s.into_val(e)]),
-        ("batch_add_signer", vec![e, rule_id.into_val(e), signers.into_val(e)]),
+        (
+            "batch_add_signer",
+            vec![e, rule_id.into_val(e), signers.into_val(e)]
+        ),
     ]
 }
 
@@ -647,11 +1012,19 @@ fn guard_every_change_to_active_hold_rule_blocked() {
     let u = U::new();
     u.hold(1, 200);
     for (f, args) in rule_calls(&u, 1) {
-        assert_eq!(u.self_call(f, args).unwrap_err(), err(ArrhaError::BlockedWhileHeld), "{f}");
+        assert_eq!(
+            u.self_call(f, args).unwrap_err(),
+            err(ArrhaError::BlockedWhileHeld),
+            "{f}"
+        );
     }
     // Renaming cannot weaken a hold.
     let e = &u.e;
-    u.self_call("update_context_rule_name", vec![e, 1u32.into_val(e), String::from_str(e, "n").into_val(e)]).unwrap();
+    u.self_call(
+        "update_context_rule_name",
+        vec![e, 1u32.into_val(e), String::from_str(e, "n").into_val(e)],
+    )
+    .unwrap();
 }
 
 #[test]
@@ -663,7 +1036,11 @@ fn guard_closed_hold_rule_can_only_be_removed() {
         if f == "remove_context_rule" {
             u.self_call(f, args).unwrap();
         } else {
-            assert_eq!(u.self_call(f, args).unwrap_err(), err(ArrhaError::Forbidden), "{f}");
+            assert_eq!(
+                u.self_call(f, args).unwrap_err(),
+                err(ArrhaError::Forbidden),
+                "{f}"
+            );
         }
     }
 }
@@ -674,13 +1051,22 @@ fn guard_rule_is_permanent() {
     let e = &u.e;
     // Nothing held, still forbidden.
     let remove_rule = vec![e, GUARD_RULE.into_val(e)];
-    assert_eq!(u.self_call("remove_context_rule", remove_rule).unwrap_err(), err(ArrhaError::Forbidden));
+    assert_eq!(
+        u.self_call("remove_context_rule", remove_rule).unwrap_err(),
+        err(ArrhaError::Forbidden)
+    );
     // policy id 20 is the guard on the crafted rule.
     let remove_guard = vec![e, GUARD_RULE.into_val(e), 20u32.into_val(e)];
-    assert_eq!(u.self_call("remove_policy", remove_guard).unwrap_err(), err(ArrhaError::Forbidden));
+    assert_eq!(
+        u.self_call("remove_policy", remove_guard).unwrap_err(),
+        err(ArrhaError::Forbidden)
+    );
     // The last signer cannot be removed.
     let remove_signer = vec![e, GUARD_RULE.into_val(e), 10u32.into_val(e)];
-    assert_eq!(u.self_call("remove_signer", remove_signer).unwrap_err(), err(ArrhaError::Forbidden));
+    assert_eq!(
+        u.self_call("remove_signer", remove_signer).unwrap_err(),
+        err(ArrhaError::Forbidden)
+    );
 }
 
 #[test]
@@ -689,21 +1075,40 @@ fn guard_rule_changes_while_held() {
     let e = &u.e;
     u.hold(1, 200);
     let until = vec![e, GUARD_RULE.into_val(e), Some(NOW + 5).into_val(e)];
-    assert_eq!(u.self_call("update_context_rule_valid_until", until.clone()).unwrap_err(), err(ArrhaError::BlockedWhileHeld));
+    assert_eq!(
+        u.self_call("update_context_rule_valid_until", until.clone())
+            .unwrap_err(),
+        err(ArrhaError::BlockedWhileHeld)
+    );
     // Stricter changes stay allowed: more signers, more policies.
     let s = Signer::Delegated(Address::generate(e));
-    u.self_call("add_signer", vec![e, GUARD_RULE.into_val(e), s.into_val(e)]).unwrap();
-    u.self_call("add_policy", vec![e, GUARD_RULE.into_val(e), Address::generate(e).into_val(e), ().into_val(e)]).unwrap();
+    u.self_call("add_signer", vec![e, GUARD_RULE.into_val(e), s.into_val(e)])
+        .unwrap();
+    u.self_call(
+        "add_policy",
+        vec![
+            e,
+            GUARD_RULE.into_val(e),
+            Address::generate(e).into_val(e),
+            ().into_val(e),
+        ],
+    )
+    .unwrap();
     // Removing a policy that is not the guard is fine.
     let mut rule = u.guard_rule();
     rule.policies.push_back(Address::generate(e));
     rule.policy_ids.push_back(21);
     let signers = vec![e, Signer::Delegated(u.payer.clone())];
-    let ctx = u.call(&u.account, "remove_policy", vec![e, GUARD_RULE.into_val(e), 21u32.into_val(e)]);
+    let ctx = u.call(
+        &u.account,
+        "remove_policy",
+        vec![e, GUARD_RULE.into_val(e), 21u32.into_val(e)],
+    );
     u.pol().enforce(&ctx, &signers, &rule, &u.account);
     // Once nothing is held, the payer's rule may get an expiry.
     u.pol().release(&u.account, &1);
-    u.self_call("update_context_rule_valid_until", until).unwrap();
+    u.self_call("update_context_rule_valid_until", until)
+        .unwrap();
 }
 
 #[test]
@@ -724,10 +1129,63 @@ fn uninstall_hold_removes_record() {
     let u = U::new();
     u.hold(1, 200);
     u.hold(2, 100);
-    u.pol().uninstall(&u.hold_rule(1, Some(NOW + 100)), &u.account);
+    u.pol()
+        .uninstall(&u.hold_rule(1, Some(NOW + 100)), &u.account);
     assert_eq!(u.pol().get_hold(&u.account, &1), None);
     assert_eq!(u.pol().get_holds(&u.account).len(), 1);
     assert_eq!(u.pol().held_total(&u.account), 100);
+}
+
+#[test]
+fn uninstall_guard_removes_record_and_emits_event() {
+    let u = U::new();
+    u.pol().uninstall(&u.guard_rule(), &u.account);
+    assert_eq!(
+        u.events(),
+        [GuardRemoved {
+            account: u.account.clone(),
+            rule_id: GUARD_RULE
+        }
+        .to_xdr(&u.e, &u.policy)]
+    );
+    assert_eq!(u.pol().guarded_token(&u.account), None);
+}
+
+#[test]
+fn every_error_variant_is_covered() {
+    // Each variant is asserted with `err(..)` in the tests named next to it. Adding a
+    // variant without extending this list (and a test) fails below on purpose.
+    let all = [
+        ArrhaError::NotInstalled,    // enforce_on_unknown_rule, release_unknown_hold
+        ArrhaError::InvalidInstall,  // hold_install_wrong_context_type and others
+        ArrhaError::GuardMissing,    // hold_install_without_guard
+        ArrhaError::InvalidDuration, // hold_install_duration
+        ArrhaError::InvalidAmount,   // hold_install_zero_or_negative_amount
+        ArrhaError::WrongCall,       // capture_wrong_recipient, capture_wrong_token_or_fn
+        ArrhaError::MerchantNotSigned, // capture_merchant_not_signed
+        ArrhaError::OverCapture,     // capture_over_amount, capture_sum_of_partials
+        ArrhaError::HoldClosed,      // capture_after_expiry, release_twice
+        ArrhaError::BelowHeld,       // guard_execute_transfer_against_free_balance
+        ArrhaError::BlockedWhileHeld, // guard_direct_transfer_blocked_while_held
+        ArrhaError::Forbidden,       // guard_approve_always_forbidden, guard_rule_is_permanent
+        ArrhaError::BadArgs,         // capture_malformed_args, guard_bad_execute_args
+        ArrhaError::GuardExists,     // guard_install_twice_rejected
+        ArrhaError::Unauthorized,    // guard_requires_payer_signature
+        ArrhaError::InsufficientFunds, // hold_install_only_against_free_balance
+        ArrhaError::TooManyHolds,    // hold_install_15th_rejected
+    ];
+    for (i, v) in all.iter().enumerate() {
+        assert_eq!(
+            *v as u32,
+            i as u32 + 1,
+            "codes are contiguous and listed in order"
+        );
+    }
+    let next = Error::from_contract_error(all.len() as u32 + 1);
+    assert!(
+        ArrhaError::try_from(next).is_err(),
+        "a variant is missing from this list"
+    );
 }
 
 // ------------------------------------------------------------------ views and storage
@@ -739,7 +1197,11 @@ fn get_holds_and_held_total() {
     assert_eq!(u.pol().get_holds(&u.account).len(), 0);
     u.hold(1, 100);
     u.hold(2, 200);
-    u.pol().install(&u.hold_params(300), &u.hold_rule(3, Some(NOW + 10)), &u.account);
+    u.pol().install(
+        &u.hold_params(300),
+        &u.hold_rule(3, Some(NOW + 10)),
+        &u.account,
+    );
     u.capture(2, 50).unwrap();
     assert_eq!(u.pol().held_total(&u.account), 100 + 150 + 300);
     u.pol().release(&u.account, &1);
@@ -757,7 +1219,9 @@ fn get_holds_and_held_total() {
 fn ttl_extended_on_write_and_read() {
     let u = U::new();
     u.hold(1, 100);
-    let ttl = |k: Key| u.e.as_contract(&u.policy, || u.e.storage().persistent().get_ttl(&k));
+    let ttl = |k: Key| {
+        u.e.as_contract(&u.policy, || u.e.storage().persistent().get_ttl(&k))
+    };
     let hold_key = || Key::Hold(u.account.clone(), 1);
     let ids_key = || Key::HoldIds(u.account.clone());
     let guard_key = || Key::Guard(u.account.clone());
@@ -773,6 +1237,5 @@ fn ttl_extended_on_write_and_read() {
     assert_eq!(ttl(hold_key()), EXTEND_TO);
     assert_eq!(ttl(ids_key()), EXTEND_TO);
     assert_eq!(ttl(guard_key()), EXTEND_TO);
-    // Hold entries outlive the longest possible hold.
-    assert!(EXTEND_TO > MAX_HOLD_LEDGERS);
+    // EXTEND_THRESHOLD > MAX_HOLD_LEDGERS is a compile-time assertion in storage.rs.
 }
