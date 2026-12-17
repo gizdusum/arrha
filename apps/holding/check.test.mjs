@@ -4,10 +4,12 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { build } from "./build.mjs";
+import { fileURLToPath } from "node:url";
+import { DEFAULT_PRIVACY_CONTACT, build } from "./build.mjs";
 
+const here = dirname(fileURLToPath(import.meta.url));
 const CONTACT = "privacy-test@example.org";
 const tmp = mkdtempSync(join(tmpdir(), "arrha-holding-"));
 const dist = build(CONTACT, join(tmp, "dist"));
@@ -23,8 +25,11 @@ const textOf = (html) =>
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ");
 
-test("the build refuses to run without a real contact address", () => {
-  for (const bad of [undefined, "", "{{PRIVACY_CONTACT}}", "not an email"]) {
+test("the contact defaults to hello@arrha.app, and a bad override stops the build", () => {
+  assert.equal(DEFAULT_PRIVACY_CONTACT, "hello@arrha.app");
+  const out = build(undefined, join(tmp, "default"));
+  assert.match(readFileSync(join(out, "privacy/index.html"), "utf8"), /mailto:hello@arrha\.app/);
+  for (const bad of ["", "{{PRIVACY_CONTACT}}", "not an email"]) {
     assert.throws(() => build(bad, join(tmp, "nope")), /ARRHA_PRIVACY_CONTACT/);
   }
 });
@@ -104,5 +109,20 @@ test("the copy follows the project's wording rules", () => {
     assert.doesNotMatch(html, /\b(earn|earns|earning|yield|yields|interest)\b/i);
     assert.doesNotMatch(html, /SDF|Stellar Development Foundation|powered by|partner|official/i);
   }
-  assert.match(textOf(index), /Testnet demo coming soon/);
+  assert.match(index, /<p class="slogan">Authorize now, capture later, in USDC\.<\/p>/);
+  assert.doesNotMatch(textOf(index), /coming soon|Authorize, capture, release/i);
+});
+
+test("no em dash anywhere, in the built site or its sources", () => {
+  const sources = readdirSync(here, { recursive: true }).filter(
+    (f) =>
+      !f.startsWith("node_modules") && !f.startsWith("dist") && /\.(html|svg|mjs|md|json)$/.test(f),
+  );
+  assert.ok(sources.length >= 6);
+  for (const [name, text] of [
+    ...SHIPPED.map((f) => [`dist/${f}`, read(f)]),
+    ...sources.map((f) => [f, readFileSync(join(here, f), "utf8")]),
+  ]) {
+    assert.ok(!text.includes("\u2014"), `em dash in ${name}`);
+  }
 });
