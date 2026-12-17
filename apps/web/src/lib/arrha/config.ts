@@ -11,7 +11,11 @@ const schema = z.object({
   networkPassphrase: z.string().min(1),
   smartAccountWasmHash: z.string().regex(/^[0-9a-f]{64}$/),
   webauthnVerifier: z.string().regex(/^C[A-Z2-7]{55}$/),
-  backend: z.enum(["mock", "smart-account", "escrow"]),
+  backend: z.enum(["mock", "smart-account"]),
+  /** Arrha policy contract (hold + guard roles). Unset until contracts/arrha-policy is deployed. */
+  policyId: z.string().regex(/^C[A-Z2-7]{55}$/).nullable(),
+  /** USDC Stellar Asset Contract on testnet. Unset: the mock uses a placeholder token id. */
+  usdcToken: z.string().regex(/^C[A-Z2-7]{55}$/).nullable(),
   /**
    * Relayer (fee sponsor) that pays for smart-account deployment and calls.
    * smart-account-kit 0.11.1 refuses to deploy a wallet without one (or a
@@ -35,4 +39,9 @@ export const config: ArrhaConfig = schema.parse({
     process.env.NEXT_PUBLIC_WEBAUTHN_VERIFIER ?? "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F",
   backend: process.env.NEXT_PUBLIC_ARRHA_BACKEND ?? "mock",
   relayerUrl: process.env.NEXT_PUBLIC_RELAYER_URL || null,
+  policyId: process.env.NEXT_PUBLIC_ARRHA_POLICY_ID || null,
+  usdcToken: process.env.NEXT_PUBLIC_USDC_SAC_ID || null,
 });
+
+/** Token id the app uses for holds. MOCK placeholder until USDC_SAC_ID is set. */
+export const HOLD_TOKEN = config.usdcToken ?? "mock:USDC";

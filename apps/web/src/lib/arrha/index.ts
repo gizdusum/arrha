@@ -7,6 +7,7 @@ import type { HoldBackend } from "./types.ts";
 
 export * from "./types.ts";
 export { formatUsdc, parseUsdc } from "./amount.ts";
+export { HOLD_TOKEN } from "./config.ts";
 
 let instance: HoldBackend | null = null;
 
@@ -25,8 +26,7 @@ export function getHoldBackend(): HoldBackend {
       return instance;
     }
     case "smart-account":
-    case "escrow":
-      // Plugged in after the spike decision (docs/spike-results.md).
+      // Next: SmartAccountHoldBackend on contracts/arrha-policy.
       throw new Error(`Hold backend "${config.backend}" is not implemented yet`);
   }
 }

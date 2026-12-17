@@ -1,11 +1,15 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { MOCK_STARTING_BALANCE, MockHoldBackend, type KeyValueStore } from "./mock-backend.ts";
-import type { PayerSigner } from "./types.ts";
+import { MOCK_STARTING_BALANCE, MockHoldBackend, mockMerchantSigner, type KeyValueStore } from "./mock-backend.ts";
+import type { CreateHoldRequestInput, PayerSigner } from "./types.ts";
 
 const USDC = 10_000_000n;
+const TOKEN = "mock:USDC";
 const MERCHANT = "GMERCHANT";
-const payer: PayerSigner = { address: "CPAYER", signAuthEntry: async (b64) => b64 };
+const merchant = mockMerchantSigner(MERCHANT);
+const otherMerchant = mockMerchantSigner("GOTHER");
+const unused = () => Promise.reject(new Error("mock must not call the signer"));
+const payer: PayerSigner = { address: "CPAYER", addHoldRule: unused, executeTransfer: unused, signAuthEntry: unused };
 
 function setup(start = new Date("2026-12-20T10:00:00Z")) {
   let now = start;
@@ -15,31 +19,39 @@ function setup(start = new Date("2026-12-20T10:00:00Z")) {
   return { backend, store, advance: (ms: number) => (now = new Date(now.getTime() + ms)) };
 }
 
-async function activeHold(b: MockHoldBackend, amount = 200n * USDC) {
-  const req = await b.createHoldRequest({
+function request(amount = 200n * USDC): CreateHoldRequestInput {
+  return {
     merchant: MERCHANT,
     merchantName: "Hotel",
     reference: "room 12",
+    token: TOKEN,
     amount,
     expiresAt: new Date("2026-12-23T10:00:00Z"),
-  });
+  };
+}
+
+async function activeHold(b: MockHoldBackend, amount = 200n * USDC) {
+  const req = await b.createHoldRequest(request(amount));
   return b.approveHold(req.id, payer);
 }
 
-test("approve moves funds from available to held", async () => {
+test("approve moves funds from available to held and assigns a rule id", async () => {
   const { backend } = setup();
-  await activeHold(backend);
-  const bal = await backend.getBalances(payer.address);
-  assert.equal(bal.held, 200n * USDC);
-  assert.equal(bal.available, MOCK_STARTING_BALANCE - 200n * USDC);
+  const h1 = await activeHold(backend);
+  const h2 = await activeHold(backend, 50n * USDC);
+  assert.equal(h1.ruleId, 1); // rule 0 is the account's default (guarded) rule
+  assert.equal(h2.ruleId, 2);
+  const bal = await backend.getBalances(payer.address, TOKEN);
+  assert.equal(bal.held, 250n * USDC);
+  assert.equal(bal.available, MOCK_STARTING_BALANCE - 250n * USDC);
 });
 
 test("final partial capture releases the remainder", async () => {
   const { backend } = setup();
   const h = await activeHold(backend);
-  const after = await backend.capture({ holdId: h.id, amount: 150n * USDC });
+  const after = await backend.capture({ holdId: h.id, amount: 150n * USDC }, merchant);
   assert.equal(after.status, "captured");
-  const bal = await backend.getBalances(payer.address);
+  const bal = await backend.getBalances(payer.address, TOKEN);
   assert.equal(bal.held, 0n);
   assert.equal(bal.total, MOCK_STARTING_BALANCE - 150n * USDC);
 });
@@ -47,39 +59,65 @@ test("final partial capture releases the remainder", async () => {
 test("over-capture is rejected, also across partial captures", async () => {
   const { backend } = setup();
   const h = await activeHold(backend);
-  await assert.rejects(backend.capture({ holdId: h.id, amount: 201n * USDC }), { code: "OVER_CAPTURE" });
-  await backend.capture({ holdId: h.id, amount: 150n * USDC, final: false });
-  await assert.rejects(backend.capture({ holdId: h.id, amount: 51n * USDC }), { code: "OVER_CAPTURE" });
+  await assert.rejects(backend.capture({ holdId: h.id, amount: 201n * USDC }, merchant), { code: "OVER_CAPTURE" });
+  await backend.capture({ holdId: h.id, amount: 140n * USDC, final: false }, merchant);
+  await assert.rejects(backend.capture({ holdId: h.id, amount: 61n * USDC }, merchant), { code: "OVER_CAPTURE" });
+});
+
+test("only the hold's merchant can capture or release", async () => {
+  const { backend } = setup();
+  const h = await activeHold(backend);
+  await assert.rejects(backend.capture({ holdId: h.id, amount: 1n }, otherMerchant), { code: "WRONG_SIGNER" });
+  await assert.rejects(backend.release(h.id, otherMerchant), { code: "WRONG_SIGNER" });
 });
 
 test("capture after expiry is rejected", async () => {
   const { backend, advance } = setup();
   const h = await activeHold(backend);
   advance(4 * 24 * 3600 * 1000);
-  await assert.rejects(backend.capture({ holdId: h.id, amount: 1n }), { code: "BAD_STATE" });
+  await assert.rejects(backend.capture({ holdId: h.id, amount: 1n }, merchant), { code: "BAD_STATE" });
   assert.equal((await backend.getHold(h.id))?.status, "expired");
-  assert.equal((await backend.getBalances(payer.address)).held, 0n);
+  assert.equal((await backend.getBalances(payer.address, TOKEN)).held, 0n);
 });
 
 test("approval beyond available balance is rejected", async () => {
   const { backend } = setup();
   await activeHold(backend, 400n * USDC);
-  const req = await backend.createHoldRequest({
-    merchant: MERCHANT,
-    merchantName: "Hotel",
-    reference: "",
-    amount: 200n * USDC,
-    expiresAt: new Date("2026-12-23T10:00:00Z"),
-  });
+  const req = await backend.createHoldRequest(request());
   await assert.rejects(backend.approveHold(req.id, payer), { code: "INSUFFICIENT_FUNDS" });
+});
+
+test("payer cannot spend held funds, can spend the rest", async () => {
+  const { backend } = setup();
+  await activeHold(backend);
+  await assert.rejects(backend.payerTransfer(payer, TOKEN, "GFRIEND", 301n * USDC), { code: "INSUFFICIENT_FUNDS" });
+  await backend.payerTransfer(payer, TOKEN, "GFRIEND", 300n * USDC);
+  const bal = await backend.getBalances(payer.address, TOKEN);
+  assert.equal(bal.available, 0n);
+  assert.equal(bal.held, 200n * USDC);
+});
+
+test("release frees the hold for the payer", async () => {
+  const { backend } = setup();
+  const h = await activeHold(backend);
+  await backend.capture({ holdId: h.id, amount: 140n * USDC, final: false }, merchant);
+  const after = await backend.release(h.id, merchant);
+  assert.equal(after.status, "released");
+  assert.equal((await backend.getBalances(payer.address, TOKEN)).held, 0n);
+});
+
+test("merchant can cancel a request but not an active hold that way", async () => {
+  const { backend } = setup();
+  const req = await backend.createHoldRequest(request());
+  assert.equal((await backend.cancelRequest(req.id)).status, "cancelled");
+  await assert.rejects(backend.approveHold(req.id, payer), { code: "BAD_STATE" });
+  const h = await activeHold(backend);
+  await assert.rejects(backend.cancelRequest(h.id), { code: "BAD_STATE" });
 });
 
 test("zero amount is rejected", async () => {
   const { backend } = setup();
-  await assert.rejects(
-    backend.createHoldRequest({ merchant: MERCHANT, merchantName: "H", reference: "", amount: 0n, expiresAt: new Date("2027-01-01") }),
-    { code: "INVALID_AMOUNT" },
-  );
+  await assert.rejects(backend.createHoldRequest(request(0n)), { code: "INVALID_AMOUNT" });
 });
 
 test("state survives a reload from storage (bigint round-trip)", async () => {
@@ -89,4 +127,5 @@ test("state survives a reload from storage (bigint round-trip)", async () => {
   const got = await again.getHold(h.id);
   assert.equal(got?.authorized, 200n * USDC);
   assert.equal(got?.status, "active");
+  assert.equal(got?.ruleId, 1);
 });

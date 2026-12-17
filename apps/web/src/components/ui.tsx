@@ -15,6 +15,7 @@ export function MockBadge({ title = "Mock: not on chain yet" }: { title?: string
 const STATUS_LABEL: Record<HoldStatus, string> = {
   requested: "Waiting for guest",
   declined: "Declined",
+  cancelled: "Cancelled",
   active: "Held",
   captured: "Captured",
   released: "Released",

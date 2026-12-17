@@ -42,7 +42,7 @@ export function useHolds(filter: ListHoldsFilter | null): HoldRecord[] {
   return useLive(key ? load : null, [])[0];
 }
 
-export function useBalances(account: string | null): Balances | null {
-  const load = useCallback((b: HoldBackend) => b.getBalances(account!), [account]);
+export function useBalances(account: string | null, token: string): Balances | null {
+  const load = useCallback((b: HoldBackend) => b.getBalances(account!, token), [account, token]);
   return useLive(account ? load : null, null)[0];
 }

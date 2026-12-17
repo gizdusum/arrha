@@ -3,7 +3,8 @@
 import QRCode from "qrcode";
 import { useEffect, useState, type FormEvent } from "react";
 import { Address, Card, MockBadge, StatusPill, errorText, formatDate } from "@/components/ui";
-import { formatUsdc, parseUsdc, type HoldRecord } from "@/lib/arrha";
+import { HOLD_TOKEN, formatUsdc, parseUsdc, type HoldRecord } from "@/lib/arrha";
+import { mockMerchantSigner } from "@/lib/arrha/mock-backend";
 import { useHoldBackend, useHolds } from "@/lib/arrha/react";
 
 /**
@@ -11,6 +12,8 @@ import { useHoldBackend, useHolds } from "@/lib/arrha/react";
  * own account; that flow does not exist yet (docs/LIMITATIONS.md).
  */
 const DEMO_MERCHANT = "GDEMOHOTELGALATAFRONTDESKXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX";
+/** MOCK: carries the merchant address, signs nothing. */
+const merchantSigner = mockMerchantSigner(DEMO_MERCHANT);
 
 const EXPIRY_OPTIONS = [
   { label: "1 hour (demo)", ms: 3600_000 },
@@ -95,6 +98,7 @@ function NewHoldForm({ onCreated }: { onCreated: (h: HoldRecord) => void }) {
     try {
       const hold = await backend.createHoldRequest({
         merchant: DEMO_MERCHANT,
+        token: HOLD_TOKEN,
         merchantName: merchantName.trim() || "Merchant",
         reference: reference.trim(),
         amount: parseUsdc(amount),
@@ -224,6 +228,7 @@ function HoldRow({ hold, onShare }: { hold: HoldRecord; onShare?: () => void }) 
           <p className="hold-ref">{hold.reference || "No reference"}</p>
           <p className="muted small">
             Until {formatDate(hold.expiresAt)}
+            {hold.ruleId !== null && <> · rule #{hold.ruleId}</>}
             {hold.payer && (
               <>
                 {" "}
@@ -246,7 +251,7 @@ function HoldRow({ hold, onShare }: { hold: HoldRecord; onShare?: () => void }) 
               Show QR
             </button>
           )}
-          <button className="btn btn-ghost" disabled={busy} onClick={() => act(() => backend!.release(hold.id))}>
+          <button className="btn btn-ghost" disabled={busy} onClick={() => act(() => backend!.cancelRequest(hold.id))}>
             Cancel request
           </button>
         </div>
@@ -258,7 +263,7 @@ function HoldRow({ hold, onShare }: { hold: HoldRecord; onShare?: () => void }) 
           onSubmit={(e) => {
             e.preventDefault();
             void act(() =>
-              backend!.capture({ holdId: hold.id, amount: parseUsdc(captureAmt), final: releaseRest }),
+              backend!.capture({ holdId: hold.id, amount: parseUsdc(captureAmt), final: releaseRest }, merchantSigner),
             );
           }}
         >
@@ -283,7 +288,7 @@ function HoldRow({ hold, onShare }: { hold: HoldRecord; onShare?: () => void }) 
             className="btn btn-ghost"
             type="button"
             disabled={busy}
-            onClick={() => act(() => backend!.release(hold.id))}
+            onClick={() => act(() => backend!.release(hold.id, merchantSigner))}
           >
             Release all
           </button>

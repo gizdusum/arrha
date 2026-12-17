@@ -42,6 +42,16 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await expect(guest.getByTestId("balances")).toContainText("300.00"); // available
   await expect(guest.getByTestId("balances")).toContainText("200.00"); // held
 
+  // Guest cannot send held funds, can send the free part (through execute in the real wallet).
+  await guest.getByLabel(/^To/).fill("GFRIENDXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX");
+  await guest.getByLabel("Send amount (USDC)").fill("301");
+  await guest.getByRole("button", { name: "Send" }).click();
+  await expect(guest.getByText("That would dip into funds held for a merchant")).toBeVisible();
+  await guest.getByLabel("Send amount (USDC)").fill("100");
+  await guest.getByRole("button", { name: "Send" }).click();
+  await expect(guest.getByText("Sent 100.00 USDC")).toBeVisible();
+  await expect(guest.getByTestId("balances")).toContainText("400.00"); // total
+
   // Merchant captures 150 and releases the rest.
   await page.reload();
   const hold = page.getByTestId("merchant-hold").first();
@@ -51,7 +61,7 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await expect(page.getByText("Captured", { exact: true })).toBeVisible();
 
   await guest.reload();
-  await expect(guest.getByTestId("balances")).toContainText("350.00"); // total and available
+  await expect(guest.getByTestId("balances")).toContainText("250.00"); // total and available
   await expect(guest.getByText("Released to you")).toBeVisible();
 });
 

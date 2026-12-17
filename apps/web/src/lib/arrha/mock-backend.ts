@@ -1,15 +1,19 @@
 /**
- * MockHoldBackend: an in-memory stand-in for the on-chain hold design.
+ * MockHoldBackend: an in-memory stand-in for the smart-account policy design.
  *
- * MOCK: nothing here touches Stellar. No signature is checked, no funds
- * move, balances are invented. It exists so both personas can be built and
- * clicked through before the spike picks a backend. It still enforces the
- * same rules a real backend must (no over-capture, no capture after expiry,
- * no approval beyond available balance) so the UI gets realistic errors.
+ * MOCK: nothing here touches Stellar. No passkey or merchant signature is
+ * requested, no rule is installed, no funds move, balances are invented. It
+ * exists so both personas can be built and clicked through before the
+ * production contract and fee sponsor exist. It still enforces the rules the
+ * on-chain policy enforces (docs/spike-results.md), so the UI gets realistic
+ * errors:
+ * - no capture beyond authorized - captured (sum of partials included)
+ * - no capture after expiry
+ * - only the hold's merchant can capture or release
+ * - approval needs available balance; payer spends cannot go below held total
  *
- * State is mirrored to localStorage so the merchant tab and the guest tab
- * of the same browser see the same holds. Another browser or device does
- * not: that needs the real backend.
+ * State is mirrored to localStorage so the merchant tab and the guest tab of
+ * the same browser see the same holds. Another browser or device does not.
  */
 import {
   type Amount,
@@ -21,13 +25,15 @@ import {
   type HoldEvent,
   type HoldRecord,
   type ListHoldsFilter,
+  type MerchantSigner,
   type PayerSigner,
+  type TxResult,
 } from "./types.ts";
 
-/** MOCK: every payer starts with this much test USDC (7 decimals). */
+/** MOCK: every payer starts with this much test USDC (7 decimals), per token. */
 export const MOCK_STARTING_BALANCE: Amount = 500n * 10_000_000n;
 
-const STORAGE_KEY = "arrha.mock-backend.v1";
+const STORAGE_KEY = "arrha.mock-backend.v2";
 
 export interface KeyValueStore {
   getItem(key: string): string | null;
@@ -36,19 +42,22 @@ export interface KeyValueStore {
 
 interface State {
   holds: Record<string, HoldRecord>;
-  /** Net amount captured from each payer (lowers their mock total). */
+  /** Outflows per `${account}|${token}`: captures and payer transfers. */
   spent: Record<string, Amount>;
+  /** Next context rule id per account. Rule 0 is the account's default rule. */
+  nextRuleId: Record<string, number>;
 }
 
 type Clock = () => Date;
+
+const emptyState = (): State => ({ holds: {}, spent: {}, nextRuleId: {} });
 
 export class MockHoldBackend implements HoldBackend {
   readonly kind = "mock" as const;
   readonly isMock = true;
 
-  private state: State = { holds: {}, spent: {} };
+  private state: State = emptyState();
   private listeners = new Set<() => void>();
-
   private readonly store: KeyValueStore | null;
   private readonly now: Clock;
 
@@ -75,10 +84,13 @@ export class MockHoldBackend implements HoldBackend {
       merchant: input.merchant,
       merchantName: input.merchantName,
       reference: input.reference,
+      token: input.token,
       payer: null,
+      ruleId: null,
       authorized: input.amount,
       captured: 0n,
       expiresAt: input.expiresAt.toISOString(),
+      validUntilLedger: null,
       createdAt: at,
       updatedAt: at,
       status: "requested",
@@ -95,16 +107,29 @@ export class MockHoldBackend implements HoldBackend {
     return h ? clone(h) : null;
   }
 
-  async approveHold(holdId: string, signer: PayerSigner): Promise<HoldRecord> {
+  async cancelRequest(holdId: string): Promise<HoldRecord> {
     const h = this.mustGet(holdId);
     if (h.status !== "requested") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
-    const bal = await this.getBalances(signer.address);
+    h.status = "cancelled";
+    this.log(h, { kind: "cancelled" });
+    this.commit();
+    return clone(h);
+  }
+
+  async approveHold(holdId: string, payer: PayerSigner): Promise<HoldRecord> {
+    const h = this.mustGet(holdId);
+    if (h.status !== "requested") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
+    const bal = await this.getBalances(payer.address, h.token);
     if (bal.available < h.authorized) {
       throw new HoldError("INSUFFICIENT_FUNDS", "Available balance is lower than the hold amount");
     }
-    // MOCK: a real backend asks `signer.signAuthEntry` to sign the hold's
-    // authorization entry here. The mock records approval without a signature.
-    h.payer = signer.address;
+    // MOCK: the real backend calls payer.addHoldRule({token, merchant, amount,
+    // validUntilLedger, name}) here and stores the returned rule id and tx hash.
+    // The mock assigns a rule id itself and asks for no signature.
+    const ruleId = this.state.nextRuleId[payer.address] ?? 1;
+    this.state.nextRuleId[payer.address] = ruleId + 1;
+    h.payer = payer.address;
+    h.ruleId = ruleId;
     h.status = "active";
     this.log(h, { kind: "approved", amount: h.authorized });
     this.commit();
@@ -121,9 +146,11 @@ export class MockHoldBackend implements HoldBackend {
     return clone(h);
   }
 
-  async capture({ holdId, amount, final = true }: CaptureInput): Promise<HoldRecord> {
+  async capture({ holdId, amount, final = true }: CaptureInput, merchant: MerchantSigner): Promise<HoldRecord> {
     const h = this.mustGet(holdId);
     if (h.status !== "active") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
+    // On chain: the rule's only signer is Delegated(merchant).
+    if (merchant.address !== h.merchant) throw new HoldError("WRONG_SIGNER", "Only the hold's merchant can capture");
     if (amount <= 0n) throw new HoldError("INVALID_AMOUNT", "Capture amount must be greater than zero");
     const remaining = h.authorized - h.captured;
     if (amount > remaining) {
@@ -131,10 +158,13 @@ export class MockHoldBackend implements HoldBackend {
     }
     const payer = h.payer;
     if (!payer) throw new HoldError("BAD_STATE", "Hold has no payer");
+    // MOCK: the real backend builds token.transfer(payer -> merchant, amount),
+    // has the merchant sign with contextRuleIds [h.ruleId], and submits it.
     h.captured += amount;
-    this.state.spent[payer] = (this.state.spent[payer] ?? 0n) + amount;
+    this.addSpent(payer, h.token, amount);
     this.log(h, { kind: "captured", amount });
     if (final || h.captured === h.authorized) {
+      // MOCK: on chain, a non-zero remainder is freed with policy.release(account, ruleId).
       h.status = "captured";
       const rest = h.authorized - h.captured;
       if (rest > 0n) this.log(h, { kind: "released", amount: rest });
@@ -143,11 +173,11 @@ export class MockHoldBackend implements HoldBackend {
     return clone(h);
   }
 
-  async release(holdId: string): Promise<HoldRecord> {
+  async release(holdId: string, merchant: MerchantSigner): Promise<HoldRecord> {
     const h = this.mustGet(holdId);
-    if (h.status !== "active" && h.status !== "requested") {
-      throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
-    }
+    if (h.status !== "active") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
+    if (merchant.address !== h.merchant) throw new HoldError("WRONG_SIGNER", "Only the hold's merchant can release");
+    // MOCK: the real backend submits policy.release(account, ruleId) signed by the merchant.
     const rest = h.authorized - h.captured;
     h.status = "released";
     this.log(h, { kind: "released", amount: rest });
@@ -165,15 +195,30 @@ export class MockHoldBackend implements HoldBackend {
       .map(clone);
   }
 
-  async getBalances(account: string): Promise<Balances> {
+  async getBalances(account: string, token: string): Promise<Balances> {
     this.sweepExpired();
-    // MOCK: invented starting balance, not read from the chain.
-    const total = MOCK_STARTING_BALANCE - (this.state.spent[account] ?? 0n);
+    // MOCK: invented starting balance (real: token.balance), held summed here
+    // (real: policy.held_total(account)).
+    const total = MOCK_STARTING_BALANCE - (this.state.spent[spentKey(account, token)] ?? 0n);
     let held = 0n;
     for (const h of Object.values(this.state.holds)) {
-      if (h.payer === account && h.status === "active") held += h.authorized - h.captured;
+      if (h.payer === account && h.token === token && h.status === "active") held += h.authorized - h.captured;
     }
     return { total, held, available: total - held };
+  }
+
+  async payerTransfer(payer: PayerSigner, token: string, to: string, amount: Amount): Promise<TxResult> {
+    if (amount <= 0n) throw new HoldError("INVALID_AMOUNT", "Amount must be greater than zero");
+    if (to === payer.address) throw new HoldError("INVALID_AMOUNT", "Cannot send to yourself");
+    const bal = await this.getBalances(payer.address, token);
+    // On chain: the guard rejects execute(token, transfer) that leaves balance < held_total.
+    if (amount > bal.available) {
+      throw new HoldError("INSUFFICIENT_FUNDS", "That would dip into funds held for a merchant");
+    }
+    // MOCK: the real backend calls payer.executeTransfer(token, to, amount).
+    this.addSpent(payer.address, token, amount);
+    this.commit();
+    return { txHash: `mock-${newId()}` };
   }
 
   subscribe(listener: () => void): () => void {
@@ -182,6 +227,11 @@ export class MockHoldBackend implements HoldBackend {
   }
 
   // --- internals ---
+
+  private addSpent(account: string, token: string, amount: Amount): void {
+    const k = spentKey(account, token);
+    this.state.spent[k] = (this.state.spent[k] ?? 0n) + amount;
+  }
 
   private mustGet(holdId: string): HoldRecord {
     this.sweepExpired();
@@ -223,11 +273,23 @@ export class MockHoldBackend implements HoldBackend {
     const raw = this.store?.getItem(STORAGE_KEY);
     if (!raw) return;
     try {
-      this.state = deserialize(raw);
+      this.state = { ...emptyState(), ...deserialize(raw) };
     } catch {
-      this.state = { holds: {}, spent: {} };
+      this.state = emptyState();
     }
   }
+}
+
+/** A merchant signer for the mock: carries the address, signs nothing. */
+export function mockMerchantSigner(address: string): MerchantSigner {
+  return {
+    address,
+    signAuthEntry: () => Promise.reject(new Error("Mock merchant cannot sign")),
+  };
+}
+
+function spentKey(account: string, token: string): string {
+  return `${account}|${token}`;
 }
 
 function newId(): string {

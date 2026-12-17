@@ -3,7 +3,7 @@
 Next.js 16 app (App Router, TypeScript) with two personas. Built on Stellar. Testnet only.
 
 - **Merchant console** (`/merchant`): hotel front desk. Request a hold (amount, how long), share a link or QR, list open holds, capture a partial amount (optionally releasing the rest) or release everything.
-- **Guest wallet** (`/wallet`): passkey smart account on testnet, available / held / total USDC, hold requests with Approve and Decline, active holds, history.
+- **Guest wallet** (`/wallet`): passkey smart account on testnet, available / held / total USDC, hold requests with Approve and Decline, active holds (with rule id), send USDC (cannot touch held funds), history.
 
 ## Run
 
@@ -38,7 +38,18 @@ src/app/merchant/       merchant console
 src/app/wallet/         guest wallet
 ```
 
-Pages never call the chain directly. When the spike picks a design (smart-account policies or escrow), it ships as one more `HoldBackend` implementation and `getHoldBackend()` returns it; no page changes.
+Pages never call the chain directly. The spike chose the non-custodial policy design (`docs/spike-results.md`); `HoldBackend` documents the real call behind each method:
+
+| Method | On chain |
+|---|---|
+| `approveHold` | payer passkey: `kit.rules.add(CallContract(token), name, [Delegated(merchant)], {policy: Hold{amount, merchant, token}}, valid_until)` |
+| `capture` | merchant signs `token.transfer(account → merchant, amount)` with `contextRuleIds: [ruleId]`; `final` then releases the rest |
+| `release` | merchant: `policy.release(account, ruleId)` |
+| `getBalances` | `token.balance(account)`; held = `policy.held_total(account)` |
+| `payerTransfer` | payer passkey: `kit.execute(token, "transfer", …)`, never a direct transfer; no `approve` |
+| `createHoldRequest`, `cancelRequest`, `declineHold` | off-chain |
+
+New wallets get the policy's guard role as a constructor policy on the default rule. `SmartAccountHoldBackend` will implement this and `getHoldBackend()` will return it; no page changes.
 
 Boundary rule: XDR crosses module boundaries as base64 strings only (`PayerSigner.signAuthEntry(b64) → b64`), because stellar-sdk can load twice in a Next.js bundle and break `instanceof`.
 

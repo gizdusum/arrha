@@ -327,6 +327,11 @@ select:focus-visible,
   margin-top: 0.5rem;
 }
 
+.success {
+  color: var(--accent);
+  font-size: 0.9rem;
+}
+
 .hint {
   display: flex;
   gap: 0.5rem;

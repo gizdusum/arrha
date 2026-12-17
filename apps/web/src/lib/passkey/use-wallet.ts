@@ -98,9 +98,12 @@ export function useWallet() {
       const { passkeySigner } = await import("./smart-account");
       return passkeySigner(session.address);
     }
+    const cannotSign = () => Promise.reject(new Error("Demo wallet cannot sign (mock)"));
     return {
       address: session.address,
-      signAuthEntry: () => Promise.reject(new Error("Demo wallet cannot sign (mock)")),
+      addHoldRule: cannotSign,
+      executeTransfer: cannotSign,
+      signAuthEntry: cannotSign,
     };
   }, [session]);
 

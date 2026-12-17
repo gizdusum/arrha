@@ -1,9 +1,9 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Address, Card, MockBadge, StatusPill, errorText, formatDate } from "@/components/ui";
-import { formatUsdc, type HoldEvent, type HoldRecord } from "@/lib/arrha";
+import { HOLD_TOKEN, formatUsdc, parseUsdc, type HoldEvent, type HoldRecord } from "@/lib/arrha";
 import { useBalances, useHoldBackend, useHolds } from "@/lib/arrha/react";
 import { config } from "@/lib/arrha/config";
 import { useWallet, type WalletSession } from "@/lib/passkey/use-wallet";
@@ -34,6 +34,7 @@ type Wallet = ReturnType<typeof useWallet>;
 
 function Connect({ wallet }: { wallet: Wallet }) {
   const holdId = useSearchParams().get("hold");
+  const canCreate = config.relayerUrl !== null && config.policyId !== null && config.usdcToken !== null;
   return (
     <Card title={holdId ? "A merchant is asking for a hold" : "Open your wallet"}>
       <p className="muted">
@@ -44,15 +45,15 @@ function Connect({ wallet }: { wallet: Wallet }) {
         <button
           className="btn btn-primary"
           onClick={wallet.create}
-          disabled={!!wallet.busy || !config.relayerUrl}
-          aria-describedby={config.relayerUrl ? undefined : "no-relayer"}
+          disabled={!!wallet.busy || !canCreate}
+          aria-describedby={canCreate ? undefined : "no-relayer"}
         >
           {wallet.busy === "create" ? "Creating wallet…" : "Create wallet with passkey"}
         </button>
-        {!config.relayerUrl && (
+        {!canCreate && (
           <p className="hint" id="no-relayer">
-            Wallet creation is waiting for the testnet fee sponsor, which pays the deployment fee. Until then, use
-            the demo wallet.
+            Wallet creation is waiting for the testnet fee sponsor and the Arrha policy contract. Until then, use the
+            demo wallet.
           </p>
         )}
         <button className="btn" onClick={wallet.connect} disabled={!!wallet.busy}>
@@ -70,7 +71,7 @@ function Connect({ wallet }: { wallet: Wallet }) {
 function SignedIn({ session, wallet }: { session: WalletSession; wallet: Wallet }) {
   const backend = useHoldBackend();
   const focusId = useSearchParams().get("hold");
-  const balances = useBalances(session.address);
+  const balances = useBalances(session.address, HOLD_TOKEN);
   // MOCK convenience: the mock shows every open request in this browser. A
   // real backend shows only the request the guest's link points to.
   const requests = useHolds({ status: ["requested"] });
@@ -142,6 +143,7 @@ function SignedIn({ session, wallet }: { session: WalletSession; wallet: Wallet 
                     <p className="hold-ref">{h.merchantName}</p>
                     <p className="muted small">
                       {h.reference} · releases by {formatDate(h.expiresAt)}
+                      {h.ruleId !== null && <> · rule #{h.ruleId}</>}
                     </p>
                   </div>
                   <div className="hold-figs">
@@ -154,6 +156,8 @@ function SignedIn({ session, wallet }: { session: WalletSession; wallet: Wallet 
           </ul>
         )}
       </Card>
+
+      <SendCard wallet={wallet} available={balances?.available ?? null} />
 
       <History holds={mine} />
     </>
@@ -212,10 +216,71 @@ function RequestRow({ hold, focused, wallet }: { hold: HoldRecord; focused: bool
   );
 }
 
+/**
+ * Payer spend. Always routed through the account's `execute` (see PayerSigner),
+ * and it can never dip into held funds: the guard enforces balance >= held.
+ */
+function SendCard({ wallet, available }: { wallet: Wallet; available: bigint | null }) {
+  const backend = useHoldBackend();
+  const [to, setTo] = useState("");
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!backend) return;
+    setBusy(true);
+    setError(null);
+    setSent(null);
+    try {
+      const signer = await wallet.signer();
+      if (!signer) throw new Error("Open your wallet first");
+      const value = parseUsdc(amount);
+      await backend.payerTransfer(signer, HOLD_TOKEN, to.trim(), value);
+      setSent(`Sent ${formatUsdc(value)} USDC`);
+      setAmount("");
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card title="Send USDC" aside={backend?.isMock ? <MockBadge title="Mock: no transfer is submitted" /> : undefined}>
+      <form className="form" onSubmit={submit}>
+        <label>
+          To (G… or C… address)
+          <input value={to} onChange={(e) => setTo(e.target.value)} required spellCheck={false} />
+        </label>
+        <label>
+          Amount (USDC){available !== null && <span className="muted"> · up to {formatUsdc(available)} available</span>}
+          <input
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            required
+            aria-label="Send amount (USDC)"
+          />
+        </label>
+        {error && <p className="error">{error}</p>}
+        {sent && <p className="success">{sent}</p>}
+        <button className="btn" type="submit" disabled={busy}>
+          {busy ? "Sending…" : "Send"}
+        </button>
+        <p className="fineprint">Held funds cannot be sent until the merchant captures or releases them, or the hold expires.</p>
+      </form>
+    </Card>
+  );
+}
+
 const EVENT_LABEL: Record<HoldEvent["kind"], string> = {
   requested: "Requested",
   approved: "You approved",
   declined: "You declined",
+  cancelled: "Merchant withdrew request",
   captured: "Captured",
   released: "Released to you",
   expired: "Expired, released to you",
