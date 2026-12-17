@@ -4,6 +4,8 @@ const PORT = Number(process.env.E2E_PORT ?? 3101);
 
 export default defineConfig({
   testDir: "./e2e",
+  // The testnet run has its own config (playwright.testnet.config.ts).
+  testIgnore: /testnet\.spec\.ts$/,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

@@ -33,6 +33,7 @@ export default tseslint
         "**/node_modules/**",
         "**/dist/**",
         "**/.next/**",
+        "**/.next-testnet/**",
         "**/next-env.d.ts",
         "**/playwright-report/**",
         "**/test-results/**",

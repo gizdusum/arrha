@@ -1,17 +1,62 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
-import { ActionError, Address, Card, MockBadge, StatusPill, formatDate } from "@/components/ui";
+import { useEffect, useState } from "react";
+import {
+  ActionError,
+  Address,
+  Card,
+  MockBadge,
+  StatusPill,
+  errorText,
+  formatDate,
+} from "@/components/ui";
 import { requireBackend, useAction } from "@/components/use-action";
 import { HOLD_TOKEN, formatUsdc, parseUsdc, type HoldEvent, type HoldRecord } from "@/lib/arrha";
 import { useBalances, useHoldBackend, useHolds } from "@/lib/arrha/react";
 import { config } from "@/lib/arrha/config";
 import { useWallet, type WalletSession } from "@/lib/passkey/use-wallet";
 
+/**
+ * Opens the request a shared link points to (`?hold=` on the mock, `?req=` on testnet) and
+ * returns its id, so it can be shown first.
+ */
+function useSharedRequest(): { focusId: string | null; error: string | null } {
+  const backend = useHoldBackend();
+  const params = useSearchParams();
+  const query = params.toString();
+  const [state, setState] = useState<{ focusId: string | null; error: string | null }>({
+    focusId: null,
+    error: null,
+  });
+  useEffect(() => {
+    if (!backend || query === "") return;
+    let live = true;
+    backend.openSharedRequest(new URLSearchParams(query)).then(
+      (h) => {
+        if (live) {
+          setState(
+            h
+              ? { focusId: h.id, error: null }
+              : { focusId: null, error: "This hold request link is not valid." },
+          );
+        }
+      },
+      (e: unknown) => {
+        if (live) setState({ focusId: null, error: errorText(e) });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [backend, query]);
+  return state;
+}
+
 export function GuestWallet() {
   const wallet = useWallet();
   const backend = useHoldBackend();
+  const shared = useSharedRequest();
 
   return (
     <div className="stack narrow">
@@ -22,10 +67,11 @@ export function GuestWallet() {
         </div>
         {backend?.isMock && <MockBadge title="Mock backend: holds and balances are not on chain" />}
       </div>
+      <ActionError message={shared.error} />
       {!wallet.ready ? null : wallet.session ? (
-        <SignedIn session={wallet.session} wallet={wallet} />
+        <SignedIn session={wallet.session} wallet={wallet} focusId={shared.focusId} />
       ) : (
-        <Connect wallet={wallet} />
+        <Connect wallet={wallet} hasRequest={shared.focusId !== null} />
       )}
     </div>
   );
@@ -33,12 +79,11 @@ export function GuestWallet() {
 
 type Wallet = ReturnType<typeof useWallet>;
 
-function Connect({ wallet }: { wallet: Wallet }) {
-  const holdId = useSearchParams().get("hold");
+function Connect({ wallet, hasRequest }: { wallet: Wallet; hasRequest: boolean }) {
   const canCreate =
     config.relayerUrl !== null && config.policyId !== null && config.usdcToken !== null;
   return (
-    <Card title={holdId ? "A merchant is asking for a hold" : "Open your wallet"}>
+    <Card title={hasRequest ? "A merchant is asking for a hold" : "Open your wallet"}>
       <p className="muted">
         Your wallet is a smart account on Stellar testnet, unlocked with a passkey (Face ID, Touch
         ID or your device PIN). No seed phrase.
@@ -61,18 +106,27 @@ function Connect({ wallet }: { wallet: Wallet }) {
         <button className="btn" onClick={wallet.connect} disabled={!!wallet.busy}>
           {wallet.busy === "connect" ? "Waiting for passkey…" : "I already have a wallet"}
         </button>
-        <button className="btn btn-ghost" onClick={wallet.startDemo} disabled={!!wallet.busy}>
-          Try with a demo wallet <MockBadge title="Demo wallet: made-up address, cannot sign" />
-        </button>
+        {config.backend === "mock" && (
+          <button className="btn btn-ghost" onClick={wallet.startDemo} disabled={!!wallet.busy}>
+            Try with a demo wallet <MockBadge title="Demo wallet: made-up address, cannot sign" />
+          </button>
+        )}
       </div>
       <ActionError message={wallet.error} />
     </Card>
   );
 }
 
-function SignedIn({ session, wallet }: { session: WalletSession; wallet: Wallet }) {
+function SignedIn({
+  session,
+  wallet,
+  focusId,
+}: {
+  session: WalletSession;
+  wallet: Wallet;
+  focusId: string | null;
+}) {
   const backend = useHoldBackend();
-  const focusId = useSearchParams().get("hold");
   const { value: balances, error: balancesError } = useBalances(session.address, HOLD_TOKEN);
   // MOCK convenience: the mock shows every open request in this browser. A
   // real backend shows only the request the guest's link points to.
@@ -119,6 +173,19 @@ function SignedIn({ session, wallet }: { session: WalletSession; wallet: Wallet 
             Could not refresh balances ({balancesError}). The figures above may be out of date.
           </p>
         )}
+        {session.mode === "passkey" && (
+          <div className="hold-actions">
+            <button className="btn" onClick={wallet.drip} disabled={wallet.busy !== null}>
+              {wallet.busy === "drip" ? "Asking the faucet…" : "Get test USDC"}
+            </button>
+          </div>
+        )}
+        {wallet.notice && (
+          <p className="success" role="status">
+            {wallet.notice}
+          </p>
+        )}
+        <ActionError message={wallet.error} />
         {backend?.isMock && (
           <p className="hint">
             <MockBadge /> Balances are invented by the mock backend (500 test USDC per wallet), not
@@ -202,6 +269,12 @@ function RequestRow({
           <p className="muted small">
             {hold.reference} · hold until {formatDate(hold.expiresAt)}
           </p>
+          {backend?.isMock === false && (
+            <p className="muted small">
+              Pays to <Address value={hold.merchant} /> (the name above comes from the link and is
+              not verified)
+            </p>
+          )}
         </div>
         <div className="hold-figs">
           <p className="amount">{formatUsdc(hold.authorized)} USDC</p>

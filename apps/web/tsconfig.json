@@ -20,6 +20,7 @@
     "src",
     "e2e",
     "playwright.config.ts",
+    "playwright.testnet.config.ts",
     "next.config.ts",
     ".next/types/**/*.ts"
   ],

@@ -2,31 +2,35 @@
  * Passkey smart account (OpenZeppelin stellar-accounts 0.8.0) through
  * smart-account-kit 0.11.1. Testnet only.
  *
- * Arrha wallet rules (docs/spike-results.md):
- * - Created with the Arrha policy's guard role as a constructor policy on the
- *   default rule. A wallet without the guard is not an Arrha wallet.
- * - Holds are context rules the payer adds with `kit.rules.add`.
- * - Payer spends always go through `kit.execute(token, "transfer", ...)`.
+ * Arrha wallet rules (docs/LIMITATIONS.md, contract section):
+ * - Created through the relay with the Arrha guard as the constructor policy on rule 0. A
+ *   wallet without the guard is not an Arrha wallet (the relay refuses any other shape).
+ * - Holds are context rules the payer adds with `kit.rules.add`, signed by the passkey.
+ * - Payer spends always go through `kit.executeAndSubmit(token, "transfer", …)`. The kit's own
+ *   `transfer()` makes a direct `token.transfer`, which the relay refuses; never use it.
  * - No token `approve` is ever offered (the guard rejects it anyway).
  *
- * The kit touches WebAuthn, IndexedDB and stellar-sdk, so it is loaded with a
- * dynamic import on the client only. Only plain values leave this module.
- *
- * Status: wired to the kit's API but NOT exercised yet. Creation needs a
- * relayer and the deployed policy; addHoldRule/executeTransfer are not called
- * by the mock backend. Policy install-param encoding follows the spike
- * (`Hold { amount, merchant, token }`, `Guard { token }`) and must be checked
- * against contracts/arrha-policy when it ships.
+ * The kit touches WebAuthn, IndexedDB and stellar-sdk, so it is loaded with a dynamic import on
+ * the client only. Policy params arrive as base64 XDR (encoding.ts) and are decoded here; only
+ * plain values leave this module.
  */
+import { Address, xdr } from "@stellar/stellar-sdk";
 import type { SmartAccountKit, TransactionResult } from "smart-account-kit";
+import { guardInstallParams, holdInstallParams, transferArgs } from "@/lib/arrha/chain/encoding";
 import { config } from "@/lib/arrha/config";
 import type { Amount, HoldRuleParams, PayerSigner, TxResult } from "@/lib/arrha/types";
 
-type Kit = SmartAccountKit;
+let kitPromise: Promise<SmartAccountKit> | null = null;
 
-let kitPromise: Promise<Kit> | null = null;
+/** The payer's own rule: the Default rule 0, which carries the guard and the passkey. */
+const PAYER_RULE = [0];
 
-async function getKit(): Promise<Kit> {
+/** Absolute URL for a configured URL or site path. */
+function absolute(urlOrPath: string): string {
+  return new URL(urlOrPath, window.location.origin).toString();
+}
+
+async function getKit(): Promise<SmartAccountKit> {
   if (typeof window === "undefined") throw new Error("Passkey wallet is client-only");
   kitPromise ??= (async () => {
     const { SmartAccountKit, IndexedDBStorage } = await import("smart-account-kit");
@@ -37,14 +41,15 @@ async function getKit(): Promise<Kit> {
       webauthnVerifierAddress: config.webauthnVerifier,
       storage: new IndexedDBStorage(),
       rpName: "Arrha (testnet)",
-      ...(config.relayerUrl ? { relayerUrl: config.relayerUrl } : {}),
+      ...(config.webauthnRpId ? { rpId: config.webauthnRpId } : {}),
+      ...(config.relayerUrl ? { relayerUrl: absolute(config.relayerUrl) } : {}),
     });
   })();
   return kitPromise;
 }
 
 export const CANNOT_CREATE_MESSAGE =
-  "Creating a passkey wallet needs the testnet fee sponsor and the Arrha policy contract, which are not set up yet. Use the demo wallet for now.";
+  "Creating a passkey wallet needs the testnet fee sponsor and the Arrha policy contract, which are not configured here. Use the demo wallet for now.";
 
 /** Deployment needs a relayer (fee sponsor) and the policy for the guard. */
 export function canCreatePasskeyWallet(): boolean {
@@ -56,15 +61,7 @@ export interface PasskeyWallet {
   credentialId: string;
 }
 
-// Policy install params, in the kit's native form (enum tuple variants).
-function guardInstallParams(token: string) {
-  return { tag: "Guard", values: [{ token }] };
-}
-function holdInstallParams(p: HoldRuleParams) {
-  return { tag: "Hold", values: [{ amount: p.amount, merchant: p.merchant, token: p.token }] };
-}
-
-/** Create a passkey and deploy its smart account, with the guard on the default rule. */
+/** Create a passkey and deploy its smart account through the relay, guard on rule 0. */
 export async function createPasskeyWallet(userName: string): Promise<PasskeyWallet> {
   const { policyId, usdcToken } = config;
   if (!canCreatePasskeyWallet() || policyId === null || usdcToken === null) {
@@ -73,17 +70,17 @@ export async function createPasskeyWallet(userName: string): Promise<PasskeyWall
   const kit = await getKit();
   const res = await kit.createWallet("Arrha", userName, {
     autoSubmit: true,
+    forceMethod: "relayer",
     policies: [
       {
         address: policyId,
         type: "custom",
-        installParams: guardInstallParams(usdcToken),
+        installParams: xdr.ScVal.fromXdr(guardInstallParams(usdcToken), "base64"),
       },
     ],
   });
-  if (res.submitResult && !res.submitResult.success) {
-    throw new Error(`Wallet deployment failed: ${res.submitResult.error.message}`);
-  }
+  if (!res.submitResult) throw new Error("Wallet deployment was not submitted");
+  txOrThrow(res.submitResult, "Wallet deployment");
   return { contractId: res.contractId, credentialId: res.credentialId };
 }
 
@@ -100,45 +97,71 @@ export async function disconnectPasskeyWallet(): Promise<void> {
 }
 
 function txOrThrow(res: TransactionResult, what: string): TxResult {
-  if (!res.success) throw new Error(`${what} failed: ${res.error.message}`);
+  if (!res.success) throw new Error(`${what} failed: ${res.error.message}`, { cause: res.error });
   return { txHash: res.hash };
 }
 
+/**
+ * Make sure the kit is connected to the wallet the page is signing for. After a page load the
+ * kit starts disconnected: restore its stored session, or reconnect with the saved credential
+ * (the kit checks the wallet's code and passkey signer on chain).
+ */
+async function connectedKit(contractId: string, credentialId: string): Promise<SmartAccountKit> {
+  const kit = await getKit();
+  if (kit.contractId === contractId) return kit;
+  const restored = await kit.connectWallet();
+  if (restored?.contractId === contractId) return kit;
+  const res = await kit.connectWallet({ contractId, credentialId });
+  if (res?.contractId !== contractId) throw new Error("Open this wallet with its passkey first");
+  return kit;
+}
+
 /** The payer's signer for a HoldBackend. Every call is signed with the passkey. */
-export function passkeySigner(contractId: string): PayerSigner {
+export function passkeySigner(contractId: string, credentialId: string): PayerSigner {
   return {
     address: contractId,
 
     async addHoldRule(params: HoldRuleParams) {
-      if (!config.policyId) throw new Error("Arrha policy contract is not configured");
-      const kit = await getKit();
+      const { policyId } = config;
+      if (!policyId) throw new Error("Arrha policy contract is not configured");
+      const kit = await connectedKit(contractId, credentialId);
       const { createCallContractContext, createDelegatedSigner } =
         await import("smart-account-kit");
       const tx = await kit.rules.add(
         createCallContractContext(params.token),
         params.name,
         [createDelegatedSigner(params.merchant)],
-        new Map<string, unknown>([[config.policyId, holdInstallParams(params)]]),
+        new Map<string, unknown>([
+          [policyId, xdr.ScVal.fromXdr(holdInstallParams(params), "base64")],
+        ]),
         params.validUntilLedger,
       );
-      // The simulated return value is the new rule, including its id.
+      // The simulated return value is the new rule, including its id; the backend checks the
+      // hold on chain afterwards.
       const ruleId = tx.result.id;
-      // add_context_rule is a self-call on the account: administrative signing.
-      const sent = txOrThrow(await kit.signAndSubmitAdmin(tx), "Approving the hold");
+      // add_context_rule is a self-call on the account: administrative signing, payer's rule 0.
+      const sent = txOrThrow(
+        await kit.signAndSubmitAdmin(tx, { resolveContextRuleIds: () => PAYER_RULE }),
+        "Approving the hold",
+      );
       return { ...sent, ruleId };
     },
 
     async executeTransfer(token: string, to: string, amount: Amount) {
-      const kit = await getKit();
-      // Never a direct token.transfer: the guard rejects it while holds exist.
+      const kit = await connectedKit(contractId, credentialId);
+      // account.execute(token, "transfer", [account, to, amount]) with an i128 amount. Never the
+      // kit's transfer(): a direct token.transfer is refused by the guard and the relay.
+      const args = transferArgs(contractId, to, amount).map((b) => xdr.ScVal.fromXdr(b, "base64"));
       return txOrThrow(
-        await kit.executeAndSubmit(token, "transfer", [contractId, to, amount]),
-        "Transfer",
+        await kit.executeAndSubmit(Address.fromString(token).toString(), "transfer", args, {
+          resolveContextRuleIds: () => PAYER_RULE,
+        }),
+        "Sending",
       );
     },
 
     async signAuthEntry(authEntryB64: string): Promise<string> {
-      const kit = await getKit();
+      const kit = await connectedKit(contractId, credentialId);
       // String overload: the kit re-parses with its own copy of stellar-sdk.
       return kit.signAuthEntry(authEntryB64);
     },

@@ -1,31 +1,134 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { addVirtualAuthenticator } from "./helpers/webauthn";
 
 /**
- * Creates a real passkey smart account on Stellar TESTNET with a virtual
- * authenticator. Network-dependent and slow, so opt-in:
- *   E2E_TESTNET=1 NEXT_PUBLIC_RELAYER_URL=... NEXT_PUBLIC_ARRHA_POLICY_ID=... \
- *   NEXT_PUBLIC_USDC_SAC_ID=... pnpm --filter @arrha/web test:e2e passkey-testnet
- * Needs a relayer (fee sponsor): smart-account-kit 0.11.1 will not deploy
- * from its shared default deployer. Needs the policy: the guard is installed
- * as a constructor policy.
+ * The whole hold flow on Stellar TESTNET, through the real relay:
+ * merchant setup → request → passkey wallet + faucet drip → approve (passkey) → payer spend via
+ * execute → partial capture → over-capture refused by the network → release.
+ *
+ * Opt-in and slow (every step waits for ledgers):
+ *   pnpm --filter @arrha/web test:e2e:testnet
+ * Uses playwright.testnet.config.ts, which starts the app on the smart-account backend.
  */
-test.skip(
-  !process.env.E2E_TESTNET ||
-    !process.env.NEXT_PUBLIC_RELAYER_URL ||
-    !process.env.NEXT_PUBLIC_ARRHA_POLICY_ID ||
-    !process.env.NEXT_PUBLIC_USDC_SAC_ID,
-  "set E2E_TESTNET=1, NEXT_PUBLIC_RELAYER_URL, NEXT_PUBLIC_ARRHA_POLICY_ID and NEXT_PUBLIC_USDC_SAC_ID",
-);
+test.skip(!process.env.E2E_TESTNET, "run with pnpm --filter @arrha/web test:e2e:testnet");
 
-test("create a passkey wallet on testnet", async ({ page }) => {
-  test.setTimeout(120_000);
-  await page.goto("/wallet");
-  const auth = await addVirtualAuthenticator(page);
-  await page.getByRole("button", { name: "Create wallet with passkey" }).click();
-  await expect(page.getByText("Passkey · testnet")).toBeVisible({ timeout: 90_000 });
+const CHAIN_STEP = { timeout: 120_000 };
+
+/** Logs the step's on-chain identifiers so a run leaves evidence in its output. */
+function note(label: string, value: string | null) {
+  console.log(`[testnet] ${label}: ${value ?? "?"}`);
+}
+
+/** The guest's balances once they have loaded ("—" while loading). */
+async function balances(page: Page) {
+  const box = page.getByTestId("balances");
+  await expect(box).not.toContainText("—", { timeout: 30_000 });
+  const read = async (name: string) =>
+    (
+      (await box
+        .locator(`.balance:has(.balance-label:text-is("${name}")) .balance-value`)
+        .textContent()) ?? ""
+    ).trim();
+  return {
+    available: await read("Available"),
+    held: await read("Held"),
+    total: await read("Total USDC"),
+  };
+}
+
+test("hold flow on testnet: approve, partial capture, over-capture refused, release", async ({
+  page,
+  context,
+}) => {
+  // --- Merchant: a fresh demo key, funded by friendbot, with a USDC trustline.
+  await page.goto("/merchant");
+  await page
+    .getByRole("button", { name: "Set up testnet merchant account", exact: true })
+    .click(CHAIN_STEP);
+  await expect(page.getByText("Ready to receive USDC", { exact: true })).toBeVisible(CHAIN_STEP);
+  note("merchant", await page.locator(".account .address").first().getAttribute("title"));
+
+  await page.getByLabel("Reference", { exact: true }).fill("Room 204");
+  await page.getByLabel("Amount (USDC)", { exact: true }).fill("20");
+  await page.getByRole("combobox").selectOption({ label: "1 hour (demo)" });
+  await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+  const link = await page.getByTestId("share-link").inputValue();
+  expect(link).toContain("/wallet?req=");
+
+  // --- Guest: opens the link, creates a passkey wallet (relay-deployed, guard on rule 0),
+  // and gets 50 test USDC from the faucet.
+  const guest = await context.newPage();
+  const auth = await addVirtualAuthenticator(guest);
+  await guest.goto(link);
+  await expect(
+    guest.getByRole("heading", { name: "A merchant is asking for a hold" }),
+  ).toBeVisible();
+  await guest.getByRole("button", { name: "Create wallet with passkey", exact: true }).click();
+  await expect(guest.getByText("Passkey · testnet", { exact: true })).toBeVisible(CHAIN_STEP);
   expect(await auth.credentials()).toHaveLength(1);
-  const address = await page.locator(".account .address").getAttribute("title");
-  expect(address).toMatch(/^C[A-Z2-7]{55}$/);
-  console.log("testnet smart account:", address);
+  const wallet = await guest.locator(".account .address").first().getAttribute("title");
+  expect(wallet).toMatch(/^C[A-Z2-7]{55}$/);
+  note("guest wallet", wallet);
+  await expect(guest.getByText(/50 test USDC are on the way/)).toBeVisible(CHAIN_STEP);
+  await expect
+    .poll(async () => (await guest.reload(), (await balances(guest)).total), {
+      timeout: 90_000,
+      intervals: [3_000],
+    })
+    .toBe("50.00");
+
+  // --- Guest approves the hold with the passkey: a context rule with the Hold policy.
+  const request = guest.getByTestId("wallet-request").first();
+  await expect(request).toContainText("20.00 USDC");
+  await request.getByRole("button", { name: "Approve hold", exact: true }).click();
+  await expect(guest.getByRole("heading", { name: "Active holds (1)", exact: true })).toBeVisible(
+    CHAIN_STEP,
+  );
+  expect(await balances(guest)).toEqual({ available: "30.00", held: "20.00", total: "50.00" });
+
+  // --- Guest spends free funds through account.execute; held funds stay put.
+  const merchantAddress = await page.locator(".account .address").first().getAttribute("title");
+  await guest.getByLabel(/^To/).fill(merchantAddress ?? "");
+  await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("31");
+  await guest.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(guest.getByTestId("action-error")).toContainText("held for a merchant");
+  await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("1");
+  await guest.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(guest.getByText("Sent 1.00 USDC", { exact: true })).toBeVisible(CHAIN_STEP);
+
+  // --- Merchant: sees the hold, verified on chain.
+  await page.reload();
+  const hold = page.getByTestId("merchant-hold").filter({ hasText: "Room 204" }).first();
+  await expect(hold).toContainText("Held", CHAIN_STEP);
+  await expect(hold.getByTestId("verification")).toContainText("Verified on chain", CHAIN_STEP);
+
+  // Partial capture: 5 of 20, keep the rest held.
+  await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("5");
+  await hold.getByRole("checkbox", { name: "Release the rest" }).uncheck();
+  await hold.getByRole("button", { name: "Capture", exact: true }).click();
+  await expect(hold).toContainText("captured 5.00", CHAIN_STEP);
+  await expect(hold).toContainText("Held");
+
+  // Over-capture: 16 > 15 left. The network refuses it, nothing moves.
+  await expect(hold.getByTestId("verification")).toContainText("Verified on chain", CHAIN_STEP);
+  await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("16");
+  await hold.getByRole("button", { name: "Capture", exact: true }).click();
+  await expect(hold.getByTestId("action-error")).toContainText(
+    "larger than what is left of the hold (15.00 USDC)",
+    CHAIN_STEP,
+  );
+  await expect(hold).toContainText("captured 5.00");
+
+  // Release the remaining 15.
+  await hold.getByRole("button", { name: "Release all", exact: true }).click();
+  const closed = page.getByTestId("merchant-hold").filter({ hasText: "Room 204" }).first();
+  await expect(closed).toContainText("Released", CHAIN_STEP);
+
+  // --- Guest: 50 - 1 sent - 5 captured = 44, nothing held.
+  await expect
+    .poll(async () => (await guest.reload(), await balances(guest)), {
+      timeout: 60_000,
+      intervals: [3_000],
+    })
+    .toEqual({ available: "44.00", held: "0.00", total: "44.00" });
 });

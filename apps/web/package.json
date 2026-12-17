@@ -11,9 +11,11 @@
     "start": "next start --port 3100",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --experimental-strip-types --no-warnings --test 'src/**/*.test.ts'",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:testnet": "playwright test --config playwright.testnet.config.ts"
   },
   "dependencies": {
+    "@arrha/relay": "workspace:*",
     "@arrha/sdk": "workspace:*",
     "@stellar/stellar-sdk": "^17.5.0",
     "next": "^16.5.3",

@@ -17,7 +17,7 @@ const WalletSessionSchema = z.discriminatedUnion("mode", [
 ]);
 export type WalletSession = z.infer<typeof WalletSessionSchema>;
 
-type BusyKind = "create" | "connect" | "demo";
+type BusyKind = "create" | "connect" | "demo" | "drip";
 
 const KEY = "arrha.wallet-session.v1";
 
@@ -72,6 +72,7 @@ export function useWallet() {
   const session = stored ?? null;
   const [busy, setBusy] = useState<BusyKind | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   /** Never rejects: a failure ends up in `error`, which the Connect card shows. */
   const run = useCallback((kind: BusyKind, fn: () => Promise<WalletSession | null>) => {
@@ -92,10 +93,40 @@ export function useWallet() {
       });
   }, []);
 
+  /** Test USDC from the faucet; only for wallets this app's relay deployed, once each. */
+  const drip = useCallback(() => {
+    const address = session?.mode === "passkey" ? session.address : null;
+    if (!address) return;
+    setBusy("drip");
+    setError(null);
+    setNotice(null);
+    import("@/lib/arrha")
+      .then(({ getRelayClient }) => getRelayClient().drip(address))
+      .then(
+        () => {
+          setNotice("Test USDC is on its way to your wallet.");
+        },
+        (e: unknown) => {
+          setError(`The test USDC faucet failed: ${errorText(e)}`);
+        },
+      )
+      .finally(() => {
+        setBusy(null);
+      });
+  }, [session]);
+
   const create = useCallback(() => {
     run("create", async () => {
       const { createPasskeyWallet } = await import("./smart-account");
       const w = await createPasskeyWallet(`guest-${new Date().toISOString().slice(0, 10)}`);
+      // Fund the new wallet with test USDC. A faucet failure must not lose the wallet.
+      try {
+        const { getRelayClient } = await import("@/lib/arrha");
+        await getRelayClient().drip(w.contractId);
+        setNotice("Wallet created. 50 test USDC are on the way.");
+      } catch (e) {
+        setNotice(`Wallet created, but the test USDC faucet failed: ${errorText(e)}`);
+      }
       return { mode: "passkey", address: w.contractId, credentialId: w.credentialId };
     });
   }, [run]);
@@ -134,7 +165,7 @@ export function useWallet() {
     if (!session) return null;
     if (session.mode === "passkey") {
       const { passkeySigner } = await import("./smart-account");
-      return passkeySigner(session.address);
+      return passkeySigner(session.address, session.credentialId);
     }
     const cannotSign = () => Promise.reject(new Error("Demo wallet cannot sign (mock)"));
     return {
@@ -150,7 +181,9 @@ export function useWallet() {
     ready: stored !== undefined,
     busy,
     error,
+    notice,
     create,
+    drip,
     connect,
     startDemo,
     disconnect,

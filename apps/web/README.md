@@ -12,47 +12,65 @@ pnpm install
 pnpm dev            # from the repo root: http://localhost:3100
 ```
 
-Optional: copy `.env.example` to `.env.local`. All values are public testnet values; defaults work without it.
+Optional: copy `.env.example` to `.env.local`. All values are public testnet values; defaults work without it (mock backend).
+
+**On testnet** (`NEXT_PUBLIC_ARRHA_BACKEND=smart-account`, plus `NEXT_PUBLIC_RELAYER_URL=/api/relay`, the policy id and the USDC SAC id from `.env.example`): this app serves the relay (`packages/relay`) at `/api/relay` and `/api/faucet`, and the server reads the sponsor key from `~/.arrha/testnet.env`. The guest creates a passkey wallet (deployed through the relay, with the Arrha guard on rule 0) and gets 50 test USDC from the faucet. The merchant console makes a testnet merchant key in the browser and sets it up (friendbot + USDC trustline).
+
+**Phone test.** A passkey belongs to a host. Serve the app over HTTPS on a host the phone can reach (for example a tunnel), and set `NEXT_PUBLIC_WEBAUTHN_RP_ID` to that host (or leave it empty to use the page's host).
 
 ## Tests
 
 ```bash
-pnpm --filter @arrha/web test       # unit tests (node:test): mock backend rules, XDR parser
-pnpm --filter @arrha/web test:e2e   # Playwright smoke + full mock flow (first run: pnpm exec playwright install chromium)
+pnpm --filter @arrha/web test              # unit tests (node:test): mock rules, policy encoding, verification, backend mapping
+pnpm --filter @arrha/web test:e2e          # Playwright smoke + full mock flow (first run: pnpm exec playwright install chromium)
+pnpm --filter @arrha/web test:e2e:testnet  # opt-in: the whole flow on Stellar testnet through the real relay
 ```
 
-`e2e/helpers/webauthn.ts` adds a virtual WebAuthn authenticator (Chromium CDP) for passkey tests. `e2e/passkey-testnet.spec.ts` creates a real smart account on testnet; it is skipped unless `E2E_TESTNET=1` and `NEXT_PUBLIC_RELAYER_URL` are set.
+`e2e/helpers/webauthn.ts` adds a virtual WebAuthn authenticator (Chromium CDP). `e2e/hold-flow.testnet.spec.ts` (run only by `playwright.testnet.config.ts`) creates a passkey wallet through the relay, gets faucet USDC, approves a 20 USDC hold, sends 1 USDC through `execute`, captures 5, has a 16 USDC over-capture refused by the network and releases the rest.
+
+The policy install params are checked against the deployed contract's own spec: `scripts/extract-policy-spec.mjs` writes `src/lib/arrha/chain/policy-spec.ts` from the built `arrha_policy.wasm`, and `encoding.test.ts` compares our encoding with the spec's.
 
 ## Structure
 
 ```
 src/lib/arrha/          The only door to holds
   types.ts              HoldBackend interface, HoldRecord, PayerSigner
-  mock-backend.ts       MockHoldBackend (in memory + localStorage)   ← MOCK
+  mock-backend.ts       MockHoldBackend (in memory + localStorage)   ← MOCK, default
+  chain/                SmartAccountHoldBackend on testnet:
+    smart-account-backend.ts  the backend (requests in the link, chain for amounts and status)
+    encoding.ts               policy install params, transfer args, rule names, valid_until
+    reader.ts                 read-only chain access (simulation, events, contract data)
+    verify.ts                 merchant-side hold check (seam for packages/sdk verifyHold)
+    merchant.ts               merchant capture / release auth, testnet merchant setup
+    relay-client.ts           /api/relay and /api/faucet client
+    retry.ts                  retry once in the next ledger on same-ledger rejections
+    requests.ts               hold request <-> share link
   index.ts              getHoldBackend(): picks the backend from NEXT_PUBLIC_ARRHA_BACKEND
   react.ts              useHoldBackend / useHolds / useBalances
   xdr.ts                base64 auth-entry parser (handles V2 address credentials)
   amount.ts, config.ts  USDC 7-decimal helpers, zod-validated public config
 src/lib/passkey/        smart-account-kit 0.11.1, dynamic import, client only
+src/lib/merchant/       merchant identity (mock placeholder, or testnet demo key)
+src/app/api/[endpoint]/ /api/relay and /api/faucet (packages/relay, Node runtime)
 src/app/merchant/       merchant console
 src/app/wallet/         guest wallet
 ```
 
 Pages never call the chain directly. The spike chose the non-custodial policy design (`docs/spike-results.md`); `HoldBackend` documents the real call behind each method:
 
-| Method                                              | On chain                                                                                                                               |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `approveHold`                                       | payer passkey: `kit.rules.add(CallContract(token), name, [Delegated(merchant)], {policy: Hold{amount, merchant, token}}, valid_until)` |
-| `capture`                                           | merchant signs `token.transfer(account → merchant, amount)` with `contextRuleIds: [ruleId]`; `final` then releases the rest            |
-| `release`                                           | merchant: `policy.release(account, ruleId)`                                                                                            |
-| `getBalances`                                       | `token.balance(account)`; held = `policy.held_total(account)`                                                                          |
-| `payerTransfer`                                     | payer passkey: `kit.execute(token, "transfer", …)`, never a direct transfer; no `approve`                                              |
-| `createHoldRequest`, `cancelRequest`, `declineHold` | off-chain                                                                                                                              |
+| Method                                              | On chain                                                                                                                                            |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `approveHold`                                       | payer passkey: `kit.rules.add(CallContract(token), name, [Delegated(merchant)], {policy: Hold{amount, merchant, token}}, valid_until)`              |
+| `capture`                                           | merchant verifies the hold, then signs `token.transfer(account → merchant, amount)` with `contextRuleIds: [ruleId]`; `final` then releases the rest |
+| `release`                                           | merchant: `policy.release(account, ruleId)`                                                                                                         |
+| `getBalances`                                       | `token.balance(account)`; held = `policy.held_total(account)`                                                                                       |
+| `payerTransfer`                                     | payer passkey: `kit.execute(token, "transfer", …)`, never a direct transfer; no `approve`                                                           |
+| `createHoldRequest`, `cancelRequest`, `declineHold` | off-chain                                                                                                                                           |
 
-New wallets get the policy's guard role as a constructor policy on the default rule. `SmartAccountHoldBackend` will implement this and `getHoldBackend()` will return it; no page changes.
+New wallets get the policy's guard role as a constructor policy on the default rule. `SmartAccountHoldBackend` implements this table; `getHoldBackend()` returns it when `NEXT_PUBLIC_ARRHA_BACKEND=smart-account`. Every submission goes through the relay, which pays the fee.
 
 Boundary rule: XDR crosses module boundaries as base64 strings only (`PayerSigner.signAuthEntry(b64) → b64`), because stellar-sdk can load twice in a Next.js bundle and break `instanceof`.
 
 ## What is mocked
 
-Every mocked path shows a purple dashed **Mock** badge in the UI. See `docs/LIMITATIONS.md` for the full list.
+With the mock backend (the default), every mocked path shows a purple dashed **Mock** badge in the UI. On the smart-account backend the demo merchant key in the browser is the main shortcut. See `docs/LIMITATIONS.md` for the full list.

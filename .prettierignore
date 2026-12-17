@@ -3,6 +3,7 @@ pnpm-lock.yaml
 eslint-suppressions.json
 node_modules/
 .next/
+.next-testnet/
 dist/
 coverage/
 playwright-report/

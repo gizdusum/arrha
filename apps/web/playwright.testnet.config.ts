@@ -1,0 +1,55 @@
+import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * Opt-in run against Stellar TESTNET: real passkey wallet (virtual authenticator), the real
+ * relay mounted at /api/relay and /api/faucet, the deployed Arrha policy and Circle testnet USDC.
+ *
+ *   pnpm --filter @arrha/web test:e2e:testnet
+ *
+ * The relay reads the sponsor key from ~/.arrha/testnet.env (or ARRHA_SPONSOR_SECRET in the
+ * environment) on the server. Nothing secret is passed to the browser.
+ */
+// The spec skips itself without this; this config is the opt-in.
+process.env.E2E_TESTNET = "1";
+
+const PORT = Number(process.env.E2E_PORT ?? 3102);
+const POLICY =
+  process.env.NEXT_PUBLIC_ARRHA_POLICY_ID ??
+  "CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY";
+const USDC =
+  process.env.NEXT_PUBLIC_USDC_SAC_ID ?? "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+
+export default defineConfig({
+  testDir: "./e2e",
+  testMatch: /testnet\.spec\.ts$/,
+  // One wallet, one merchant, one ledger at a time.
+  workers: 1,
+  retries: 0,
+  reporter: "list",
+  timeout: 8 * 60_000,
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    trace: "retain-on-failure",
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  webServer: {
+    command: `pnpm exec next dev --port ${PORT}`,
+    url: `http://localhost:${PORT}`,
+    reuseExistingServer: false,
+    // Relay refusal details are logged on the server only; show them in the run's output.
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 180_000,
+    env: {
+      E2E_TESTNET: "1",
+      NEXT_PUBLIC_ARRHA_BACKEND: "smart-account",
+      NEXT_PUBLIC_RELAYER_URL: "/api/relay",
+      NEXT_PUBLIC_ARRHA_POLICY_ID: POLICY,
+      NEXT_PUBLIC_USDC_SAC_ID: USDC,
+      // Approving a hold costs up to ~0.4 XLM, above the relay's 0.25 XLM default (docs/LIMITATIONS.md).
+      ARRHA_FEE_CEILING_STROOPS: process.env.ARRHA_FEE_CEILING_STROOPS ?? "5000000",
+      // Separate build output so a running mock dev server is not disturbed.
+      NEXT_DIST_DIR: ".next-testnet",
+    },
+  },
+});

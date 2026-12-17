@@ -13,17 +13,15 @@ import {
   formatDate,
 } from "@/components/ui";
 import { requireBackend, useAction } from "@/components/use-action";
-import { HOLD_TOKEN, formatUsdc, parseUsdc, type HoldRecord } from "@/lib/arrha";
-import { mockMerchantSigner } from "@/lib/arrha/mock-backend";
+import {
+  HOLD_TOKEN,
+  formatUsdc,
+  parseUsdc,
+  type HoldRecord,
+  type MerchantSigner,
+} from "@/lib/arrha";
 import { useHoldBackend, useHolds } from "@/lib/arrha/react";
-
-/**
- * MOCK: the demo merchant's settlement address. A real merchant connects its
- * own account; that flow does not exist yet (docs/LIMITATIONS.md).
- */
-const DEMO_MERCHANT = "GDEMOHOTELGALATAFRONTDESKXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX";
-/** MOCK: carries the merchant address, signs nothing. */
-const merchantSigner = mockMerchantSigner(DEMO_MERCHANT);
+import { type MerchantState, useMerchant } from "@/lib/merchant/use-merchant";
 
 const HOUR = 3600_000;
 const NIGHT = 24 * HOUR;
@@ -37,7 +35,10 @@ const EXPIRY_OPTIONS = [
 
 export function MerchantConsole() {
   const backend = useHoldBackend();
-  const holds = useHolds({ merchant: DEMO_MERCHANT });
+  const merchant = useMerchant();
+  const ready = merchant.kind === "mock" || merchant.ready === true;
+  const signer = merchant.signer;
+  const holds = useHolds(merchant.address && ready ? { merchant: merchant.address } : null);
   const [shared, setShared] = useState<HoldRecord | null>(null);
 
   const open = holds.filter((h) => h.status === "requested" || h.status === "active");
@@ -55,8 +56,16 @@ export function MerchantConsole() {
         )}
       </div>
 
+      {merchant.kind === "testnet" && <MerchantSetup merchant={merchant} />}
+
       <div className="split">
-        <NewHoldForm onCreated={setShared} />
+        {ready && merchant.address && signer ? (
+          <NewHoldForm merchant={merchant.address} onCreated={setShared} />
+        ) : (
+          <Card title="Request a hold">
+            <p className="muted">Set up the merchant account first.</p>
+          </Card>
+        )}
         {shared ? (
           <ShareCard key={shared.id} hold={shared} onDone={() => setShared(null)} />
         ) : (
@@ -79,7 +88,7 @@ export function MerchantConsole() {
         ) : (
           <ul className="hold-list">
             {open.map((h) => (
-              <HoldRow key={h.id} hold={h} onShare={() => setShared(h)} />
+              <HoldRow key={h.id} hold={h} signer={signer} onShare={() => setShared(h)} />
             ))}
           </ul>
         )}
@@ -89,7 +98,7 @@ export function MerchantConsole() {
         <Card title="Closed">
           <ul className="hold-list">
             {closed.map((h) => (
-              <HoldRow key={h.id} hold={h} />
+              <HoldRow key={h.id} hold={h} signer={signer} />
             ))}
           </ul>
         </Card>
@@ -98,11 +107,39 @@ export function MerchantConsole() {
   );
 }
 
-function NewHoldForm({ onCreated }: { onCreated: (h: HoldRecord) => void }) {
+/** Testnet merchant: a key in this browser that needs XLM and a USDC trustline once. */
+function MerchantSetup({ merchant }: { merchant: Extract<MerchantState, { kind: "testnet" }> }) {
+  return (
+    <Card title="Merchant account" aside={<span className="badge badge-net">Testnet</span>}>
+      <div className="account">
+        {merchant.address ? <Address value={merchant.address} /> : <span className="muted">…</span>}
+        {merchant.ready === true && <span className="success">Ready to receive USDC</span>}
+      </div>
+      <p className="hint">
+        Demo merchant key, kept in this browser only. Captures are paid to this testnet address.
+      </p>
+      {merchant.ready === false && (
+        <button className="btn btn-primary" onClick={merchant.setup} disabled={merchant.settingUp}>
+          {merchant.settingUp ? "Setting up…" : "Set up testnet merchant account"}
+        </button>
+      )}
+      <ActionError message={merchant.error} />
+    </Card>
+  );
+}
+
+function NewHoldForm({
+  merchant,
+  onCreated,
+}: {
+  merchant: string;
+  onCreated: (h: HoldRecord) => void;
+}) {
   const backend = useHoldBackend();
   const [merchantName, setMerchantName] = useState("Hotel Galata · Front desk");
   const [reference, setReference] = useState("Room 204");
-  const [amount, setAmount] = useState("200");
+  // The testnet faucet gives a new wallet 50 USDC.
+  const [amount, setAmount] = useState(backend?.isMock === false ? "20" : "200");
   const [expiry, setExpiry] = useState(String(DEFAULT_EXPIRY_MS));
   const { busy, error, run } = useAction();
 
@@ -115,7 +152,7 @@ function NewHoldForm({ onCreated }: { onCreated: (h: HoldRecord) => void }) {
           run(
             () =>
               requireBackend(backend).createHoldRequest({
-                merchant: DEMO_MERCHANT,
+                merchant,
                 token: HOLD_TOKEN,
                 merchantName: merchantName.trim() || "Merchant",
                 reference: reference.trim(),
@@ -173,6 +210,7 @@ const QR_SIZE = 360;
 const noSubscribe = () => () => undefined;
 
 function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => void }) {
+  const backend = useHoldBackend();
   // The QR is a convenience; if it cannot be drawn, the link below still works.
   const [qr, setQr] = useState<{ dataUrl: string } | "failed" | null>(null);
   const origin = useSyncExternalStore(
@@ -180,7 +218,7 @@ function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => void }) {
     () => window.location.origin,
     () => "",
   );
-  const link = origin ? `${origin}/wallet?hold=${hold.id}` : "";
+  const link = origin && backend ? `${origin}/wallet?${backend.shareQuery(hold)}` : "";
 
   useEffect(() => {
     if (!link) return;
@@ -233,18 +271,40 @@ function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => void }) {
             <input readOnly value={link} aria-label="Hold request link" data-testid="share-link" />
             <CopyButton text={link} />
           </div>
-          <p className="hint">
-            <MockBadge /> The mock backend stores holds in this browser. Open the link in another
-            tab of the same browser.
-          </p>
+          {backend?.isMock ? (
+            <p className="hint">
+              <MockBadge /> The mock backend stores holds in this browser. Open the link in another
+              tab of the same browser.
+            </p>
+          ) : (
+            <p className="hint">
+              The link carries the request. The guest can open it on any device, then approves with
+              a passkey on Stellar testnet.
+            </p>
+          )}
         </div>
       </div>
     </Card>
   );
 }
 
-function HoldRow({ hold, onShare }: { hold: HoldRecord; onShare?: () => void }) {
+function HoldRow({
+  hold,
+  signer,
+  onShare,
+}: {
+  hold: HoldRecord;
+  signer: MerchantSigner | null;
+  onShare?: () => void;
+}) {
   const backend = useHoldBackend();
+  const requireSigner = () => {
+    if (!signer) throw new Error("The merchant key is still loading. Try again in a moment.");
+    return signer;
+  };
+  // Never treat an on-chain hold as valid without the merchant-side checks.
+  const verified = hold.verification.state === "verified";
+  const canCapture = backend?.isMock === true || verified;
   const remaining = hold.authorized - hold.captured;
   const [captureAmt, setCaptureAmt] = useState(formatUsdc(remaining).replace(/,/g, ""));
   const [releaseRest, setReleaseRest] = useState(true);
@@ -274,6 +334,7 @@ function HoldRow({ hold, onShare }: { hold: HoldRecord; onShare?: () => void }) 
           <StatusPill status={hold.status} />
         </div>
       </div>
+      {hold.status === "active" && <Verification hold={hold} isMock={backend?.isMock === true} />}
 
       {hold.status === "requested" && (
         <div className="hold-actions">
@@ -300,7 +361,7 @@ function HoldRow({ hold, onShare }: { hold: HoldRecord; onShare?: () => void }) 
             run(() =>
               requireBackend(backend).capture(
                 { holdId: hold.id, amount: parseUsdc(captureAmt), final: releaseRest },
-                merchantSigner,
+                requireSigner(),
               ),
             );
           }}
@@ -323,14 +384,14 @@ function HoldRow({ hold, onShare }: { hold: HoldRecord; onShare?: () => void }) 
             />
             Release the rest
           </label>
-          <button className="btn btn-primary" type="submit" disabled={busy}>
+          <button className="btn btn-primary" type="submit" disabled={busy || !canCapture}>
             Capture
           </button>
           <button
             className="btn btn-ghost"
             type="button"
             disabled={busy}
-            onClick={() => run(() => requireBackend(backend).release(hold.id, merchantSigner))}
+            onClick={() => run(() => requireBackend(backend).release(hold.id, requireSigner()))}
           >
             Release all
           </button>
@@ -339,4 +400,37 @@ function HoldRow({ hold, onShare }: { hold: HoldRecord; onShare?: () => void }) 
       <ActionError message={error} />
     </li>
   );
+}
+
+/** Whether the hold passed the merchant-side checks (docs/threat-model.md). */
+function Verification({ hold, isMock }: { hold: HoldRecord; isMock: boolean }) {
+  const v = hold.verification;
+  if (isMock) {
+    return (
+      <p className="hint" data-testid="verification">
+        <MockBadge title="Mock: nothing is on chain, so nothing is verified" /> Not verified on
+        chain (mock backend).
+      </p>
+    );
+  }
+  switch (v.state) {
+    case "verified":
+      return (
+        <p className="success small" data-testid="verification">
+          Verified on chain: Arrha wallet, guard on, hold rule only for you.
+        </p>
+      );
+    case "failed":
+      return (
+        <p className="error" role="alert" data-testid="verification">
+          Not verified: {v.reason} Do not hand over goods against this hold.
+        </p>
+      );
+    case "unchecked":
+      return (
+        <p className="muted small" data-testid="verification">
+          Checking the hold on chain…
+        </p>
+      );
+  }
 }
