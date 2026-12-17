@@ -317,6 +317,7 @@ function HoldRow({
           <p className="hold-ref">{hold.reference || "No reference"}</p>
           <p className="muted small">
             Until {formatDate(hold.expiresAt)}
+            {hold.validUntilLedger !== null && <> (ledger {hold.validUntilLedger})</>}
             {hold.ruleId !== null && <> · rule #{hold.ruleId}</>}
             {hold.payer && (
               <>

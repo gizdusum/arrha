@@ -37,9 +37,17 @@ src/lib/arrha/          The only door to holds
   types.ts              HoldBackend interface, HoldRecord, PayerSigner
   mock-backend.ts       MockHoldBackend (in memory + localStorage)   ← MOCK, default
   chain/                SmartAccountHoldBackend on testnet:
-    smart-account-backend.ts  the backend (requests in the link, chain for amounts and status)
-    encoding.ts               policy install params, transfer args, rule names, valid_until
-    reader.ts                 read-only chain access (simulation, events, contract data)
+    smart-account-backend.ts  the backend: requests, listing, composes the modules below
+    payer-ops.ts              approve (at most once per request) and spend via execute
+    merchant-ops.ts           verify, capture, release; logged only once the chain shows it
+    chain-session.ts          confirm sent transactions; cached ledger clock
+    ledger-time.ts            expiry in slow ledgers, so a hold ends by the time shown
+    local-store.ts            requests and merchant scan in localStorage, merged across tabs
+    records.ts                HoldRecords from requests and on-chain holds
+    merchant-scan.ts          the merchant's holds from hold_created events
+    errors.ts                 ChainError with stable codes
+    encoding.ts               policy install params, transfer args, rule names
+    reader.ts                 read-only chain access (simulation, events, ledgers, tx status)
     verify.ts                 merchant-side hold check (seam for packages/sdk verifyHold)
     merchant.ts               merchant capture / release auth, testnet merchant setup
     relay-client.ts           /api/relay and /api/faucet client

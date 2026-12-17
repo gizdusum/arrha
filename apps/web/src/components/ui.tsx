@@ -65,12 +65,18 @@ export function CopyButton({ text }: { text: string }) {
   );
 }
 
-export function Address({ value }: { value: string }) {
+/** An address that copies on tap. `full` shows every character (for addresses to check). */
+export function Address({ value, full = false }: { value: string; full?: boolean }) {
   const { label, copy } = useCopy(value);
   const short = value.length > 14 ? `${value.slice(0, 6)}…${value.slice(-6)}` : value;
   return (
-    <button type="button" className="address" title={value} onClick={copy}>
-      <code>{short}</code>
+    <button
+      type="button"
+      className={full ? "address address-full" : "address"}
+      title={value}
+      onClick={copy}
+    >
+      <code>{full ? value : short}</code>
       <span className="address-hint">{label}</span>
     </button>
   );

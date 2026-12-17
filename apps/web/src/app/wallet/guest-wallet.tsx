@@ -218,6 +218,7 @@ function SignedIn({
                     <p className="hold-ref">{h.merchantName}</p>
                     <p className="muted small">
                       {h.reference} · releases by {formatDate(h.expiresAt)}
+                      {h.validUntilLedger !== null && <> (ledger {h.validUntilLedger})</>}
                       {h.ruleId !== null && <> · rule #{h.ruleId}</>}
                     </p>
                   </div>
@@ -270,9 +271,9 @@ function RequestRow({
             {hold.reference} · hold until {formatDate(hold.expiresAt)}
           </p>
           {backend?.isMock === false && (
-            <p className="muted small">
-              Pays to <Address value={hold.merchant} /> (the name above comes from the link and is
-              not verified)
+            <p className="muted small" data-testid="pays-to">
+              Pays to <Address value={hold.merchant} full /> (the name above comes from the link and
+              is not verified; check this address)
             </p>
           )}
         </div>
@@ -282,7 +283,11 @@ function RequestRow({
       </div>
       <p className="fineprint">
         The funds stay in your account but are reserved. The merchant can take at most{" "}
-        {formatUsdc(hold.authorized)} USDC, and nothing after {formatDate(hold.expiresAt)}.
+        {formatUsdc(hold.authorized)} USDC, and nothing after {formatDate(hold.expiresAt)}
+        {backend?.isMock === false && (
+          <> (the network counts this in ledgers, so the hold may end a little earlier)</>
+        )}
+        .
       </p>
       <div className="hold-actions">
         <button className="btn btn-primary" disabled={busy} onClick={() => act("approve")}>

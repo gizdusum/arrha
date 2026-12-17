@@ -413,6 +413,15 @@ select:focus-visible,
   font-size: 0.85em;
 }
 
+.address-full {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.address-full code {
+  overflow-wrap: anywhere;
+}
+
 .address-hint {
   font-size: 0.7rem;
   color: var(--ink-2);
