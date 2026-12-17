@@ -1,10 +1,25 @@
 # Quality report
 
-Run of every merge gate in [`ENGINEERING.md`](ENGINEERING.md) against `main` at `72976de`
-(17 Dec 2026), with the tooling added on branch `feat/quality-ci-a4bdb7`. Re-run it all
-with `pnpm check`.
+Re-run every gate with `pnpm check`.
 
-## Summary
+## Current status (`main` at `6196161`, 17 Dec 2026, evening)
+
+- All gates pass locally and in CI, with no em dashes in tracked files.
+- The ESLint baseline holds only the frozen `scripts/spike-e2e` (12). Web, relay, sdk,
+  holding and waitlist have no suppressed errors.
+- The Prettier baseline holds only six owner and SCF docs: `docs/HANDOFF.md`,
+  `docs/spike-results.md` and four in `docs/scf/`.
+- Contracts: the workspace lint set covers `arrha-policy` and `arrha-factory`; 151 contract
+  tests pass (110, 11 and the spike's 30).
+- The deployed policy and factory wasm match a fresh build of `main` byte for byte.
+- TypeScript unit tests: 443 (relay 209, sdk 128, web 74, waitlist 21, holding 11);
+  Playwright on the mock backend: 7.
+
+The sections below are the first run, against `main` at `72976de` (17 Dec 2026, morning),
+kept as the record of what the baseline started from. The advisory runs there predate the
+merges of the contracts and relay branches.
+
+## Summary (first run)
 
 | Gate           | Command                        | Result on `main`                             | Owner of open items  |
 | -------------- | ------------------------------ | -------------------------------------------- | -------------------- |

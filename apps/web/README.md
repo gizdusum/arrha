@@ -81,4 +81,4 @@ Boundary rule: XDR crosses module boundaries as base64 strings only (`PayerSigne
 
 ## What is mocked
 
-With the mock backend (the default), every mocked path shows a purple dashed **Mock** badge in the UI. On the smart-account backend the demo merchant key in the browser is the main shortcut. See `docs/LIMITATIONS.md` for the full list.
+With the mock backend (the default), every mocked path shows an orchid dashed **Mock** badge in the UI. On the smart-account backend the demo merchant key in the browser is the main shortcut. See `docs/LIMITATIONS.md` for the full list.

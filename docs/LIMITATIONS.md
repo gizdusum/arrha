@@ -4,7 +4,7 @@ Everything unfinished, mocked or known to be weak is listed here. Updated as the
 
 ## Current state (17 Dec 2026)
 
-- The production policy `contracts/arrha-policy` is implemented, tested (107 tests: 57 unit, 42 integration and 8 batch tests against the real Smart Account Kit 0.11.1 account wasm) and deployed on testnet (`docs/testnet.md`). The merchant SDK (`packages/sdk`) verifies holds and builds calls against it, tested on testnet. The web app uses both through its smart-account backend (opt-in; the mock stays the default).
+- The production policy `contracts/arrha-policy` is implemented, tested (110 tests: 57 unit, plus 42 integration, 8 batch and 3 factory tests against the real Smart Account Kit 0.11.1 account wasm; `contracts/arrha-factory` has 11 more) and deployed on testnet (`docs/testnet.md`). The merchant SDK (`packages/sdk`) verifies holds and builds calls against it, tested on testnet. The web app uses both through its smart-account backend (opt-in; the mock stays the default).
 - The testnet end-to-end run (`scripts/testnet-e2e`) uses a throwaway test asset `ARRT`, not Circle's testnet USDC: the USDC faucet needs a browser. It uses G-address `Delegated` signers in place of the passkey.
 - `contracts/spike` is throwaway prototype code kept as evidence. Its testnet deployment has a known flaw (the guard does not check the payer's signature) and must not be used.
 - Testnet only. No mainnet deployment, no real funds, **no audit**.
@@ -51,7 +51,7 @@ The app has two hold backends behind one interface (`HoldBackend` in `apps/web/s
 
 ### Mock backend (default)
 
-Every item below is marked in the UI with a purple dashed **Mock** badge.
+Every item below is marked in the UI with an orchid dashed **Mock** badge (`docs/brand.md`).
 
 - **Nothing is on chain.** `MockHoldBackend` (`apps/web/src/lib/arrha/mock-backend.ts`) keeps holds in memory and in the browser's `localStorage`. It enforces the same rules as the policy (no over-capture including the sum of partials, no capture after expiry, only the hold's merchant can capture or release, approval and payer spends cannot dip into held funds, zero amounts rejected), but nothing enforces them on chain. Rule ids are invented (1, 2, 3… per account).
 - **Holds are only visible in one browser.** The share link (`?hold=`) works only in another tab of the same browser.

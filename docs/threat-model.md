@@ -2,7 +2,7 @@
 
 Scope: the production contract `contracts/arrha-policy` installed on a Smart Account Kit 0.11.1 account (OpenZeppelin `stellar-accounts` 0.8.0). Design background: `docs/spike-results.md`. Known gaps that are not closed: `docs/LIMITATIONS.md`.
 
-Tests live in `contracts/arrha-policy/src/test/`: `unit.rs` (policy called directly with crafted rules and contexts, exact `ArrhaError` per case) and `integration.rs` and `batch.rs` (real kit account wasm, real Stellar Asset Contract, real auth entries; `batch.rs` puts several calls under one auth entry or one transaction). Integration tests assert the exact `ArrhaError`, or the OZ account error when the account rejects first. Run `pnpm contracts:test`.
+Tests live in `contracts/arrha-policy/src/test/`: `unit.rs` (policy called directly with crafted rules and contexts, exact `ArrhaError` per case) and `integration.rs`, `batch.rs` and `factory.rs` (real kit account wasm, real Stellar Asset Contract, real auth entries; `batch.rs` puts several calls under one auth entry or one transaction, `factory.rs` covers wallets made by `arrha-factory` and the late-guard attack). `arrha-factory` has its own tests in `contracts/arrha-factory/src/test/`. Integration tests assert the exact `ArrhaError`, or the OZ account error when the account rejects first. Run `pnpm contracts:test`.
 
 ## Assets
 
