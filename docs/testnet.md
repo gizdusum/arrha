@@ -111,6 +111,44 @@ The previous run (same policy, wallet deployed directly with the guard, before t
 
 The script retries only transport errors of the public RPC (for example "preflight queue full; retry later"); a contract rejection is never retried.
 
+## Real passkey run (18 Dec 2026, staging.arrha.app)
+
+A manual run of the web app on staging.arrha.app (smart-account backend, relay mounted in the
+app, current policy and factory, Circle testnet USDC), between 00:12 and 00:25 Istanbul time on
+18 Dec 2026 (21:12 to 21:25 UTC on 17 Dec). The guest created the wallet and approved the hold
+with a real passkey on an iPhone. The merchant captured and released from the merchant console
+on a different device. The devices come from our own record of the run; the chain shows only
+the signatures and addresses below.
+
+- Guest passkey wallet: `CAE2DW24M4YWFGA5Q6F44SQT63VLS5VWKMZ6KZVELJZ57EWPOJYGCPTW`
+- Demo merchant: `GAI2MVH2BJY7QXJUDS3475LVPXQZKEGX3E2NQ4C4BTWE4FRTH4OE5L34`
+- Fee payer of the five Arrha transactions (relay's fee sponsor and test faucet): `GAEVWSXKHOPGTNRFDXFBSTRB7IZOIO7KNZHVXWQ4HHRDN44I3TSR5PHG`
+
+| Step                                    | Ledger  | Fee (XLM) | Transaction                                                        | On chain                                                                                                                                                                                                                                                                                         |
+| --------------------------------------- | ------- | --------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Merchant account created                | 6303628 | none      | `db2f3bf4aa0afd867180e09f064f349319913de823308fdbcf328baac94ab7ea` | `create_account` with 10 000 testnet XLM.                                                                                                                                                                                                                                                        |
+| Merchant adds the USDC trustline        | 6303629 | none      | `efe43988d3c3e50a6e00cc43cc24c3e93f62d6a92519fdbcc55efeadbcfbd925` | `change_trust` for USDC, sent by the merchant.                                                                                                                                                                                                                                                   |
+| Wallet deployed: `factory.deploy`       | 6303656 | 0.328     | `81cea874e44c40fbb4ab69dd9abcc3132b00971aa85d51184e50dd213c2375a8` | Factory event `account_deployed` (wallet, 1 signer); policy event `guard_installed` (wallet, rule 0, token USDC SAC).                                                                                                                                                                            |
+| Faucet drips 50 USDC                    | 6303658 | 0.055     | `1b00abb87501284f36962a58933e5e0a846c8b23a524530ba0fa29639150d85c` | USDC `transfer` of 50 from the faucet account to the wallet.                                                                                                                                                                                                                                     |
+| Guest approves a 20 USDC hold (passkey) | 6303662 | 0.365     | `f526b817ae2fce6aed81b12356080efaf29c5966d7236b11940e9b43adee3b7a` | `add_context_rule` on the wallet, authorized by the wallet's `External` WebAuthn signer: `webauthn.get` from origin `https://staging.arrha.app`, user-present and user-verified flags set. Policy event `hold_created`: rule 1, 20 USDC, merchant `GAI2MVH2…5L34`, `valid_until` ledger 6304215. |
+| Merchant captures 5                     | 6303803 | 0.109     | `84cc65905e0905269dd8c8035dd633d79b9ca6eea8d9cebb3fc69d08956523fd` | USDC `transfer` of 5 from the wallet to the merchant, with the merchant's signature on the wallet's auth. Policy event `hold_captured`: rule 1, amount 5, captured total 5, remaining 15.                                                                                                        |
+| Merchant releases the rest              | 6303808 | 0.0009    | `9fab8ae0e80b63e9c1e16cb3655259d23cdbba41afa429bd0a5d2054c77dd823` | Policy `release`, authorized by the merchant. Policy event `hold_released`: rule 1, released 15.                                                                                                                                                                                                 |
+
+After the run, Horizon shows the merchant with 5 USDC. The five Arrha transactions are all
+`SUCCESS`; their fees came to 0.858 XLM in total, paid by the fee sponsor.
+
+How this was checked (18 Dec 2026): the hashes were found with Soroban RPC `getEvents` on the
+policy, the factory and the USDC SAC from ledger 6303300, filtered on the wallet and the
+merchant; each transaction was then read with `getTransaction` (status, fee payer, auth entries)
+and on stellar.expert, which shows the same events. The testnet RPC keeps events for about seven
+days, so this check can be repeated with `getEvents` only until about 24 Dec 2026; the
+transactions themselves stay on stellar.expert and Horizon.
+
+The chain does not show which device signed. It shows that the hold was approved by a WebAuthn
+passkey assertion for staging.arrha.app, and that capture and release were authorized by the
+merchant's key. This run did not try a refused case (over-capture, send above the free
+balance); those are in the automated runs below and in the contract tests.
+
 ## Web app run (17 Dec 2026, wallet from the factory)
 
 `pnpm --filter @arrha/web test:e2e:testnet`: the web app on its smart-account backend, a passkey wallet from Chromium's virtual authenticator deployed through the Arrha factory (`CCDOAQUI…RH5B`), the relay mounted in the app (`/api/relay`, `/api/faucet`, its default per-action fee ceilings, no override), the current policy (`CAU4OLZJ…II3FY`) and Circle testnet USDC. Calls are built with `@arrha/sdk` and holds are checked with its `verifyHold`. Passed in 1.7 min, on main 85df8de (relay with `IN_FLIGHT` answers) plus this branch.

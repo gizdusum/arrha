@@ -21,6 +21,26 @@ On Stellar testnet, in one opt-in end-to-end run of the web app on 17 Dec 2026 (
 
 This is one run on testnet with a virtual passkey, not a product: see Limitations for what is mocked, missing or weak. `pnpm dev` alone runs the app on a mock backend with nothing on chain.
 
+### Verified on testnet
+
+On 18 Dec 2026 (00:12 to 00:25 Istanbul time) we ran the same flow by hand on
+staging.arrha.app with Circle testnet USDC. The payer approved the hold with a real passkey on
+an iPhone; the merchant captured and released from the merchant console on a different device.
+The devices are our own account of the run: the chain shows the passkey signature and the
+signing addresses, not which device made them. Details: [`docs/testnet.md`](docs/testnet.md),
+"Real passkey run".
+
+| Step                    | Transaction                                                                                                                    | What it proves                                                                                                                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Wallet created          | [`81cea874…75a8`](https://stellar.expert/explorer/testnet/tx/81cea874e44c40fbb4ab69dd9abcc3132b00971aa85d51184e50dd213c2375a8) | `factory.deploy` made wallet `CAE2DW24…CPTW` with one signer; the policy emitted `guard_installed` (rule 0) for Circle USDC.                                                                |
+| Faucet drip             | [`1b00abb8…d85c`](https://stellar.expert/explorer/testnet/tx/1b00abb87501284f36962a58933e5e0a846c8b23a524530ba0fa29639150d85c) | 50 USDC moved from the test faucet to the wallet.                                                                                                                                           |
+| Hold approved (passkey) | [`f526b817…3b7a`](https://stellar.expert/explorer/testnet/tx/f526b817ae2fce6aed81b12356080efaf29c5966d7236b11940e9b43adee3b7a) | The wallet's own WebAuthn signature (origin `https://staging.arrha.app`, user verified) installed rule 1; `hold_created`: 20 USDC for merchant `GAI2MVH2…5L34`, valid until ledger 6304215. |
+| Capture                 | [`84cc6590…23fd`](https://stellar.expert/explorer/testnet/tx/84cc65905e0905269dd8c8035dd633d79b9ca6eea8d9cebb3fc69d08956523fd) | Signed by the merchant's key; `hold_captured`: 5 USDC, 15 left; a 5 USDC `transfer` from the wallet to the merchant.                                                                        |
+| Release                 | [`9fab8ae0…d823`](https://stellar.expert/explorer/testnet/tx/9fab8ae0e80b63e9c1e16cb3655259d23cdbba41afa429bd0a5d2054c77dd823) | Signed by the merchant's key; `hold_released`: the remaining 15 USDC are free again in the payer's wallet.                                                                                  |
+
+The relay's fee sponsor paid all five fees (0.86 XLM in total). After the run the merchant
+account holds 5 USDC (Horizon).
+
 ## Repository layout
 
 ```
@@ -125,8 +145,8 @@ byte for byte (checked 17 Dec 2026). Details, older deployments and every transa
 | arrha-policy  | `CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY` | `48bd842781e83b6dc3432f0023dbbaf02b4b8ec8f0167de95c9aac441ad08cda` |
 | arrha-factory | `CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B` | `1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8` |
 
-Circle testnet USDC (SAC): `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`. Sample transactions from the web app run are linked under
-"What works today".
+Circle testnet USDC (SAC): `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`. Sample transactions are linked under
+"What works today" (automated web app run) and "Verified on testnet" (real passkey run).
 
 Tests on `main`: 151 contract tests (arrha-policy 110, arrha-factory 11, spike 30), 443
 TypeScript unit tests (relay 209, sdk 128, web 74, waitlist 21, holding 11) and 7 Playwright
