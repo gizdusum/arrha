@@ -22,11 +22,11 @@ import type { RelayConfig } from "./config.ts";
 import { deny, type Denied, type DenyReason } from "./errors.ts";
 import type { StellarNetwork } from "./network.ts";
 import { DAY_MS, hitAll, undoAll, type LimitRule, type RateLimitStore } from "./rate-limit.ts";
+import { failureCounter } from "./failures.ts";
+import type { WalletRegistry } from "./registry.ts";
 import {
-  FEE_BUDGET_KEY,
   TX_TIMEOUT_S,
   chargeFee,
-  createdKey,
   sponsorQueue,
   type RequestMeta,
   type SponsorLane,
@@ -43,6 +43,8 @@ export interface FaucetDeps {
   readonly sponsor: Keypair;
   readonly network: StellarNetwork;
   readonly limits: RateLimitStore;
+  /** Wallets the relay deployed; the faucet serves only those. */
+  readonly registry: WalletRegistry;
   readonly queue?: SponsorLane;
   readonly now?: () => number;
 }
@@ -138,12 +140,20 @@ function lane(deps: FaucetDeps): SponsorLane {
   return deps.queue ?? sponsorQueue;
 }
 
+/**
+ * A classic transaction's outcome. `spent` is true once the network accepted it: from
+ * then on it may land (even if polling timed out), so budgets must not be given back.
+ */
+type ClassicResult = { ok: true; hash: string } | (Denied & { readonly spent: boolean });
+
+const failed = (d: Denied, spent: boolean): ClassicResult => ({ ...d, spent });
+
 /** Sign, charge, send and wait for a classic transaction. Call inside the lane. */
 async function submitClassic(
   deps: FaucetDeps,
   ops: readonly xdr.Operation[],
   now: number,
-): Promise<{ ok: true; hash: string } | Denied> {
+): Promise<ClassicResult> {
   const { network: net, sponsor, config: cfg } = deps;
   const l = lane(deps);
   const builder = new TransactionBuilder(await l.account(net, sponsor.publicKey(), now), {
@@ -152,28 +162,31 @@ async function submitClassic(
   }).setTimeout(TX_TIMEOUT_S);
   for (const op of ops) builder.addOperation(op);
   const tx = builder.build();
-  const over = await chargeFee(deps, tx.fee, now);
-  if (over) return over;
+  const charged = await chargeFee(deps, tx.fee, now);
+  if (!charged.ok) return failed(charged, false);
   tx.sign(sponsor);
   const sent = await net.send(tx);
   if (sent.status !== "PENDING" && sent.status !== "DUPLICATE") {
     if (sent.status === "ERROR") l.resync();
-    await deps.limits.undo(FEE_BUDGET_KEY, now, Number(tx.fee));
-    return deny("FAUCET_REFILL_FAILED", sent.status);
+    await deps.limits.undo(charged.receipt);
+    return failed(deny("FAUCET_REFILL_FAILED", sent.status), false);
   }
   l.sent(tx, now);
   const polled = await net.poll(sent.hash);
   return polled.status === "SUCCESS"
     ? { ok: true, hash: sent.hash }
-    : deny("FAUCET_REFILL_FAILED", polled.status);
+    : failed(deny("FAUCET_REFILL_FAILED", polled.status), true);
 }
 
 /**
- * Make sure the sponsor holds at least `need` USDC units. If not, quote the testnet
- * order book for `need × refillDrips` and buy it (adding the trustline first if
- * missing) only if the price is at most `maxXlmPerUsdc` and the spend fits the daily
- * XLM budget; `sendMax` is the quote plus 1 %, never above the price cap. Returns the
- * refill hash (or no hash if none was needed), or a refusal. Call inside the lane.
+ * Make sure the sponsor holds at least `need` USDC units. If not, buy a batch on the
+ * testnet DEX (adding the trustline first if missing). The batch is `refillDrips` drips,
+ * or fewer so that it fits what is left of the daily XLM budget even at the price cap
+ * (`maxXlmPerUsdc`); at least one drip, or `FAUCET_XLM_BUDGET`. The order book is quoted
+ * first; a quote above the cap is refused, and `sendMax` is the quote plus 1 %, never above
+ * the cap. The budget is charged `sendMax` and given back only if the transaction was
+ * never accepted. Returns the refill hash (none if no refill was needed) or a refusal.
+ * Call inside the lane.
  *
  * @example
  * ```ts
@@ -191,23 +204,30 @@ export async function ensureSponsorUsdc(
   const balance = await net.classicBalance(sponsor.publicKey(), usdc);
   if (balance !== null && toUnits(balance) >= need) return { ok: true };
 
-  const buy = need * BigInt(cfg.faucet.refillDrips);
+  const budget = toUnits(cfg.faucet.xlmBudgetPerDay);
+  const left = budget - BigInt(await deps.limits.count(XLM_BUDGET_KEY, now));
+  const capPerDrip = (need * toUnits(cfg.faucet.maxXlmPerUsdc)) / UNITS_PER_TOKEN;
+  const fit = capPerDrip > 0n ? left / capPerDrip : 0n;
+  const drips = fit < BigInt(cfg.faucet.refillDrips) ? fit : BigInt(cfg.faucet.refillDrips);
+  if (drips < 1n) return deny("FAUCET_XLM_BUDGET");
+
+  const buy = need * drips;
   const quote = await net.quoteXlm(usdc, fromUnits(buy));
   if (quote === null) return deny("FAUCET_REFILL_FAILED", "no direct DEX liquidity");
   const quoted = toUnits(quote);
-  const cap = (buy * toUnits(cfg.faucet.maxXlmPerUsdc)) / UNITS_PER_TOKEN;
+  const cap = capPerDrip * drips;
   if (quoted > cap) return deny("FAUCET_PRICE_TOO_HIGH", `quote ${quote} XLM`);
   const withSlippage = quoted + quoted / 100n + 1n;
   const sendMax = withSlippage < cap ? withSlippage : cap;
 
-  const budget = await deps.limits.hit(
+  const charged = await deps.limits.hit(
     XLM_BUDGET_KEY,
-    Number(toUnits(cfg.faucet.xlmBudgetPerDay)),
+    Number(budget),
     DAY_MS,
     now,
     Number(sendMax),
   );
-  if (!budget.allowed) return deny("FAUCET_XLM_BUDGET");
+  if (!charged.allowed) return deny("FAUCET_XLM_BUDGET");
 
   const ops: xdr.Operation[] = [];
   if (balance === null) ops.push(Operation.changeTrust({ asset: usdc }));
@@ -222,8 +242,9 @@ export async function ensureSponsorUsdc(
     }),
   );
   const r = await submitClassic(deps, ops, now);
-  if (!r.ok) await deps.limits.undo(XLM_BUDGET_KEY, now, Number(sendMax));
-  return r;
+  if (r.ok) return r;
+  if (!r.spent) await deps.limits.undo(charged.receipt);
+  return deny(r.reason, r.detail);
 }
 
 /**
@@ -276,13 +297,13 @@ export async function sendUsdc(
     const prepared = rpc.assembleTransaction(tx, sim).build();
     if (BigInt(prepared.fee) > BigInt(cfg.feeCeilingStroops))
       return deny("FEE_OVER_CEILING", `fee ${prepared.fee}`);
-    const over = await chargeFee(deps, prepared.fee, now);
-    if (over) return over;
+    const charged = await chargeFee(deps, prepared.fee, now);
+    if (!charged.ok) return charged;
     prepared.sign(sponsor);
     const sent = await net.send(prepared);
     if (sent.status === "TRY_AGAIN_LATER" || sent.status === "ERROR") {
       if (sent.status === "ERROR") l.resync();
-      await deps.limits.undo(FEE_BUDGET_KEY, now, Number(prepared.fee));
+      await deps.limits.undo(charged.receipt);
       return sent.status === "ERROR" ? deny("SUBMIT_REJECTED", sent.error) : deny("NETWORK_BUSY");
     }
     l.sent(prepared, now);
@@ -301,15 +322,18 @@ export async function sendUsdc(
 }
 
 /**
- * Give an Arrha wallet created through this relay test USDC once. The IP limit is
- * counted first (every attempt, so refused wallets cannot drive unlimited chain
- * lookups); then the wallet must be a verified Arrha wallet the relay deployed; then
- * the daily total and the once-per-wallet limits apply. A drip that fails on our side
+ * Give an Arrha wallet this relay deployed test USDC once.
+ *
+ * A request that fails verification (not an Arrha wallet, not deployed by this relay)
+ * is counted only in the client's one-minute failure window, never in the daily quotas,
+ * so junk cannot use up real users' allowance; a client that keeps sending junk is
+ * refused without lookups for at most a minute. Verified requests then count against
+ * the IP, the daily total and the once-per-wallet limits. A drip that fails on our side
  * gives every allowance back.
  *
  * @example
  * ```ts
- * const r = await dripUsdc("C…", { ip }, { config, sponsor, network, limits });
+ * const r = await dripUsdc("C…", { ip }, { config, sponsor, network, limits, registry });
  * if (!r.ok) console.log(r.reason); // e.g. "FAUCET_ALREADY_GIVEN", "NOT_ARRHA_WALLET"
  * ```
  */
@@ -319,29 +343,31 @@ export async function dripUsdc(
   deps: FaucetDeps,
 ): Promise<FaucetResult> {
   const now = deps.now?.() ?? Date.now();
-  const rules = faucetRules(deps.config, address, meta.ip);
-  const reasonOf = (key: string): DenyReason =>
-    rules.find((r) => r.key === key)?.reason ?? "FAUCET_LIMIT_TOTAL";
-  const [ipRule, ...rest] = rules;
-  if (ipRule === undefined) return deny("INTERNAL");
+  const fails = failureCounter(
+    deps.limits,
+    "faucet",
+    meta.ip,
+    deps.config.relayLimits.failuresPerMinute,
+    now,
+  );
+  if (await fails.blocked()) return deny("RATE_LIMIT_FAILURES");
+  const refuse = async (d: Denied): Promise<Denied> => {
+    await fails.record(d.reason);
+    return d;
+  };
 
-  const ipBlocked = await hitAll(deps.limits, [ipRule], now);
-  if (ipBlocked) return deny(reasonOf(ipBlocked.rule.key));
-
+  if (!(await deps.registry.has(address))) return refuse(deny("FAUCET_WALLET_NOT_SPONSORED"));
   const notWallet = await runChainChecks([{ kind: "arrhaWallet", account: address }], {
     config: deps.config,
     network: deps.network,
     reader: deps.sponsor.publicKey(),
   });
-  if (notWallet) return notWallet;
-  if ((await deps.limits.count(createdKey(address), now)) === 0) {
-    return deny("FAUCET_WALLET_NOT_SPONSORED");
-  }
+  if (notWallet) return refuse(notWallet);
 
-  const blocked = await hitAll(deps.limits, rest, now);
-  if (blocked) return deny(reasonOf(blocked.rule.key));
+  const counted = await hitAll(deps.limits, faucetRules(deps.config, address, meta.ip), now);
+  if (!counted.ok) return deny(counted.rule.reason);
 
   const result = await lane(deps).run(() => sendUsdc(address, deps, now));
-  if (!result.ok) await undoAll(deps.limits, rules, now);
+  if (!result.ok) await undoAll(deps.limits, counted.receipts);
   return result;
 }

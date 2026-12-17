@@ -11,6 +11,8 @@ export * from "./config.ts";
 export * from "./allowlist.ts";
 export * from "./chain.ts";
 export * from "./rate-limit.ts";
+export * from "./failures.ts";
+export * from "./registry.ts";
 export * from "./network.ts";
 export * from "./sponsor.ts";
 export * from "./faucet.ts";

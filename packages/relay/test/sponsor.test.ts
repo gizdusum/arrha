@@ -10,13 +10,8 @@ import {
 } from "@stellar/stellar-sdk";
 import { decodeRelayBody, type DecodedCall } from "../src/allowlist.ts";
 import { MemoryRateLimitStore } from "../src/rate-limit.ts";
-import {
-  FEE_BUDGET_KEY,
-  SponsorLane,
-  createdKey,
-  sponsorCall,
-  type SponsorDeps,
-} from "../src/sponsor.ts";
+import { MemoryWalletRegistry } from "../src/registry.ts";
+import { FEE_BUDGET_KEY, SponsorLane, sponsorCall, type SponsorDeps } from "../src/sponsor.ts";
 import {
   FakeNetwork,
   LATEST,
@@ -58,6 +53,7 @@ beforeEach(() => {
     sponsor,
     network: net,
     limits: new MemoryRateLimitStore(),
+    registry: new MemoryWalletRegistry(),
     queue: new SponsorLane(),
     now: () => 1,
   };
@@ -258,13 +254,61 @@ describe("sponsorCall", () => {
     assert.ok(limits.size <= 2 + 2 * cfg.relayLimits.globalPerHour, `size ${String(limits.size)}`);
   });
 
-  it("refused wallets give back global slots but keep their IP hit", async () => {
+  it("a refused lookup gives back every quota and counts only as a failure", async () => {
     const limits = new MemoryRateLimitStore();
     const d = { ...deps, limits };
     const r = await sponsorCall(dec(removeRule(contract())), meta, d);
     assert.equal(r.ok ? "ALLOWED" : r.reason, "NOT_ARRHA_WALLET");
     assert.equal(await limits.count("relay:global", 1), 0);
-    assert.equal(await limits.count(`relay:ip:${meta.ip}`, 1), 1);
+    assert.equal(await limits.count(`relay:ip:${meta.ip}`, 1), 0);
+    assert.equal(await limits.count(`relay:fail:${meta.ip}`, 1), 1);
+    assert.equal(limits.size, 1, "only the failure counter remains");
+  });
+
+  it("junk cannot lock real users out: a flood of random contracts leaves quotas intact", async () => {
+    // Default config: no trusted proxy, so the attacker and the user share one IP bucket.
+    const shared = testConfig({ ...cfg, trustedProxyHops: 0 });
+    const limits = new MemoryRateLimitStore();
+    let t = 1;
+    const d = { ...deps, config: shared, limits, now: () => t };
+    for (let i = 0; i < 60; i++) {
+      const r = await sponsorCall(dec(removeRule(contract())), { ip: "shared" }, d);
+      assert.ok(!r.ok && ["NOT_ARRHA_WALLET", "RATE_LIMIT_FAILURES"].includes(r.reason));
+    }
+    assert.equal(await limits.count("relay:global", t), 0, "no hourly quota spent");
+    assert.equal(await limits.count("relay:ip:shared", t), 0);
+    t += 60_001; // the failure window is one minute
+    const legit = await sponsorCall(dec(removeRule(net.wallet())), { ip: "shared" }, d);
+    assert.ok(legit.ok, legit.ok ? "" : legit.reason);
+  });
+
+  it("failures after the lookups give every slot back (simulation, fee, rejected submit)", async () => {
+    for (const setup of [
+      (n: FakeNetwork) => {
+        n.simError = "Error(Auth, InvalidSignature)";
+      },
+      (n: FakeNetwork) => {
+        n.minResourceFee = String(cfg.feeCeilingStroops + 1);
+      },
+      (n: FakeNetwork) => {
+        n.sendStatus = "ERROR";
+      },
+    ]) {
+      const n = new FakeNetwork(cfg);
+      setup(n);
+      const limits = new MemoryRateLimitStore();
+      const d = { ...deps, network: n, limits, queue: new SponsorLane() };
+      for (let i = 0; i < cfg.relayLimits.walletCreationsPerHour + 2; i++) {
+        const r = await sponsorCall(dec(createWallet(cfg)), { ip: `198.51.100.${String(i)}` }, d);
+        assert.ok(!r.ok);
+      }
+      assert.equal(await limits.count("relay:creations", 1), 0, "creation slots given back");
+      assert.equal(await limits.count("relay:global", 1), 0);
+      assert.equal(await limits.count(FEE_BUDGET_KEY, 1), 0, "no fee charged");
+    }
+    // …so a real user can still create a wallet right after.
+    const ok = await sponsorCall(dec(createWallet(cfg)), meta, deps);
+    assert.ok(ok.ok);
   });
 
   it("charges the sponsor's daily fee budget with each submitted fee", async () => {
@@ -274,11 +318,22 @@ describe("sponsorCall", () => {
     assert.equal(await limits.count(FEE_BUDGET_KEY, 1), Number(r.feeStroops));
   });
 
-  it("records wallets it deploys, so the faucet can serve them", async () => {
-    const limits = new MemoryRateLimitStore();
-    const r = await sponsorCall(dec(createWallet(cfg)), meta, { ...deps, limits });
-    assert.ok(r.ok);
-    assert.equal(await limits.count(createdKey(r.account), 1), 1);
+  it("records wallets it deploys only once the deployment is confirmed", async () => {
+    const registry = new MemoryWalletRegistry();
+    const r = await sponsorCall(dec(createWallet(cfg)), meta, { ...deps, registry });
+    assert.ok(r.ok && r.registered === true);
+    assert.ok(await registry.has(r.account));
+
+    net.pollStatus = "NOT_FOUND"; // poll timed out: the deployment may or may not land
+    const pending = await sponsorCall(dec(createWallet(cfg)), meta, { ...deps, registry });
+    assert.ok(pending.ok && pending.status === "PENDING" && pending.registered === false);
+    assert.equal(await registry.has(pending.account), false);
+  });
+
+  it("reports a wallet the registry could not record instead of dropping it silently", async () => {
+    const registry = new MemoryWalletRegistry(0);
+    const r = await sponsorCall(dec(createWallet(cfg)), meta, { ...deps, registry });
+    assert.ok(r.ok && r.status === "SUCCESS" && r.registered === false);
   });
 
   it("the signed envelope round-trips through XDR", async () => {

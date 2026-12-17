@@ -15,13 +15,9 @@ import {
 import { randomBytes } from "node:crypto";
 import { KIT_ACCOUNT_WASM_HASH, RelayConfigSchema, type RelayConfig } from "../src/config.ts";
 import type { PollResult, SendResult, SimulationAuthMode, StellarNetwork } from "../src/network.ts";
-import {
-  DAY_MS,
-  MemoryRateLimitStore,
-  type RateLimitResult,
-  type RateLimitStore,
-} from "../src/rate-limit.ts";
-import { createdKey } from "../src/sponsor.ts";
+import { MemoryRateLimitStore, type RateLimitResult } from "../src/rate-limit.ts";
+import { fromUnits, toUnits } from "../src/faucet.ts";
+import type { WalletRegistry } from "../src/registry.ts";
 
 export const LATEST = 1_000_000;
 export const contract = (): string => StrKey.encodeContract(randomBytes(32));
@@ -47,6 +43,7 @@ export function testConfig(over: Partial<RelayConfig> = {}): RelayConfig {
       perIpPerHour: 8,
       globalPerHour: 40,
       walletCreationsPerHour: 4,
+      failuresPerMinute: 6,
       feeBudgetStroopsPerDay: 10_000_000,
     },
     faucet: {
@@ -335,8 +332,8 @@ export class FakeNetwork implements StellarNetwork {
   sendStatus: SendResult["status"] = "PENDING";
   pollStatus: PollResult["status"] = "SUCCESS";
   usdcBalance: string | null = null;
-  /** XLM the order book asks for any USDC amount (null: no liquidity). Default ~0.44 XLM/USDC. */
-  dexQuote: string | null = "88.0000000";
+  /** XLM per USDC the order book asks (null: no liquidity). Testnet quoted ~0.44 on 17 Dec. */
+  dexPrice: string | null = "0.44";
   readonly quotes: string[] = [];
   /** While set, `poll` waits for it: transactions stay in flight, as on a real network. */
   pollGate: Promise<void> | null = null;
@@ -464,17 +461,14 @@ export class FakeNetwork implements StellarNetwork {
 
   quoteXlm(_asset: unknown, amount: string): Promise<string | null> {
     this.quotes.push(amount);
-    return Promise.resolve(this.dexQuote);
+    if (this.dexPrice === null) return Promise.resolve(null);
+    return Promise.resolve(fromUnits((toUnits(amount) * toUnits(this.dexPrice)) / 10_000_000n));
   }
 }
 
-/** Record `account` as deployed through the relay (what a sponsored `createWallet` does). */
-export async function markCreated(
-  limits: RateLimitStore,
-  account: string,
-  now = 1,
-): Promise<string> {
-  await limits.hit(createdKey(account), 1, 365 * DAY_MS, now);
+/** Record `account` as deployed through the relay (what a confirmed `createWallet` does). */
+export async function markCreated(registry: WalletRegistry, account: string): Promise<string> {
+  await registry.add(account);
   return account;
 }
 

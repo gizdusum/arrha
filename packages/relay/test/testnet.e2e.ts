@@ -26,6 +26,7 @@ import { dripUsdc, toUnits } from "../src/faucet.ts";
 import { createRelayHandler } from "../src/handlers.ts";
 import { RpcNetwork } from "../src/network.ts";
 import { MemoryRateLimitStore } from "../src/rate-limit.ts";
+import { MemoryWalletRegistry } from "../src/registry.ts";
 
 /**
  * Current `arrha-policy` deployment on testnet (wasm 811253f6…102b, 17 Dec 2026). Earlier
@@ -46,7 +47,13 @@ describe("testnet (opt-in)", { skip: enabled ? false : "set ARRHA_TESTNET=1" }, 
   const config = loadConfig({ ...env, ARRHA_POLICY_ID: env.ARRHA_POLICY_ID ?? TESTNET_POLICY });
   const sponsor = loadSponsor(env);
   const network = new RpcNetwork(config.rpcUrl, config.horizonUrl, config.networkPassphrase);
-  const deps = { config, sponsor, network, limits: new MemoryRateLimitStore() };
+  const deps = {
+    config,
+    sponsor,
+    network,
+    limits: new MemoryRateLimitStore(),
+    registry: new MemoryWalletRegistry(),
+  };
   const relay = createRelayHandler(deps, { getIp: () => "testnet-e2e" });
   const deployer = Keypair.fromRawEd25519Seed(hash(Buffer.from("openzeppelin-smart-account-kit")));
   assert.equal(deployer.publicKey(), KIT_SHARED_DEPLOYER);

@@ -17,6 +17,7 @@ import { deny, isDenied, type Denied, type DenyCode } from "./errors.ts";
 import { FaucetBodySchema, dripUsdc, type FaucetDeps } from "./faucet.ts";
 import { RpcNetwork } from "./network.ts";
 import { MemoryRateLimitStore } from "./rate-limit.ts";
+import { MemoryWalletRegistry } from "./registry.ts";
 import { sponsorCall, type SponsorDeps } from "./sponsor.ts";
 
 /** Largest accepted request body. */
@@ -41,6 +42,15 @@ export interface DenialLog {
   readonly detail?: string;
 }
 
+/** A confirmed deployment the registry could not record: the faucet will not serve it. */
+export interface UnrecordedWalletLog {
+  readonly event: "WALLET_NOT_RECORDED";
+  readonly account: string;
+}
+
+/** Everything the handlers write to the server log. */
+export type RelayLog = DenialLog | UnrecordedWalletLog;
+
 /** Transport options. */
 export interface HandlerOptions {
   /**
@@ -51,7 +61,7 @@ export interface HandlerOptions {
   /** If set, requests whose `Origin` header is outside this list are refused. */
   readonly allowedOrigins?: readonly string[];
   /** Where refusal details go (simulation errors, unexpected exceptions). Default: `console.warn`. */
-  readonly log?: (entry: DenialLog) => void;
+  readonly log?: (entry: RelayLog) => void;
 }
 
 /** A request handler. */
@@ -149,7 +159,7 @@ function originAllowed(req: Request, opts: HandlerOptions): boolean {
   );
 }
 
-function defaultLog(entry: DenialLog): void {
+function defaultLog(entry: RelayLog): void {
   console.warn(JSON.stringify({ at: "arrha-relay", ...entry }));
 }
 
@@ -193,7 +203,7 @@ function guarded(
  *
  * @example
  * ```ts
- * const relay = createRelayHandler({ config, sponsor, network, limits: new MemoryRateLimitStore() });
+ * const relay = createRelayHandler({ config, sponsor, network, limits, registry });
  * const res = await relay(new Request(url, { method: "POST", body: JSON.stringify({ func, auth }) }));
  * ```
  */
@@ -203,6 +213,9 @@ export function createRelayHandler(deps: SponsorDeps, opts: HandlerOptions = {})
     if (isDenied(call)) return call;
     const r = await sponsorCall(call, { ip }, deps);
     if (isDenied(r)) return r;
+    if (r.status === "SUCCESS" && r.registered === false) {
+      (opts.log ?? defaultLog)({ event: "WALLET_NOT_RECORDED", account: r.account });
+    }
     return json(200, {
       success: true,
       data: {
@@ -211,6 +224,7 @@ export function createRelayHandler(deps: SponsorDeps, opts: HandlerOptions = {})
         action: r.action,
         account: r.account,
         feeStroops: r.feeStroops,
+        ...(r.registered === undefined ? {} : { registered: r.registered }),
       },
     });
   });
@@ -221,7 +235,7 @@ export function createRelayHandler(deps: SponsorDeps, opts: HandlerOptions = {})
  *
  * @example
  * ```ts
- * const faucet = createFaucetHandler({ config, sponsor, network, limits });
+ * const faucet = createFaucetHandler({ config, sponsor, network, limits, registry });
  * await faucet(new Request(url, { method: "POST", body: JSON.stringify({ address: "C…" }) }));
  * ```
  */
@@ -252,6 +266,7 @@ function getDefaults(): Defaults {
       sponsor: loadSponsor(env),
       network: new RpcNetwork(config.rpcUrl, config.horizonUrl, config.networkPassphrase),
       limits: new MemoryRateLimitStore(),
+      registry: new MemoryWalletRegistry(),
     };
     const origins = allowedOrigins(env);
     const opts: HandlerOptions = origins === undefined ? {} : { allowedOrigins: origins };

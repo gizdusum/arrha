@@ -157,6 +157,10 @@ export const DENY_REASONS = {
     code: "RATE_LIMITED",
     message: "Too many requests for this wallet. Try again later.",
   },
+  RATE_LIMIT_FAILURES: {
+    code: "RATE_LIMITED",
+    message: "Too many rejected requests. Try again in a minute.",
+  },
   RATE_LIMIT_GLOBAL: {
     code: "RATE_LIMITED",
     message: "The sponsor is busy. Try again later.",

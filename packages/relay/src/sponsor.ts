@@ -14,16 +14,19 @@ import {
 import { checkRelayCall, type Action, type Allowed, type DecodedCall } from "./allowlist.ts";
 import { runChainChecks } from "./chain.ts";
 import type { RelayConfig } from "./config.ts";
-import { deny, type Denied, type DenyReason } from "./errors.ts";
+import { deny, isDenied, type Denied, type DenyReason } from "./errors.ts";
 import type { SendResult, StellarNetwork } from "./network.ts";
+import { failureCounter } from "./failures.ts";
 import {
   DAY_MS,
   HOUR_MS,
   hitAll,
   undoAll,
+  type HitReceipt,
   type LimitRule,
   type RateLimitStore,
 } from "./rate-limit.ts";
+import type { WalletRegistry } from "./registry.ts";
 import { sameXdr } from "./xdr.ts";
 
 /**
@@ -137,26 +140,21 @@ export const sponsorQueue = new SponsorLane();
 /** Store key for the sponsor's daily fee budget (shared by relay and faucet). */
 export const FEE_BUDGET_KEY = "sponsor:fees:day";
 
-/** Store key marking a wallet deployed through this relay (the faucet serves only those). */
-export const createdKey = (account: string): string => `relay:created:${account}`;
-
-/** How long the relay remembers a wallet it deployed. */
-const CREATED_WINDOW_MS = 365 * DAY_MS;
-
 /**
- * Charge `fee` stroops to the sponsor's daily budget. Null if it fits.
+ * Charge `fee` stroops to the sponsor's daily budget. Returns the receipt (give it back
+ * if the transaction is never submitted) or a refusal.
  *
  * @example
  * ```ts
- * const over = await chargeFee(deps, prepared.fee, Date.now());
- * if (over) return over; // FEE_BUDGET_EXHAUSTED
+ * const charged = await chargeFee(deps, prepared.fee, Date.now());
+ * if (!charged.ok) return charged; // FEE_BUDGET_EXHAUSTED
  * ```
  */
 export async function chargeFee(
   deps: Pick<SponsorDeps, "config" | "limits">,
   fee: string,
   now: number,
-): Promise<Denied | null> {
+): Promise<{ readonly ok: true; readonly receipt: HitReceipt } | Denied> {
   const r = await deps.limits.hit(
     FEE_BUDGET_KEY,
     deps.config.relayLimits.feeBudgetStroopsPerDay,
@@ -164,7 +162,7 @@ export async function chargeFee(
     now,
     Number(fee),
   );
-  return r.allowed ? null : deny("FEE_BUDGET_EXHAUSTED");
+  return r.allowed ? { ok: true, receipt: r.receipt } : deny("FEE_BUDGET_EXHAUSTED");
 }
 
 /** Everything the pipeline needs; inject fakes in tests. */
@@ -173,6 +171,8 @@ export interface SponsorDeps {
   readonly sponsor: Keypair;
   readonly network: StellarNetwork;
   readonly limits: RateLimitStore;
+  /** Wallets this relay deployed (the faucet serves only those). */
+  readonly registry: WalletRegistry;
   readonly queue?: SponsorLane;
   readonly now?: () => number;
 }
@@ -186,6 +186,12 @@ export interface Sponsored {
   /** `PENDING` if the network had not confirmed it within the poll window. */
   readonly status: "SUCCESS" | "PENDING";
   readonly feeStroops: string;
+  /**
+   * For a wallet deployment: whether the relay recorded the wallet as its own (only after
+   * the deployment is confirmed). False when PENDING or if the registry refused it; the
+   * faucet will not serve the wallet then.
+   */
+  readonly registered?: boolean;
 }
 
 /** Outcome of {@link sponsorCall}. */
@@ -258,9 +264,9 @@ async function prepareAndSend(
 
   if (!matchesCheckedCall(prepared, allowed)) return deny("ASSEMBLY_MISMATCH");
 
-  const overBudget = await chargeFee(deps, prepared.fee, now);
-  if (overBudget) return overBudget;
-  const refund = (): Promise<void> => deps.limits.undo(FEE_BUDGET_KEY, now, Number(prepared.fee));
+  const charged = await chargeFee(deps, prepared.fee, now);
+  if (isDenied(charged)) return charged;
+  const refund = (): Promise<void> => deps.limits.undo(charged.receipt);
 
   prepared.sign(sponsor);
   let sent: SendResult;
@@ -351,45 +357,51 @@ export async function sponsorCall(
   const allowed = checkRelayCall(call, cfg, { latestLedger, sponsor: sponsor.publicKey() });
   if (!allowed.ok) return allowed;
 
+  const fails = failureCounter(
+    deps.limits,
+    "relay",
+    meta.ip,
+    cfg.relayLimits.failuresPerMinute,
+    now,
+  );
+  if (await fails.blocked()) return deny("RATE_LIMIT_FAILURES");
+
   const rules = relayRules(cfg, allowed, meta.ip);
-  const blocked = await hitAll(deps.limits, rules, now);
-  if (blocked) {
-    return deny(rules.find((r) => r.key === blocked.rule.key)?.reason ?? "RATE_LIMIT_GLOBAL");
-  }
+  const counted = await hitAll(deps.limits, rules, now);
+  if (!counted.ok) return deny(counted.rule.reason);
+
+  // Until a transaction is submitted nothing is spent: give every slot back and count the
+  // refusal in the client's short failure window instead of the shared quotas.
+  const refuse = async (d: Denied): Promise<Denied> => {
+    await undoAll(deps.limits, counted.receipts);
+    await fails.record(d.reason);
+    return d;
+  };
 
   const bad = await runChainChecks(allowed.checks, {
     config: cfg,
     network: net,
     reader: sponsor.publicKey(),
   });
-  if (bad) {
-    // A refused wallet keeps its IP hit (bounds chain lookups per client) but gives back
-    // the shared global slots, so bad requests cannot starve real users.
-    await undoAll(
-      deps.limits,
-      rules.filter((r) => r.reason !== "RATE_LIMIT_IP"),
-      now,
-    );
-    return bad;
-  }
+  if (bad) return refuse(bad);
 
   const lane = deps.queue ?? sponsorQueue;
   const submitted = await lane.run(() => prepareAndSend(allowed, deps, lane, now));
-  if (!submitted.ok) return submitted;
-  if (allowed.action === "createWallet") {
-    await deps.limits.hit(createdKey(allowed.account), 1, CREATED_WINDOW_MS, now);
-  }
+  if (!submitted.ok) return refuse(submitted);
 
   const polled = await net
     .poll(submitted.sent.hash)
     .catch(() => ({ status: "NOT_FOUND" as const }));
   if (polled.status === "FAILED") return deny("TX_FAILED", submitted.sent.hash);
-  return {
+  const confirmed = polled.status === "SUCCESS";
+  const base = {
     ok: true,
     action: allowed.action,
     account: allowed.account,
     hash: submitted.sent.hash,
-    status: polled.status === "SUCCESS" ? "SUCCESS" : "PENDING",
+    status: confirmed ? "SUCCESS" : "PENDING",
     feeStroops: submitted.fee,
-  };
+  } as const;
+  if (allowed.action !== "createWallet") return base;
+  return { ...base, registered: confirmed && (await deps.registry.add(allowed.account)) };
 }

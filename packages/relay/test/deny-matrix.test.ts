@@ -24,6 +24,7 @@ import {
   handleRelay,
   MAX_BODY_BYTES,
 } from "../src/handlers.ts";
+import { MemoryWalletRegistry } from "../src/registry.ts";
 import { MemoryRateLimitStore } from "../src/rate-limit.ts";
 import { SponsorLane, matchesCheckedCall, sponsorCall, type SponsorDeps } from "../src/sponsor.ts";
 import {
@@ -95,6 +96,7 @@ function world(): { net: FakeNetwork; deps: SponsorDeps & FaucetDeps } {
       sponsor,
       network: net,
       limits: new MemoryRateLimitStore(),
+      registry: new MemoryWalletRegistry(),
       queue: new SponsorLane(),
       now: () => 1,
     },
@@ -134,7 +136,7 @@ const post = (body: string, headers: Record<string, string> = {}): Request =>
 
 /** A verified Arrha wallet the relay deployed (the only kind the faucet serves). */
 const sponsoredWallet = (net: FakeNetwork, deps: FaucetDeps): Promise<string> =>
-  markCreated(deps.limits, net.wallet());
+  markCreated(deps.registry, net.wallet());
 
 async function drip(setup: (net: FakeNetwork, deps: FaucetDeps) => Promise<void> | void, ip = IP) {
   const { net, deps } = world();
@@ -369,6 +371,16 @@ const CASES = {
     }
     return last;
   },
+  RATE_LIMIT_FAILURES: async () => {
+    const { deps } = world();
+    let last: DenyReason | "ALLOWED" = "ALLOWED";
+    for (let i = 0; i <= cfg.relayLimits.failuresPerMinute; i++) {
+      const call = decodeRelayBody(toBody(removeRule(contract()))); // not an Arrha wallet
+      assert.ok(call.ok);
+      last = reasonOf(await sponsorCall(call, { ip: IP }, deps));
+    }
+    return last;
+  },
   RATE_LIMIT_GLOBAL: async () => {
     const { net, deps } = world();
     let last: DenyReason | "ALLOWED" = "ALLOWED";
@@ -505,7 +517,7 @@ const CASES = {
   FAUCET_REFILL_FAILED: () =>
     drip((net) => {
       net.usdcBalance = null;
-      net.dexQuote = null; // empty order book
+      net.dexPrice = null; // empty order book
     }),
   FAUCET_WALLET_NOT_SPONSORED: async () => {
     const { net, deps } = world();
@@ -516,17 +528,21 @@ const CASES = {
   FAUCET_PRICE_TOO_HIGH: () =>
     drip((net) => {
       net.usdcBalance = "0";
-      net.dexQuote = "500.0000000"; // 2.5 XLM per USDC for 200 USDC, over the 2 XLM cap
+      net.dexPrice = "2.5"; // over the 2 XLM per USDC cap
     }),
   FAUCET_XLM_BUDGET: async () => {
     const { net, deps } = world();
+    // 150 XLM covers one 50 USDC drip at the 2 XLM cap; a refill at 1.9 spends 95.95,
+    // so the 54.05 left cannot cover another drip at the cap.
     const tight = {
       ...deps,
-      config: testConfig({ ...cfg, faucet: { ...cfg.faucet, xlmBudgetPerDay: "50" } }),
+      config: testConfig({ ...cfg, faucet: { ...cfg.faucet, xlmBudgetPerDay: "150" } }),
     };
+    net.dexPrice = "1.9";
     net.usdcBalance = "0";
-    const w = await sponsoredWallet(net, deps);
-    return reasonOf(await dripUsdc(w, { ip: IP }, tight));
+    assert.ok((await dripUsdc(await sponsoredWallet(net, deps), { ip: IP }, tight)).ok);
+    net.usdcBalance = "0";
+    return reasonOf(await dripUsdc(await sponsoredWallet(net, deps), { ip: "2.2.2.2" }, tight));
   },
 } satisfies Record<DenyReason, Case>;
 

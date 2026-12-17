@@ -1,14 +1,23 @@
 /**
- * Fixed-window rate limits. The store is an interface so the in-memory default
- * can be replaced by Redis, Postgres or similar without touching callers.
+ * Fixed-window rate limits and budgets. The store is an interface so the in-memory
+ * default can be replaced by Redis, Postgres or similar without touching callers.
  */
 
-/** Outcome of one counted hit. */
-export interface RateLimitResult {
-  readonly allowed: boolean;
-  readonly remaining: number;
-  readonly retryAfterMs: number;
+/**
+ * Proof of one recorded hit. Giving it back ({@link RateLimitStore.undo}) takes the cost
+ * out of the window the hit was recorded in, never out of a later one.
+ */
+export interface HitReceipt {
+  readonly key: string;
+  /** End of the window the hit was counted in (ms). */
+  readonly windowEnd: number;
+  readonly cost: number;
 }
+
+/** Outcome of one hit: recorded (with a receipt) or refused. */
+export type RateLimitResult =
+  | { readonly allowed: true; readonly remaining: number; readonly receipt: HitReceipt }
+  | { readonly allowed: false; readonly remaining: number; readonly retryAfterMs: number };
 
 /**
  * Storage for fixed-window counters. Implementations must fail closed (refuse) when unsure.
@@ -23,8 +32,11 @@ export interface RateLimitStore {
     now: number,
     cost?: number,
   ): Promise<RateLimitResult>;
-  /** Take back `cost` (default 1) from `key` (the request was refused or failed before doing anything). */
-  undo(key: string, now: number, cost?: number): Promise<void>;
+  /**
+   * Give a recorded hit back (the request failed before spending anything). A no-op if
+   * the hit's window has already ended. A key whose count drops to zero is removed.
+   */
+  undo(receipt: HitReceipt): Promise<void>;
   /** Current total for `key` in its live window (0 if none). Never creates a key. */
   count(key: string, now: number): Promise<number>;
 }
@@ -36,9 +48,9 @@ interface Bucket {
 
 /**
  * Default number of live keys before the in-memory store refuses new keys (bounded memory).
- * Callers put a global limit first in {@link hitAll}, so new keys are only created at the
- * global rate (a few hundred an hour) and an attacker cannot fill the table; existing keys
- * keep working even when it is full.
+ * Callers put global limits first in {@link hitAll} and give hits back when a request
+ * fails, so new keys only appear at the global rate and an attacker cannot fill the table;
+ * existing keys keep working even when it is full.
  */
 export const DEFAULT_MAX_KEYS = 100_000;
 
@@ -49,7 +61,7 @@ export const DEFAULT_MAX_KEYS = 100_000;
  * @example
  * ```ts
  * const limits = new MemoryRateLimitStore();
- * await limits.hit("relay:ip:1.2.3.4", 60, HOUR_MS, Date.now()); // { allowed: true, remaining: 59, … }
+ * await limits.hit("relay:ip:1.2.3.4", 60, HOUR_MS, Date.now()); // { allowed: true, remaining: 59, receipt }
  * ```
  */
 export class MemoryRateLimitStore implements RateLimitStore {
@@ -82,40 +94,50 @@ export class MemoryRateLimitStore implements RateLimitStore {
   ): Promise<RateLimitResult> {
     let b = this.buckets.get(key);
     if (b === undefined || b.resetAt <= now) {
-      if (this.buckets.size >= this.maxKeys) this.sweep(now);
+      if (b === undefined && this.buckets.size >= this.maxKeys) this.sweep(now);
       // Fail closed when the table is still full of live buckets.
-      if (this.buckets.size >= this.maxKeys) {
+      if (!this.buckets.has(key) && this.buckets.size >= this.maxKeys) {
         return Promise.resolve({ allowed: false, remaining: 0, retryAfterMs: windowMs });
       }
       b = { count: 0, resetAt: now + windowMs };
       this.buckets.set(key, b);
     }
-    if (b.count + cost > limit)
+    if (b.count + cost > limit) {
+      if (b.count === 0) this.buckets.delete(key);
       return Promise.resolve({
         allowed: false,
         remaining: Math.max(0, limit - b.count),
         retryAfterMs: b.resetAt - now,
       });
+    }
     b.count += cost;
-    return Promise.resolve({ allowed: true, remaining: limit - b.count, retryAfterMs: 0 });
+    return Promise.resolve({
+      allowed: true,
+      remaining: limit - b.count,
+      receipt: { key, windowEnd: b.resetAt, cost },
+    });
   }
 
   /**
    * @example
    * ```ts
-   * await store.undo("faucet:wallet:C…", now);
+   * const r = await store.hit("faucet:wallet:C…", 1, DAY_MS, now);
+   * if (r.allowed) await store.undo(r.receipt);
    * ```
    */
-  undo(key: string, now: number, cost = 1): Promise<void> {
-    const b = this.buckets.get(key);
-    if (b !== undefined && b.resetAt > now) b.count = Math.max(0, b.count - cost);
+  undo(receipt: HitReceipt): Promise<void> {
+    const b = this.buckets.get(receipt.key);
+    if (b?.resetAt === receipt.windowEnd) {
+      b.count = Math.max(0, b.count - receipt.cost);
+      if (b.count === 0) this.buckets.delete(receipt.key);
+    }
     return Promise.resolve();
   }
 
   /**
    * @example
    * ```ts
-   * await store.count("relay:created:C…", now); // 1 after a sponsored deployment
+   * await store.count("relay:fail:1.2.3.4", now); // failures in the current window
    * ```
    */
   count(key: string, now: number): Promise<number> {
@@ -142,52 +164,59 @@ export interface LimitRule {
   readonly cost?: number;
 }
 
+/** Outcome of {@link hitAll}. */
+export type HitAllResult<R extends LimitRule> =
+  | { readonly ok: true; readonly receipts: readonly HitReceipt[] }
+  | { readonly ok: false; readonly rule: R; readonly retryAfterMs: number };
+
 /**
- * Apply several limits as one: either all are counted or none (rolled back).
- * Returns the first rule that blocked, or null when every limit had room.
+ * Apply several limits as one: either all are counted or none (rolled back). On success
+ * returns the receipts to give back if the request later fails; otherwise the first rule
+ * that blocked. Put global limits first so a refused request creates no per-client keys.
  *
  * @example
  * ```ts
- * const blocked = await hitAll(store, [
+ * const r = await hitAll(store, [
+ *   { key: "relay:global", limit: 120, windowMs: HOUR_MS },
  *   { key: "relay:ip:1.2.3.4", limit: 60, windowMs: HOUR_MS },
- *   { key: "relay:wallet:C…", limit: 30, windowMs: HOUR_MS },
  * ], Date.now());
- * if (blocked) console.log(blocked.rule.key);
+ * if (!r.ok) console.log(r.rule.key);
  * ```
  */
-export async function hitAll(
+export async function hitAll<R extends LimitRule>(
   store: RateLimitStore,
-  rules: readonly LimitRule[],
+  rules: readonly R[],
   now: number,
-): Promise<{ readonly rule: LimitRule; readonly retryAfterMs: number } | null> {
-  const done: LimitRule[] = [];
+): Promise<HitAllResult<R>> {
+  const receipts: HitReceipt[] = [];
   for (const r of rules) {
     const res = await store.hit(r.key, r.limit, r.windowMs, now, r.cost ?? 1);
     if (!res.allowed) {
-      for (const d of done) await store.undo(d.key, now, d.cost ?? 1);
-      return { rule: r, retryAfterMs: res.retryAfterMs };
+      await undoAll(store, receipts);
+      return { ok: false, rule: r, retryAfterMs: res.retryAfterMs };
     }
-    done.push(r);
+    receipts.push(res.receipt);
   }
-  return null;
+  return { ok: true, receipts };
 }
 
 /**
- * Undo one counted hit for each rule (the request failed after counting).
+ * Give back every hit in `receipts` (the request failed before spending anything).
  *
  * @example
  * ```ts
- * await undoAll(store, rules, now);
+ * await undoAll(store, counted.receipts);
  * ```
  */
 export async function undoAll(
   store: RateLimitStore,
-  rules: readonly LimitRule[],
-  now: number,
+  receipts: readonly HitReceipt[],
 ): Promise<void> {
-  for (const r of rules) await store.undo(r.key, now, r.cost ?? 1);
+  for (const r of receipts) await store.undo(r);
 }
 
+/** One minute in milliseconds. */
+export const MINUTE_MS = 60_000;
 /** One hour in milliseconds. */
 export const HOUR_MS = 3_600_000;
 /** One day in milliseconds. */

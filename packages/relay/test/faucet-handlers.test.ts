@@ -12,17 +12,25 @@ import {
   readEnv,
 } from "../src/config.ts";
 import { RelayConfigError, deny } from "../src/errors.ts";
-import { dripUsdc, faucetRules, fromUnits, toUnits, type FaucetDeps } from "../src/faucet.ts";
+import {
+  XLM_BUDGET_KEY,
+  dripUsdc,
+  faucetRules,
+  fromUnits,
+  toUnits,
+  type FaucetDeps,
+} from "../src/faucet.ts";
 import {
   createFaucetHandler,
   createRelayHandler,
   clientIp,
   SHARED_IP,
   MAX_BODY_BYTES,
-  type DenialLog,
+  type RelayLog,
   deniedResponse,
 } from "../src/handlers.ts";
-import { MemoryRateLimitStore, hitAll } from "../src/rate-limit.ts";
+import { MemoryWalletRegistry } from "../src/registry.ts";
+import { MemoryRateLimitStore, hitAll, undoAll } from "../src/rate-limit.ts";
 import { SponsorLane } from "../src/sponsor.ts";
 import { FakeNetwork, contract, markCreated, removeRule, testConfig, toBody } from "./fixtures.ts";
 
@@ -41,6 +49,7 @@ beforeEach(() => {
     sponsor,
     network: net,
     limits: new MemoryRateLimitStore(),
+    registry: new MemoryWalletRegistry(),
     queue: new SponsorLane(),
     now: () => 5,
   };
@@ -58,7 +67,7 @@ describe("units", () => {
 });
 
 /** A verified Arrha wallet deployed through the relay. */
-const sw = (): Promise<string> => markCreated(deps.limits, net.wallet());
+const sw = (): Promise<string> => markCreated(deps.registry, net.wallet());
 
 describe("faucet", () => {
   it("with no USDC: quotes, adds the trustline, buys at quote + 1 %, then transfers", async () => {
@@ -82,7 +91,7 @@ describe("faucet", () => {
   });
 
   it("sendMax never exceeds the price cap even with slippage", async () => {
-    net.dexQuote = "400.0000000"; // exactly 2 XLM per USDC: at the cap
+    net.dexPrice = "2"; // exactly at the cap
     assert.ok((await dripUsdc(await sw(), { ip: "1.1.1.1" }, deps)).ok);
     const pp = isTx(net.sent[0]) ? net.sent[0].operations[1] : undefined;
     assert.ok(pp?.type === "pathPaymentStrictReceive");
@@ -90,7 +99,7 @@ describe("faucet", () => {
   });
 
   it("refuses to buy above the price cap and sends nothing", async () => {
-    net.dexQuote = "400.0000001";
+    net.dexPrice = "2.0000001";
     const r = await dripUsdc(await sw(), { ip: "1.1.1.1" }, deps);
     assert.equal(r.ok ? "ALLOWED" : r.reason, "FAUCET_PRICE_TOO_HIGH");
     assert.equal(net.sent.length, 0);
@@ -100,10 +109,37 @@ describe("faucet", () => {
     const budget = { ...cfg.faucet, xlmBudgetPerDay: "100" };
     const d = { ...deps, config: testConfig({ ...cfg, faucet: budget }) };
     net.usdcBalance = "0";
-    assert.ok((await dripUsdc(await sw(), { ip: "1.1.1.1" }, d)).ok, "88.88 XLM fits in 100");
+    assert.ok((await dripUsdc(await sw(), { ip: "1.1.1.1" }, d)).ok, "one drip: 22.22 XLM");
     net.usdcBalance = "0"; // pretend it is gone again
     const r = await dripUsdc(await sw(), { ip: "1.1.1.2" }, d);
-    assert.equal(r.ok ? "ALLOWED" : r.reason, "FAUCET_XLM_BUDGET");
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "FAUCET_XLM_BUDGET", "77.78 left < 100 at the cap");
+  });
+
+  it("shrinks the refill batch so it fits the budget even at the price cap", async () => {
+    // 250 XLM a day at up to 2 XLM/USDC covers 2 drips of 50, not the configured 4.
+    const budget = { ...cfg.faucet, xlmBudgetPerDay: "250" };
+    const d = { ...deps, config: testConfig({ ...cfg, faucet: budget }) };
+    net.dexPrice = "1.9";
+    assert.ok((await dripUsdc(await sw(), { ip: "1.1.1.1" }, d)).ok);
+    assert.deepEqual(net.quotes, ["100.0000000"]);
+  });
+
+  it("the config refuses a budget that cannot buy one drip at the cap", () => {
+    assert.throws(() => testConfig({ ...cfg, faucet: { ...cfg.faucet, xlmBudgetPerDay: "99" } }));
+  });
+
+  it("keeps the XLM spend charged when the refill was accepted but not confirmed", async () => {
+    net.pollStatus = "NOT_FOUND";
+    const r = await dripUsdc(await sw(), { ip: "1.1.1.1" }, deps);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "FAUCET_REFILL_FAILED");
+    assert.equal(await deps.limits.count(XLM_BUDGET_KEY, 1), Number(toUnits("88.8800001")));
+  });
+
+  it("gives the XLM spend back when the refill was never accepted", async () => {
+    net.sendStatus = "ERROR";
+    const r = await dripUsdc(await sw(), { ip: "1.1.1.1" }, deps);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "FAUCET_REFILL_FAILED");
+    assert.equal(await deps.limits.count(XLM_BUDGET_KEY, 1), 0);
   });
 
   it("with a trustline but low balance: buys without a new trustline", async () => {
@@ -125,14 +161,27 @@ describe("faucet", () => {
     assert.equal(net.quotes.length, 0);
   });
 
-  it("refuses unverified wallets without sending, but counts the IP attempt", async () => {
-    for (let i = 0; i < cfg.faucet.perIpPerDay; i++) {
-      const r = await dripUsdc(contract(), { ip: "1.1.1.1" }, deps);
-      assert.equal(r.ok ? "ALLOWED" : r.reason, "NOT_ARRHA_WALLET");
-    }
-    const r = await dripUsdc(await sw(), { ip: "1.1.1.1" }, deps);
-    assert.equal(r.ok ? "ALLOWED" : r.reason, "FAUCET_LIMIT_IP", "chain lookups are rate limited");
+  it("a registered address that is not an Arrha wallet is refused after the chain check", async () => {
+    const fake = await markCreated(deps.registry, contract());
+    const r = await dripUsdc(fake, { ip: "1.1.1.1" }, deps);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "NOT_ARRHA_WALLET");
     assert.equal(net.sent.length, 0);
+  });
+
+  it("junk cannot lock real users out: random addresses spend no daily quota", async () => {
+    // Default config: no trusted proxy, everyone shares one IP bucket.
+    let t = 1;
+    const d = { ...deps, config: testConfig({ ...cfg, trustedProxyHops: 0 }), now: () => t };
+    for (let i = 0; i < 50; i++) {
+      const r = await dripUsdc(contract(), { ip: "shared" }, d);
+      assert.ok(!r.ok && ["FAUCET_WALLET_NOT_SPONSORED", "RATE_LIMIT_FAILURES"].includes(r.reason));
+    }
+    assert.equal(await deps.limits.count("faucet:ip:shared", t), 0);
+    assert.equal(await deps.limits.count("faucet:total", t), 0);
+    t += 60_001;
+    const legit = await dripUsdc(await sw(), { ip: "shared" }, d);
+    assert.ok(legit.ok, legit.ok ? "" : legit.reason);
+    assert.equal(net.sent.length > 0, true);
   });
 
   it("refuses Arrha wallets that were not deployed through the relay", async () => {
@@ -181,7 +230,8 @@ describe("rate limit store", () => {
       ],
       0,
     );
-    assert.equal(r?.rule.key, "b");
+    assert.ok(!r.ok);
+    assert.equal(r.rule.key, "b");
     assert.ok((await s.hit("a", 1, 1000, 0)).allowed, "a was rolled back");
   });
 
@@ -203,13 +253,40 @@ describe("rate limit store", () => {
 
   it("weighs hits by cost and can give cost back", async () => {
     const s = new MemoryRateLimitStore();
-    assert.ok((await s.hit("fees", 1000, 1000, 0, 600)).allowed);
+    const first = await s.hit("fees", 1000, 1000, 0, 600);
+    assert.ok(first.allowed);
     assert.equal((await s.hit("fees", 1000, 1000, 0, 600)).allowed, false, "1200 > 1000");
     assert.equal(await s.count("fees", 0), 600, "a refused hit records nothing");
-    await s.undo("fees", 0, 600);
+    await s.undo(first.receipt);
     assert.equal(await s.count("fees", 0), 0);
     assert.equal(await s.count("never-seen", 0), 0);
-    assert.equal(s.size, 1, "count does not create keys");
+    assert.equal(s.size, 0, "a key given back to zero is removed; count creates none");
+  });
+
+  it("undo takes from the window the hit was recorded in, not a later one", async () => {
+    const s = new MemoryRateLimitStore();
+    const old = await s.hit("k", 5, 1000, 990);
+    assert.ok(old.allowed);
+    await s.hit("k", 5, 1000, 2000); // new window
+    await s.undo(old.receipt);
+    assert.equal(await s.count("k", 2000), 1, "the new window keeps its hit");
+  });
+
+  it("does not grow with distinct keys that are given back", async () => {
+    const s = new MemoryRateLimitStore();
+    for (let i = 0; i < 2000; i++) {
+      const r = await hitAll(
+        s,
+        [
+          { key: "global", limit: 10_000, windowMs: 1000 },
+          { key: `ip:${String(i)}`, limit: 5, windowMs: 1000 },
+        ],
+        0,
+      );
+      assert.ok(r.ok);
+      await undoAll(s, r.receipts);
+    }
+    assert.equal(s.size, 0);
   });
 });
 
@@ -321,7 +398,7 @@ describe("handlers", () => {
   });
 
   it("logs refusal details on the server and never sends them to the client", async () => {
-    const logged: DenialLog[] = [];
+    const logged: RelayLog[] = [];
     net.simError = "HostError: Error(Contract, #16)\nsecret-ish backtrace";
     const h = createRelayHandler(deps, { log: (e) => logged.push(e) });
     const res = await h(post(toBody(removeRule(net.wallet()))));

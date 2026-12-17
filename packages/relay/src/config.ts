@@ -40,54 +40,76 @@ const accountId = z
   .string()
   .refine((s) => StrKey.isValidEd25519PublicKey(s), "must be a G… account id");
 const hex32 = z.string().regex(/^[0-9a-f]{64}$/, "must be a 32-byte lowercase hex hash");
+const STROOPS = 10_000_000n;
+/** A validated 7-decimal string → smallest units. */
+function stroops(d: string): bigint {
+  const [whole = "0", frac = ""] = d.split(".");
+  return BigInt(whole) * STROOPS + BigInt(frac.padEnd(7, "0"));
+}
 const decimal7 = z.string().regex(/^\d+(\.\d{1,7})?$/, "must be a decimal with at most 7 places");
 
 /** Validated relay and faucet configuration. */
-export const RelayConfigSchema = z.object({
-  rpcUrl: z.url(),
-  horizonUrl: z.url(),
-  networkPassphrase: z.literal(Networks.TESTNET, { error: "Arrha relay runs on testnet only" }),
-  /** Production ArrhaPolicy contract id (hold + guard roles). */
-  policyId: contractId,
-  /** USDC Stellar Asset Contract id. */
-  usdcSacId: contractId,
-  usdcIssuer: accountId,
-  accountWasmHash: hex32,
-  webauthnVerifier: contractId,
-  /** Deployer address allowed in wallet creation (the kit's shared deployer). */
-  deployer: accountId,
-  feeCeilingStroops: z.number().int().positive().max(100_000_000),
-  maxAuthLedgers: z.number().int().positive().max(LEDGERS_PER_DAY),
-  maxHoldLedgers: z.number().int().positive().max(MAX_HOLD_LEDGERS),
-  /**
-   * How many reverse proxies we run in front of the relay. 0 (default): proxy headers
-   * are ignored and every client shares one IP bucket. N: the client IP is the Nth
-   * `X-Forwarded-For` entry from the right (the one our outermost proxy appended).
-   */
-  trustedProxyHops: z.number().int().min(0).max(10),
-  relayLimits: z.object({
-    perWalletPerHour: z.number().int().positive(),
-    perIpPerHour: z.number().int().positive(),
-    /** Sponsored calls per hour, all clients together. */
-    globalPerHour: z.number().int().positive(),
-    /** Wallet deployments per hour, all clients together (a fresh salt makes a fresh wallet key). */
-    walletCreationsPerHour: z.number().int().positive(),
-    /** Most stroops of fees the sponsor may pay per day (relay and faucet together). */
-    feeBudgetStroopsPerDay: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  }),
-  faucet: z.object({
-    /** Amount per drip, in USDC (7 decimals on chain). */
-    amount: decimal7,
-    perIpPerDay: z.number().int().positive(),
-    totalPerDay: z.number().int().positive(),
-    /** Highest DEX price the faucet pays, in XLM per USDC; a dearer quote is refused. */
-    maxXlmPerUsdc: decimal7,
-    /** Most XLM the faucet may spend on refills per day. */
-    xlmBudgetPerDay: decimal7,
-    /** How many drips one refill buys. */
-    refillDrips: z.number().int().positive(),
-  }),
-});
+export const RelayConfigSchema = z
+  .object({
+    rpcUrl: z.url(),
+    horizonUrl: z.url(),
+    networkPassphrase: z.literal(Networks.TESTNET, { error: "Arrha relay runs on testnet only" }),
+    /** Production ArrhaPolicy contract id (hold + guard roles). */
+    policyId: contractId,
+    /** USDC Stellar Asset Contract id. */
+    usdcSacId: contractId,
+    usdcIssuer: accountId,
+    accountWasmHash: hex32,
+    webauthnVerifier: contractId,
+    /** Deployer address allowed in wallet creation (the kit's shared deployer). */
+    deployer: accountId,
+    feeCeilingStroops: z.number().int().positive().max(100_000_000),
+    maxAuthLedgers: z.number().int().positive().max(LEDGERS_PER_DAY),
+    maxHoldLedgers: z.number().int().positive().max(MAX_HOLD_LEDGERS),
+    /**
+     * How many reverse proxies we run in front of the relay. 0 (default): proxy headers
+     * are ignored and every client shares one IP bucket. N: the client IP is the Nth
+     * `X-Forwarded-For` entry from the right (the one our outermost proxy appended).
+     */
+    trustedProxyHops: z.number().int().min(0).max(10),
+    relayLimits: z.object({
+      perWalletPerHour: z.number().int().positive(),
+      perIpPerHour: z.number().int().positive(),
+      /** Sponsored calls per hour, all clients together. */
+      globalPerHour: z.number().int().positive(),
+      /** Wallet deployments per hour, all clients together (a fresh salt makes a fresh wallet key). */
+      walletCreationsPerHour: z.number().int().positive(),
+      /**
+       * Rejected requests (not an Arrha wallet, failed simulation, …) per client per minute
+       * before that client's requests are refused without lookups. Kept apart from the
+       * quotas above, so junk never spends what real users are allowed.
+       */
+      failuresPerMinute: z.number().int().positive(),
+      /** Most stroops of fees the sponsor may pay per day (relay and faucet together). */
+      feeBudgetStroopsPerDay: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    }),
+    faucet: z.object({
+      /** Amount per drip, in USDC (7 decimals on chain). */
+      amount: decimal7,
+      perIpPerDay: z.number().int().positive(),
+      totalPerDay: z.number().int().positive(),
+      /** Highest DEX price the faucet pays, in XLM per USDC; a dearer quote is refused. */
+      maxXlmPerUsdc: decimal7,
+      /** Most XLM the faucet may spend on refills per day. */
+      xlmBudgetPerDay: decimal7,
+      /** How many drips one refill buys. */
+      refillDrips: z.number().int().positive(),
+    }),
+  })
+  .refine(
+    (c) =>
+      stroops(c.faucet.xlmBudgetPerDay) >=
+      (stroops(c.faucet.amount) * stroops(c.faucet.maxXlmPerUsdc)) / STROOPS,
+    {
+      error: "faucet.xlmBudgetPerDay must cover at least one drip at faucet.maxXlmPerUsdc",
+      path: ["faucet", "xlmBudgetPerDay"],
+    },
+  );
 export type RelayConfig = z.infer<typeof RelayConfigSchema>;
 
 const optionalInt = z
@@ -117,6 +139,7 @@ export const RelayEnvSchema = z.object({
   ARRHA_RELAY_PER_IP_PER_HOUR: optionalInt,
   ARRHA_RELAY_GLOBAL_PER_HOUR: optionalInt,
   ARRHA_RELAY_WALLETS_PER_HOUR: optionalInt,
+  ARRHA_RELAY_FAILURES_PER_MINUTE: optionalInt,
   ARRHA_SPONSOR_FEE_BUDGET_STROOPS_PER_DAY: optionalInt,
   ARRHA_TRUSTED_PROXY_HOPS: optionalInt,
   ARRHA_FAUCET_AMOUNT: optionalStr,
@@ -224,6 +247,7 @@ export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
       perIpPerHour: env.ARRHA_RELAY_PER_IP_PER_HOUR ?? 60,
       globalPerHour: env.ARRHA_RELAY_GLOBAL_PER_HOUR ?? 120,
       walletCreationsPerHour: env.ARRHA_RELAY_WALLETS_PER_HOUR ?? 20,
+      failuresPerMinute: env.ARRHA_RELAY_FAILURES_PER_MINUTE ?? 30,
       // 50 XLM: ~35 wallet deployments or ~1,000 ordinary calls a day.
       feeBudgetStroopsPerDay: env.ARRHA_SPONSOR_FEE_BUDGET_STROOPS_PER_DAY ?? 500_000_000,
     },
