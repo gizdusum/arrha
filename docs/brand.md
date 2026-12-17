@@ -104,8 +104,16 @@ dot is centred at (51.5, 48) with radius 4.5. `apps/web/src/app/icon.svg` and
 - **Landing page** (`/`) only: a live canvas river (far-shore lights, ripples and reflections),
   `apps/web/src/components/river.tsx`. It pauses while the tab is hidden and draws one still
   frame under `prefers-reduced-motion: reduce`.
+- **Landing hold flow** (`apps/web/src/components/hold-flow.tsx`): a CSS-only 12 s loop of the
+  hotel example (500 USDC wallet, 200 held, 140 captured, 60 released) in four 3 s phases. Held
+  funds are hatched amber, captured funds become an empty dashed outline (they left the wallet),
+  released funds return to the water colour. The panel is `aria-hidden`; the numbered steps below
+  it say the same in text. Under `prefers-reduced-motion: reduce` the panel shows the final state
+  and nothing moves.
 - Every transition is switched off under `prefers-reduced-motion: reduce`.
-- Nothing moves to attract attention near an amount, an approve button or a capture button.
+- Nothing moves to attract attention near an amount, an approve button or a capture button. The
+  landing hold flow is the one exception: its amounts are an illustration, with no action next to
+  them.
 
 ## Shape and layout
 

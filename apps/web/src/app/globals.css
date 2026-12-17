@@ -242,65 +242,529 @@ code {
   pointer-events: none;
 }
 
-.home {
-  max-width: 760px;
-  padding-top: 2rem;
-}
-
-.lede {
-  font-size: 1.1rem;
-  color: var(--muted);
-  margin: 1.25rem 0 2.25rem;
-  max-width: 62ch;
-}
-
-.persona-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 1rem;
-}
-
-.persona {
+.landing {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  padding: 1.4rem;
+  gap: clamp(3rem, 8vw, 5.5rem);
+  padding-top: clamp(0.5rem, 3vw, 2rem);
+}
+
+.land-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(2rem, 5vw, 3.5rem);
+  align-items: center;
+}
+
+.land-hero h1 {
+  font-size: clamp(2rem, 4.4vw, 3rem);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.land-lede {
+  font-size: 1.1rem;
+  color: var(--muted);
+  margin: 1.25rem 0 1.75rem;
+  max-width: 56ch;
+}
+
+.land-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.land-cta-btn {
+  min-height: 48px;
+  padding: 0.7rem 1.35rem;
+  font-size: 1.02rem;
+  text-decoration: none;
+}
+
+.land-cta-btn::after {
+  content: " →" / "";
+}
+
+.land-hint {
+  margin-top: 0.85rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.land-mode {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.85rem;
+  max-width: 56ch;
+}
+
+.land-mode .badge {
+  margin-right: 0.35rem;
+  vertical-align: 1px;
+}
+
+.land-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.land-h2 {
+  font-size: clamp(1.45rem, 3vw, 1.9rem);
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  margin-bottom: 1.5rem;
+  text-wrap: balance;
+}
+
+.land-sub {
+  color: var(--muted);
+  margin: -0.75rem 0 1.5rem;
+}
+
+.land-card {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  color: var(--text);
-  text-decoration: none;
-  transition:
-    border-color 0.15s ease,
-    transform 0.15s ease;
+  padding: 1.35rem;
 }
 
-.persona:hover {
-  border-color: var(--amber);
-  transform: translateY(-1px);
+.land-card h3 {
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  margin: 0 0 0.45rem;
 }
 
-.persona-kicker {
+.land-card p {
+  color: var(--muted);
+}
+
+.land-diff {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.land-diff h3::before {
+  content: "" / "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin: 0 0.6rem 2px 0;
+  border-radius: 50%;
+  background: var(--amber);
+}
+
+/* hotel example: the animated wallet panel */
+.flow-demo {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1.35rem;
+  display: grid;
+  gap: 0.8rem;
+  box-shadow: 0 24px 60px -30px rgb(0 0 0 / 0.8);
+}
+
+.flow-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.flow-who {
   font-family: var(--mono);
   font-size: 0.75rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--amber);
-}
-
-.persona-title {
-  font-size: 1.3rem;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-}
-
-.persona-title::after {
-  content: " →" / "";
-  color: var(--amber);
-}
-
-.persona-body {
   color: var(--muted);
+}
+
+/* Stacked labels: every phase sits in the same cell and only one is visible at a time. */
+.flow-swap {
+  display: grid;
+}
+
+.flow-swap > * {
+  grid-area: 1 / 1;
+}
+
+.flow-status {
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.flow-phase {
+  opacity: 0;
+}
+
+.flow-p3 {
+  opacity: 1;
+}
+
+.flow-track {
+  display: flex;
+  height: 44px;
+  gap: 3px;
+}
+
+.flow-seg {
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: rgb(var(--water) / 0.32);
+}
+
+.flow-seg-free {
+  flex: 300;
+}
+
+.flow-seg-cap {
+  flex: 140;
+  /* Final state: captured, so it has left the wallet. */
+  background: transparent;
+  border: 1px dashed var(--control);
+}
+
+.flow-seg-rel {
+  flex: 60;
+}
+
+.flow-scale {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+  margin-top: -0.35rem;
+}
+
+.flow-event {
+  min-height: 3.2em;
+  align-items: center;
+  font-size: 0.95rem;
+  padding: 0.7rem 0.85rem;
+  background: var(--raised);
+  border-radius: var(--radius-sm);
+}
+
+.flow-key {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--on-amber);
+  background: var(--amber);
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+  margin-right: 0.3rem;
+  vertical-align: 1px;
+}
+
+.flow-merchant {
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line);
+}
+
+.flow-paid {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.flow-paid-none {
+  opacity: 0;
+  color: var(--muted);
+}
+
+.flow-paid-some {
+  color: var(--sea);
+}
+
+/* hotel example: the steps, the text version of the panel */
+.flow-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  counter-reset: none;
+}
+
+.flow-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1.35rem;
+}
+
+.flow-step-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.flow-step-n {
+  display: inline-grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  border: 1px solid var(--control);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.flow-step-verb {
+  font-size: 1.1rem;
+  font-weight: 650;
+}
+
+.flow-step-amount {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--amber);
+}
+
+.flow-step-3 .flow-step-amount {
+  color: var(--sea);
+}
+
+.flow-step-body {
+  color: var(--muted);
+}
+
+/*
+ * The loop: four phases of 3 s (before, authorize, capture, release). One "phase" keyframe shows
+ * an element for a quarter of the loop; negative delays shift it to its own quarter. Only with
+ * motion allowed; otherwise the panel keeps the final state set above.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .flow-phase {
+    animation: flow-phase 12s linear infinite both;
+  }
+  .flow-step {
+    animation: flow-step 12s linear infinite both;
+  }
+  .flow-p1,
+  .flow-step-1 {
+    animation-delay: -9s;
+  }
+  .flow-p2,
+  .flow-step-2 {
+    animation-delay: -6s;
+  }
+  .flow-p3,
+  .flow-step-3 {
+    animation-delay: -3s;
+  }
+  .flow-seg-cap {
+    animation: flow-cap 12s ease-in-out infinite both;
+  }
+  .flow-seg-rel {
+    animation: flow-rel 12s ease-in-out infinite both;
+  }
+  .flow-paid-none {
+    animation: flow-paid-none 12s linear infinite both;
+  }
+  .flow-paid-some {
+    animation: flow-paid-some 12s linear infinite both;
+  }
+}
+
+@keyframes flow-phase {
+  0% {
+    opacity: 0;
+  }
+  3%,
+  22% {
+    opacity: 1;
+  }
+  25%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes flow-step {
+  0%,
+  25%,
+  100% {
+    border-color: var(--line);
+    background: var(--surface);
+  }
+  3%,
+  22% {
+    border-color: var(--amber);
+    background: var(--raised);
+  }
+}
+
+/* Free, then held (hatched amber), then captured (gone, dashed outline), then free again. */
+@keyframes flow-cap {
+  0%,
+  25% {
+    background: rgb(var(--water) / 0.32);
+    border: 1px solid transparent;
+  }
+  29%,
+  50% {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--amber) 0 6px,
+      rgb(242 165 65 / 0.7) 6px 12px
+    );
+    border: 1px solid var(--amber);
+  }
+  54%,
+  96% {
+    background: transparent;
+    border: 1px dashed var(--control);
+  }
+  100% {
+    background: rgb(var(--water) / 0.32);
+    border: 1px solid transparent;
+  }
+}
+
+@keyframes flow-rel {
+  0%,
+  25% {
+    background: rgb(var(--water) / 0.32);
+    border: 1px solid transparent;
+  }
+  29%,
+  75% {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--amber) 0 6px,
+      rgb(242 165 65 / 0.7) 6px 12px
+    );
+    border: 1px solid var(--amber);
+  }
+  79%,
+  100% {
+    background: rgb(var(--water) / 0.32);
+    border: 1px solid transparent;
+  }
+}
+
+@keyframes flow-paid-none {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  53%,
+  97% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes flow-paid-some {
+  0%,
+  50% {
+    opacity: 0;
+  }
+  53%,
+  97% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* on testnet */
+.land-proof {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.proof-run {
+  font-size: 0.85rem;
+  margin-bottom: 0.25rem;
+}
+
+.proof-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+
+.proof-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.proof-list li:first-child {
+  border-top: 0;
+}
+
+.proof-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.proof-name {
+  font-weight: 600;
+}
+
+code.proof-name {
+  font-size: 0.9rem;
+}
+
+.proof-detail {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.proof-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 0.7rem;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-sm);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.proof-link::after {
+  content: " ↗" / "";
+}
+
+.proof-link:hover {
+  border-color: var(--amber);
 }
 
 /* layout */
@@ -404,7 +868,7 @@ input:focus-visible,
 select:focus-visible,
 .btn:focus-visible,
 .address:focus-visible,
-.persona:focus-visible,
+.proof-link:focus-visible,
 .wordmark:focus-visible,
 .topbar nav a:focus-visible {
   outline: 2px solid var(--focus);
@@ -833,6 +1297,28 @@ select:focus-visible,
   border-top: none;
 }
 
+@media (max-width: 880px) {
+  .land-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .flow-steps,
+  .land-diff,
+  .land-proof {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 420px) {
+  .land-cta {
+    flex-direction: column;
+  }
+  .flow-demo,
+  .flow-step,
+  .land-card {
+    padding: 1.1rem;
+  }
+}
+
 @media (max-width: 560px) {
   .share {
     grid-template-columns: 1fr;
@@ -866,8 +1352,5 @@ select:focus-visible,
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
-  }
-  .persona:hover {
-    transform: none;
   }
 }
