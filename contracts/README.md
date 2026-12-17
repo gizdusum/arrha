@@ -1,11 +1,14 @@
 # contracts
 
-Soroban contracts for Arrha. Nothing is implemented yet.
+Soroban contracts for Arrha. Built on Stellar. Testnet only.
 
-Planned (see `docs/HANDOFF.md` §4):
+- `arrha-policy`: the production contract. One OpenZeppelin smart-account policy with two roles: **hold** (on a `CallContract(token)` rule signed only by the merchant) and **guard** (on the payer's default rule). Deployed on testnet: `docs/testnet.md`. Attack cases and the tests that cover them: `docs/threat-model.md`. Known limits: `docs/LIMITATIONS.md`.
+- `spike`: throwaway prototype from the design spike (`docs/spike-results.md`), kept as evidence. Do not deploy.
+- `fixtures/sak-0.11.1-account.wasm`: the Smart Account Kit 0.11.1 account wasm, used by the tests.
 
-- `arrha-hold`: smart-account policy that lets one merchant `transfer` up to the held amount from the payer's account until expiry.
-- `arrha-guard`: smart-account policy that stops the payer from moving funds below the sum of active holds, or removing active hold rules or the guard.
-- `arrha-escrow` (fallback): time-limited escrow with authorize / capture / void / reclaim / refund.
+```bash
+cargo test -p arrha-policy                        # unit + integration tests
+stellar contract build --package arrha-policy     # wasm in target/wasm32v1-none/release/
+```
 
-The choice between the policy design and the escrow fallback is made by the spike in `docs/spike-results.md` (deadline 19 Dec 2026).
+Versions are pinned on purpose: soroban-sdk 28.0.0 and stellar-accounts =0.8.0 match the kit account wasm.

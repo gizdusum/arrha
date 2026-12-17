@@ -91,6 +91,12 @@ importers:
         specifier: ^22.20.8
         version: 22.20.8
 
+  scripts/testnet-e2e:
+    dependencies:
+      '@stellar/stellar-sdk':
+        specifier: 17.5.0
+        version: 17.5.0
+
 packages:
 
   '@babel/code-frame@7.29.20':

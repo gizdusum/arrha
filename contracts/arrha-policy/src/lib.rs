@@ -10,10 +10,12 @@
 //!   lets the merchant call `token.transfer(account, merchant, amount)` until the
 //!   rule's `valid_until`, for at most the held amount in total. Partial captures are
 //!   allowed. The merchant voids the rest with [`ArrhaPolicy::release`].
-//! - **Guard** (on the payer's `Default` rule): while any hold is active, rejects
-//!   payer actions that would break it (spending below the held total, removing or
-//!   loosening hold rules or the guard). Always rejects `approve`, unguarded new
-//!   rules, account upgrades and direct calls to this policy.
+//! - **Guard** (on the payer's `Default` rule): requires every signer of that rule
+//!   (the OZ account leaves signer checks on rules with policies to the policies).
+//!   While any hold is active, rejects payer actions that would break it (spending
+//!   below the held total, changing hold rules). Always rejects `approve`, unguarded
+//!   new rules, removal of the guard, account upgrades and direct calls to this
+//!   policy. New holds may only reserve the free (unheld) balance.
 //!
 //! See `docs/spike-results.md` for why the design looks like this, and
 //! `docs/threat-model.md` for the attack cases the tests cover.

@@ -1,0 +1,14 @@
+{
+  "name": "@arrha/testnet-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Testnet end-to-end of the production arrha-policy contract",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "start": "node testnet-e2e.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0"
+  }
+}

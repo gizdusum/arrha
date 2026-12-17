@@ -4,11 +4,23 @@ Everything unfinished, mocked or known to be weak is listed here. Updated as the
 
 ## Current state (17 Dec 2026)
 
-- No production contracts or SDK logic are implemented yet. The web app exists but runs on a mock hold backend (see below).
-- The non-custodial hold design passed local tests against the real Smart Account Kit account wasm and an end-to-end run on testnet (`docs/spike-results.md`). The testnet run used a G-address signer and a test asset in place of the passkey and USDC. `contracts/spike` is throwaway prototype code, not the production contract.
-- While a hold is active, the payer must spend through the account's `execute` entry point; direct token transfers are rejected. `approve` is always disabled in Arrha wallets.
-- The token issuer can still claw back or freeze funds; Arrha cannot prevent that.
-- Testnet only. No mainnet deployment, no real funds, no audit.
+- The production policy `contracts/arrha-policy` is implemented, tested (93 tests: 50 unit, 43 integration against the real Smart Account Kit 0.11.1 account wasm) and deployed on testnet (`docs/testnet.md`). The SDK and the web app do not use it yet (see below).
+- The testnet end-to-end run (`scripts/testnet-e2e`) uses a throwaway test asset `ARRT`, not Circle's testnet USDC: the USDC faucet needs a browser. It uses G-address `Delegated` signers in place of the passkey.
+- `contracts/spike` is throwaway prototype code kept as evidence. Its testnet deployment has a known flaw (the guard does not check the payer's signature) and must not be used.
+- Testnet only. No mainnet deployment, no real funds, **no audit**.
+
+## Contract (`contracts/arrha-policy`)
+
+- **Spending is `execute`-only while anything is held.** On a direct `token.transfer` the token is already on the call stack, so the guard cannot read the balance (contract re-entry). The guard therefore rejects every direct `transfer` / `burn` from the account while any hold is active; the wallet must spend through the account's `execute(token, "transfer", …)`. With nothing held, direct transfers work.
+- **`approve` is always disabled** on Arrha wallets, even with nothing held.
+- **The guard is installed only at wallet creation, and it is permanent.** Arrha wallets get the guard as a constructor policy on rule 0. The policy cannot see the account's other rules or past allowances, so a guard added later to an existing account would not know about an unguarded rule or allowance created earlier. A merchant (or the SDK on its behalf) must check that the account runs the kit wasm (`c514d35e…b9e1`) and has the guard on rule 0 before trusting a hold; this check is not built yet. The guard rule and the guard policy cannot be removed, and the account cannot be upgraded.
+- **Issuer clawback and freeze.** The token issuer (Circle for USDC) can claw back or freeze the account's balance; Arrha cannot prevent that. After a clawback, `balance` can drop below `held_total` and a merchant capture may fail.
+- **Every signer of the payer's rule must sign.** The guard requires all signers of the default rule, like an OZ rule without policies. A wallet with two passkeys on the default rule therefore needs both for every payer action. 1-of-n devices would need a threshold design; not built.
+- **New holds only against the free balance**, in the guarded token, at most 31 days, at most 14 stored per account (expired or released holds count until the payer removes the rule).
+- **Closed hold rules can only be deleted**, not edited. Renaming any rule is allowed.
+- **Storage TTL.** Hold and guard entries are extended to 33 days on each read or write. An account idle for longer has its guard entry archived; it is restored automatically (with a fee) on the next transaction that touches it.
+- **Auth rejections are opaque on chain.** A policy panic inside `__check_auth` reaches the client as `Error(Auth, InvalidAction)`; the specific `ArrhaError` is only visible in diagnostic events. Install errors keep their code.
+- **Rule ids** come from the account's counter; the policy keys holds by `(account, rule_id)` and deletes the entry when the rule is removed.
 
 ## Web app (`apps/web`)
 
