@@ -1,5 +1,7 @@
 # Arrha
 
+[![CI](https://github.com/gizdusum/arrha/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gizdusum/arrha/actions/workflows/ci.yml)
+
 Card-style holds for stablecoin payments. Built on Stellar.
 
 A merchant asks for a hold (authorize), later takes the real amount (capture) and the rest is released (void), or the hold simply expires. Example: a hotel holds 200 USDC from a guest's passkey wallet at check-in, captures 140 USDC at check-out, and the remaining 60 USDC becomes free again.
@@ -38,6 +40,22 @@ pnpm test:e2e   # first run: pnpm --filter @arrha/web exec playwright install ch
 ```
 
 The web app currently runs on a mock hold backend; see Limitations.
+
+## Quality
+
+Every change to `main` passes the merge gates in [`docs/ENGINEERING.md`](docs/ENGINEERING.md).
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs them on every push and pull
+request; run the same set locally with one command:
+
+```bash
+pnpm check   # Prettier + rustfmt, ESLint, clippy -D warnings, typecheck, unit tests, contract tests, wasm build, web build, e2e
+```
+
+- TypeScript: `typescript-eslint` strict and type-checked rules plus Next.js rules, zero
+  warnings, Prettier ([`eslint.config.mjs`](eslint.config.mjs)).
+- Rust: `rustfmt`, and a clippy lint set that bans `unwrap`, `expect`, `panic!` and unchecked
+  arithmetic in contract code ([`contracts/Cargo.toml`](contracts/Cargo.toml)).
+- Current findings and who owns them: [`docs/quality-report.md`](docs/quality-report.md).
 
 ## Testnet deployments
 
