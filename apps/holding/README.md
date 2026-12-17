@@ -1,7 +1,14 @@
 # Holding page (`apps/holding`)
 
 What arrha.app shows until the testnet demo is published: one static page with an early-access
-form, and a privacy notice at `/privacy/`. No scripts, no external fonts, no trackers. The form is a
+form, and a privacy notice at `/privacy/`, in the Bosphorus night brand. No external fonts, no
+trackers, nothing from another origin.
+
+`src/river.js` is the only script, served from the site (CSP `script-src 'self'`). It adds the
+night-river canvas, the pointer wake, ripples on focus, typing, consent and success, and the
+field's valid and done states. It never touches the submit. Without it (JavaScript off, or the
+file blocked) the page and the form work exactly the same, and the CSS intro still plays. Under
+`prefers-reduced-motion` nothing moves: no intro, no parallax, and the river is one still frame. The form is a
 plain HTML POST to `/api/waitlist` (`apps/waitlist`); the service redirects back to
 `/?joined=1#joined` or `/?error=<code>#error-<code>`, and CSS `:target` shows the message.
 

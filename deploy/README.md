@@ -69,15 +69,19 @@ sudo nginx -t && sudo systemctl reload nginx
 ```
 
 The snippet sets no headers itself (an `add_header` in a location would stop the server-level
-ones from applying there). The site needs this Content-Security-Policy at server level. Compared
-with today's header, only `form-action` changes, from `'none'` to `'self'`, because the form posts
-to `/api/waitlist` (`form-action` does not fall back to `default-src`):
+ones from applying there). The site needs this Content-Security-Policy at server level. It allows
+one script file from the site itself (`/river.js`, the animated river and form feedback; no inline
+script, no other origin) and lets the form post to `/api/waitlist` (`form-action` does not fall back
+to `default-src`):
 
 ```nginx
-add_header Content-Security-Policy "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" always;
+add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" always;
 ```
 
-`style-src 'unsafe-inline'` is for the pages' inline `<style>`, `img-src 'self'` for the favicon.
+Compared with the header deployed for the waitlist, only `script-src` changes, from `'none'` to
+`'self'`. `style-src 'unsafe-inline'` is for the pages' inline `<style>`, `img-src 'self'` for the
+favicon. The page and the form work the same if `/river.js` is blocked or fails to load; only the
+animation and the form's live feedback are lost.
 
 Logs and the privacy notice: no request to `/api/waitlist` is logged. The snippet turns the access
 log off there and in its named error locations, and sends their error log to
@@ -111,7 +115,8 @@ pnpm --filter @arrha/holding build:site
 sudo rsync -a --delete apps/holding/dist/ <arrha.app web root>/
 ```
 
-`dist/` holds `index.html`, `favicon.svg` and `privacy/index.html` (served at `/privacy/`).
+`dist/` holds `index.html`, `river.js`, `favicon.svg` and `privacy/index.html` (served at
+`/privacy/`). nginx's default `mime.types` serves `river.js` as `application/javascript`.
 
 ## Owner commands (on the server, as `arrha`)
 

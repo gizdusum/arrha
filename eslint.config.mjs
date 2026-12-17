@@ -114,6 +114,13 @@ export default tseslint
       languageOptions: { globals: globals.node },
     },
 
+    // The holding page's one browser script (served as /river.js).
+    {
+      files: ["apps/holding/src/**/*.js"],
+      languageOptions: { globals: globals.browser, sourceType: "script" },
+      rules: { strict: ["error", "function"], eqeqeq: ["error", "always"] },
+    },
+
     // Formatting belongs to Prettier; this turns off every rule that fights it. Keep last.
     prettier,
   )

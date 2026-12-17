@@ -15,10 +15,11 @@ const tmp = mkdtempSync(join(tmpdir(), "arrha-holding-"));
 const dist = build(CONTACT, join(tmp, "dist"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
-const SHIPPED = ["favicon.svg", "index.html", "privacy/index.html"];
+const SHIPPED = ["favicon.svg", "index.html", "privacy/index.html", "river.js"];
 const read = (f) => readFileSync(join(dist, f), "utf8");
 const index = read("index.html");
 const privacy = read("privacy/index.html");
+const river = read("river.js");
 const textOf = (html) =>
   html
     .replace(/<style[\s\S]*?<\/style>/g, "")
@@ -43,11 +44,44 @@ test("exactly the expected files are built, in under 30 KB", () => {
   assert.ok(total < 30 * 1024, `${total} bytes`);
 });
 
-test("no script, font, tracker or other host anywhere", () => {
+test("the only script is /river.js, from the site itself, loaded deferred", () => {
+  // CSP `script-src 'self'`: no inline script, no inline handlers, no javascript: URLs.
+  assert.deepEqual(index.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi), [
+    '<script src="/river.js" defer></script>',
+  ]);
+  assert.doesNotMatch(privacy, /<script/i);
   for (const html of [index, privacy]) {
-    assert.doesNotMatch(html, /<script|<iframe|<img|@import|url\(/i);
+    assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
+    assert.doesNotMatch(html, /javascript:/i);
+  }
+});
+
+test("nothing is loaded from or sent to another host", () => {
+  for (const html of [index, privacy]) {
+    assert.doesNotMatch(html, /<iframe|<img|<object|<embed|@import|url\(/i);
     assert.doesNotMatch(html, /(src|href|action)=["']?(https?:)?\/\//i);
   }
+  assert.doesNotMatch(river, /https?:|\/\/[a-z0-9-]+\.|wss?:/i);
+  // The script never sends anything and never takes over the form.
+  assert.doesNotMatch(
+    river,
+    /\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|EventSource|import\(|\.submit\(|preventDefault|innerHTML|\beval\b|new Function/,
+  );
+});
+
+test("motion is an enhancement: reduced motion stops it, and the river stays cheap", () => {
+  const block = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n {6}\}/.exec(index);
+  assert.ok(block, "reduced-motion block in the page CSS");
+  for (const sel of [".mark span", ".slogan span", ".join", "footer", ".hero"]) {
+    assert.ok(block[1].includes(sel), `reduced motion covers ${sel}`);
+  }
+  assert.match(block[1], /animation: none;/);
+  assert.match(river, /matchMedia\("\(prefers-reduced-motion: reduce\)"\)/);
+  assert.match(river, /aria-hidden", "true"/);
+  assert.match(river, /visibilitychange/);
+  assert.match(river, /Math\.min\(window\.devicePixelRatio \|\| 1, MAX_DPR\)/);
+  assert.match(river, /const MAX_DPR = 2;/);
+  assert.match(river, /^\(function \(\) \{\n {2}"use strict";/m);
 });
 
 test("phone, accessibility and preview basics are present", () => {
@@ -60,7 +94,7 @@ test("phone, accessibility and preview basics are present", () => {
   }
   assert.match(index, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(index, /property="og:title"/);
-  assert.match(index, /rel="icon" href="favicon.svg"/);
+  assert.match(index, /rel="icon" href="\/favicon.svg"/);
 });
 
 test("the form posts to the waitlist service without a script", () => {
@@ -76,12 +110,14 @@ test("the form posts to the waitlist service without a script", () => {
 
 test("every redirect target of the service has a message on the page", async () => {
   // Kept in step with apps/waitlist: JOINED and errorLocation(code).
-  assert.match(index, /id="joined"[^>]*>You’re on the list\./);
+  assert.match(index, /id="joined"[^>]*>\s*You’re on the list\./);
   for (const code of ["email", "consent", "rate", "invalid", "server"]) {
     assert.match(index, new RegExp(`id="error-${code}" class="note err" role="alert"`), code);
   }
   assert.match(index, /\.note:target \{\s*display: block;/);
-  assert.match(index, /#joined:target ~ form \{\s*display: none;/);
+  // Without script a sign-up hides the form, as before; river.js shows the done state instead.
+  assert.match(index, /html:not\(\.js\) \.join:has\(#joined:target\) form \{\s*display: none;/);
+  assert.match(river, /get\("joined"\) === "1"/);
 });
 
 test("the privacy notice says what is kept, why, where, how long and how to delete it", () => {
@@ -110,7 +146,12 @@ test("the copy follows the project's wording rules", () => {
     assert.doesNotMatch(html, /\b(earn|earns|earning|yield|yields|interest)\b/i);
     assert.doesNotMatch(html, /SDF|Stellar Development Foundation|powered by|partner|official/i);
   }
-  assert.match(index, /<p class="slogan">Authorize now, capture later, in USDC\.<\/p>/);
+  const slogan = /<p class="slogan">([\s\S]*?)<\/p>/.exec(index);
+  assert.equal(slogan && textOf(slogan[1]).trim(), "Authorize now, capture later, in USDC.");
+  // Brand: solid wordmark with an amber dot, no gradient text.
+  assert.match(index, /<h1 class="mark" aria-label="Arrha">/);
+  assert.match(index, /<span class="dot" aria-hidden="true">\.<\/span>/);
+  assert.doesNotMatch(index + privacy, /background-clip: text/);
   assert.doesNotMatch(textOf(index), /coming soon|Authorize, capture, release/i);
 });
 

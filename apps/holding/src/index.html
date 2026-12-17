@@ -8,7 +8,7 @@
       name="description"
       content="Arrha brings card-style holds to stablecoin payments. Authorize now, capture later, in USDC. Built on Stellar."
     />
-    <meta name="theme-color" content="#07060d" />
+    <meta name="theme-color" content="#050b12" />
     <meta name="color-scheme" content="dark" />
     <meta name="robots" content="index, follow" />
     <meta property="og:type" content="website" />
@@ -16,19 +16,27 @@
     <meta property="og:title" content="Arrha" />
     <meta property="og:description" content="Authorize now, capture later, in USDC." />
     <meta name="twitter:card" content="summary" />
-    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- The page works without it: river.js only adds the animated river and form feedback. -->
+    <script src="/river.js" defer></script>
     <style>
       :root {
-        --bg: #07060d;
-        --text: #f4f2fb;
-        --muted: #c3bfd6;
-        --faint: #938ead;
-        --violet: #8b5cf6;
-        --violet-soft: #c4b5fd;
-        --cyan: #22d3ee;
-        --cyan-soft: #a5f3fc;
+        --bg: #050b12;
+        --surface: #0b1621;
+        --line: #1d2a38;
+        --line-strong: #2c3e52;
+        --text: #e6edf2;
+        --muted: #93a3b3;
+        --accent: #f2a541;
+        --on-accent: #1a1105;
+        --success: #4fb3a9;
+        --error: #f3a39a;
+        --sans:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial,
+          sans-serif;
         --mono:
           ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+        --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
       }
       *,
       *::before,
@@ -41,7 +49,6 @@
         margin: 0;
       }
       body {
-        position: relative;
         min-height: 100vh;
         min-height: 100dvh;
         display: grid;
@@ -49,149 +56,283 @@
         overflow-x: hidden;
         background: var(--bg);
         color: var(--text);
-        font-family:
-          -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial,
-          sans-serif;
+        font-family: var(--sans);
         -webkit-font-smoothing: antialiased;
         text-rendering: optimizeLegibility;
         padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
           env(safe-area-inset-left);
       }
-      /* Aurora: a violet and a teal glow, offset, drifting slowly. */
-      body::before {
-        content: "";
-        position: fixed;
-        inset: -10%;
-        pointer-events: none;
-        background:
-          radial-gradient(38% 32% at 38% 40%, rgba(139, 92, 246, 0.2), transparent 70%),
-          radial-gradient(34% 30% at 64% 58%, rgba(34, 211, 238, 0.13), transparent 70%);
-        filter: blur(12px);
-        animation: drift 18s ease-in-out infinite alternate;
-      }
-      /* A faint grid that fades out from the centre. */
-      body::after {
-        content: "";
+      /* The night river, drawn by river.js; purely decorative. */
+      .river {
         position: fixed;
         inset: 0;
+        z-index: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
         pointer-events: none;
-        background-image:
-          linear-gradient(rgba(196, 181, 253, 0.06) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(196, 181, 253, 0.06) 1px, transparent 1px);
-        background-size: 44px 44px;
-        background-position: center;
-        -webkit-mask-image: radial-gradient(ellipse 55% 50% at 50% 48%, #000 20%, transparent 75%);
-        mask-image: radial-gradient(ellipse 55% 50% at 50% 48%, #000 20%, transparent 75%);
-      }
-      @keyframes drift {
-        to {
-          transform: translate3d(2%, -2%, 0) scale(1.05);
-        }
       }
       main,
       footer {
         position: relative;
         z-index: 1;
       }
-      main {
+      .hero {
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: clamp(0.9rem, min(2.6vw, 3.2vh), 1.5rem);
-        padding: 1.5rem;
+        padding: 1.5rem 1.25rem;
         text-align: center;
+        transform: translate3d(var(--px, 0), var(--py, 0), 0);
       }
-      h1 {
+
+      /* Intro: letters slide in from blurred to sharp, the amber dot pops in last, the slogan
+         rises word by word, then the form and the footer. */
+      .mark {
+        display: flex;
         margin: 0;
-        font-size: clamp(3.5rem, min(17vw, 24vh), 10rem);
+        font-size: clamp(4.5rem, min(13vw, 20vh), 9.25rem);
         font-weight: 800;
         line-height: 1;
-        letter-spacing: -0.03em;
-        padding-bottom: 0.06em;
-        background: linear-gradient(100deg, var(--violet) 10%, #6d8ff8 50%, var(--cyan) 90%);
-        -webkit-background-clip: text;
-        background-clip: text;
-        color: transparent;
+        letter-spacing: -0.045em;
+      }
+      .mark span {
+        display: inline-block;
+        opacity: 0;
+        transform: translateX(-28px);
+        filter: blur(8px);
+        animation: letter-in 0.9s var(--ease) forwards;
+      }
+      .mark span:nth-child(2) {
+        animation-delay: 0.24s;
+      }
+      .mark span:nth-child(3) {
+        animation-delay: 0.33s;
+      }
+      .mark span:nth-child(4) {
+        animation-delay: 0.42s;
+      }
+      .mark span:nth-child(5) {
+        animation-delay: 0.51s;
+      }
+      .mark span:first-child {
+        animation-delay: 0.15s;
+      }
+      .mark .dot {
+        color: var(--accent);
+        transform: translateX(-28px) scale(0.2);
+        text-shadow: 0 0 28px rgba(242, 165, 65, 0.45);
+        animation: dot-in 0.7s var(--ease) 0.69s forwards;
+      }
+      @keyframes letter-in {
+        to {
+          opacity: 1;
+          transform: none;
+          filter: none;
+        }
+      }
+      @keyframes dot-in {
+        60% {
+          opacity: 1;
+          transform: scale(1.35);
+          filter: none;
+        }
+        to {
+          opacity: 1;
+          transform: none;
+          filter: none;
+        }
+      }
+      @keyframes rise {
+        to {
+          opacity: 1;
+          transform: none;
+        }
       }
       .slogan {
-        margin: 0;
-        font-size: clamp(1.05rem, 2.6vw, 1.35rem);
+        margin: 1.1rem 0 0;
+        font-size: clamp(1rem, 2vw, 1.3rem);
         line-height: 1.45;
         color: var(--muted);
       }
-      /* Early-access form: one line with a thin gradient border, an arrow, and the consent box. */
-      .signup {
-        width: min(100%, 26rem);
-        margin-top: 0.8rem;
+      .slogan span {
+        display: inline-block;
+        opacity: 0;
+        transform: translateY(10px);
+        animation: rise 0.8s ease-out forwards;
       }
-      .row {
+      .slogan span:nth-child(1) {
+        animation-delay: 1.05s;
+      }
+      .slogan span:nth-child(2) {
+        animation-delay: 1.16s;
+      }
+      .slogan span:nth-child(3) {
+        animation-delay: 1.27s;
+      }
+      .slogan .key {
+        color: var(--text);
+      }
+      .join {
+        width: min(27.5rem, 100%);
+        margin-top: 2.1rem;
+        opacity: 0;
+        transform: translateY(14px);
+        animation: rise 0.9s ease-out 1.9s forwards;
+      }
+
+      /* The email field: floating label, amber focus glow, arrow that lights up when valid. */
+      .field {
+        position: relative;
         display: flex;
-        padding: 0.3rem;
-        border: 1px solid transparent;
-        border-radius: 999px;
-        background:
-          linear-gradient(rgba(14, 12, 24, 0.92), rgba(14, 12, 24, 0.92)) padding-box,
-          linear-gradient(90deg, rgba(139, 92, 246, 0.55), rgba(34, 211, 238, 0.45)) border-box;
+        align-items: center;
+        padding: 6px;
+        border: 1px solid var(--line-strong);
+        border-radius: 14px;
+        background: rgba(5, 11, 18, 0.55);
+        transition:
+          border-color 0.3s,
+          box-shadow 0.3s,
+          background-color 0.3s;
       }
-      .row:focus-within {
-        background:
-          linear-gradient(rgba(14, 12, 24, 0.92), rgba(14, 12, 24, 0.92)) padding-box,
-          linear-gradient(90deg, var(--violet), var(--cyan)) border-box;
+      .field:focus-within {
+        border-color: var(--accent);
+        box-shadow:
+          0 0 0 4px rgba(242, 165, 65, 0.12),
+          0 10px 40px -10px rgba(242, 165, 65, 0.25);
+        background: rgba(11, 22, 33, 0.7);
       }
-      .row input {
+      .field input {
         flex: 1;
         min-width: 0;
-        padding: 0.55rem 0.9rem;
+        padding: 18px 10px 6px;
         border: 0;
+        outline: 0;
         background: transparent;
         color: var(--text);
-        font: inherit;
-        font-size: 1rem;
-        outline: none;
+        font: 1rem var(--mono);
+        caret-color: var(--accent);
       }
-      .row input::placeholder {
-        color: var(--faint);
+      .field label {
+        position: absolute;
+        top: 50%;
+        left: 16px;
+        transform: translateY(-50%);
+        color: var(--muted);
+        font-size: 0.95rem;
+        pointer-events: none;
+        transition: all 0.25s ease;
       }
-      .row button {
+      .field input:focus + label,
+      .field input:not(:placeholder-shown) + label {
+        top: 13px;
+        font-size: 0.7rem;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+      .field button {
+        position: relative;
         flex: none;
-        width: 2.6rem;
-        height: 2.6rem;
+        width: 48px;
+        height: 48px;
+        overflow: hidden;
         border: 0;
-        border-radius: 50%;
-        background: linear-gradient(135deg, var(--violet), var(--cyan));
-        color: #07060d;
-        font: inherit;
-        font-size: 1.25rem;
-        font-weight: 700;
+        border-radius: 10px;
+        background: var(--line);
+        color: var(--muted);
+        font: 700 1.25rem var(--sans);
         cursor: pointer;
+        transition:
+          background-color 0.3s,
+          color 0.3s,
+          transform 0.2s;
       }
-      .row button:focus-visible,
+      .field button span {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        transition:
+          transform 0.35s,
+          opacity 0.35s;
+      }
+      .field button .check {
+        transform: translateY(100%);
+        opacity: 0;
+      }
+      .field.valid button {
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+      .field.valid button:hover {
+        transform: translateX(2px);
+      }
+      .field.done {
+        border-color: var(--success);
+        box-shadow: 0 0 0 4px rgba(79, 179, 169, 0.12);
+      }
+      .field.done button {
+        background: var(--success);
+        color: #03201d;
+      }
+      .field.done button .arrow {
+        transform: translateX(120%);
+        opacity: 0;
+      }
+      .field.done button .check {
+        transform: none;
+        opacity: 1;
+      }
+      .field button:focus-visible,
       .consent input:focus-visible,
       a:focus-visible {
-        outline: 2px solid var(--cyan-soft);
+        outline: 2px solid var(--accent);
         outline-offset: 3px;
       }
+
       .consent {
-        display: inline-flex;
+        display: flex;
+        justify-content: center;
         align-items: center;
         gap: 0.55rem;
-        margin-top: 0.85rem;
-        font-family: var(--mono);
-        font-size: 0.78rem;
+        margin-top: 0.8rem;
+        font: 0.78rem var(--mono);
         color: var(--muted);
         cursor: pointer;
       }
       .consent input {
-        width: 1rem;
-        height: 1rem;
+        appearance: none;
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 16px;
+        height: 16px;
         margin: 0;
-        accent-color: var(--violet);
+        border: 1px solid var(--line-strong);
+        border-radius: 4px;
+        background: transparent;
+        cursor: pointer;
+        transition:
+          background-color 0.2s,
+          border-color 0.2s;
+      }
+      .consent input:checked {
+        border-color: var(--accent);
+        background: var(--accent);
+      }
+      .consent input:checked::after {
+        content: "✓";
+        color: var(--on-accent);
+        font-size: 11px;
+        line-height: 1;
       }
       a {
-        color: var(--violet-soft);
+        color: var(--text);
         text-underline-offset: 2px;
       }
+
       /* Bots fill every field; people never see this one. */
       .hp {
         position: absolute;
@@ -200,56 +341,108 @@
         height: 1px;
         overflow: hidden;
       }
-      .sr-only {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-      }
-      /* The service redirects to /?joined=1#joined or /?error=<code>#error-<code>; no script. */
+
+      /* The service redirects to /?joined=1#joined or /?error=<code>#error-<code>; the target
+         message shows with or without script. */
       .note {
         display: none;
-        margin: 0 0 0.9rem;
-        font-size: 0.95rem;
-        line-height: 1.4;
+        margin: 0.9rem 0 0;
+        font: 0.85rem/1.45 var(--mono);
         outline: none;
+        animation: rise 0.6s ease-out both;
       }
       .note:target {
         display: block;
       }
       .note.ok {
-        color: var(--cyan-soft);
-        font-size: 1.1rem;
-        font-weight: 600;
+        color: var(--success);
       }
       .note.err {
-        color: #fda4af;
+        color: var(--error);
       }
-      #joined:target ~ form {
+      /* Without script a sign-up hides the form; with it the field shows its success state. */
+      html:not(.js) .join:has(#joined:target) form {
         display: none;
       }
+
       footer {
         padding: 1rem 1.5rem 1.25rem;
         text-align: center;
-        font-family: var(--mono);
-        font-size: 0.72rem;
-        color: var(--faint);
+        font: 0.7rem var(--mono);
+        color: var(--muted);
+        opacity: 0;
+        animation: rise 1s ease-out 2.4s forwards;
       }
+
       @media (prefers-reduced-motion: reduce) {
-        body::before {
+        .mark span,
+        .mark .dot,
+        .slogan span,
+        .join,
+        .note,
+        footer {
           animation: none;
+          opacity: 1;
+          transform: none;
+          filter: none;
+        }
+        .hero {
+          transform: none;
+        }
+        .field,
+        .field label,
+        .field button,
+        .field button span,
+        .consent input {
+          transition: none;
         }
       }
     </style>
   </head>
   <body>
-    <main>
-      <h1>Arrha</h1>
-      <p class="slogan">Authorize now, capture later, in USDC.</p>
-      <div class="signup">
-        <p id="joined" class="note ok" role="status" tabindex="-1">You’re on the list.</p>
+    <main class="hero">
+      <h1 class="mark" aria-label="Arrha">
+        <span aria-hidden="true">A</span><span aria-hidden="true">r</span
+        ><span aria-hidden="true">r</span><span aria-hidden="true">h</span
+        ><span aria-hidden="true">a</span><span class="dot" aria-hidden="true">.</span>
+      </h1>
+      <p class="slogan">
+        <span class="key">Authorize now,</span> <span class="key">capture later,</span>
+        <span>in USDC.</span>
+      </p>
+      <div class="join">
+        <form method="post" action="/api/waitlist">
+          <div class="field">
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              maxlength="254"
+              autocomplete="email"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder=" "
+            />
+            <label for="email">Email for early access</label>
+            <button type="submit" aria-label="Join the early-access list">
+              <span class="arrow" aria-hidden="true">→</span>
+              <span class="check" aria-hidden="true">✓</span>
+            </button>
+          </div>
+          <label class="consent">
+            <input type="checkbox" name="consent" value="yes" required />
+            <span>I agree to the <a href="/privacy/">privacy notice</a></span>
+          </label>
+          <div class="hp" aria-hidden="true">
+            <label
+              >Leave this field empty <input name="website" tabindex="-1" autocomplete="off"
+            /></label>
+          </div>
+        </form>
+        <p id="joined" class="note ok" role="status" tabindex="-1">
+          You’re on the list. We’ll write once, when the testnet demo opens.
+        </p>
         <p id="error-email" class="note err" role="alert" tabindex="-1">
           That email address doesn’t look right. Please check it and try again.
         </p>
@@ -265,34 +458,6 @@
         <p id="error-server" class="note err" role="alert" tabindex="-1">
           Something went wrong on our side. Please try again later.
         </p>
-        <form method="post" action="/api/waitlist">
-          <div class="row">
-            <label class="sr-only" for="email">Email address</label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              required
-              maxlength="254"
-              autocomplete="email"
-              autocapitalize="off"
-              spellcheck="false"
-              placeholder="Email for early access"
-            />
-            <button type="submit" aria-label="Join the early-access list">
-              <span aria-hidden="true">→</span>
-            </button>
-          </div>
-          <label class="consent">
-            <input type="checkbox" name="consent" value="yes" required />
-            <span>I agree to the <a href="/privacy/">privacy notice</a></span>
-          </label>
-          <div class="hp" aria-hidden="true">
-            <label
-              >Leave this field empty <input name="website" tabindex="-1" autocomplete="off"
-            /></label>
-          </div>
-        </form>
       </div>
     </main>
     <footer>© 2026 Arrha · Built on Stellar · <a href="/privacy/">Privacy</a></footer>
