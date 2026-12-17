@@ -32,6 +32,7 @@ import {
   type ListHoldsFilter,
   type MerchantSigner,
   type PayerSigner,
+  type TransferRecord,
   type TxResult,
 } from "./types.ts";
 
@@ -53,11 +54,19 @@ interface State {
   nextRuleId: Record<string, number>;
   /** Holds whose rule the payer removed: gone from the payer's list, kept for the merchant. */
   removed: Record<string, true>;
+  /** Payer sends per `${account}|${token}`, oldest first. */
+  transfers: Record<string, TransferRecord[]>;
 }
 
 type Clock = () => Date;
 
-const emptyState = (): State => ({ holds: {}, spent: {}, nextRuleId: {}, removed: {} });
+const emptyState = (): State => ({
+  holds: {},
+  spent: {},
+  nextRuleId: {},
+  removed: {},
+  transfers: {},
+});
 
 export class MockHoldBackend implements HoldBackend {
   readonly kind = "mock" as const;
@@ -249,8 +258,17 @@ export class MockHoldBackend implements HoldBackend {
     }
     // MOCK: the real backend calls payer.signSpend(token, to, amount).
     this.addSpent(payer.address, token, amount);
+    const txHash = `mock-${newId()}`;
+    const k = spentKey(payer.address, token);
+    (this.state.transfers[k] ??= []).push({ to, amount, at: this.now().toISOString(), txHash });
     this.commit();
-    return { txHash: `mock-${newId()}` };
+    return { txHash };
+  }
+
+  async listTransfers(account: string, token: string): Promise<TransferRecord[]> {
+    return [...(this.state.transfers[spentKey(account, token)] ?? [])]
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .map((t) => ({ ...t }));
   }
 
   async removeClosedHold(holdId: string, payer: PayerSigner): Promise<TxResult> {

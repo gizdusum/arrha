@@ -117,6 +117,15 @@ export interface HoldRuleParams {
   name: string;
 }
 
+/** One of the payer's own sends (never a merchant capture), as the chain shows it. */
+export interface TransferRecord {
+  to: string;
+  amount: Amount;
+  /** ISO time the ledger closed. */
+  at: string;
+  txHash: string;
+}
+
 export interface TxResult {
   txHash: string;
 }
@@ -271,6 +280,13 @@ export interface HoldBackend {
    * the account's hold limit. Refuses an active hold; the policy refuses it on chain too.
    */
   removeClosedHold(holdId: string, payer: PayerSigner): Promise<TxResult>;
+  /**
+   * The payer's own sends of `token`, newest first, read from the chain so another device sees
+   * them too: `transfer` events from the account, minus the ones a merchant capture made (those
+   * carry a `hold_captured` event in the same transaction). RPC keeps about 7 days of events.
+   * Rejects when the chain cannot be read; it never resolves to an empty list instead.
+   */
+  listTransfers(account: string, token: string): Promise<TransferRecord[]>;
 
   /** Notifies when any hold changes (other tab, other persona). Returns unsubscribe. */
   subscribe(listener: () => void): () => void;

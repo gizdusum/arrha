@@ -132,6 +132,10 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   await guest.getByRole("button", { name: "Send", exact: true }).click();
   const sent = guest.getByTestId("receipt").filter({ hasText: "Sent 1.00 USDC" });
   await expect(sent).toBeVisible(CHAIN_STEP);
+  // The send is read back from the chain's transfer events into the history (W-10).
+  const sendRow = guest.getByTestId("history-send");
+  await expect(sendRow).toContainText("−1.00", CHAIN_STEP);
+  await expect(sendRow.getByTestId("tx-link")).toBeVisible();
   note("send tx", await sent.getByTestId("tx-link").getAttribute("href"));
 
   // --- Merchant: sees the hold, verified on chain.
@@ -194,6 +198,10 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   try {
     const second = await openOnSecondDevice(other, auth, wallet ?? "");
     expect(await balances(second)).toEqual({ available: "44.00", held: "0.00", total: "44.00" });
+    // Its sends come from the chain, not this browser's storage: the second device lists the
+    // 1.00 send and not the merchant's capture.
+    await expect(second.getByTestId("history-send")).toHaveCount(1, CHAIN_STEP);
+    await expect(second.getByTestId("history-send")).toContainText("−1.00");
   } finally {
     await other.close();
   }

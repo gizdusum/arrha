@@ -11,6 +11,7 @@
  * | getBalances       | `token.balance` and `policy.held_total`                                    |
  * | listHolds         | `policy.get_holds` (payer), `hold_created` events + `get_hold` (merchant)  |
  * | removeClosedHold  | payer passkey: `account.remove_context_rule(rule_id)` of a closed hold     |
+ * | listTransfers     | token `transfer` events from the account, minus `hold_captured` txs        |
  *
  * The relay (`/api/relay`) pays every fee. Modules:
  * - `payer-ops.ts` approve (at most once per request) and spend, `merchant-ops.ts` verify,
@@ -35,6 +36,7 @@ import {
   type ListHoldsFilter,
   type MerchantSigner,
   type PayerSigner,
+  type TransferRecord,
   type TxResult,
 } from "../types.ts";
 import type { BackendDeps } from "./backend-deps.ts";
@@ -45,7 +47,7 @@ import { LocalStore, type StoredRequest } from "./local-store.ts";
 import { type HoldTarget, type MerchantEvent, MerchantOps } from "./merchant-ops.ts";
 import { scanMerchantHolds } from "./merchant-scan.ts";
 import { PayerOps } from "./payer-ops.ts";
-import type { ChainHold } from "./reader.ts";
+import type { ChainHold, OutgoingTransferEvent } from "./reader.ts";
 import {
   chainRecord,
   holdIsOver,
@@ -65,6 +67,16 @@ import {
 export type { BackendDeps, BackendReads } from "./backend-deps.ts";
 export type { KeyValueStore } from "./local-store.ts";
 
+/** How far back the first read of a wallet's sends looks: about 7 days, RPC's event window. */
+export const TRANSFER_LOOKBACK_LEDGERS = 120_960;
+
+/** What has been read of one wallet's sends; later reads start where this one stopped. */
+interface TransferScan {
+  fromLedger: number;
+  transfers: OutgoingTransferEvent[];
+  captureTxs: Set<string>;
+}
+
 export class SmartAccountHoldBackend implements HoldBackend {
   readonly kind = "smart-account" as const;
   readonly isMock = false;
@@ -76,6 +88,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
   private readonly payer: PayerOps;
   private readonly merchant: MerchantOps;
   private readonly listeners = new Set<() => void>();
+  private readonly transferScans = new Map<string, TransferScan>();
 
   constructor(deps: BackendDeps) {
     this.d = deps;
@@ -215,6 +228,35 @@ export class SmartAccountHoldBackend implements HoldBackend {
     const res = await this.payer.removeClosedRule(payer, where.ruleId);
     this.emit();
     return res;
+  }
+
+  async listTransfers(account: string, token: string): Promise<TransferRecord[]> {
+    if (token !== this.token) throw new HoldError("BAD_STATE", "Unknown token");
+    let scan = this.transferScans.get(account);
+    if (!scan) {
+      const { latest } = await this.session.clock();
+      scan = {
+        fromLedger: Math.max(1, latest - TRANSFER_LOOKBACK_LEDGERS),
+        transfers: [],
+        captureTxs: new Set(),
+      };
+    }
+    // A failed read throws before anything is kept, so the next call reads the same range again.
+    const res = await this.d.reads.outgoingTransfers(account, scan.fromLedger);
+    const seen = new Set(scan.transfers.map((t) => `${t.txHash}|${t.to}|${String(t.amount)}`));
+    const next: TransferScan = {
+      fromLedger: Math.max(scan.fromLedger, res.latestLedger),
+      transfers: [
+        ...scan.transfers,
+        ...res.transfers.filter((t) => !seen.has(`${t.txHash}|${t.to}|${String(t.amount)}`)),
+      ],
+      captureTxs: new Set([...scan.captureTxs, ...res.captureTxs]),
+    };
+    this.transferScans.set(account, next);
+    return next.transfers
+      .filter((t) => !next.captureTxs.has(t.txHash))
+      .map((t) => ({ to: t.to, amount: t.amount, at: t.at, txHash: t.txHash }))
+      .sort((a, b) => b.at.localeCompare(a.at));
   }
 
   getBalances(account: string, token: string): Promise<Balances> {

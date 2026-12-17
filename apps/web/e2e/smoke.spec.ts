@@ -76,6 +76,13 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await guest.getByRole("button", { name: "Send", exact: true }).click();
   await expect(guest.getByTestId("receipt").filter({ hasText: "Sent 100.00 USDC" })).toBeVisible();
   await expect(guest.getByTestId("balances")).toContainText("400.00"); // total
+  // The send is in the history as a signed row (W-10), and the figures say how fresh they are.
+  await expect(guest.getByTestId("history-send")).toHaveCount(1);
+  await expect(guest.getByTestId("history-send")).toContainText("−100.00");
+  await expect(guest.getByTestId("balances-updated")).toHaveText(/^Updated (just now|\d+ s ago)$/);
+
+  // The guest tab goes to the background: nothing is read while it is hidden (C-06).
+  await setHidden(guest, true);
 
   // Merchant captures 150 and releases the rest.
   await page.reload();
@@ -93,10 +100,16 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await expect(closed.getByTestId("receipt")).toContainText("Captured 150.00 USDC.");
   await expect(closed.getByTestId("receipt")).toContainText("50.00 released to the guest.");
 
+  await guest.waitForTimeout(1_000);
+  await expect(guest.getByTestId("balances")).toContainText("400.00"); // not read while hidden
+  await setHidden(guest, false);
+  await expect(guest.getByTestId("balances")).toContainText("250.00"); // read on return
   await guest.reload();
   await expect(guest.getByTestId("balances")).toContainText("250.00"); // total and available
   await expect(guest.getByText(/released the rest/)).toBeVisible();
   await expect(guest.getByText("−150.00", { exact: true })).toBeVisible();
+  // A capture is the merchant's, not a send by the guest.
+  await expect(guest.getByTestId("history-send")).toHaveCount(1);
 });
 
 /** Merchant creates a hold request; the guest opens its link with a fresh demo wallet. */
@@ -294,3 +307,15 @@ test("merchant desk: release asks first, Back moves nothing", async ({ page, con
     "Released 120.00 USDC to the guest.",
   );
 });
+
+/** Pretends the tab went to the background (or came back) and tells the page. */
+async function setHidden(page: Page, hidden: boolean) {
+  await page.evaluate((h) => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => (h ? "hidden" : "visible"),
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+}

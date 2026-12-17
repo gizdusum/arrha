@@ -6,7 +6,12 @@
  * error text. Never "earn", "yield" or "interest". No em dash.
  */
 import { formatUsdc } from "../../lib/arrha/amount.ts";
-import { HoldError, type Amount, type HoldRecord } from "../../lib/arrha/types.ts";
+import {
+  HoldError,
+  type Amount,
+  type HoldRecord,
+  type TransferRecord,
+} from "../../lib/arrha/types.ts";
 
 /** "21 Dec, 10:00": the same format as `formatDate` in the UI kit. */
 export function when(iso: string): string {
@@ -196,7 +201,18 @@ export interface HistoryRow {
 }
 
 /** The guest's history from hold events, newest first. */
-export function historyRows(holds: readonly HoldRecord[]): HistoryRow[] {
+export function historyRows(
+  holds: readonly HoldRecord[],
+  transfers: readonly TransferRecord[] = [],
+): HistoryRow[] {
+  const sends = transfers.map((t): HistoryRow => ({
+    id: `send-${t.txHash}-${t.to}`,
+    at: t.at,
+    text: `You sent to ${shortAddress(t.to)}`,
+    amount: `−${formatUsdc(t.amount)}`,
+    tone: "out",
+    txHash: t.txHash.startsWith("mock-") ? null : t.txHash,
+  }));
   return holds
     .flatMap((h) =>
       h.events
@@ -252,5 +268,43 @@ export function historyRows(holds: readonly HoldRecord[]): HistoryRow[] {
           }
         }),
     )
+    .concat(sends)
     .sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/**
+ * How fresh the figures are (C-06): "Updated just now", "Updated 8 s ago", "Updated 3 min ago",
+ * then the clock time.
+ */
+export function updatedAgo(updatedAt: number, now: number): string {
+  const s = Math.max(0, Math.floor((now - updatedAt) / 1000));
+  if (s < 5) return "Updated just now";
+  if (s < 60) return `Updated ${String(s)} s ago`;
+  if (s < 3600) return `Updated ${String(Math.floor(s / 60))} min ago`;
+  return `Updated at ${new Date(updatedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+/** What the history says about the sends read (W-10); null when there is nothing to say. */
+export function sendsNote(
+  transfers: { value: readonly TransferRecord[] | null; error: string | null; loaded: boolean },
+  onChain: boolean,
+): { text: string; problem: boolean } | null {
+  if (transfers.value === null) {
+    if (transfers.error) {
+      return {
+        text: "Couldn't load your sends from the test network, so they are missing here. Arrha tries again every 15 s.",
+        problem: true,
+      };
+    }
+    return { text: "Loading your sends…", problem: false };
+  }
+  if (transfers.error) {
+    return {
+      text: "Couldn't refresh your sends; the newest ones may be missing. Arrha tries again every 15 s.",
+      problem: true,
+    };
+  }
+  return onChain
+    ? { text: "Sends from the last 7 days, read from the test network.", problem: false }
+    : null;
 }

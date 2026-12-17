@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { ChainCallError } from "@arrha/sdk";
 import type { ExpectedCall, HoldRuleParams, MerchantSigner, PayerSigner } from "../types.ts";
 import { ChainError } from "./errors.ts";
-import type { ChainHold } from "./reader.ts";
+import type { ChainHold, OutgoingTransferEvent } from "./reader.ts";
 import {
   type BackendDeps,
   type KeyValueStore,
@@ -48,6 +48,12 @@ class FakeChain {
   pendingRemoval: { lands: boolean } | null = null;
   /** `get_hold` answers None for these rule ids, like a lagging RPC node. */
   hideHolds = new Set<number>();
+  /** Token transfers from the account, and the transactions that were captures. */
+  transferEvents: OutgoingTransferEvent[] = [];
+  captureTxs: string[] = [];
+  /** `outgoingTransfers` fails, like an RPC that does not answer. */
+  transfersDown = false;
+  transferReads: number[] = [];
 
   held(): bigint {
     let t = 0n;
@@ -78,6 +84,15 @@ class FakeChain {
         },
         contextRule: (_a, id) => Promise.resolve({ name: this.ruleNames.get(id) ?? "unknown" }),
         holdCreatedEvents: () => Promise.resolve({ events: [], latestLedger: this.ledger }),
+        outgoingTransfers: (_a, start) => {
+          this.transferReads.push(start);
+          if (this.transfersDown) return Promise.reject(new Error("fetch failed"));
+          return Promise.resolve({
+            transfers: this.transferEvents.filter((t) => t.ledger >= start),
+            captureTxs: [...this.captureTxs],
+            latestLedger: this.ledger,
+          });
+        },
       },
       verifier: {
         verifyHold: (i) => {
@@ -930,4 +945,43 @@ test("a removal that failed on chain is sent again", async () => {
   assert.equal(res.txHash, "remove-1-2");
   assert.equal(calls.length, 2);
   assert.equal(chain.holds.size, 0);
+});
+
+test("listTransfers shows the payer's own sends, not captures, and reads on from the last ledger", async () => {
+  const chain = new FakeChain();
+  const backend = new SmartAccountHoldBackend(chain.deps());
+  const ev = (txHash: string, to: string, amount: bigint, ledger: number) => ({
+    txHash,
+    to,
+    amount,
+    ledger,
+    at: new Date(NOW.getTime() + ledger * 1000).toISOString(),
+  });
+  chain.transferEvents = [ev("aa", OTHER, 3n * USDC, 990), ev("cc", MERCHANT, 5n * USDC, 995)];
+  chain.captureTxs = ["cc"];
+  const first = await backend.listTransfers(PAYER, TOKEN);
+  assert.deepEqual(
+    first.map((t) => [t.txHash, t.to, t.amount]),
+    [["aa", OTHER, 3n * USDC]],
+  );
+  assert.equal(chain.transferReads[0], Math.max(1, 1000 - 120_960));
+
+  chain.ledger = 1010;
+  chain.transferEvents.push(ev("bb", OTHER, 1n * USDC, 1005));
+  const second = await backend.listTransfers(PAYER, TOKEN);
+  assert.deepEqual(
+    second.map((t) => t.txHash),
+    ["bb", "aa"],
+  );
+  assert.equal(chain.transferReads[1], 1000);
+});
+
+test("listTransfers rejects when the chain cannot be read, then reads the same range again", async () => {
+  const chain = new FakeChain();
+  const backend = new SmartAccountHoldBackend(chain.deps());
+  chain.transfersDown = true;
+  await assert.rejects(backend.listTransfers(PAYER, TOKEN), /fetch failed/);
+  chain.transfersDown = false;
+  assert.deepEqual(await backend.listTransfers(PAYER, TOKEN), []);
+  assert.equal(chain.transferReads[0], chain.transferReads[1]);
 });

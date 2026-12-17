@@ -17,13 +17,14 @@ import {
 } from "@/components/ui";
 import { requireBackend } from "@/components/use-action";
 import { HOLD_TOKEN, MAX_HOLDS_PER_ACCOUNT, formatUsdc, type HoldRecord } from "@/lib/arrha";
-import { useBalances, useHoldBackend, useHolds } from "@/lib/arrha/react";
+import { useHoldBackend, useHolds, usePayerSnapshot, useTransfers } from "@/lib/arrha/react";
 import { config } from "@/lib/arrha/config";
 import { useWallet, type WalletSession } from "@/lib/passkey/use-wallet";
 import { RequestTerms, SheetActions } from "./approval-sheet";
 import { CLOSED, ClosedHolds } from "./closed-holds";
 import { SendPanel } from "./send-panel";
 import { useChainAction } from "./use-chain-action";
+import { Freshness } from "./freshness";
 import { WalletHistory } from "./wallet-history";
 import { cannotCreateText, when } from "./wallet-copy";
 
@@ -190,11 +191,14 @@ function SignedIn({
   const backend = useHoldBackend();
   const mock = backend?.isMock ?? false;
   const chainSigner: ChainSigner = session.mode === "passkey" && !mock ? "passkey" : "mock";
-  const { value: balances, error: balancesError } = useBalances(session.address, HOLD_TOKEN);
+  // One read for holds and balances, so the bar and the lists always agree (C-06).
+  const snapshot = usePayerSnapshot(session.address, HOLD_TOKEN);
+  const balances = snapshot.value?.balances ?? null;
+  const mine = snapshot.value?.holds ?? [];
+  const transfers = useTransfers(session.address, HOLD_TOKEN);
   // MOCK convenience: the mock shows every open request in this browser. A
   // real backend shows only the request the guest's link points to.
   const requests = useHolds({ status: ["requested"] });
-  const mine = useHolds({ payer: session.address });
   const [picked, setPicked] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ReceiptProps | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -266,11 +270,7 @@ function SignedIn({
             <p className="muted small">Loading balances…</p>
           )}
         </div>
-        {balancesError && (
-          <p className="error" role="alert">
-            Could not refresh balances ({balancesError}). The figures above may be out of date.
-          </p>
-        )}
+        <Freshness updatedAt={snapshot.updatedAt} failed={snapshot.error !== null} />
         {session.mode === "passkey" && (
           <div className="hold-actions">
             <button
@@ -368,7 +368,7 @@ function SignedIn({
         active={active}
       />
 
-      <WalletHistory holds={mine} mock={mock} />
+      <WalletHistory holds={mine} transfers={transfers} mock={mock} />
     </>
   );
 }

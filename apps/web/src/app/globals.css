@@ -1474,6 +1474,12 @@ select:focus-visible,
   font-variant-numeric: tabular-nums;
 }
 
+/* "Updated 8 s ago" under the bar (C-06); tabular so the seconds do not jiggle. */
+.wallet-updated {
+  margin: var(--sp-2) 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .wallet-unit,
 .sheet-unit {
   font-family: var(--mono);

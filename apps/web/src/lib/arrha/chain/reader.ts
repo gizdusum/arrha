@@ -271,6 +271,65 @@ export class ChainReader {
     }
     return { events, latestLedger: page.latestLedger };
   }
+
+  /**
+   * Token `transfer` events from `account` since `startLedger` (clamped into the RPC's event
+   * window), and the transactions that also emitted `hold_captured` for it. A transfer in one of
+   * those transactions is a merchant capture, not a send by the payer.
+   */
+  async outgoingTransfers(
+    account: string,
+    startLedger: number,
+  ): Promise<{ transfers: OutgoingTransferEvent[]; captureTxs: string[]; latestLedger: number }> {
+    const who = addr(account).toXdr("base64");
+    const transfer = sym("transfer").toXdr("base64");
+    const filters: rpc.Api.EventFilter[] = [
+      // Stellar Asset Contract: transfer, from, to, asset.
+      { type: "contract", contractIds: [this.cfg.token], topics: [[transfer, who, "*", "*"]] },
+      {
+        type: "contract",
+        contractIds: [this.cfg.policyId],
+        topics: [[sym("arrha").toXdr("base64"), sym("hold_captured").toXdr("base64"), who, "*"]],
+      },
+    ];
+    const health = await this.server.getHealth();
+    const start = Math.max(startLedger, health.oldestLedger + 1);
+    const transfers: OutgoingTransferEvent[] = [];
+    const captureTxs: string[] = [];
+    let page = await this.server.getEvents({ startLedger: start, filters, limit: 100 });
+    for (let i = 0; i < 200; i++) {
+      for (const e of page.events) {
+        if (e.contractId?.contractId() === this.cfg.policyId) captureTxs.push(e.txHash);
+        else transfers.push(parseTransfer(e));
+      }
+      if (cursorLedger(page.cursor) >= page.latestLedger) break;
+      page = await this.server.getEvents({ cursor: page.cursor, filters, limit: 100 });
+    }
+    return { transfers, captureTxs, latestLedger: page.latestLedger };
+  }
+}
+
+const TransferValueSchema = z.union([i128, z.object({ amount: i128 })]);
+
+function parseTransfer(e: rpc.Api.EventResponse): OutgoingTransferEvent {
+  const to = strkey.parse(scValToNative(e.topic[2] ?? xdr.ScVal.scvVoid()));
+  const v = TransferValueSchema.parse(scValToNative(e.value));
+  return {
+    to,
+    amount: typeof v === "bigint" ? v : v.amount,
+    at: new Date(e.ledgerClosedAt).toISOString(),
+    txHash: e.txHash,
+    ledger: e.ledger,
+  };
+}
+
+/** A token `transfer` from an account, before captures are told apart. */
+export interface OutgoingTransferEvent {
+  to: string;
+  amount: bigint;
+  at: string;
+  txHash: string;
+  ledger: number;
 }
 
 /** The ledger an RPC event cursor points at (its TOID's upper 32 bits). */

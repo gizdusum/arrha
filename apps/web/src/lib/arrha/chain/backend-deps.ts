@@ -3,7 +3,7 @@ import type { MerchantSigner, SignedCall } from "../types.ts";
 import type { LedgerClock } from "./ledger-time.ts";
 import type { KeyValueStore } from "./local-store.ts";
 import type { ScanReads } from "./merchant-scan.ts";
-import type { ChainHold } from "./reader.ts";
+import type { ChainHold, OutgoingTransferEvent } from "./reader.ts";
 import type { CallSender } from "./send.ts";
 import type { HoldVerifier } from "./verify.ts";
 
@@ -16,6 +16,10 @@ export interface BackendReads extends ScanReads {
   heldTotal(account: string): Promise<bigint>;
   getHolds(account: string): Promise<ChainHold[]>;
   getHold(account: string, ruleId: number): Promise<ChainHold | null>;
+  outgoingTransfers(
+    account: string,
+    startLedger: number,
+  ): Promise<{ transfers: OutgoingTransferEvent[]; captureTxs: string[]; latestLedger: number }>;
 }
 
 export interface BackendDeps {

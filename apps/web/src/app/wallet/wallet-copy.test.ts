@@ -10,6 +10,8 @@ import {
   historyRows,
   holdLimits,
   isPasskeyCancel,
+  sendsNote,
+  updatedAgo,
   requestSentence,
   walletErrorText,
 } from "./wallet-copy.ts";
@@ -147,4 +149,48 @@ test("history is signed, newest first, and keeps tx hashes", () => {
     ],
   );
   assert.equal(rows[2]?.txHash, "a".repeat(64));
+});
+
+test("history merges the payer's own sends as signed rows with their transactions", () => {
+  const rows = historyRows(
+    [
+      hold({
+        events: [{ kind: "approved", at: "2026-12-18T10:01:00Z", amount: u("200") }],
+      }),
+    ],
+    [
+      {
+        to: "GFRIENDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        amount: u("1"),
+        at: "2026-12-18T10:05:00Z",
+        txHash: "b".repeat(64),
+      },
+      { to: "GFRIEND2", amount: u("2.5"), at: "2026-12-18T09:00:00Z", txHash: "mock-1" },
+    ],
+  );
+  assert.deepEqual(
+    rows.map((r) => [r.text, r.amount, r.tone, r.txHash]),
+    [
+      ["You sent to GFRIEN…AAAAA", "−1.00", "out", "b".repeat(64)],
+      ["You approved a hold for Hotel Galata", "200.00 held", "held", null],
+      ["You sent to GFRIEND2", "−2.50", "out", null],
+    ],
+  );
+});
+
+test("freshness and the sends note say what is known, never an empty list as if nothing happened", () => {
+  const t = Date.parse("2026-12-18T10:00:00Z");
+  assert.equal(updatedAgo(t, t + 2_000), "Updated just now");
+  assert.equal(updatedAgo(t, t + 8_000), "Updated 8 s ago");
+  assert.equal(updatedAgo(t, t + 180_000), "Updated 3 min ago");
+  assert.match(
+    sendsNote({ value: null, error: "x", loaded: true }, true)?.text ?? "",
+    /^Couldn't load/,
+  );
+  assert.equal(sendsNote({ value: null, error: "x", loaded: true }, true)?.problem, true);
+  assert.match(
+    sendsNote({ value: [], error: "x", loaded: true }, true)?.text ?? "",
+    /^Couldn't refresh/,
+  );
+  assert.equal(sendsNote({ value: [], error: null, loaded: true }, false), null);
 });
