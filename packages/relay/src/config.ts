@@ -18,6 +18,8 @@ export const TESTNET_USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT
  * policy and the USDC SAC.
  */
 export const TESTNET_FACTORY_ID = "CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B";
+/** Testnet `arrha-policy` (holds and guard), the one the testnet factory installs. */
+export const TESTNET_POLICY_ID = "CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY";
 /**
  * `arrha-factory` wasm (17 Dec 2026). The relay trusts the factory's `is_arrha_account` only if
  * the factory contract runs this code: a look-alike factory could vouch for anything.
@@ -287,8 +289,9 @@ export function feeCeilings(env: RelayEnv): RelayConfig["feeCeilings"] {
 }
 
 /**
- * Build the relay configuration from a validated environment. Fail-closed: a missing
- * policy id, a non-testnet passphrase or any malformed value throws {@link RelayConfigError}.
+ * Build the relay configuration from a validated environment. Unset ids default to the
+ * deployed testnet contracts. Fail-closed: a non-testnet passphrase or any malformed value
+ * throws {@link RelayConfigError}.
  *
  * @example
  * ```ts
@@ -302,7 +305,7 @@ export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
     rpcUrl: env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org",
     horizonUrl: env.STELLAR_HORIZON_URL ?? "https://horizon-testnet.stellar.org",
     networkPassphrase: env.STELLAR_NETWORK_PASSPHRASE ?? Networks.TESTNET,
-    policyId: env.ARRHA_POLICY_ID ?? env.NEXT_PUBLIC_ARRHA_POLICY_ID,
+    policyId: env.ARRHA_POLICY_ID ?? env.NEXT_PUBLIC_ARRHA_POLICY_ID ?? TESTNET_POLICY_ID,
     usdcSacId: env.USDC_SAC_ID ?? env.NEXT_PUBLIC_USDC_SAC_ID ?? usdcSacFor(issuer),
     usdcIssuer: issuer,
     accountWasmHash: env.ARRHA_ACCOUNT_WASM_HASH ?? KIT_ACCOUNT_WASM_HASH,

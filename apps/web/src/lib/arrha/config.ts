@@ -2,7 +2,8 @@ import { z } from "zod";
 
 /**
  * Public, non-secret client config. Values come from NEXT_PUBLIC_* env vars
- * (see apps/web/.env.example); defaults are the public testnet values.
+ * (see apps/web/.env.example); defaults are the public testnet values, so a clean clone runs
+ * on Stellar testnet. `NEXT_PUBLIC_ARRHA_BACKEND=mock` is the offline demo.
  * Next.js inlines NEXT_PUBLIC_* only when accessed literally, hence the list.
  */
 /** An absolute URL, or a path on this site such as `/api/relay`. */
@@ -61,6 +62,21 @@ function unsetIfEmpty(value: string | undefined): string | null {
   return value === undefined || value === "" ? null : value;
 }
 
+/** Deployed testnet contracts (README, "Testnet deployments"; docs/testnet.md). */
+export const TESTNET_POLICY_ID = "CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY";
+export const TESTNET_USDC_SAC_ID = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+
+const backend = process.env.NEXT_PUBLIC_ARRHA_BACKEND ?? "smart-account";
+/**
+ * On testnet, an unset value takes the public default; an empty one still means "not
+ * configured". The offline mock gets no defaults, so it keeps its placeholder token.
+ */
+function chainDefault(value: string | undefined, fallback: string): string | null {
+  if (value === undefined) return backend === "mock" ? null : fallback;
+  return unsetIfEmpty(value);
+}
+const relayerUrl = chainDefault(process.env.NEXT_PUBLIC_RELAYER_URL, "/api/relay");
+
 export const config: ArrhaConfig = schema.parse({
   network: process.env.NEXT_PUBLIC_STELLAR_NETWORK ?? "testnet",
   rpcUrl: process.env.NEXT_PUBLIC_STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org",
@@ -72,16 +88,15 @@ export const config: ArrhaConfig = schema.parse({
   webauthnVerifier:
     process.env.NEXT_PUBLIC_WEBAUTHN_VERIFIER ??
     "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F",
-  backend: process.env.NEXT_PUBLIC_ARRHA_BACKEND ?? "mock",
-  relayerUrl: unsetIfEmpty(process.env.NEXT_PUBLIC_RELAYER_URL),
-  policyId: unsetIfEmpty(process.env.NEXT_PUBLIC_ARRHA_POLICY_ID),
-  usdcToken: unsetIfEmpty(process.env.NEXT_PUBLIC_USDC_SAC_ID),
+  backend,
+  relayerUrl,
+  policyId: chainDefault(process.env.NEXT_PUBLIC_ARRHA_POLICY_ID, TESTNET_POLICY_ID),
+  usdcToken: chainDefault(process.env.NEXT_PUBLIC_USDC_SAC_ID, TESTNET_USDC_SAC_ID),
   factoryId:
     unsetIfEmpty(process.env.NEXT_PUBLIC_ARRHA_FACTORY_ID) ??
     "CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B",
   faucetUrl:
-    unsetIfEmpty(process.env.NEXT_PUBLIC_FAUCET_URL) ??
-    (unsetIfEmpty(process.env.NEXT_PUBLIC_RELAYER_URL) ? "/api/faucet" : null),
+    unsetIfEmpty(process.env.NEXT_PUBLIC_FAUCET_URL) ?? (relayerUrl ? "/api/faucet" : null),
   webauthnRpId: unsetIfEmpty(process.env.NEXT_PUBLIC_WEBAUTHN_RP_ID),
   usdcAsset: {
     code: process.env.NEXT_PUBLIC_USDC_ASSET_CODE ?? "USDC",

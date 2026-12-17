@@ -8,13 +8,11 @@ Next.js 16 app (App Router, TypeScript) with two personas. Built on Stellar. Tes
 ## Run
 
 ```bash
-pnpm install
-pnpm dev            # from the repo root: http://localhost:3100
+pnpm demo           # from the repo root: install, check testnet, create the sponsor key once, start http://localhost:3100
+pnpm demo:offline   # the same pages on the mock backend: no internet, no key, nothing on chain
 ```
 
-Optional: copy `.env.example` to `.env.local`. All values are public testnet values; defaults work without it (mock backend).
-
-**On testnet** (`NEXT_PUBLIC_ARRHA_BACKEND=smart-account`, plus `NEXT_PUBLIC_RELAYER_URL=/api/relay`, the policy id and the USDC SAC id from `.env.example`): this app serves the relay (`packages/relay`) at `/api/relay` and `/api/faucet`, and the server reads the sponsor key from `~/.arrha/testnet.env`. The guest creates a passkey wallet (deployed through the relay, with the Arrha guard on rule 0) and gets 50 test USDC from the faucet. The merchant console makes a testnet merchant key in the browser and sets it up (friendbot + USDC trustline).
+By default the app runs on Stellar testnet (`NEXT_PUBLIC_ARRHA_BACKEND=smart-account`): every public value (policy, factory, USDC SAC, relay path) has a code default in `src/lib/arrha/config.ts`, also listed in `.env.example`. This app serves the relay (`packages/relay`) at `/api/relay` and `/api/faucet`, and the server reads the sponsor key from `~/.arrha/testnet.env` (written by `pnpm demo` on first run). The guest creates a passkey wallet (deployed through the relay, with the Arrha guard on rule 0) and gets 50 test USDC from the faucet. The merchant console makes a testnet merchant key in the browser and sets it up (friendbot + USDC trustline). `NEXT_PUBLIC_ARRHA_BACKEND=mock` selects the offline mock backend.
 
 **Phone test.** A passkey belongs to a host. Serve the app over HTTPS on a host the phone can reach (for example a tunnel), and set `NEXT_PUBLIC_WEBAUTHN_RP_ID` to that host (or leave it empty to use the page's host).
 
@@ -23,7 +21,7 @@ Optional: copy `.env.example` to `.env.local`. All values are public testnet val
 ```bash
 pnpm --filter @arrha/web test              # unit tests (node:test): mock rules, policy encoding, verification, backend mapping
 pnpm --filter @arrha/web test:e2e          # Playwright smoke + full mock flow (first run: pnpm exec playwright install chromium)
-pnpm --filter @arrha/web test:e2e:testnet  # opt-in: the whole flow on Stellar testnet through the real relay
+pnpm --filter @arrha/web test:e2e:testnet  # manual: the whole flow on Stellar testnet through the real relay (E2E_BASE_URL=http://localhost:3100 to use a running pnpm demo)
 ```
 
 `e2e/helpers/webauthn.ts` adds a virtual WebAuthn authenticator (Chromium CDP). `e2e/hold-flow.testnet.spec.ts` (run only by `playwright.testnet.config.ts`) creates a passkey wallet through the relay, gets faucet USDC, approves a 20 USDC hold, sends 1 USDC through `execute`, captures 5, has a 16 USDC over-capture refused by the network and releases the rest.
@@ -35,7 +33,7 @@ The policy install params are checked against the deployed contract's own spec: 
 ```
 src/lib/arrha/          The only door to holds
   types.ts              HoldBackend interface, HoldRecord, PayerSigner
-  mock-backend.ts       MockHoldBackend (in memory + localStorage)   ← MOCK, default
+  mock-backend.ts       MockHoldBackend (in memory + localStorage)   ← MOCK, offline demo
   chain/                SmartAccountHoldBackend on testnet:
     smart-account-backend.ts  the backend: requests, listing, composes the modules below
     payer-ops.ts              approve (at most once per request) and spend via execute

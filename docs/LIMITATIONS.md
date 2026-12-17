@@ -4,7 +4,7 @@ Everything unfinished, mocked or known to be weak is listed here. Updated as the
 
 ## Current state (17 Dec 2026)
 
-- The production policy `contracts/arrha-policy` is implemented, tested (110 tests: 57 unit, plus 42 integration, 8 batch and 3 factory tests against the real Smart Account Kit 0.11.1 account wasm; `contracts/arrha-factory` has 11 more) and deployed on testnet (`docs/testnet.md`). The merchant SDK (`packages/sdk`) verifies holds and builds calls against it, tested on testnet. The web app uses both through its smart-account backend (opt-in; the mock stays the default).
+- The production policy `contracts/arrha-policy` is implemented, tested (110 tests: 57 unit, plus 42 integration, 8 batch and 3 factory tests against the real Smart Account Kit 0.11.1 account wasm; `contracts/arrha-factory` has 11 more) and deployed on testnet (`docs/testnet.md`). The merchant SDK (`packages/sdk`) verifies holds and builds calls against it, tested on testnet. The web app uses both through its smart-account backend, the default (`pnpm demo`); the mock is the offline demo (`pnpm demo:offline`).
 - The testnet end-to-end run (`scripts/testnet-e2e`) uses a throwaway test asset `ARRT`, not Circle's testnet USDC: the USDC faucet needs a browser. It uses G-address `Delegated` signers in place of the passkey.
 - `contracts/spike` is throwaway prototype code kept as evidence. Its testnet deployment has a known flaw (the guard does not check the payer's signature) and must not be used.
 - Testnet only. No mainnet deployment, no real funds, **no audit**.
@@ -27,9 +27,9 @@ Everything unfinished, mocked or known to be weak is listed here. Updated as the
 
 ## Web app (`apps/web`)
 
-The app has two hold backends behind one interface (`HoldBackend` in `apps/web/src/lib/arrha/types.ts`). `NEXT_PUBLIC_ARRHA_BACKEND` picks one; **the mock is the default**, and the default CI e2e run uses it.
+The app has two hold backends behind one interface (`HoldBackend` in `apps/web/src/lib/arrha/types.ts`). `NEXT_PUBLIC_ARRHA_BACKEND` picks one. **The smart-account backend on Stellar testnet is the default** (`pnpm demo`, `pnpm dev`, staging). The mock is the offline demo (`pnpm demo:offline` or `NEXT_PUBLIC_ARRHA_BACKEND=mock`), and the CI e2e run uses it: CI has no sponsor key, so the testnet flow (`e2e/hold-flow.testnet.spec.ts`) runs by hand, not in CI.
 
-### Smart-account backend (`NEXT_PUBLIC_ARRHA_BACKEND=smart-account`)
+### Smart-account backend (default, `NEXT_PUBLIC_ARRHA_BACKEND=smart-account`)
 
 `SmartAccountHoldBackend` (`apps/web/src/lib/arrha/chain/`) runs the flow on Stellar testnet against the deployed policy and Circle testnet USDC, with fees paid by the relay mounted at `/api/relay` and `/api/faucet`.
 
@@ -47,9 +47,10 @@ The app has two hold backends behind one interface (`HoldBackend` in `apps/web/s
 - **Payer signing uses rule 0 only.** The passkey signs as the signer of the default rule. A wallet with more than one signer on rule 0, or one made outside this app, is not supported.
 - **The faucet gives 50 test USDC once per wallet,** only for wallets this server's relay deployed, and only as long as the relay keeps its record. With `ARRHA_RELAY_DB` set (the staging deployment, `deploy/app`) the record is in SQLite and survives restarts; without it (the local default) it is in memory, and a wallet created before a restart cannot use the faucet.
 - **Closed holds are removed one passkey signature at a time.** The guest wallet lists holds that are captured in full, released or expired, and "Remove closed holds" deletes their rules (`account.remove_context_rule`, `@arrha/sdk` `buildRemoveRule`) so they stop counting toward the 14-hold limit. A Stellar transaction carries one contract call and the relay checks one call at a time, so removing five holds asks for the passkey five times; a failure stops the run and says how many were removed, and a hold already removed elsewhere is skipped. The relay pays only for removing the rule of a closed hold in USDC (`policy.get_hold` read first; `HOLD_ACTIVE` otherwise), and the policy refuses removing an active hold's rule or the guard's rule on chain. The relay also refuses a second removal of the same rule for 60 s, the time bound of the first transaction (`REMOVAL_IN_FLIGHT`), and the wallet polls a removal of unknown fate before it signs another. Removal deletes the hold's record on chain, so the hold leaves the guest's lists and history. The merchant then shows it from its own browser's log, and only with evidence that it was removed: the hold is over by that log (released or captured in full) or by the request's time, and the account's hold list no longer has it. Until then a hold the network does not return is shown as held but unverified, with no capture offered, because a lagging RPC node can miss a new hold; so a hold the guest removes after its ledgers ran out, but before the request's time, shows as unverified until that time. A capture made from another browser is not counted in the merchant's log.
-- **RP ID / origin.** Passkeys are bound to the site's host. `NEXT_PUBLIC_WEBAUTHN_RP_ID` sets it explicitly for a real-device test (for example a tunnel host); a passkey made on `localhost` does not work on another host.
+- **RP ID / origin.** Passkeys are bound to the site's host. Unset, the RP ID is the page's host name: `localhost` for local runs (`127.0.0.1` does not work, WebAuthn needs a host name). The staging build sets `arrha.app`. `NEXT_PUBLIC_WEBAUTHN_RP_ID` sets it explicitly for a real-device test (for example a tunnel host); a passkey made on `localhost` does not work on another host.
+- **Local runs make their own sponsor key.** `pnpm demo` creates a testnet fee sponsor with friendbot on first run and keeps it in `~/.arrha/testnet.env`; each machine has its own key, budget and faucet. Friendbot or the testnet RPC being down stops `pnpm demo` with a pointer to the offline demo.
 
-### Mock backend (default)
+### Mock backend (offline demo, `NEXT_PUBLIC_ARRHA_BACKEND=mock`)
 
 Every item below is marked in the UI with an orchid dashed **Mock** badge (`docs/brand.md`).
 

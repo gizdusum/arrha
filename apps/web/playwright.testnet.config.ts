@@ -8,11 +8,15 @@ import { defineConfig, devices } from "@playwright/test";
  *
  * The relay reads the sponsor key from ~/.arrha/testnet.env (or ARRHA_SPONSOR_SECRET in the
  * environment) on the server. Nothing secret is passed to the browser.
+ *
+ * With E2E_BASE_URL set (for example http://localhost:3100 while `pnpm demo` runs), the run uses
+ * that server as it is instead of starting its own: this checks the app a reader starts.
  */
 // The spec skips itself without this; this config is the opt-in.
 process.env.E2E_TESTNET = "1";
 
 const PORT = Number(process.env.E2E_PORT ?? 3102);
+const EXTERNAL = process.env.E2E_BASE_URL;
 const POLICY =
   process.env.NEXT_PUBLIC_ARRHA_POLICY_ID ??
   "CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY";
@@ -28,26 +32,30 @@ export default defineConfig({
   reporter: "list",
   timeout: 8 * 60_000,
   use: {
-    baseURL: `http://localhost:${PORT}`,
+    baseURL: EXTERNAL ?? `http://localhost:${PORT}`,
     trace: "retain-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
-    command: `pnpm exec next dev --port ${PORT}`,
-    url: `http://localhost:${PORT}`,
-    reuseExistingServer: false,
-    // Relay refusal details are logged on the server only; show them in the run's output.
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 180_000,
-    env: {
-      E2E_TESTNET: "1",
-      NEXT_PUBLIC_ARRHA_BACKEND: "smart-account",
-      NEXT_PUBLIC_RELAYER_URL: "/api/relay",
-      NEXT_PUBLIC_ARRHA_POLICY_ID: POLICY,
-      NEXT_PUBLIC_USDC_SAC_ID: USDC,
-      // Separate build output so a running mock dev server is not disturbed.
-      NEXT_DIST_DIR: ".next-testnet",
-    },
-  },
+  ...(EXTERNAL !== undefined
+    ? {}
+    : {
+        webServer: {
+          command: `pnpm exec next dev --port ${PORT}`,
+          url: `http://localhost:${PORT}`,
+          reuseExistingServer: false,
+          // Relay refusal details are logged on the server only; show them in the run's output.
+          stdout: "pipe",
+          stderr: "pipe",
+          timeout: 180_000,
+          env: {
+            E2E_TESTNET: "1",
+            NEXT_PUBLIC_ARRHA_BACKEND: "smart-account",
+            NEXT_PUBLIC_RELAYER_URL: "/api/relay",
+            NEXT_PUBLIC_ARRHA_POLICY_ID: POLICY,
+            NEXT_PUBLIC_USDC_SAC_ID: USDC,
+            // Separate build output so a running mock dev server is not disturbed.
+            NEXT_DIST_DIR: ".next-testnet",
+          },
+        },
+      }),
 });

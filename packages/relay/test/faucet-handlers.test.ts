@@ -10,6 +10,8 @@ import {
   loadSponsor,
   parseEnvFile,
   readEnv,
+  TESTNET_FACTORY_ID,
+  TESTNET_POLICY_ID,
 } from "../src/config.ts";
 import { RelayConfigError, deny } from "../src/errors.ts";
 import {
@@ -450,9 +452,19 @@ describe("config", () => {
     assert.deepEqual(parseEnvFile('# c\nA=1\nB="two"\n  # D=3\nlower=x\n'), { A: "1", B: "two" });
   });
 
-  it("is fail-closed: no policy id, a mainnet passphrase or a bad number all throw RelayConfigError", () => {
+  it("defaults to the deployed testnet policy, factory and USDC", () => {
+    const cfg = loadConfig(readEnv({}, "/nonexistent/testnet.env"));
+    assert.equal(cfg.policyId, TESTNET_POLICY_ID);
+    assert.equal(cfg.factoryId, TESTNET_FACTORY_ID);
+    assert.equal(cfg.usdcSacId, "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA");
+  });
+
+  it("is fail-closed: a malformed policy id, a mainnet passphrase or a bad number all throw RelayConfigError", () => {
     const none = "/nonexistent/testnet.env";
-    assert.throws(() => loadConfig(readEnv({}, none)), RelayConfigError);
+    assert.throws(
+      () => loadConfig(readEnv({ ARRHA_POLICY_ID: "not-a-contract" }, none)),
+      RelayConfigError,
+    );
     assert.throws(
       () =>
         loadConfig(

@@ -58,7 +58,7 @@ account holds 5 USDC (Horizon).
 contracts/      Soroban contracts: arrha-policy (holds and guard), arrha-factory (wallets), spike (frozen)
 packages/sdk/   TypeScript merchant SDK: verifyHold, call builders, auth, errors
 packages/relay/ Fee sponsor and test faucet, mounted in the web app at /api/relay and /api/faucet
-apps/web/       Next.js app: merchant console + guest wallet (mock backend by default, testnet opt-in)
+apps/web/       Next.js app: merchant console + guest wallet (Stellar testnet by default, mock offline demo)
 apps/holding/   Static holding page for arrha.app: early-access form, privacy notice, one small script
 scripts/        Testnet end-to-end scripts and the em dash check
 apps/waitlist/  Early-access waitlist service (Node, SQLite) behind nginx on arrha.app
@@ -69,61 +69,83 @@ docs/scf/       Stellar Community Fund 2027 preparation
 
 ## How to run
 
-Prerequisites: Node.js 22.18+ (24 recommended, see `.nvmrc`) and pnpm 10 (`corepack enable`, or
-`npm install -g pnpm@10` where Node ships without corepack). Nothing else for the demo: no keys
-and no accounts. The install needs the network: packages come from the npm registry, and
-`better-sqlite3` (used by the waitlist) may download a prebuilt binary from GitHub or, failing
-that, compile one with node-gyp (which then needs Python and a C++ toolchain).
+Prerequisites: Node.js 22.18+ (24 recommended, see `.nvmrc`), pnpm 10 (`corepack enable`, or
+`npm install -g pnpm@10` where Node ships without corepack) and internet access. No accounts and
+no keys to bring. The install needs the network: packages come from the npm registry, and
+`better-sqlite3` may download a prebuilt binary from GitHub or, failing that, compile one with
+node-gyp (which then needs Python and a C++ toolchain).
 
-From a clean clone, one command installs and starts the demo:
-
-```bash
-pnpm demo       # = pnpm install --frozen-lockfile && pnpm dev; then open http://localhost:3100
-```
-
-This runs the merchant console (`/merchant`) and the guest wallet (`/wallet`) on the **mock hold
-backend**: holds, balances and signatures are simulated in the browser, nothing touches a chain,
-and every mocked element carries a **Mock** badge. Measured on 17 Dec 2026 (macOS, Apple silicon,
-Node 25.6.1, pnpm 10.22, empty pnpm store): clone 4 s, install 33 s, dev server answering 4 s later, so under a minute
-from `git clone` to a working page. With a warm pnpm store the install takes about 3 s.
-
-Checks (the full set CI runs is `pnpm check`, see Quality):
+From a clean clone, one command installs and starts the app on **Stellar testnet**:
 
 ```bash
-pnpm typecheck
-pnpm test
-pnpm test:e2e   # first run: pnpm --filter @arrha/web exec playwright install chromium
+pnpm demo
 ```
 
-### Opt-in: the same app on Stellar testnet
+Then open http://localhost:3100 (use `localhost`, not `127.0.0.1`: a passkey needs a host name).
+The merchant console is at `/merchant` and the guest wallet at `/wallet`. They use the deployed
+arrha-policy and arrha-factory (see Testnet deployments), Circle testnet USDC and real passkey
+wallets, and the app serves its own fee sponsor and test-USDC faucet at `/api/relay` and
+`/api/faucet`.
 
-Real passkey wallets, the deployed Arrha policy and factory, and Circle testnet USDC, with fees
-paid by a testnet sponsor key. This is the only path that needs a secret, and the secret never
-enters the repository.
+What `pnpm demo` does (`pnpm install --frozen-lockfile`, then
+[`packages/relay/scripts/demo.ts`](packages/relay/scripts/demo.ts)):
 
-1. Create the sponsor key once: `pnpm --filter @arrha/relay sponsor:init`. It makes a fresh
-   testnet key, funds it with friendbot and writes `ARRHA_SPONSOR_SECRET` (and
-   `ARRHA_SPONSOR_PUBLIC`) to `~/.arrha/testnet.env` with mode 600. The relay reads that file on
-   the server; nothing secret reaches the browser.
-2. Start the app: `pnpm dev:testnet`. It sets four public values (with inline `VAR=value`
-   syntax, which needs a POSIX shell: on Windows use WSL or Git Bash, or put the values in
-   `apps/web/.env.local` and run `pnpm dev`):
+1. Checks that the testnet RPC answers. If testnet or the RPC is unreachable it stops with a clear
+   message and points to the offline demo below.
+2. Makes sure a testnet fee sponsor key exists. On the first run it creates one, funds it with
+   friendbot and writes it to `~/.arrha/testnet.env` (mode 600, outside the repository) through
+   `pnpm --filter @arrha/relay sponsor:init`. Only the public key is printed, never the secret.
+   Later runs reuse the key, and fund it again if a testnet reset removed the account.
+3. Starts the app (`pnpm dev`, port 3100).
 
-   | Variable                      | Value                                                      |
-   | ----------------------------- | ---------------------------------------------------------- |
-   | `NEXT_PUBLIC_ARRHA_BACKEND`   | `smart-account`                                            |
-   | `NEXT_PUBLIC_RELAYER_URL`     | `/api/relay`                                               |
-   | `NEXT_PUBLIC_ARRHA_POLICY_ID` | `CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY` |
-   | `NEXT_PUBLIC_USDC_SAC_ID`     | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
+Every other value is public and has a code default: the RPC URL and network passphrase, the policy,
+factory and USDC SAC IDs, the smart account wasm hash and the WebAuthn verifier
+([`apps/web/src/lib/arrha/config.ts`](apps/web/src/lib/arrha/config.ts),
+[`packages/relay/src/config.ts`](packages/relay/src/config.ts)). The same values are listed in
+[`apps/web/.env.example`](apps/web/.env.example); copy it to `apps/web/.env.local` only to change
+one. The passkey relying party is the page's host name, so `localhost` for local runs; the
+staging build sets `arrha.app` ([`deploy/app/build.env`](deploy/app/build.env)). Relay limits and
+fee ceilings are listed, names only, in [`.env.example`](.env.example); set them in
+`~/.arrha/testnet.env` or the environment.
 
-   The same values can go in `apps/web/.env.local` (copy `apps/web/.env.example`; git-ignored).
-   The factory defaults to `CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B`. Optional relay limits and fee ceilings are listed, names only,
-   in `.env.example`; set them in `~/.arrha/testnet.env` or the server environment.
+In the app: on `/merchant`, press **Set up testnet merchant account** (a testnet key made in the
+browser, funded by friendbot, with a USDC trustline) and **Create hold request**. Open the link
+it gives in another tab, press **Create wallet with passkey** (the faucet then sends the wallet 50
+test USDC) and **Approve hold**. Back on `/merchant`, the hold shows **Verified on chain**:
+capture part of it, then **Release all**.
 
-3. The whole flow with a virtual passkey: `pnpm --filter @arrha/web test:e2e:testnet` (spends
-   testnet fees from the sponsor).
+### Offline demo (mock backend)
 
-See Limitations for what is still mocked or weak on this path.
+To try it without internet or testnet:
+
+```bash
+pnpm demo:offline
+```
+
+This runs the same pages on the **mock hold backend**: holds, balances and signatures are
+simulated in the browser, nothing touches a chain, no key is needed, and every mocked element
+carries a **Mock** badge. Setting `NEXT_PUBLIC_ARRHA_BACKEND=mock` (environment or
+`apps/web/.env.local`) does the same for `pnpm dev`. The install itself still needs the npm
+registry.
+
+### Tests
+
+The full set CI runs is `pnpm check` (see Quality). Which tests touch the real testnet:
+
+| Runs on                     | Command                                     | What it covers                                                                                                                                                                                   |
+| --------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Mock backend (CI)           | `pnpm test:e2e`                             | Playwright smoke and the full hold flow in the browser on the mock backend (first run: `pnpm --filter @arrha/web exec playwright install chromium`).                                             |
+| Local test environment (CI) | `pnpm contracts:test`                       | arrha-policy and arrha-factory unit and adversarial tests in the Soroban test environment, not a network.                                                                                        |
+| Fakes (CI)                  | `pnpm test`                                 | TypeScript unit tests (sdk, relay, web, waitlist, holding) with a fake network.                                                                                                                  |
+| Stellar testnet (manual)    | `pnpm --filter @arrha/web test:e2e:testnet` | [`e2e/hold-flow.testnet.spec.ts`](apps/web/e2e/hold-flow.testnet.spec.ts): passkey wallet (virtual authenticator) through the relay, faucet, hold, send, capture, refused over-capture, release. |
+| Stellar testnet (manual)    | `pnpm --filter @arrha/testnet-e2e start`    | [`scripts/testnet-e2e`](scripts/testnet-e2e/testnet-e2e.ts): the deployed arrha-policy (or a fresh deploy of the built wasm) with factory-made wallets and a throwaway test asset.               |
+| Stellar testnet (manual)    | `pnpm --filter @arrha/relay test:testnet`   | [`packages/relay/test/testnet.e2e.ts`](packages/relay/test/testnet.e2e.ts): the relay against the deployed contracts.                                                                            |
+
+The testnet runs spend testnet fees from the sponsor key and are not part of CI, which has no
+key. To check the app `pnpm demo` started, run the testnet spec against it:
+`E2E_BASE_URL=http://localhost:3100 pnpm --filter @arrha/web test:e2e:testnet`. The latest
+clean-clone run, with its transactions, is in
+[`docs/submission-readiness.md`](docs/submission-readiness.md).
 
 ### Holding page and waitlist
 
@@ -156,8 +178,15 @@ byte for byte (checked 17 Dec 2026). Details, older deployments and every transa
 | arrha-policy  | `CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY` | `48bd842781e83b6dc3432f0023dbbaf02b4b8ec8f0167de95c9aac441ad08cda` |
 | arrha-factory | `CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B` | `1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8` |
 
-Circle testnet USDC (SAC): `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`. Sample transactions are linked under
-"What works today" (automated web app run) and "Verified on testnet" (real passkey run).
+External dependency, not ours: Circle testnet USDC, Stellar Asset Contract
+`CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (issuer
+`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`). Sample transactions are linked under
+"What works today" (automated web app run) and "Verified on testnet" (real passkey run), and in
+[`docs/submission-readiness.md`](docs/submission-readiness.md) (clean-clone run).
+
+Do not use `contracts/spike` or its testnet deployments: they were the week-one feasibility
+spike, their guard does not check the payer's signature, and nothing in the app uses them
+([`docs/testnet.md`](docs/testnet.md)).
 
 Tests on `main`: 151 contract tests (arrha-policy 110, arrha-factory 11, spike 30), 443
 TypeScript unit tests (relay 209, sdk 128, web 74, waitlist 21, holding 11) and 7 Playwright
