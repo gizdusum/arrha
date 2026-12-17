@@ -308,6 +308,26 @@ test("merchant desk: release asks first, Back moves nothing", async ({ page, con
   );
 });
 
+test("merchant desk: a hidden desk reads nothing, then shows the approval on return", async ({
+  page,
+  context,
+}) => {
+  const guest = await requestAndOpen(page, context, "90");
+  const row = page.getByTestId("merchant-hold").first();
+  await expect(row).toContainText("Waiting for guest");
+  await setHidden(page, true);
+  await guest
+    .getByTestId("wallet-request")
+    .first()
+    .getByRole("button", { name: "Approve hold", exact: true })
+    .click();
+  await expect(guest.getByRole("heading", { name: "Active holds (1)", exact: true })).toBeVisible();
+  await page.waitForTimeout(1_000);
+  await expect(row).toContainText("Waiting for guest"); // not read while hidden
+  await setHidden(page, false);
+  await expect(page.getByTestId("merchant-hold").first()).toContainText("Held"); // read on return
+});
+
 /** Pretends the tab went to the background (or came back) and tells the page. */
 async function setHidden(page: Page, hidden: boolean) {
   await page.evaluate((h) => {

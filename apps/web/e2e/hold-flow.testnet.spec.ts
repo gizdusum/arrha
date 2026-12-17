@@ -56,7 +56,7 @@ async function openOnSecondDevice(
   await page.goto("/wallet");
   await page.getByRole("button", { name: "I already have a wallet", exact: true }).click();
   await expect(page.getByText("Passkey · testnet", { exact: true })).toBeVisible(CHAIN_STEP);
-  expect(await page.locator(".account .address").first().getAttribute("title")).toBe(wallet);
+  expect(await page.locator(".account .address code").first().getAttribute("title")).toBe(wallet);
   note("opened on a second device", wallet);
   return page;
 }
@@ -69,7 +69,7 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   // --- Merchant: a fresh demo key, funded by friendbot, with a USDC trustline.
   await page.goto("/merchant");
   await page.getByRole("button", { name: "Set up the front desk", exact: true }).click(CHAIN_STEP);
-  const deskAddress = page.getByTestId("desk-address").locator(".address");
+  const deskAddress = page.getByTestId("desk-address").locator(".address code");
   await expect(deskAddress).toBeVisible(CHAIN_STEP);
   note("merchant", await deskAddress.getAttribute("title"));
 
@@ -93,7 +93,7 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   await guest.getByRole("button", { name: "Create wallet with passkey", exact: true }).click();
   await expect(guest.getByText("Passkey · testnet", { exact: true })).toBeVisible(CHAIN_STEP);
   expect(await auth.credentials()).toHaveLength(1);
-  const wallet = await guest.locator(".account .address").first().getAttribute("title");
+  const wallet = await guest.locator(".account .address code").first().getAttribute("title");
   expect(wallet).toMatch(/^C[A-Z2-7]{55}$/);
   note("guest wallet", wallet);
   await expect(guest.getByText(/50 test USDC are on the way/)).toBeVisible(CHAIN_STEP);
