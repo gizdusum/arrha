@@ -695,6 +695,7 @@ code {
   justify-content: space-between;
   align-items: center;
   gap: var(--sp-3);
+  min-height: var(--tap);
   padding: 0 var(--sp-3) 0 var(--sp-6);
   border-top: 1px solid var(--line);
   background: var(--raised);
