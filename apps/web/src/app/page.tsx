@@ -1,33 +1,38 @@
 import Link from "next/link";
 import { HoldFlowDemo, HoldFlowSteps } from "@/components/hold-flow";
 import { River } from "@/components/river";
-import { MockBadge } from "@/components/ui";
+import { MockBadge, TxLink } from "@/components/ui";
 import { config } from "@/lib/arrha/config";
-import {
-  PROOF_CONTRACTS,
-  PROOF_RUN,
-  accountUrl,
-  contractUrl,
-  shorten,
-  txUrl,
-} from "@/lib/testnet-proof";
+import { PROOF_CONTRACTS, PROOF_RUN, accountUrl, contractUrl, shorten } from "@/lib/testnet-proof";
 
-const DIFFERENCES = [
+/** Escrow against an Arrha hold, row by row (audit L-04: a comparison, not four cards). */
+const COMPARISON = [
   {
-    title: "The money stays in the payer's wallet",
-    body: "Escrow moves the funds into someone else's contract. An Arrha hold is a rule inside the payer's own smart wallet, and the USDC does not move until the merchant captures it.",
+    topic: "Where the money sits",
+    escrow: "In the escrow contract, out of the payer's wallet.",
+    arrha: "In the payer's own wallet until the merchant captures it.",
   },
   {
-    title: "A guard enforces the hold",
-    body: "The Arrha policy on the wallet refuses any spend that would dip into held funds, even one the payer signs. The merchant can capture up to the approved amount and never more.",
+    topic: "What keeps it reserved",
+    escrow: "The escrow holds the funds.",
+    arrha:
+      "A guard on the wallet refuses any spend that would dip into held funds, even one the payer signs.",
   },
   {
-    title: "The payer's passkey signs",
-    body: "Every hold is approved on the payer's own device with Face ID, a fingerprint or a PIN. There are no automatic payments.",
+    topic: "What the merchant can take",
+    escrow: "What the escrow terms release.",
+    arrha: "Up to the approved amount, never more. The rest goes back to the payer.",
   },
   {
-    title: "Expiry frees the funds",
-    body: "Every hold has an end. After it, the chain refuses any capture and the money is free again, with nobody needing to act.",
+    topic: "Who approves",
+    escrow: "The payer, once, to fund it.",
+    arrha: "The payer's passkey, for every hold. There are no automatic payments.",
+  },
+  {
+    topic: "When it ends",
+    escrow: "When the escrow is settled.",
+    arrha:
+      "At expiry the chain refuses any capture and the money is free again, with nobody needing to act.",
   },
 ] as const;
 
@@ -35,50 +40,79 @@ const DIFFERENCES = [
 const EXAMPLE_USES = [
   {
     title: "Stays and rentals",
-    kicker: "Hotels, cars, equipment, deposits",
+    kicker: "Hotels, car rental",
     body: "Hold a deposit at check-in or pickup. At the end, capture the bill and release the rest.",
   },
   {
     title: "Pay as you go",
-    kicker: "EV charging, parking, scooters, coworking",
+    kicker: "EV charging, parking",
     body: "Hold an upper limit when the session starts. Capture the metered amount when it ends.",
   },
   {
     title: "AI agents and APIs",
-    kicker: "“At most 5 USDC for this job”",
+    kicker: "Agents, paid APIs",
     body: "The customer caps what an agent or an API may take for a job. The service captures what the job used, never more than the cap.",
   },
   {
     title: "Orders",
-    kicker: "Goods sold by weight, partial shipments",
+    kicker: "By weight, in parts",
     body: "Hold the order total. Capture once stock and weight are confirmed, or per shipment, and release what was not delivered.",
   },
 ] as const;
+
+function ExplorerIcon() {
+  return (
+    <svg className="tx-link-icon" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+      <path d="M4.5 2.5h5v5M9.5 2.5 3 9" fill="none" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+/** A contract or account on stellar.expert: the short id and an explorer icon. */
+function ExplorerLink({ href, id, name }: { href: string; id: string; name: string }) {
+  return (
+    <a
+      className="tx-link"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${name} ${id} on stellar.expert, opens in a new tab`}
+    >
+      <code>{shorten(id)}</code>
+      <ExplorerIcon />
+    </a>
+  );
+}
 
 export default function Home() {
   const isMock = config.backend === "mock";
 
   return (
     <div className="landing">
-      <River />
+      <River avoid=".land-hero h1, .land-kicker, .land-lede, .land-actions" />
 
       <section className="land-hero" aria-labelledby="hero-title">
-        <div className="land-hero-text">
-          <p className="eyebrow">Authorize now, capture later.</p>
+        <div className="land-title">
+          <p className="land-kicker">Authorize now, capture later.</p>
           <h1 id="hero-title">
             Card-style holds for payments whose final amount is only known later.
           </h1>
-          <p className="land-lede">
-            Arrha secures the payment without the money leaving the customer&apos;s wallet. The
-            merchant or service captures only what was used; the rest is released automatically. In
-            USDC, on Stellar testnet.
-          </p>
+        </div>
+        <p className="land-lede">
+          Arrha secures the payment without the money leaving the customer&apos;s wallet. The
+          merchant or service captures only what was used; the rest is released automatically. In
+          USDC, on Stellar testnet.
+        </p>
+        <div className="land-panel">
+          <HoldFlowDemo />
+        </div>
+        <div className="land-actions">
           <div className="land-cta">
             <Link href="/merchant" className="btn btn-primary land-cta-btn">
-              Merchant console
+              Open the merchant console
             </Link>
             <Link href="/wallet" className="btn land-cta-btn">
-              Guest wallet
+              Open the guest wallet
             </Link>
           </div>
           <p className="land-hint">
@@ -96,19 +130,17 @@ export default function Home() {
             </p>
           )}
         </div>
-        <HoldFlowDemo />
       </section>
 
       <section className="land-section" aria-labelledby="flow-title">
-        <p className="eyebrow">How it works: one hotel stay</p>
         <h2 id="flow-title" className="land-h2">
           200 held at check-in. 140 captured, 60 released.
         </h2>
+        <p className="land-sub">How it works, for one hotel stay.</p>
         <HoldFlowSteps />
       </section>
 
       <section className="land-section" aria-labelledby="uses-title">
-        <p className="eyebrow">Example uses</p>
         <h2 id="uses-title" className="land-h2">
           Anywhere the final amount comes later.
         </h2>
@@ -117,32 +149,41 @@ export default function Home() {
         </p>
         <ul className="land-uses">
           {EXAMPLE_USES.map((u) => (
-            <li key={u.title} className="land-card">
+            <li key={u.title}>
               <h3>{u.title}</h3>
               <p className="land-use-kicker">{u.kicker}</p>
-              <p>{u.body}</p>
+              <p className="land-use-body">{u.body}</p>
             </li>
           ))}
         </ul>
       </section>
 
       <section className="land-section" aria-labelledby="diff-title">
-        <p className="eyebrow">Not escrow</p>
         <h2 id="diff-title" className="land-h2">
           A hold, not a transfer.
         </h2>
-        <ul className="land-diff">
-          {DIFFERENCES.map((d) => (
-            <li key={d.title} className="land-card">
-              <h3>{d.title}</h3>
-              <p>{d.body}</p>
-            </li>
-          ))}
-        </ul>
+        <p className="land-sub">How an Arrha hold differs from escrow.</p>
+        <table className="land-compare">
+          <thead>
+            <tr>
+              <td />
+              <th scope="col">Escrow</th>
+              <th scope="col">Arrha hold</th>
+            </tr>
+          </thead>
+          <tbody>
+            {COMPARISON.map((r) => (
+              <tr key={r.topic}>
+                <th scope="row">{r.topic}</th>
+                <td data-label="Escrow">{r.escrow}</td>
+                <td data-label="Arrha hold">{r.arrha}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </section>
 
       <section className="land-section" aria-labelledby="proof-title">
-        <p className="eyebrow">On testnet</p>
         <h2 id="proof-title" className="land-h2">
           Check it on chain.
         </h2>
@@ -159,15 +200,7 @@ export default function Home() {
                     <code className="proof-name">{c.name}</code>
                     <span className="proof-detail">{c.role}</span>
                   </span>
-                  <a
-                    className="proof-link"
-                    href={contractUrl(c.id)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`${c.name} contract ${c.id} on stellar.expert`}
-                  >
-                    {shorten(c.id)}
-                  </a>
+                  <ExplorerLink href={contractUrl(c.id)} id={c.id} name={`${c.name} contract`} />
                 </li>
               ))}
               {PROOF_RUN.parties.map((p) => (
@@ -176,15 +209,7 @@ export default function Home() {
                     <span className="proof-name">{p.role}</span>
                     <span className="proof-detail">Used in the staging run</span>
                   </span>
-                  <a
-                    className="proof-link"
-                    href={accountUrl(p.id)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`${p.role} ${p.id} on stellar.expert`}
-                  >
-                    {shorten(p.id)}
-                  </a>
+                  <ExplorerLink href={accountUrl(p.id)} id={p.id} name={p.role} />
                 </li>
               ))}
             </ul>
@@ -199,15 +224,7 @@ export default function Home() {
                     <span className="proof-name">{s.step}</span>
                     <span className="proof-detail">{s.detail}</span>
                   </span>
-                  <a
-                    className="proof-link"
-                    href={txUrl(s.hash)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`${s.step} transaction ${s.hash} on stellar.expert`}
-                  >
-                    {shorten(s.hash)}
-                  </a>
+                  <TxLink hash={s.hash} />
                 </li>
               ))}
             </ul>

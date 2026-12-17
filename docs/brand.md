@@ -126,13 +126,18 @@ dot is centred at (51.5, 48) with radius 4.5. `apps/web/src/app/icon.svg` and
   the top of the page and faded out within one screen height. No animation.
 - **Landing page** (`/`) only: a live canvas river (far-shore lights, ripples and reflections),
   `apps/web/src/components/river.tsx`. It pauses while the tab is hidden and draws one still
-  frame under `prefers-reduced-motion: reduce`.
-- **Landing hold flow** (`apps/web/src/components/hold-flow.tsx`): a CSS-only 12 s loop of the
-  hotel example (500 USDC wallet, 200 held, 140 captured, 60 released) in four 3 s phases. Held
-  funds are hatched amber, captured funds become an empty dashed outline (they left the wallet),
-  released funds return to the water colour. The panel is `aria-hidden`; the numbered steps below
-  it say the same in text. Under `prefers-reduced-motion: reduce` the panel shows the final state
-  and nothing moves.
+  frame under `prefers-reduced-motion: reduce`. Shore lights never sit behind text: a light that
+  would fall inside the headline, kicker, lede or actions is not drawn.
+- **Landing hold flow** (`apps/web/src/components/hold-flow.tsx`): the hero's product panel is
+  the real `HoldBar` (size `lg`, legend Held, Captured, Released) on the hotel example: a 200 USDC
+  hold, 140 captured, 60 released. Four 3 s phases (request, held, captured 140 with 60 still
+  held, released) cross-fade in a 12 s loop, in sync with the timeline nodes below it. The panel
+  is `aria-hidden`; the timeline says the same in text.
+- **Pause control** (WCAG 2.2.2): the panel's footer has a Pause / Play / Replay button
+  (`motion-toggle.tsx`, state in `landing-motion.ts`). It stops the panel and the river together.
+  Both loops stop by themselves after three cycles (36 s) and rest on the final phase. Under
+  `prefers-reduced-motion: reduce` the button is hidden, because nothing moves, and the panel
+  shows the final phase.
 - Every transition is switched off under `prefers-reduced-motion: reduce`.
 - Nothing moves to attract attention near an amount, an approve button or a capture button. The
   landing hold flow is the one exception: its amounts are an illustration, with no action next to
@@ -269,6 +274,12 @@ allows no inline styles).
 
 Wallet: `free` + `held`. One hold: `held` + `captured` + `released` out of the authorized amount.
 Free is water, held is the amber hatch, captured is sea-glass, released is `--control` grey.
+
+**Captured is a sea-glass fill, everywhere** (decided 18 Dec 2026, replacing the landing's old
+dashed outline). Captured money is a finished outcome, and sea-glass already means that in the
+Captured pill, the receipt mark and the timeline. A thin dashed outline read as "empty" or
+"pending", and at bar height it was hard to see. The landing panel, the wallet and the console
+all draw captured funds the same way.
 Segments keep the order free, held, captured, released; a non-zero segment is at least 3% wide.
 The bar's accessible name is the summary, e.g. "300.00 free, 200.00 held (USDC)".
 

@@ -374,11 +374,33 @@ code {
   padding-top: clamp(var(--sp-2), 3vw, var(--sp-8));
 }
 
+/*
+ * Hero: the headline across the full column, then the lede and actions beside the product panel,
+ * so the hold bar sits at the fold (audit L-01). On phones the panel comes right after the lede.
+ */
 .land-hero {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: clamp(var(--sp-8), 5vw, var(--sp-12));
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "title title"
+    "lede panel"
+    "actions panel"
+    ". panel";
+  grid-template-rows: auto auto auto 1fr;
+  column-gap: clamp(var(--sp-8), 5vw, var(--sp-12));
+  align-items: start;
+}
+
+.land-title {
+  grid-area: title;
+  margin-bottom: var(--sp-8);
+}
+
+.land-kicker {
+  font-weight: 600;
+  color: var(--amber);
+  margin-bottom: var(--sp-3);
+  width: fit-content;
 }
 
 .land-hero h1 {
@@ -386,13 +408,23 @@ code {
   line-height: var(--lh-tight);
   letter-spacing: var(--tracking-tight);
   text-wrap: balance;
+  max-width: 22ch;
 }
 
 .land-lede {
+  grid-area: lede;
   font-size: var(--fs-lg);
   color: var(--muted);
-  margin: var(--sp-5) 0 var(--sp-6);
-  max-width: 56ch;
+  margin: 0 0 var(--sp-6);
+  max-width: 52ch;
+}
+
+.land-panel {
+  grid-area: panel;
+}
+
+.land-actions {
+  grid-area: actions;
 }
 
 .land-cta {
@@ -408,10 +440,6 @@ code {
   text-decoration: none;
 }
 
-.land-cta-btn::after {
-  content: " →" / "";
-}
-
 .land-hint {
   margin-top: var(--sp-3);
   color: var(--muted);
@@ -424,7 +452,7 @@ code {
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: var(--fs-sm);
-  max-width: 56ch;
+  max-width: 52ch;
 }
 
 .land-mode .badge {
@@ -441,13 +469,13 @@ code {
   font-size: var(--fs-xl);
   letter-spacing: var(--tracking-tight);
   line-height: var(--lh-tight);
-  margin-bottom: var(--sp-6);
+  margin-bottom: var(--sp-2);
   text-wrap: balance;
 }
 
 .land-sub {
   color: var(--muted);
-  margin: calc(-1 * var(--sp-3)) 0 var(--sp-6);
+  margin: 0 0 var(--sp-6);
 }
 
 .land-card {
@@ -455,6 +483,7 @@ code {
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   padding: var(--sp-5);
+  box-shadow: var(--elev-1);
 }
 
 .land-card h3 {
@@ -468,90 +497,153 @@ code {
   color: var(--muted);
 }
 
-.land-diff {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--sp-4);
-}
-
+/* Example uses: a ruled list, title and kicker on the left, the body on the right (L-04, L-05). */
 .land-uses {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--sp-4);
+  border-bottom: 1px solid var(--line);
 }
 
-.land-uses .land-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
+.land-uses li {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) minmax(0, 10rem) minmax(0, 1fr);
+  gap: var(--sp-2) var(--sp-6);
+  align-items: baseline;
+  padding: var(--sp-5) 0;
+  border-top: 1px solid var(--line);
 }
 
 .land-uses h3 {
   margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  letter-spacing: var(--tracking-tight);
 }
 
-.land-card .land-use-kicker {
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
+.land-use-kicker {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.land-use-body {
+  color: var(--muted);
+  max-width: 60ch;
+}
+
+/* Not escrow: a comparison table; the Arrha column carries the amber hairline. */
+.land-compare {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.land-compare th,
+.land-compare td {
+  padding: var(--sp-4) var(--sp-5);
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.land-compare thead th {
+  border-top: 0;
+  padding-top: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.land-compare thead td {
+  border-top: 0;
+}
+
+.land-compare thead th:last-child {
   color: var(--amber);
 }
 
-.land-diff h3::before {
-  content: "" / "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin: 0 var(--sp-2) 2px 0;
-  border-radius: 50%;
-  background: var(--amber);
+.land-compare tbody th {
+  width: 22%;
+  padding-left: 0;
+  font-weight: 600;
 }
 
-/* hotel example: the animated wallet panel */
+.land-compare tbody td {
+  width: 39%;
+  color: var(--muted);
+}
+
+.land-compare tbody td:last-child {
+  color: var(--text);
+  background: var(--surface);
+  border-left: 2px solid var(--amber-line);
+}
+
+.land-compare tbody tr:last-child > * {
+  border-bottom: 1px solid var(--line);
+}
+
+/* hotel example: the product panel */
 .flow-demo {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-card);
-  padding: var(--sp-5);
-  display: grid;
-  gap: var(--sp-3);
   box-shadow: var(--elev-3);
+  overflow: hidden;
 }
 
-.flow-row {
+.flow-visual {
+  display: grid;
+  gap: var(--sp-4);
+  padding: var(--sp-6);
+}
+
+.flow-head {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: flex-start;
   gap: var(--sp-4);
 }
 
-.flow-who {
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-  color: var(--muted);
+.flow-title {
+  display: grid;
 }
 
-/* Stacked labels: every phase sits in the same cell and only one is visible at a time. */
+.flow-merchant {
+  font-weight: 650;
+  font-size: var(--fs-lg);
+  letter-spacing: var(--tracking-tight);
+}
+
+.flow-ref {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.flow-pill {
+  justify-items: end;
+}
+
+.flow-amount {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.flow-amount-value {
+  font-family: var(--mono);
+  font-size: var(--fs-xl);
+  line-height: var(--lh-tight);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  margin-right: var(--sp-1);
+}
+
+/* Stacked phases: every phase sits in the same cell and only one is visible at a time. */
 .flow-swap {
   display: grid;
 }
 
 .flow-swap > * {
   grid-area: 1 / 1;
-}
-
-.flow-status {
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 
 .flow-phase {
@@ -562,123 +654,113 @@ code {
   opacity: 1;
 }
 
-.flow-track {
-  display: flex;
-  height: var(--tap);
-  gap: var(--sp-1);
-}
-
-.flow-seg {
-  border-radius: var(--r-chip);
-  border: 1px solid transparent;
-  background: var(--free-fill);
-}
-
-.flow-seg-free {
-  flex: 300;
-}
-
-.flow-seg-cap {
-  flex: 140;
-  /* Final state: captured, so it has left the wallet. */
-  background: transparent;
-  border: 1px dashed var(--control);
-}
-
-.flow-seg-rel {
-  flex: 60;
-}
-
-.flow-scale {
-  display: flex;
-  justify-content: space-between;
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  color: var(--muted);
-  margin-top: calc(-1 * var(--sp-1));
+.flow-demo .hold-bar-legend {
+  font-size: var(--fs-sm);
+  gap: var(--sp-1) var(--sp-4);
 }
 
 .flow-event {
-  min-height: 3.2em;
-  align-items: center;
-  font-size: var(--fs-sm);
-  padding: var(--sp-3) var(--sp-3);
-  background: var(--raised);
-  border-radius: var(--r-control);
+  min-height: calc(2 * var(--lh-body) * 1em);
+  color: var(--text);
 }
 
-.flow-key {
-  display: inline-block;
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-  color: var(--on-amber);
-  background: var(--amber);
-  border-radius: var(--r-pill);
-  padding: var(--sp-1) var(--sp-2);
-  margin-right: var(--sp-1);
-  vertical-align: 1px;
-}
-
-.flow-merchant {
-  padding-top: var(--sp-3);
+.flow-ledger {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-4);
+  margin: 0;
+  padding-top: var(--sp-4);
   border-top: 1px solid var(--line);
 }
 
-.flow-paid {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.flow-paid-none {
-  opacity: 0;
+.flow-ledger dt {
   color: var(--muted);
+  font-size: var(--fs-xs);
 }
 
-.flow-paid-some {
+.flow-ledger dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.flow-paid .flow-p2,
+.flow-paid .flow-p3 {
   color: var(--sea);
 }
 
-/* hotel example: the steps, the text version of the panel */
+.flow-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-3) 0 var(--sp-6);
+  border-top: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.motion-toggle {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+/* hotel example: the timeline under it, the text version of the panel */
 .flow-steps {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-4);
-  counter-reset: none;
+  gap: var(--sp-6);
 }
 
 .flow-step {
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  display: grid;
   gap: var(--sp-2);
+  align-content: start;
+  padding-top: var(--sp-10);
+}
+
+/* The rail: one line across the three steps, a numbered node on it for each. */
+.flow-step::before {
+  content: "" / "";
+  position: absolute;
+  top: var(--sp-4);
+  left: 0;
+  right: calc(-1 * var(--sp-6));
+  height: 2px;
+  background: var(--line-strong);
+}
+
+.flow-step:last-child::before {
+  right: 0;
+}
+
+.flow-step-n {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: var(--sp-8);
+  height: var(--sp-8);
+  border-radius: var(--r-pill);
+  border: 2px solid var(--line-strong);
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  padding: var(--sp-5);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--muted);
 }
 
 .flow-step-head {
   display: flex;
-  align-items: center;
-  gap: var(--sp-2);
+  align-items: baseline;
+  gap: var(--sp-3);
   flex-wrap: wrap;
-}
-
-.flow-step-n {
-  display: inline-grid;
-  place-items: center;
-  width: var(--sp-8);
-  height: var(--sp-8);
-  border-radius: 50%;
-  border: 1px solid var(--control);
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  color: var(--muted);
 }
 
 .flow-step-verb {
@@ -687,55 +769,54 @@ code {
 }
 
 .flow-step-amount {
-  margin-left: auto;
   font-family: var(--mono);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   color: var(--amber);
 }
 
-.flow-step-3 .flow-step-amount {
+.flow-step-2 .flow-step-amount {
   color: var(--sea);
+}
+
+.flow-step-3 .flow-step-amount {
+  color: var(--muted);
 }
 
 .flow-step-body {
   color: var(--muted);
+  max-width: 40ch;
 }
 
 /*
- * The loop: four phases of 3 s (before, authorize, capture, release). One "phase" keyframe shows
+ * The loop: four phases of 3 s (request, authorize, capture, release). One "phase" keyframe shows
  * an element for a quarter of the loop; negative delays shift it to its own quarter. Only with
- * motion allowed; otherwise the panel keeps the final state set above.
+ * motion allowed and while the landing's motion toggle is running; paused freezes the frame and
+ * stopped drops the animation, which leaves the final phase set above.
  */
 @media (prefers-reduced-motion: no-preference) {
   .flow-phase {
     animation: flow-phase 12s linear infinite both;
   }
-  .flow-step {
-    animation: flow-step 12s linear infinite both;
+  .flow-step-n {
+    animation: flow-node 12s linear infinite both;
   }
   .flow-p1,
-  .flow-step-1 {
+  .flow-step-1 .flow-step-n {
     animation-delay: -9s;
   }
   .flow-p2,
-  .flow-step-2 {
+  .flow-step-2 .flow-step-n {
     animation-delay: -6s;
   }
   .flow-p3,
-  .flow-step-3 {
+  .flow-step-3 .flow-step-n {
     animation-delay: -3s;
   }
-  .flow-seg-cap {
-    animation: flow-cap 12s ease-in-out infinite both;
+  :root[data-landing-motion="paused"] :is(.flow-phase, .flow-step-n) {
+    animation-play-state: paused;
   }
-  .flow-seg-rel {
-    animation: flow-rel 12s ease-in-out infinite both;
-  }
-  .flow-paid-none {
-    animation: flow-paid-none 12s linear infinite both;
-  }
-  .flow-paid-some {
-    animation: flow-paid-some 12s linear infinite both;
+  :root[data-landing-motion="stopped"] :is(.flow-phase, .flow-step-n) {
+    animation: none;
   }
 }
 
@@ -753,86 +834,23 @@ code {
   }
 }
 
-@keyframes flow-step {
+@keyframes flow-node {
   0%,
   25%,
   100% {
-    border-color: var(--line);
-    background: var(--surface);
+    border-color: var(--line-strong);
+    color: var(--muted);
   }
   3%,
   22% {
     border-color: var(--amber);
-    background: var(--raised);
+    color: var(--amber);
   }
 }
 
-/* Free, then held (hatched amber), then captured (gone, dashed outline), then free again. */
-@keyframes flow-cap {
-  0%,
-  25% {
-    background: var(--free-fill);
-    border: 1px solid transparent;
-  }
-  29%,
-  50% {
-    background: var(--held-hatch);
-    border: 1px solid var(--amber);
-  }
-  54%,
-  96% {
-    background: transparent;
-    border: 1px dashed var(--control);
-  }
-  100% {
-    background: var(--free-fill);
-    border: 1px solid transparent;
-  }
-}
-
-@keyframes flow-rel {
-  0%,
-  25% {
-    background: var(--free-fill);
-    border: 1px solid transparent;
-  }
-  29%,
-  75% {
-    background: var(--held-hatch);
-    border: 1px solid var(--amber);
-  }
-  79%,
-  100% {
-    background: var(--free-fill);
-    border: 1px solid transparent;
-  }
-}
-
-@keyframes flow-paid-none {
-  0%,
-  50% {
-    opacity: 1;
-  }
-  53%,
-  97% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
-@keyframes flow-paid-some {
-  0%,
-  50% {
-    opacity: 0;
-  }
-  53%,
-  97% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
+@media (prefers-reduced-motion: reduce) {
+  .btn.motion-toggle {
+    display: none;
   }
 }
 
@@ -841,7 +859,7 @@ code {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--sp-4);
-  align-items: start;
+  align-items: stretch;
 }
 
 .proof-run {
@@ -892,30 +910,6 @@ code.proof-name {
 .proof-detail {
   color: var(--muted);
   font-size: var(--fs-sm);
-}
-
-.proof-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tap);
-  padding: 0 var(--sp-3);
-  border: 1px solid var(--control);
-  border-radius: var(--r-control);
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  text-decoration: none;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.proof-link::after {
-  content: " ↗" / "";
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .proof-link:hover {
-    border-color: var(--amber);
-  }
 }
 
 /* layout */
@@ -1019,13 +1013,6 @@ input:focus-visible,
 select:focus-visible,
 .btn:focus-visible,
 .address:focus-visible,
-.proof-link:focus-visible,
-.wordmark:focus-visible,
-.site-nav a:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
 .btn {
   font: inherit;
   font-weight: 600;
@@ -1546,6 +1533,8 @@ select:focus-visible,
 .tx-link {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
   gap: var(--sp-2);
   min-height: var(--tap);
   color: var(--info);
@@ -2015,21 +2004,103 @@ select:focus-visible,
   gap: var(--sp-2);
 }
 
-@media (max-width: 1100px) {
-  .land-uses {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 880px) {
+  /* Phones and narrow tablets: title, lede, the panel at the fold, then the actions. */
   .land-hero {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "title"
+      "lede"
+      "panel"
+      "actions";
+    grid-template-rows: none;
   }
-  .flow-steps,
-  .land-uses,
-  .land-diff,
+  .land-title {
+    margin-bottom: var(--sp-4);
+  }
+  .land-lede {
+    font-size: var(--fs-md);
+    margin-bottom: var(--sp-5);
+  }
+  .land-panel {
+    margin-bottom: var(--sp-6);
+  }
   .land-proof {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .land-uses li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .land-use-body {
+    grid-column: 1 / -1;
+  }
+  /* The timeline turns vertical: the rail runs down the left. */
+  .flow-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-6);
+  }
+  .flow-step {
+    padding: 0 0 0 calc(var(--sp-8) + var(--sp-4));
+  }
+  .flow-step::before {
+    top: var(--sp-8);
+    bottom: calc(-1 * var(--sp-6));
+    left: 15px;
+    right: auto;
+    width: 2px;
+    height: auto;
+  }
+  .flow-step:last-child::before {
+    display: none;
+  }
+  .flow-step-head {
+    min-height: var(--sp-8);
+    align-items: center;
+  }
+  /* The comparison stacks: one block per topic, each cell labelled. */
+  .land-compare,
+  .land-compare tbody,
+  .land-compare tr,
+  .land-compare th,
+  .land-compare td {
+    display: block;
+    width: auto;
+  }
+  .land-compare thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .land-compare tr {
+    padding: var(--sp-4) 0;
+    border-top: 1px solid var(--line);
+  }
+  .land-compare tbody tr:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .land-compare tbody th,
+  .land-compare tbody td,
+  .land-compare tbody tr:last-child > * {
+    border: 0;
+    padding: var(--sp-1) 0;
+    width: auto;
+  }
+  .land-compare tbody td:last-child {
+    margin-top: var(--sp-2);
+    padding: var(--sp-3) var(--sp-4);
+    border-left: 2px solid var(--amber-line);
+    border-radius: 0 var(--r-chip) var(--r-chip) 0;
+  }
+  .land-compare td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--fs-xs);
+    color: var(--muted);
+  }
+  .land-compare td:last-child::before {
+    color: var(--amber);
   }
 }
 
@@ -2037,10 +2108,15 @@ select:focus-visible,
   .land-cta {
     flex-direction: column;
   }
-  .flow-demo,
-  .flow-step,
+  .flow-visual,
   .land-card {
     padding: var(--sp-4);
+  }
+  .flow-foot {
+    padding-left: var(--sp-4);
+  }
+  .flow-ledger {
+    gap: var(--sp-3);
   }
 }
 

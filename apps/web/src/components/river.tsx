@@ -1,13 +1,18 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { getMotion, subscribeMotion } from "./landing-motion";
 
 /*
  * The landing page's night river: a far shore with a few lights, ripple lines that widen towards
  * the viewer, and the lights' reflections. Decorative only (aria-hidden, no pointer events).
  *
- * Motion rules (docs/brand.md): it pauses while the tab is hidden, and it draws one still frame
- * under prefers-reduced-motion. Only the landing page uses it; money screens stay static.
+ * Motion rules (docs/brand.md): it pauses while the tab is hidden or the landing's motion toggle
+ * is paused or stopped (landing-motion.ts), and it draws one still frame under
+ * prefers-reduced-motion. Only the landing page uses it; money screens stay static.
+ *
+ * Shore lights never sit behind text (audit L-02): a light whose spot falls inside the box of an
+ * element matching `avoid`, as laid out at the top of the page, is not drawn.
  */
 
 const BG = "#050b12";
@@ -22,6 +27,8 @@ const REFLECTION_ROWS = 26;
 
 interface Light {
   x: number;
+  /** False when the light would sit behind text. */
+  shown: boolean;
   colour: string;
   strength: number;
   phase: number;
@@ -31,6 +38,7 @@ function makeLights(width: number): Light[] {
   const count = Math.max(6, Math.round(width / 120));
   return Array.from({ length: count }, (_, i) => ({
     x: (i + Math.random() * 0.8) / count,
+    shown: true,
     colour: LIGHTS[i % LIGHTS.length] ?? AMBER,
     strength: 0.4 + Math.random() * 0.6,
     phase: Math.random() * Math.PI * 2,
@@ -41,10 +49,25 @@ function shoreY(x: number, horizon: number): number {
   return horizon - 6 - 8 * Math.sin(x * 0.004 + 1.3) - 5 * Math.sin(x * 0.013);
 }
 
+const horizonY = (h: number) => h * 0.3;
+
+/** Hides the lights that would land inside any of `boxes` (page coordinates at scroll 0). */
+function placeLights(lights: Light[], w: number, h: number, boxes: DOMRect[]): void {
+  const margin = 16;
+  for (const l of lights) {
+    const x = l.x * w;
+    const y = shoreY(x, horizonY(h)) - 2;
+    l.shown = !boxes.some(
+      (b) =>
+        x > b.left - margin && x < b.right + margin && y > b.top - margin && y < b.bottom + margin,
+    );
+  }
+}
+
 function draw(cx: CanvasRenderingContext2D, w: number, h: number, lights: Light[], t: number) {
   cx.fillStyle = BG;
   cx.fillRect(0, 0, w, h);
-  const horizon = h * 0.3;
+  const horizon = horizonY(h);
 
   const sky = cx.createLinearGradient(0, 0, 0, horizon);
   sky.addColorStop(0, BG);
@@ -61,6 +84,7 @@ function draw(cx: CanvasRenderingContext2D, w: number, h: number, lights: Light[
   cx.closePath();
   cx.fill();
   for (const l of lights) {
+    if (!l.shown) continue;
     const x = l.x * w;
     const flicker = 0.8 + 0.2 * Math.sin(t * 1.7 + l.phase);
     cx.fillStyle = `rgba(${l.colour},${0.55 * l.strength * flicker})`;
@@ -90,6 +114,7 @@ function draw(cx: CanvasRenderingContext2D, w: number, h: number, lights: Light[
 
   // Broken reflections of the shore lights.
   for (const l of lights) {
+    if (!l.shown) continue;
     const bx = l.x * w;
     for (let k = 0; k < REFLECTION_ROWS; k++) {
       const d = k / REFLECTION_ROWS;
@@ -103,7 +128,7 @@ function draw(cx: CanvasRenderingContext2D, w: number, h: number, lights: Light[
   }
 }
 
-export function River() {
+export function River({ avoid }: { avoid?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -116,6 +141,7 @@ export function River() {
     let height = 0;
     let lights: Light[] = [];
     let frame = 0;
+    let last = 0;
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -128,10 +154,18 @@ export function River() {
       // resize as its toolbar collapses; keeping them stops the shore lights jumping on scroll.
       if (nextWidth !== width) lights = makeLights(nextWidth);
       width = nextWidth;
+      const boxes = avoid
+        ? Array.from(document.querySelectorAll(avoid), (el) => {
+            const r = el.getBoundingClientRect();
+            return new DOMRect(r.left, r.top + window.scrollY, r.width, r.height);
+          })
+        : [];
+      placeLights(lights, width, height, boxes);
     };
 
     const tick = (ms: number) => {
-      draw(cx, width, height, lights, ms / 1000);
+      last = ms / 1000;
+      draw(cx, width, height, lights, last);
       frame = requestAnimationFrame(tick);
     };
 
@@ -140,10 +174,11 @@ export function River() {
       frame = 0;
     };
 
-    // Animate only while visible and allowed; otherwise leave one still frame.
+    // Animate only while visible, allowed and not paused; otherwise leave one still frame.
     const sync = () => {
       stop();
-      if (motion.matches || document.hidden) draw(cx, width, height, lights, 0);
+      if (motion.matches || document.hidden || getMotion() !== "running")
+        draw(cx, width, height, lights, last);
       else frame = requestAnimationFrame(tick);
     };
 
@@ -157,13 +192,15 @@ export function River() {
     window.addEventListener("resize", onResize);
     document.addEventListener("visibilitychange", sync);
     motion.addEventListener("change", sync);
+    const unsubscribe = subscribeMotion(sync);
     return () => {
+      unsubscribe();
       stop();
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", sync);
       motion.removeEventListener("change", sync);
     };
-  }, []);
+  }, [avoid]);
 
   return <canvas ref={ref} className="river" aria-hidden="true" />;
 }

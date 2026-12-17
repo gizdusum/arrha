@@ -1,49 +1,108 @@
 /**
- * The landing's hotel example: a guest wallet of 500 USDC, a 200 hold, 140 captured, 60 released.
+ * The landing's hotel example: a 200 USDC hold for a stay, 140 captured at checkout, 60 released.
  *
- * Pure CSS, no client JavaScript. The animated panel is decorative (aria-hidden); the ordered list
- * of steps carries the same story as text. Its classes and keyframes live in globals.css under
- * "landing". Without motion (prefers-reduced-motion) the panel shows the final state.
+ * The panel is the product's own HoldBar in four phases, stacked and cross-faded by CSS (one
+ * phase visible at a time, 3 s each, a 12 s loop). It is decorative (aria-hidden); the timeline
+ * of steps below it tells the same story as text. Without motion, or once the loop has stopped
+ * (`MotionToggle`), the panel rests on the final phase.
  */
+import type { ReactNode } from "react";
+import { parseUsdc } from "@/lib/arrha/amount";
+import { HoldBar, StatusPill } from "./ui";
+import { MotionToggle } from "./motion-toggle";
+
+const u = parseUsdc;
+
+const PHASES = [
+  {
+    status: "requested",
+    bar: { held: 0n, captured: 0n, released: 0n },
+    event: "Check-in: the hotel asks for a 200 USDC hold.",
+    wallet: "500.00 free",
+    hotel: "0.00",
+  },
+  {
+    status: "active",
+    bar: { held: u("200"), captured: 0n, released: 0n },
+    event: "The guest approves with a passkey. 200 is held, still in the guest's wallet.",
+    wallet: "300.00 free, 200.00 held",
+    hotel: "0.00",
+  },
+  {
+    status: "active",
+    bar: { held: u("60"), captured: u("140"), released: 0n },
+    event: "Checkout: the hotel captures 140 for the stay.",
+    wallet: "300.00 free, 60.00 held",
+    hotel: "+140.00",
+  },
+  {
+    status: "captured",
+    bar: { held: 0n, captured: u("140"), released: u("60") },
+    event: "The other 60 is released. It never left the guest's wallet.",
+    wallet: "360.00 free",
+    hotel: "+140.00",
+  },
+] as const;
+
+const LEGEND = ["held", "captured", "released"] as const;
+
+function Swap({ className, items }: { className: string; items: readonly ReactNode[] }) {
+  return (
+    <span className={`flow-swap ${className}`}>
+      {items.map((item, i) => (
+        <span key={i} className={`flow-phase flow-p${String(i)}`}>
+          {item}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 export function HoldFlowDemo() {
   return (
-    <div className="flow-demo" aria-hidden="true">
-      <div className="flow-row">
-        <span className="flow-who">Guest wallet</span>
-        <span className="flow-swap flow-status">
-          <span className="flow-phase flow-p0">500 free</span>
-          <span className="flow-phase flow-p1">300 free, 200 held</span>
-          <span className="flow-phase flow-p2">300 free, 60 held</span>
-          <span className="flow-phase flow-p3">360 free, 0 held</span>
-        </span>
+    <div className="flow-demo" data-testid="hold-flow-demo">
+      <div className="flow-visual" aria-hidden="true">
+        <div className="flow-head">
+          <span className="flow-title">
+            <span className="flow-merchant">Hotel Galata</span>
+            <span className="flow-ref">Room 204, three nights</span>
+          </span>
+          <Swap
+            className="flow-pill"
+            items={PHASES.map((p, i) => (
+              <StatusPill key={i} status={p.status} />
+            ))}
+          />
+        </div>
+        <p className="flow-amount">
+          <span className="flow-amount-value">200.00</span> USDC authorized
+        </p>
+        <div className="flow-swap flow-bars">
+          {PHASES.map((p, i) => (
+            <div key={i} className={`flow-phase flow-p${String(i)}`}>
+              <HoldBar size="lg" legend={LEGEND} {...p.bar} />
+            </div>
+          ))}
+        </div>
+        <Swap className="flow-event" items={PHASES.map((p) => p.event)} />
+        <dl className="flow-ledger">
+          <div>
+            <dt>Guest wallet</dt>
+            <dd>
+              <Swap className="" items={PHASES.map((p) => p.wallet)} />
+            </dd>
+          </div>
+          <div>
+            <dt>Hotel received</dt>
+            <dd>
+              <Swap className="flow-paid" items={PHASES.map((p) => p.hotel)} />
+            </dd>
+          </div>
+        </dl>
       </div>
-
-      <div className="flow-track">
-        <span className="flow-seg flow-seg-free" />
-        <span className="flow-seg flow-seg-cap" />
-        <span className="flow-seg flow-seg-rel" />
-      </div>
-      <div className="flow-scale">
-        <span>0</span>
-        <span>500 USDC</span>
-      </div>
-
-      <div className="flow-swap flow-event">
-        <span className="flow-phase flow-p0">Check-in: the hotel asks for a 200 USDC hold</span>
-        <span className="flow-phase flow-p1">
-          <span className="flow-key">Passkey</span> Guest approves. 200 is held, still in the wallet
-        </span>
-        <span className="flow-phase flow-p2">Checkout: the hotel captures 140</span>
-        <span className="flow-phase flow-p3">The other 60 is released to the guest</span>
-      </div>
-
-      <div className="flow-row flow-merchant">
-        <span className="flow-who">Hotel</span>
-        <span className="flow-swap flow-paid">
-          <span className="flow-paid-none">0.00</span>
-          <span className="flow-paid-some">+140.00 USDC</span>
-        </span>
+      <div className="flow-foot">
+        <span>Example: one hotel stay</span>
+        <MotionToggle />
       </div>
     </div>
   );
@@ -71,9 +130,11 @@ export function HoldFlowSteps() {
   return (
     <ol className="flow-steps">
       {STEPS.map((s, i) => (
-        <li key={s.verb} className={`flow-step flow-step-${i + 1}`}>
+        <li key={s.verb} className={`flow-step flow-step-${String(i + 1)}`}>
+          <span className="flow-step-n" aria-hidden="true">
+            {i + 1}
+          </span>
           <span className="flow-step-head">
-            <span className="flow-step-n">{i + 1}</span>
             <span className="flow-step-verb">{s.verb}</span>
             <span className="flow-step-amount">{s.amount}</span>
           </span>

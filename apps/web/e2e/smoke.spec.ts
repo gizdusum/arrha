@@ -4,8 +4,8 @@ import { addVirtualAuthenticator } from "./helpers/webauthn";
 test("landing links to both personas", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Card-style holds");
-  await expect(page.getByRole("link", { name: /Merchant console/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Guest wallet/ }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open the merchant console" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open the guest wallet" })).toBeVisible();
   await expect(page.getByText("Built on Stellar")).toBeVisible();
 });
 
