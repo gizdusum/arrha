@@ -13,6 +13,7 @@ Example uses. None of these integrations is built; the demo is the hotel check-i
 - **Stays and rentals:** hotels, cars, equipment, homes, boats, deposits.
 - **Pay as you go:** EV charging, fuel, parking, scooters, coworking.
 - **AI agents and APIs:** give an agent "at most 5 USDC for this job"; it captures what it used.
+  An example scenario of this runs on testnet: [`scripts/agent-budget`](scripts/agent-budget) (`pnpm agent-budget`). It is an example, not a product feature.
 - **Orders:** goods sold by weight, payment captured after stock is confirmed, partial shipments.
 - **Services:** hourly consulting, repairs, installation.
 - **Reservations:** a restaurant or event no-show guarantee.

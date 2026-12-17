@@ -1,0 +1,19 @@
+{
+  "name": "@arrha/agent-budget",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Example scenario on testnet: an AI agent's API budget as an Arrha hold",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "start": "node --experimental-strip-types --no-warnings agent-budget.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@arrha/sdk": "workspace:*",
+    "@stellar/stellar-sdk": "17.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8"
+  }
+}

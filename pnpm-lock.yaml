@@ -144,6 +144,19 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
+  scripts/agent-budget:
+    dependencies:
+      '@arrha/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      '@stellar/stellar-sdk':
+        specifier: 17.5.0
+        version: 17.5.0
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+
   scripts/spike-e2e:
     dependencies:
       '@stellar/stellar-sdk':
