@@ -111,4 +111,27 @@ The previous run (same policy, wallet deployed directly with the guard, before t
 
 The script retries only transport errors of the public RPC (for example "preflight queue full; retry later"); a contract rejection is never retried.
 
+## Web app run (17 Dec 2026)
+
+`pnpm --filter @arrha/web test:e2e:testnet`: the web app on its smart-account backend, a passkey wallet from Chromium's virtual authenticator, the relay mounted in the app (`/api/relay`, `/api/faucet`, fee ceiling 0.5 XLM), the current policy and Circle testnet USDC. Passed in 1.4 min.
+
+- Merchant (demo key in the browser): `GBDCUQJUSFRI5L42O2IZFJSTORCZVJKTLSTN32DK75CH6LOKGJ5ERHWC`
+- Guest passkey wallet: `CAEQAS6CEGEFP2OXE5ETMTOANEQPDH7D4G65GY5WTHA2OT353IET4D2F`
+
+| Step                                                        | Result                                         | Fee (XLM) | Transaction                                                        |
+| ----------------------------------------------------------- | ---------------------------------------------- | --------- | ------------------------------------------------------------------ |
+| Merchant funded by friendbot                                | ok                                             | —         | `d47b2fecd23c57908e71d2f4a2b0794bf64ce1ac532de00940bd76c7d981698b` |
+| Merchant adds the USDC trustline                            | ok                                             | —         | `f6677839b84aa7ae4dda9c278dbd1805c6d683afa396c8e647f13222faa26b67` |
+| Wallet deployed through the relay, guard on rule 0          | ok                                             | 0.127     | `ac4a78d1b41631f50f0480e84251a3201bbd9971514ce6b67b4a01e8bc48b388` |
+| Faucet buys testnet USDC on the DEX (refill)                | ok                                             | 0.00001   | `35fe0132f8b19e8f6abc146e5d84085365dec6b952c7abd80995bb904a3087f6` |
+| Faucet drips 50 USDC to the wallet                          | ok                                             | 0.052     | `4debbfe563366befd44666b5f236d4ffdae0ffd2bbb6ca9d7cbde2d4b35303dd` |
+| Guest approves a 20 USDC hold (passkey, `add_context_rule`) | ok, held 20                                    | 0.342     | `73ed2eb82ab41d401e53111901637bd794efa21dcbf434501c2acd2becf7a1a0` |
+| Guest sends 31 (more than the free 30)                      | refused in the app                             | —         | —                                                                  |
+| Guest sends 1 USDC to the merchant via `execute` (passkey)  | ok                                             | 0.002     | `eea43121572e4f815aeeb5ccdbc641d438837bbb3e3c91a44358f644ae99bddc` |
+| Merchant verifies the hold (4 checks), captures 5           | ok, 15 left held                               | 0.102     | `2476feef99abedc63eefecfdfee89ec5e9e5cadb85faf905a415578ba1cc7c74` |
+| Merchant captures 16 (over the 15 left)                     | rejected in simulation, retried once, rejected | —         | —                                                                  |
+| Merchant releases the rest                                  | ok, held 0, guest total 44                     | 0.0009    | `dbe65bea56cc5f05f8218a2f0a2ef7399e5a52ce3adfc779984c97f64665e95b` |
+
+The approval's max fee was 0.393 XLM, above the relay's 0.25 XLM default ceiling (`docs/LIMITATIONS.md`).
+
 Explorer: `https://stellar.expert/explorer/testnet/tx/<hash>`.

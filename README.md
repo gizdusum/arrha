@@ -28,7 +28,7 @@ Prerequisites: Node.js ≥ 22, pnpm 10. For contracts: Rust with the `wasm32v1-n
 
 ```bash
 pnpm install
-pnpm dev        # web app on http://localhost:3100 (merchant console + guest wallet, mock backend for now)
+pnpm dev        # web app on http://localhost:3100 (merchant console + guest wallet, mock backend)
 ```
 
 Checks:
@@ -39,7 +39,16 @@ pnpm test
 pnpm test:e2e   # first run: pnpm --filter @arrha/web exec playwright install chromium
 ```
 
-The web app currently runs on a mock hold backend; see Limitations.
+`pnpm dev` runs the web app on a mock hold backend (nothing on chain). To run it on Stellar testnet with real passkey wallets, the deployed Arrha policy and Circle testnet USDC, put the fee sponsor key in `~/.arrha/testnet.env` (`pnpm --filter @arrha/relay sponsor:init`, see `packages/relay/README.md`) and start:
+
+```bash
+NEXT_PUBLIC_ARRHA_BACKEND=smart-account NEXT_PUBLIC_RELAYER_URL=/api/relay \
+NEXT_PUBLIC_ARRHA_POLICY_ID=CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY \
+NEXT_PUBLIC_USDC_SAC_ID=CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA \
+ARRHA_FEE_CEILING_STROOPS=5000000 pnpm dev
+```
+
+(or copy `apps/web/.env.example` to `apps/web/.env.local` and fill in the smart-account values its comments give). The whole flow on testnet, with a virtual passkey: `pnpm --filter @arrha/web test:e2e:testnet`. See Limitations for what is still mocked or weak.
 
 ## Quality
 
