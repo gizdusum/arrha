@@ -4,7 +4,18 @@
 
 Card-style holds for stablecoin payments. Built on Stellar.
 
-A merchant asks for a hold (authorize), later takes the real amount (capture) and the rest is released (void), or the hold simply expires. Example: a hotel holds 200 USDC from a guest's passkey wallet at check-in, captures 140 USDC at check-out, and the remaining 60 USDC becomes free again.
+Arrha secures payments whose final amount is only known later, without the money leaving the customer's wallet. The merchant or service captures only what was used; the rest is released automatically.
+
+In card terms: the customer approves a hold with a passkey (authorize), the merchant later takes the real amount (capture), and the rest becomes free again when the merchant releases it (void) or, at the latest, when the hold expires. Example: a hotel holds 200 USDC from a guest's passkey wallet at check-in, captures 140 USDC at check-out, and the remaining 60 USDC becomes free again.
+
+Example uses. None of these integrations is built; the demo is the hotel check-in and check-out.
+
+- **Stays and rentals:** hotels, cars, equipment, homes, boats, deposits.
+- **Pay as you go:** EV charging, fuel, parking, scooters, coworking.
+- **AI agents and APIs:** give an agent "at most 5 USDC for this job"; it captures what it used.
+- **Orders:** goods sold by weight, payment captured after stock is confirmed, partial shipments.
+- **Services:** hourly consulting, repairs, installation.
+- **Reservations:** a restaurant or event no-show guarantee.
 
 > **Status: work in progress.** Built during Stellar Hacks: Full Orbit (14–29 Dec 2026). Testnet only, no real funds.
 
