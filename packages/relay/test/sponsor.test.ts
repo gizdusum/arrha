@@ -10,7 +10,13 @@ import {
 } from "@stellar/stellar-sdk";
 import { decodeRelayBody, type DecodedCall } from "../src/allowlist.ts";
 import { MemoryRateLimitStore } from "../src/rate-limit.ts";
-import { SerialQueue, sponsorCall, type SponsorDeps } from "../src/sponsor.ts";
+import {
+  FEE_BUDGET_KEY,
+  SponsorLane,
+  createdKey,
+  sponsorCall,
+  type SponsorDeps,
+} from "../src/sponsor.ts";
 import {
   FakeNetwork,
   LATEST,
@@ -52,7 +58,7 @@ beforeEach(() => {
     sponsor,
     network: net,
     limits: new MemoryRateLimitStore(),
-    queue: new SerialQueue(),
+    queue: new SponsorLane(),
     now: () => 1,
   };
 });
@@ -179,7 +185,9 @@ describe("sponsorCall", () => {
   it("wallet limit is per wallet; IP limit is per IP", async () => {
     const a = net.wallet();
     for (let i = 0; i < cfg.relayLimits.perWalletPerHour; i++) {
-      assert.ok((await sponsorCall(dec(removeRule(a, i)), { ip: `10.0.0.${String(i)}` }, deps)).ok);
+      assert.ok(
+        (await sponsorCall(dec(removeRule(a, i + 1)), { ip: `10.0.0.${String(i)}` }, deps)).ok,
+      );
     }
     assert.ok(
       (await sponsorCall(dec(removeRule(net.wallet())), { ip: "10.0.0.99" }, deps)).ok,
@@ -194,7 +202,7 @@ describe("sponsorCall", () => {
   it("a refused rate limit does not consume the other limit", async () => {
     const a = net.wallet();
     for (let i = 0; i < cfg.relayLimits.perWalletPerHour; i++) {
-      await sponsorCall(dec(removeRule(a, i)), { ip: `10.1.0.${String(i)}` }, deps);
+      await sponsorCall(dec(removeRule(a, i + 1)), { ip: `10.1.0.${String(i)}` }, deps);
     }
     for (let i = 0; i < cfg.relayLimits.perIpPerHour + 3; i++) {
       const r = await sponsorCall(dec(removeRule(a)), { ip: "10.9.9.9" }, deps);
@@ -203,15 +211,74 @@ describe("sponsorCall", () => {
     assert.ok((await sponsorCall(dec(removeRule(net.wallet())), { ip: "10.9.9.9" }, deps)).ok);
   });
 
-  it("concurrent submissions get distinct sequence numbers", async () => {
-    const results = await Promise.all(
-      Array.from({ length: 5 }, (_, i) =>
-        sponsorCall(dec(removeRule(net.wallet())), { ip: `ip${String(i)}` }, deps),
-      ),
+  it("back-to-back submissions chain sequence numbers while earlier ones are still in flight", async () => {
+    // Nothing is included until the gate opens, so RPC keeps reporting the old sequence:
+    // building on getAccount alone would reuse it and the fake (like stellar-core) rejects that.
+    let open = (): void => undefined;
+    net.pollGate = new Promise((resolve) => {
+      open = resolve;
+    });
+    const pending = Array.from({ length: 5 }, (_, i) =>
+      sponsorCall(dec(removeRule(net.wallet())), { ip: `ip${String(i)}` }, deps),
     );
-    assert.ok(results.every((r) => r.ok));
+    while (net.sent.length < 5) await new Promise((r) => setImmediate(r));
+    open();
+    const results = await Promise.all(pending);
+    assert.deepEqual(
+      results.map((r) => (r.ok ? "ok" : r.reason)),
+      ["ok", "ok", "ok", "ok", "ok"],
+    );
     const seqs = net.sent.filter(isTx).map((t) => t.sequence);
-    assert.equal(new Set(seqs).size, 5);
+    assert.deepEqual(seqs, ["101", "102", "103", "104", "105"]);
+  });
+
+  it("after a rejected submission the lane trusts the network again", async () => {
+    const lane = new SponsorLane();
+    const d = { ...deps, queue: lane };
+    net.pollGate = new Promise(() => undefined); // first tx never lands
+    void sponsorCall(dec(removeRule(net.wallet())), meta, d);
+    while (net.sent.length < 1) await new Promise((r) => setImmediate(r));
+    net.sendStatus = "ERROR";
+    const r = await sponsorCall(dec(removeRule(net.wallet())), { ip: "other" }, d);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "SUBMIT_REJECTED");
+    const acc = await lane.account(net, sponsor.publicKey(), 1);
+    assert.equal(acc.sequenceNumber(), "100", "tracked sequence dropped after the rejection");
+  });
+
+  it("a flood of fresh wallets is stopped by the global limit before it creates keys", async () => {
+    const limits = new MemoryRateLimitStore();
+    const d = { ...deps, limits };
+    const reasons = new Set<string>();
+    for (let i = 0; i < 200; i++) {
+      const r = await sponsorCall(dec(removeRule(net.wallet())), { ip: `x${String(i)}` }, d);
+      reasons.add(r.ok ? "ok" : r.reason);
+    }
+    assert.deepEqual([...reasons].sort(), ["RATE_LIMIT_GLOBAL", "ok"]);
+    // global + fee budget + (ip, wallet) per accepted call; refused calls add nothing.
+    assert.ok(limits.size <= 2 + 2 * cfg.relayLimits.globalPerHour, `size ${String(limits.size)}`);
+  });
+
+  it("refused wallets give back global slots but keep their IP hit", async () => {
+    const limits = new MemoryRateLimitStore();
+    const d = { ...deps, limits };
+    const r = await sponsorCall(dec(removeRule(contract())), meta, d);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "NOT_ARRHA_WALLET");
+    assert.equal(await limits.count("relay:global", 1), 0);
+    assert.equal(await limits.count(`relay:ip:${meta.ip}`, 1), 1);
+  });
+
+  it("charges the sponsor's daily fee budget with each submitted fee", async () => {
+    const limits = new MemoryRateLimitStore();
+    const r = await sponsorCall(dec(removeRule(net.wallet())), meta, { ...deps, limits });
+    assert.ok(r.ok);
+    assert.equal(await limits.count(FEE_BUDGET_KEY, 1), Number(r.feeStroops));
+  });
+
+  it("records wallets it deploys, so the faucet can serve them", async () => {
+    const limits = new MemoryRateLimitStore();
+    const r = await sponsorCall(dec(createWallet(cfg)), meta, { ...deps, limits });
+    assert.ok(r.ok);
+    assert.equal(await limits.count(createdKey(r.account), 1), 1);
   });
 
   it("the signed envelope round-trips through XDR", async () => {
@@ -224,9 +291,9 @@ describe("sponsorCall", () => {
   });
 });
 
-describe("SerialQueue", () => {
+describe("SponsorLane", () => {
   it("runs tasks in order and keeps going after a failure", async () => {
-    const q = new SerialQueue();
+    const q = new SponsorLane();
     const order: number[] = [];
     const slow = q.run(async () => {
       await new Promise((r) => setTimeout(r, 20));

@@ -60,6 +60,10 @@ export const DENY_REASONS = {
   },
   AUTH_EXPIRED: { code: "INVALID_AUTH", message: "An authorization entry has expired." },
   AUTH_TOO_LONG: { code: "INVALID_AUTH", message: "An authorization entry is valid for too long." },
+  AUTH_EXPIRES_TOO_SOON: {
+    code: "INVALID_AUTH",
+    message: "An authorization entry expires too soon to land on chain. Sign again.",
+  },
   AUTH_NOT_FOR_CALL: {
     code: "UNAUTHORIZED",
     message: "An authorization entry does not match this call.",
@@ -107,6 +111,10 @@ export const DENY_REASONS = {
   RULE_NAME: { code: "UNAUTHORIZED", message: "The hold rule name must be a short string." },
   RULE_EXPIRY_MISSING: { code: "UNAUTHORIZED", message: "A hold rule must expire." },
   RULE_EXPIRY_RANGE: { code: "UNAUTHORIZED", message: "The hold expiry is out of range." },
+  RULE_PROTECTED: {
+    code: "UNAUTHORIZED",
+    message: "The wallet's default rule carries the guard and cannot be removed.",
+  },
   RULE_SIGNER: { code: "UNAUTHORIZED", message: "A hold rule needs exactly one merchant signer." },
   HOLD_MERCHANT_MISMATCH: {
     code: "UNAUTHORIZED",
@@ -149,6 +157,18 @@ export const DENY_REASONS = {
     code: "RATE_LIMITED",
     message: "Too many requests for this wallet. Try again later.",
   },
+  RATE_LIMIT_GLOBAL: {
+    code: "RATE_LIMITED",
+    message: "The sponsor is busy. Try again later.",
+  },
+  RATE_LIMIT_WALLET_CREATION: {
+    code: "RATE_LIMITED",
+    message: "Too many new wallets right now. Try again later.",
+  },
+  FEE_BUDGET_EXHAUSTED: {
+    code: "RATE_LIMITED",
+    message: "The sponsor's daily fee budget is used up. Try again tomorrow.",
+  },
   FEE_OVER_CEILING: {
     code: "FEE_LIMIT_EXCEEDED",
     message: "The network fee is above the sponsor's ceiling.",
@@ -184,6 +204,18 @@ export const DENY_REASONS = {
     message: "The faucet limit for this network is reached today.",
   },
   FAUCET_LIMIT_TOTAL: { code: "RATE_LIMITED", message: "The faucet's daily limit is reached." },
+  FAUCET_WALLET_NOT_SPONSORED: {
+    code: "UNAUTHORIZED",
+    message: "The faucet only serves wallets created through this relay.",
+  },
+  FAUCET_PRICE_TOO_HIGH: {
+    code: "UNAVAILABLE",
+    message: "Test USDC is too expensive on the testnet DEX right now. Try again later.",
+  },
+  FAUCET_XLM_BUDGET: {
+    code: "UNAVAILABLE",
+    message: "The faucet's daily budget is used up. Try again tomorrow.",
+  },
   FAUCET_REFILL_FAILED: {
     code: "UNAVAILABLE",
     message: "The faucet could not buy test USDC. Try again later.",

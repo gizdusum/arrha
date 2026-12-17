@@ -4,6 +4,7 @@
  * Every step fails closed.
  */
 import {
+  Account,
   Operation,
   TransactionBuilder,
   rpc,
@@ -13,9 +14,16 @@ import {
 import { checkRelayCall, type Action, type Allowed, type DecodedCall } from "./allowlist.ts";
 import { runChainChecks } from "./chain.ts";
 import type { RelayConfig } from "./config.ts";
-import { deny, type Denied } from "./errors.ts";
+import { deny, type Denied, type DenyReason } from "./errors.ts";
 import type { SendResult, StellarNetwork } from "./network.ts";
-import { HOUR_MS, hitAll, type RateLimitStore } from "./rate-limit.ts";
+import {
+  DAY_MS,
+  HOUR_MS,
+  hitAll,
+  undoAll,
+  type LimitRule,
+  type RateLimitStore,
+} from "./rate-limit.ts";
 import { sameXdr } from "./xdr.ts";
 
 /**
@@ -46,15 +54,118 @@ export class SerialQueue {
   }
 }
 
+/** Seconds a sponsor transaction stays valid (its time bound). */
+export const TX_TIMEOUT_S = 60;
+
 /**
- * The process-wide queue the relay and faucet use when their deps name none.
+ * The sponsor's submission lane: a {@link SerialQueue} that also tracks the sequence
+ * number of the last transaction it sent. RPC reports an account's sequence only after
+ * inclusion, so two submissions a few seconds apart would otherwise both build on the
+ * same stale number. Use {@link SponsorLane.account} instead of `getAccount` to build,
+ * and {@link SponsorLane.sent} after each accepted submission.
+ *
+ * @example
+ * ```ts
+ * await lane.run(async () => {
+ *   const source = await lane.account(network, sponsor.publicKey(), Date.now());
+ *   const tx = buildWith(source);
+ *   if ((await network.send(tx)).status === "PENDING") lane.sent(tx, Date.now());
+ * });
+ * ```
+ */
+export class SponsorLane extends SerialQueue {
+  private pending: { readonly seq: bigint; readonly until: number } | null = null;
+
+  /**
+   * The sponsor account to build the next transaction on: the network's view, moved
+   * past any transaction this lane sent that may still be in flight (until its time
+   * bound passes, after which the network's view is authoritative again).
+   *
+   * @example
+   * ```ts
+   * const source = await lane.account(network, sponsor.publicKey(), Date.now());
+   * ```
+   */
+  async account(net: StellarNetwork, publicKey: string, now: number): Promise<Account> {
+    const onChain = await net.getAccount(publicKey);
+    const p = this.pending;
+    if (p !== null && now < p.until && p.seq > BigInt(onChain.sequenceNumber())) {
+      return new Account(publicKey, p.seq.toString());
+    }
+    return onChain;
+  }
+
+  /**
+   * Record a transaction the network accepted (PENDING or DUPLICATE).
+   *
+   * @example
+   * ```ts
+   * lane.sent(tx, Date.now());
+   * ```
+   */
+  sent(tx: Transaction, now: number): void {
+    const seq = BigInt(tx.sequence);
+    if (this.pending === null || seq >= this.pending.seq) {
+      this.pending = { seq, until: now + TX_TIMEOUT_S * 1000 };
+    }
+  }
+
+  /**
+   * Forget the tracked sequence (after a rejected submission, e.g. a bad sequence),
+   * so the next build trusts the network again.
+   *
+   * @example
+   * ```ts
+   * if (sent.status === "ERROR") lane.resync();
+   * ```
+   */
+  resync(): void {
+    this.pending = null;
+  }
+}
+
+/**
+ * The process-wide lane the relay and faucet use when their deps name none.
  *
  * @example
  * ```ts
  * await sponsorQueue.run(() => network.send(tx));
  * ```
  */
-export const sponsorQueue = new SerialQueue();
+export const sponsorQueue = new SponsorLane();
+
+/** Store key for the sponsor's daily fee budget (shared by relay and faucet). */
+export const FEE_BUDGET_KEY = "sponsor:fees:day";
+
+/** Store key marking a wallet deployed through this relay (the faucet serves only those). */
+export const createdKey = (account: string): string => `relay:created:${account}`;
+
+/** How long the relay remembers a wallet it deployed. */
+const CREATED_WINDOW_MS = 365 * DAY_MS;
+
+/**
+ * Charge `fee` stroops to the sponsor's daily budget. Null if it fits.
+ *
+ * @example
+ * ```ts
+ * const over = await chargeFee(deps, prepared.fee, Date.now());
+ * if (over) return over; // FEE_BUDGET_EXHAUSTED
+ * ```
+ */
+export async function chargeFee(
+  deps: Pick<SponsorDeps, "config" | "limits">,
+  fee: string,
+  now: number,
+): Promise<Denied | null> {
+  const r = await deps.limits.hit(
+    FEE_BUDGET_KEY,
+    deps.config.relayLimits.feeBudgetStroopsPerDay,
+    DAY_MS,
+    now,
+    Number(fee),
+  );
+  return r.allowed ? null : deny("FEE_BUDGET_EXHAUSTED");
+}
 
 /** Everything the pipeline needs; inject fakes in tests. */
 export interface SponsorDeps {
@@ -62,7 +173,7 @@ export interface SponsorDeps {
   readonly sponsor: Keypair;
   readonly network: StellarNetwork;
   readonly limits: RateLimitStore;
-  readonly queue?: SerialQueue;
+  readonly queue?: SponsorLane;
   readonly now?: () => number;
 }
 
@@ -119,15 +230,17 @@ export function matchesCheckedCall(
 async function prepareAndSend(
   allowed: Allowed,
   deps: SponsorDeps,
+  lane: SponsorLane,
+  now: number,
 ): Promise<{ ok: true; sent: SendResult; fee: string } | Denied> {
   const { config: cfg, network: net, sponsor } = deps;
   let tx: Transaction;
   let sim: rpc.Api.SimulateTransactionResponse;
   try {
-    const source = await net.getAccount(sponsor.publicKey());
+    const source = await lane.account(net, sponsor.publicKey(), now);
     tx = new TransactionBuilder(source, { fee: "100", networkPassphrase: cfg.networkPassphrase })
       .addOperation(Operation.invokeHostFunction({ func: allowed.func, auth: [...allowed.auth] }))
-      .setTimeout(60)
+      .setTimeout(TX_TIMEOUT_S)
       .build();
     sim = await net.simulate(tx, "enforce");
   } catch {
@@ -145,16 +258,67 @@ async function prepareAndSend(
 
   if (!matchesCheckedCall(prepared, allowed)) return deny("ASSEMBLY_MISMATCH");
 
+  const overBudget = await chargeFee(deps, prepared.fee, now);
+  if (overBudget) return overBudget;
+  const refund = (): Promise<void> => deps.limits.undo(FEE_BUDGET_KEY, now, Number(prepared.fee));
+
   prepared.sign(sponsor);
   let sent: SendResult;
   try {
     sent = await net.send(prepared);
   } catch {
+    await refund();
     return deny("NETWORK_UNAVAILABLE");
   }
-  if (sent.status === "ERROR") return deny("SUBMIT_REJECTED", sent.error);
-  if (sent.status === "TRY_AGAIN_LATER") return deny("NETWORK_BUSY");
+  if (sent.status === "ERROR") {
+    lane.resync();
+    await refund();
+    return deny("SUBMIT_REJECTED", sent.error);
+  }
+  if (sent.status === "TRY_AGAIN_LATER") {
+    await refund();
+    return deny("NETWORK_BUSY");
+  }
+  lane.sent(prepared, now);
   return { ok: true, sent, fee: prepared.fee };
+}
+
+/**
+ * The limits one sponsored call counts against, global ones first so a flood of fresh
+ * IPs or wallets is stopped before it creates per-client keys. Each names its refusal.
+ *
+ * @example
+ * ```ts
+ * relayRules(config, allowed, "1.2.3.4").map((r) => r.reason);
+ * // ["RATE_LIMIT_GLOBAL", "RATE_LIMIT_WALLET_CREATION", "RATE_LIMIT_IP", "RATE_LIMIT_WALLET"]
+ * ```
+ */
+export function relayRules(
+  cfg: RelayConfig,
+  allowed: Pick<Allowed, "action" | "account">,
+  ip: string,
+): readonly (LimitRule & { readonly reason: DenyReason })[] {
+  const l = cfg.relayLimits;
+  return [
+    { key: "relay:global", limit: l.globalPerHour, windowMs: HOUR_MS, reason: "RATE_LIMIT_GLOBAL" },
+    ...(allowed.action === "createWallet"
+      ? [
+          {
+            key: "relay:creations",
+            limit: l.walletCreationsPerHour,
+            windowMs: HOUR_MS,
+            reason: "RATE_LIMIT_WALLET_CREATION" as const,
+          },
+        ]
+      : []),
+    { key: `relay:ip:${ip}`, limit: l.perIpPerHour, windowMs: HOUR_MS, reason: "RATE_LIMIT_IP" },
+    {
+      key: `relay:wallet:${allowed.account}`,
+      limit: l.perWalletPerHour,
+      windowMs: HOUR_MS,
+      reason: "RATE_LIMIT_WALLET",
+    },
+  ];
 }
 
 /**
@@ -187,30 +351,34 @@ export async function sponsorCall(
   const allowed = checkRelayCall(call, cfg, { latestLedger, sponsor: sponsor.publicKey() });
   if (!allowed.ok) return allowed;
 
-  const ipKey = `relay:ip:${meta.ip}`;
-  const blocked = await hitAll(
-    deps.limits,
-    [
-      { key: ipKey, limit: cfg.relayLimits.perIpPerHour, windowMs: HOUR_MS },
-      {
-        key: `relay:wallet:${allowed.account}`,
-        limit: cfg.relayLimits.perWalletPerHour,
-        windowMs: HOUR_MS,
-      },
-    ],
-    now,
-  );
-  if (blocked) return deny(blocked.rule.key === ipKey ? "RATE_LIMIT_IP" : "RATE_LIMIT_WALLET");
+  const rules = relayRules(cfg, allowed, meta.ip);
+  const blocked = await hitAll(deps.limits, rules, now);
+  if (blocked) {
+    return deny(rules.find((r) => r.key === blocked.rule.key)?.reason ?? "RATE_LIMIT_GLOBAL");
+  }
 
   const bad = await runChainChecks(allowed.checks, {
     config: cfg,
     network: net,
     reader: sponsor.publicKey(),
   });
-  if (bad) return bad;
+  if (bad) {
+    // A refused wallet keeps its IP hit (bounds chain lookups per client) but gives back
+    // the shared global slots, so bad requests cannot starve real users.
+    await undoAll(
+      deps.limits,
+      rules.filter((r) => r.reason !== "RATE_LIMIT_IP"),
+      now,
+    );
+    return bad;
+  }
 
-  const submitted = await (deps.queue ?? sponsorQueue).run(() => prepareAndSend(allowed, deps));
+  const lane = deps.queue ?? sponsorQueue;
+  const submitted = await lane.run(() => prepareAndSend(allowed, deps, lane, now));
   if (!submitted.ok) return submitted;
+  if (allowed.action === "createWallet") {
+    await deps.limits.hit(createdKey(allowed.account), 1, CREATED_WINDOW_MS, now);
+  }
 
   const polled = await net
     .poll(submitted.sent.hash)

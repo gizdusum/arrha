@@ -25,7 +25,7 @@ import {
   MAX_BODY_BYTES,
 } from "../src/handlers.ts";
 import { MemoryRateLimitStore } from "../src/rate-limit.ts";
-import { matchesCheckedCall, sponsorCall, type SponsorDeps } from "../src/sponsor.ts";
+import { SponsorLane, matchesCheckedCall, sponsorCall, type SponsorDeps } from "../src/sponsor.ts";
 import {
   BrokenRateLimitStore,
   FakeNetwork,
@@ -47,6 +47,7 @@ import {
   invoke,
   invokeArgs,
   map,
+  markCreated,
   release,
   removeRule,
   sourceAccountEntry,
@@ -89,7 +90,14 @@ function world(): { net: FakeNetwork; deps: SponsorDeps & FaucetDeps } {
   const net = new FakeNetwork(cfg);
   return {
     net,
-    deps: { config: cfg, sponsor, network: net, limits: new MemoryRateLimitStore(), now: () => 1 },
+    deps: {
+      config: cfg,
+      sponsor,
+      network: net,
+      limits: new MemoryRateLimitStore(),
+      queue: new SponsorLane(),
+      now: () => 1,
+    },
   };
 }
 
@@ -124,10 +132,14 @@ const isReason = (s: string): s is DenyReason => Object.hasOwn(DENY_REASONS, s);
 const post = (body: string, headers: Record<string, string> = {}): Request =>
   new Request("http://localhost/api", { method: "POST", body, headers });
 
+/** A verified Arrha wallet the relay deployed (the only kind the faucet serves). */
+const sponsoredWallet = (net: FakeNetwork, deps: FaucetDeps): Promise<string> =>
+  markCreated(deps.limits, net.wallet());
+
 async function drip(setup: (net: FakeNetwork, deps: FaucetDeps) => Promise<void> | void, ip = IP) {
   const { net, deps } = world();
   net.usdcBalance = "1000";
-  const w = net.wallet();
+  const w = await sponsoredWallet(net, deps);
   await setup(net, deps);
   return reasonOf(await dripUsdc(w, { ip }, deps));
 }
@@ -208,6 +220,10 @@ const CASES = {
   AUTH_FOR_SPONSOR: () => check(release(cfg, contract(), sponsor.publicKey())),
   AUTH_EXPIRED: () =>
     check(invoke(contract(), "remove_context_rule", [u32(1)], contract(), { exp: LATEST })),
+  AUTH_EXPIRES_TOO_SOON: () => {
+    const a = contract();
+    return check(invoke(a, "remove_context_rule", [u32(1)], a, { exp: LATEST + 5 }));
+  },
   AUTH_TOO_LONG: () => {
     const a = contract();
     return check(
@@ -247,6 +263,7 @@ const CASES = {
     const a = contract();
     return check(invoke(a, "remove_context_rule", [str("1")], a));
   },
+  RULE_PROTECTED: () => check(removeRule(contract(), 0)),
   AMOUNT_NOT_POSITIVE: () => check(executeTransfer(cfg, contract(), gAddress(), { amount: 0n })),
   // wallet creation
   WALLET_DEPLOYER: () => check(createWallet(cfg, { deployer: gAddress() })),
@@ -346,9 +363,43 @@ const CASES = {
     const a = net.wallet();
     let last: DenyReason | "ALLOWED" = "ALLOWED";
     for (let i = 0; i <= cfg.relayLimits.perWalletPerHour; i++) {
-      const call = decodeRelayBody(toBody(removeRule(a, i)));
+      const call = decodeRelayBody(toBody(removeRule(a, i + 1)));
       assert.ok(call.ok);
       last = reasonOf(await sponsorCall(call, { ip: `10.0.0.${String(i)}` }, deps));
+    }
+    return last;
+  },
+  RATE_LIMIT_GLOBAL: async () => {
+    const { net, deps } = world();
+    let last: DenyReason | "ALLOWED" = "ALLOWED";
+    for (let i = 0; i <= cfg.relayLimits.globalPerHour; i++) {
+      const call = decodeRelayBody(toBody(removeRule(net.wallet())));
+      assert.ok(call.ok);
+      last = reasonOf(await sponsorCall(call, { ip: `10.1.${String(i)}.1` }, deps));
+    }
+    return last;
+  },
+  RATE_LIMIT_WALLET_CREATION: async () => {
+    const { deps } = world();
+    let last: DenyReason | "ALLOWED" = "ALLOWED";
+    for (let i = 0; i <= cfg.relayLimits.walletCreationsPerHour; i++) {
+      const call = decodeRelayBody(toBody(createWallet(cfg)));
+      assert.ok(call.ok);
+      last = reasonOf(await sponsorCall(call, { ip: `10.2.${String(i)}.1` }, deps));
+    }
+    return last;
+  },
+  FEE_BUDGET_EXHAUSTED: async () => {
+    // Each call is under the per-transaction ceiling; together they pass the daily budget.
+    const { net, deps } = world();
+    const budget = { ...cfg.relayLimits, feeBudgetStroopsPerDay: 500_000 };
+    const tight = { ...deps, config: testConfig({ ...cfg, relayLimits: budget }) };
+    net.minResourceFee = "200000";
+    let last: DenyReason | "ALLOWED" = "ALLOWED";
+    for (let i = 0; i < 3; i++) {
+      const call = decodeRelayBody(toBody(removeRule(net.wallet())));
+      assert.ok(call.ok);
+      last = reasonOf(await sponsorCall(call, { ip: IP }, tight));
     }
     return last;
   },
@@ -427,32 +478,56 @@ const CASES = {
   },
   INTERNAL: async () => {
     const { net, deps } = world();
-    const h = createRelayHandler({ ...deps, limits: new BrokenRateLimitStore() });
+    const h = createRelayHandler(
+      { ...deps, limits: new BrokenRateLimitStore() },
+      { log: () => undefined },
+    );
     return reasonFrom(await h(post(JSON.stringify(toBody(removeRule(net.wallet()))))));
   },
   // faucet
   FAUCET_ALREADY_GIVEN: async () => {
     const { net, deps } = world();
     net.usdcBalance = "1000";
-    const w = net.wallet();
+    const w = await sponsoredWallet(net, deps);
     assert.equal(reasonOf(await dripUsdc(w, { ip: "1.1.1.1" }, deps)), "ALLOWED");
     return reasonOf(await dripUsdc(w, { ip: "2.2.2.2" }, deps));
   },
   FAUCET_LIMIT_IP: () =>
     drip(async (net, deps) => {
       for (let i = 0; i < cfg.faucet.perIpPerDay; i++)
-        await dripUsdc(net.wallet(), { ip: IP }, deps);
+        await dripUsdc(await sponsoredWallet(net, deps), { ip: IP }, deps);
     }),
   FAUCET_LIMIT_TOTAL: () =>
     drip(async (net, deps) => {
       for (let i = 0; i < cfg.faucet.totalPerDay; i++)
-        await dripUsdc(net.wallet(), { ip: `9.9.9.${String(i)}` }, deps);
+        await dripUsdc(await sponsoredWallet(net, deps), { ip: `9.9.9.${String(i)}` }, deps);
     }, "8.8.8.8"),
   FAUCET_REFILL_FAILED: () =>
     drip((net) => {
       net.usdcBalance = null;
-      net.sendStatus = "ERROR";
+      net.dexQuote = null; // empty order book
     }),
+  FAUCET_WALLET_NOT_SPONSORED: async () => {
+    const { net, deps } = world();
+    net.usdcBalance = "1000";
+    // A real, guarded Arrha wallet, but deployed by someone else (not through this relay).
+    return reasonOf(await dripUsdc(net.wallet(), { ip: IP }, deps));
+  },
+  FAUCET_PRICE_TOO_HIGH: () =>
+    drip((net) => {
+      net.usdcBalance = "0";
+      net.dexQuote = "500.0000000"; // 2.5 XLM per USDC for 200 USDC, over the 2 XLM cap
+    }),
+  FAUCET_XLM_BUDGET: async () => {
+    const { net, deps } = world();
+    const tight = {
+      ...deps,
+      config: testConfig({ ...cfg, faucet: { ...cfg.faucet, xlmBudgetPerDay: "50" } }),
+    };
+    net.usdcBalance = "0";
+    const w = await sponsoredWallet(net, deps);
+    return reasonOf(await dripUsdc(w, { ip: IP }, tight));
+  },
 } satisfies Record<DenyReason, Case>;
 
 describe("every deny reason has a test that produces it", () => {

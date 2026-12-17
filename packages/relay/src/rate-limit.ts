@@ -10,12 +10,23 @@ export interface RateLimitResult {
   readonly retryAfterMs: number;
 }
 
-/** Storage for fixed-window counters. Implementations must fail closed (refuse) when unsure. */
+/**
+ * Storage for fixed-window counters. Implementations must fail closed (refuse) when unsure.
+ * A hit has a `cost` (default 1), so the same store also meters budgets such as fee stroops.
+ */
 export interface RateLimitStore {
-  /** Count one hit for `key` in a window of `windowMs`; the hit is recorded only if it is within `limit`. */
-  hit(key: string, limit: number, windowMs: number, now: number): Promise<RateLimitResult>;
-  /** Undo the last recorded hit for `key` (the request was refused or failed before doing anything). */
-  undo(key: string, now: number): Promise<void>;
+  /** Add `cost` to `key` in a window of `windowMs`; recorded only if the total stays within `limit`. */
+  hit(
+    key: string,
+    limit: number,
+    windowMs: number,
+    now: number,
+    cost?: number,
+  ): Promise<RateLimitResult>;
+  /** Take back `cost` (default 1) from `key` (the request was refused or failed before doing anything). */
+  undo(key: string, now: number, cost?: number): Promise<void>;
+  /** Current total for `key` in its live window (0 if none). Never creates a key. */
+  count(key: string, now: number): Promise<number>;
 }
 
 interface Bucket {
@@ -23,7 +34,12 @@ interface Bucket {
   readonly resetAt: number;
 }
 
-/** Default number of live keys before the in-memory store starts refusing (bounded memory). */
+/**
+ * Default number of live keys before the in-memory store refuses new keys (bounded memory).
+ * Callers put a global limit first in {@link hitAll}, so new keys are only created at the
+ * global rate (a few hundred an hour) and an attacker cannot fill the table; existing keys
+ * keep working even when it is full.
+ */
 export const DEFAULT_MAX_KEYS = 100_000;
 
 /**
@@ -57,7 +73,13 @@ export class MemoryRateLimitStore implements RateLimitStore {
    * if (!r.allowed) console.log(`retry in ${String(r.retryAfterMs)} ms`);
    * ```
    */
-  hit(key: string, limit: number, windowMs: number, now: number): Promise<RateLimitResult> {
+  hit(
+    key: string,
+    limit: number,
+    windowMs: number,
+    now: number,
+    cost = 1,
+  ): Promise<RateLimitResult> {
     let b = this.buckets.get(key);
     if (b === undefined || b.resetAt <= now) {
       if (this.buckets.size >= this.maxKeys) this.sweep(now);
@@ -68,9 +90,13 @@ export class MemoryRateLimitStore implements RateLimitStore {
       b = { count: 0, resetAt: now + windowMs };
       this.buckets.set(key, b);
     }
-    if (b.count >= limit)
-      return Promise.resolve({ allowed: false, remaining: 0, retryAfterMs: b.resetAt - now });
-    b.count += 1;
+    if (b.count + cost > limit)
+      return Promise.resolve({
+        allowed: false,
+        remaining: Math.max(0, limit - b.count),
+        retryAfterMs: b.resetAt - now,
+      });
+    b.count += cost;
     return Promise.resolve({ allowed: true, remaining: limit - b.count, retryAfterMs: 0 });
   }
 
@@ -80,10 +106,26 @@ export class MemoryRateLimitStore implements RateLimitStore {
    * await store.undo("faucet:wallet:C…", now);
    * ```
    */
-  undo(key: string, now: number): Promise<void> {
+  undo(key: string, now: number, cost = 1): Promise<void> {
     const b = this.buckets.get(key);
-    if (b !== undefined && b.resetAt > now && b.count > 0) b.count -= 1;
+    if (b !== undefined && b.resetAt > now) b.count = Math.max(0, b.count - cost);
     return Promise.resolve();
+  }
+
+  /**
+   * @example
+   * ```ts
+   * await store.count("relay:created:C…", now); // 1 after a sponsored deployment
+   * ```
+   */
+  count(key: string, now: number): Promise<number> {
+    const b = this.buckets.get(key);
+    return Promise.resolve(b !== undefined && b.resetAt > now ? b.count : 0);
+  }
+
+  /** Number of keys held (live or not yet swept). */
+  get size(): number {
+    return this.buckets.size;
   }
 
   private sweep(now: number): void {
@@ -96,6 +138,8 @@ export interface LimitRule {
   readonly key: string;
   readonly limit: number;
   readonly windowMs: number;
+  /** Weight of this hit (default 1). */
+  readonly cost?: number;
 }
 
 /**
@@ -118,9 +162,9 @@ export async function hitAll(
 ): Promise<{ readonly rule: LimitRule; readonly retryAfterMs: number } | null> {
   const done: LimitRule[] = [];
   for (const r of rules) {
-    const res = await store.hit(r.key, r.limit, r.windowMs, now);
+    const res = await store.hit(r.key, r.limit, r.windowMs, now, r.cost ?? 1);
     if (!res.allowed) {
-      for (const d of done) await store.undo(d.key, now);
+      for (const d of done) await store.undo(d.key, now, d.cost ?? 1);
       return { rule: r, retryAfterMs: res.retryAfterMs };
     }
     done.push(r);
@@ -141,7 +185,7 @@ export async function undoAll(
   rules: readonly LimitRule[],
   now: number,
 ): Promise<void> {
-  for (const r of rules) await store.undo(r.key, now);
+  for (const r of rules) await store.undo(r.key, now, r.cost ?? 1);
 }
 
 /** One hour in milliseconds. */

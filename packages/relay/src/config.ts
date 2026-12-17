@@ -25,6 +25,11 @@ export const KIT_SHARED_DEPLOYER = Keypair.fromRawEd25519Seed(
 export const DEFAULT_FEE_CEILING_STROOPS = 2_500_000;
 /** The kit signs auth entries for latest + 720 ledgers (~1 h); allow a little slack, no more. */
 export const DEFAULT_MAX_AUTH_LEDGERS = 1_000;
+/**
+ * Auth entries must stay valid at least this many ledgers (~25 s) past the latest one,
+ * so a sponsored call cannot pass simulation and then expire before it lands (fee lost).
+ */
+export const MIN_AUTH_MARGIN_LEDGERS = 5;
 /** Ledgers per day at ~5 s per ledger. */
 export const LEDGERS_PER_DAY = 17_280;
 /** Longest hold the Arrha policy accepts (31 days), mirrored so the relay refuses earlier. */
@@ -54,17 +59,31 @@ export const RelayConfigSchema = z.object({
   feeCeilingStroops: z.number().int().positive().max(100_000_000),
   maxAuthLedgers: z.number().int().positive().max(LEDGERS_PER_DAY),
   maxHoldLedgers: z.number().int().positive().max(MAX_HOLD_LEDGERS),
+  /**
+   * How many reverse proxies we run in front of the relay. 0 (default): proxy headers
+   * are ignored and every client shares one IP bucket. N: the client IP is the Nth
+   * `X-Forwarded-For` entry from the right (the one our outermost proxy appended).
+   */
+  trustedProxyHops: z.number().int().min(0).max(10),
   relayLimits: z.object({
     perWalletPerHour: z.number().int().positive(),
     perIpPerHour: z.number().int().positive(),
+    /** Sponsored calls per hour, all clients together. */
+    globalPerHour: z.number().int().positive(),
+    /** Wallet deployments per hour, all clients together (a fresh salt makes a fresh wallet key). */
+    walletCreationsPerHour: z.number().int().positive(),
+    /** Most stroops of fees the sponsor may pay per day (relay and faucet together). */
+    feeBudgetStroopsPerDay: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   }),
   faucet: z.object({
     /** Amount per drip, in USDC (7 decimals on chain). */
     amount: decimal7,
     perIpPerDay: z.number().int().positive(),
     totalPerDay: z.number().int().positive(),
-    /** Most XLM the sponsor may spend in one refill path payment. */
-    maxXlmPerRefill: decimal7,
+    /** Highest DEX price the faucet pays, in XLM per USDC; a dearer quote is refused. */
+    maxXlmPerUsdc: decimal7,
+    /** Most XLM the faucet may spend on refills per day. */
+    xlmBudgetPerDay: decimal7,
     /** How many drips one refill buys. */
     refillDrips: z.number().int().positive(),
   }),
@@ -96,10 +115,15 @@ export const RelayEnvSchema = z.object({
   ARRHA_MAX_HOLD_LEDGERS: optionalInt,
   ARRHA_RELAY_PER_WALLET_PER_HOUR: optionalInt,
   ARRHA_RELAY_PER_IP_PER_HOUR: optionalInt,
+  ARRHA_RELAY_GLOBAL_PER_HOUR: optionalInt,
+  ARRHA_RELAY_WALLETS_PER_HOUR: optionalInt,
+  ARRHA_SPONSOR_FEE_BUDGET_STROOPS_PER_DAY: optionalInt,
+  ARRHA_TRUSTED_PROXY_HOPS: optionalInt,
   ARRHA_FAUCET_AMOUNT: optionalStr,
   ARRHA_FAUCET_PER_IP_PER_DAY: optionalInt,
   ARRHA_FAUCET_TOTAL_PER_DAY: optionalInt,
-  ARRHA_FAUCET_MAX_XLM_PER_REFILL: optionalStr,
+  ARRHA_FAUCET_MAX_XLM_PER_USDC: optionalStr,
+  ARRHA_FAUCET_XLM_BUDGET_PER_DAY: optionalStr,
   ARRHA_FAUCET_REFILL_DRIPS: optionalInt,
   ARRHA_ALLOWED_ORIGINS: optionalStr,
   ARRHA_SPONSOR_SECRET: optionalStr,
@@ -194,15 +218,22 @@ export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
     feeCeilingStroops: env.ARRHA_FEE_CEILING_STROOPS ?? DEFAULT_FEE_CEILING_STROOPS,
     maxAuthLedgers: env.ARRHA_MAX_AUTH_LEDGERS ?? DEFAULT_MAX_AUTH_LEDGERS,
     maxHoldLedgers: env.ARRHA_MAX_HOLD_LEDGERS ?? MAX_HOLD_LEDGERS,
+    trustedProxyHops: env.ARRHA_TRUSTED_PROXY_HOPS ?? 0,
     relayLimits: {
       perWalletPerHour: env.ARRHA_RELAY_PER_WALLET_PER_HOUR ?? 30,
       perIpPerHour: env.ARRHA_RELAY_PER_IP_PER_HOUR ?? 60,
+      globalPerHour: env.ARRHA_RELAY_GLOBAL_PER_HOUR ?? 120,
+      walletCreationsPerHour: env.ARRHA_RELAY_WALLETS_PER_HOUR ?? 20,
+      // 50 XLM: ~35 wallet deployments or ~1,000 ordinary calls a day.
+      feeBudgetStroopsPerDay: env.ARRHA_SPONSOR_FEE_BUDGET_STROOPS_PER_DAY ?? 500_000_000,
     },
     faucet: {
       amount: env.ARRHA_FAUCET_AMOUNT ?? "50",
       perIpPerDay: env.ARRHA_FAUCET_PER_IP_PER_DAY ?? 5,
       totalPerDay: env.ARRHA_FAUCET_TOTAL_PER_DAY ?? 100,
-      maxXlmPerRefill: env.ARRHA_FAUCET_MAX_XLM_PER_REFILL ?? "500",
+      // Testnet book quoted ~0.44 XLM per USDC on 17 Dec 2026; 2 leaves room, not a blank cheque.
+      maxXlmPerUsdc: env.ARRHA_FAUCET_MAX_XLM_PER_USDC ?? "2",
+      xlmBudgetPerDay: env.ARRHA_FAUCET_XLM_BUDGET_PER_DAY ?? "250",
       refillDrips: env.ARRHA_FAUCET_REFILL_DRIPS ?? 4,
     },
   });

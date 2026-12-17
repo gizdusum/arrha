@@ -9,11 +9,12 @@ import {
   TransactionBuilder,
   rpc,
   xdr,
+  Asset,
   type Account,
-  type Asset,
   type FeeBumpTransaction,
   type Transaction,
 } from "@stellar/stellar-sdk";
+import { z } from "zod";
 import { hex } from "./xdr.ts";
 
 /** Result of submitting a transaction. */
@@ -49,7 +50,22 @@ export interface StellarNetwork {
   read(source: string, contract: string, fn: string, args: xdr.ScVal[]): Promise<xdr.ScVal>;
   /** Classic balance of an asset (decimal string, 7 places) or null if there is no trustline. */
   classicBalance(account: string, asset: Asset): Promise<string | null>;
+  /**
+   * XLM needed to buy exactly `amount` (decimal, 7 places) of `asset` straight off the
+   * order book (no intermediate assets), or null if the book cannot fill it.
+   */
+  quoteXlm(asset: Asset, amount: string): Promise<string | null>;
 }
+
+const PathRecordsSchema = z.object({
+  records: z.array(
+    z.object({
+      source_asset_type: z.string(),
+      source_amount: z.string().regex(/^\d+(\.\d{1,7})?$/),
+      path: z.array(z.unknown()),
+    }),
+  ),
+});
 
 /** Poll for up to ~30 s, once a second. */
 const POLL_ATTEMPTS = 30;
@@ -159,5 +175,18 @@ export class RpcNetwork implements StellarNetwork {
       }
     }
     return null;
+  }
+
+  /** @example `await network.quoteXlm(usdc, "200.0000000") // "88.1234567"` */
+  async quoteXlm(asset: Asset, amount: string): Promise<string | null> {
+    const raw: unknown = await this.horizon
+      .strictReceivePaths([Asset.native()], asset, amount)
+      .call();
+    const parsed = PathRecordsSchema.safeParse(raw);
+    if (!parsed.success) return null;
+    const direct = parsed.data.records.find(
+      (r) => r.source_asset_type === "native" && r.path.length === 0,
+    );
+    return direct?.source_amount ?? null;
   }
 }

@@ -15,7 +15,13 @@ import {
 import { randomBytes } from "node:crypto";
 import { KIT_ACCOUNT_WASM_HASH, RelayConfigSchema, type RelayConfig } from "../src/config.ts";
 import type { PollResult, SendResult, SimulationAuthMode, StellarNetwork } from "../src/network.ts";
-import { MemoryRateLimitStore, type RateLimitResult } from "../src/rate-limit.ts";
+import {
+  DAY_MS,
+  MemoryRateLimitStore,
+  type RateLimitResult,
+  type RateLimitStore,
+} from "../src/rate-limit.ts";
+import { createdKey } from "../src/sponsor.ts";
 
 export const LATEST = 1_000_000;
 export const contract = (): string => StrKey.encodeContract(randomBytes(32));
@@ -35,12 +41,20 @@ export function testConfig(over: Partial<RelayConfig> = {}): RelayConfig {
     feeCeilingStroops: 1_000_000,
     maxAuthLedgers: 1_000,
     maxHoldLedgers: 31 * 17_280,
-    relayLimits: { perWalletPerHour: 5, perIpPerHour: 8 },
+    trustedProxyHops: 1,
+    relayLimits: {
+      perWalletPerHour: 5,
+      perIpPerHour: 8,
+      globalPerHour: 40,
+      walletCreationsPerHour: 4,
+      feeBudgetStroopsPerDay: 10_000_000,
+    },
     faucet: {
       amount: "50",
       perIpPerDay: 3,
       totalPerDay: 10,
-      maxXlmPerRefill: "500",
+      maxXlmPerUsdc: "2",
+      xlmBudgetPerDay: "1000",
       refillDrips: 4,
     },
     ...over,
@@ -321,10 +335,19 @@ export class FakeNetwork implements StellarNetwork {
   sendStatus: SendResult["status"] = "PENDING";
   pollStatus: PollResult["status"] = "SUCCESS";
   usdcBalance: string | null = null;
+  /** XLM the order book asks for any USDC amount (null: no liquidity). Default ~0.44 XLM/USDC. */
+  dexQuote: string | null = "88.0000000";
+  readonly quotes: string[] = [];
+  /** While set, `poll` waits for it: transactions stay in flight, as on a real network. */
+  pollGate: Promise<void> | null = null;
   readonly sent: (Transaction | FeeBumpTransaction)[] = [];
   readonly simulated: Transaction[] = [];
   readonly simModes: SimulationAuthMode[] = [];
+  /** The sponsor's sequence as RPC reports it: it moves only when a transaction is included. */
   private seq = 100n;
+  /** Highest sequence accepted into the mempool (what the next one must follow). */
+  private accepted = 100n;
+  private readonly inFlight = new Map<string, bigint>();
   private readonly cfg: RelayConfig;
 
   constructor(cfg: RelayConfig) {
@@ -347,7 +370,6 @@ export class FakeNetwork implements StellarNetwork {
   }
 
   getAccount(a: string): Promise<Account> {
-    this.seq += 1n;
     return Promise.resolve(new Account(a, this.seq.toString()));
   }
 
@@ -381,16 +403,26 @@ export class FakeNetwork implements StellarNetwork {
     return Promise.resolve(rpc.parseRawSimulation(raw));
   }
 
+  /** Like stellar-core: a transaction must use exactly the next sequence after the last accepted one. */
   send(tx: Transaction | FeeBumpTransaction): Promise<SendResult> {
     this.sent.push(tx);
-    return Promise.resolve({
-      hash: Buffer.from(tx.hash()).toString("hex"),
-      status: this.sendStatus,
-    });
+    const hash = Buffer.from(tx.hash()).toString("hex");
+    if (this.sendStatus !== "PENDING") return Promise.resolve({ hash, status: this.sendStatus });
+    const seq = "sequence" in tx ? BigInt(tx.sequence) : this.accepted + 1n;
+    if (seq !== this.accepted + 1n) {
+      return Promise.resolve({ hash, status: "ERROR", error: "txBadSeq" });
+    }
+    this.accepted = seq;
+    this.inFlight.set(hash, seq);
+    return Promise.resolve({ hash, status: "PENDING" });
   }
 
-  poll(): Promise<PollResult> {
-    return Promise.resolve({ status: this.pollStatus });
+  /** Inclusion (success or failure) consumes the sequence number. */
+  async poll(hash: string): Promise<PollResult> {
+    if (this.pollGate) await this.pollGate;
+    const seq = this.inFlight.get(hash);
+    if (seq !== undefined && this.pollStatus !== "NOT_FOUND" && seq > this.seq) this.seq = seq;
+    return { status: this.pollStatus };
   }
 
   contractWasmHash(c: string): Promise<string | null> {
@@ -429,6 +461,21 @@ export class FakeNetwork implements StellarNetwork {
   classicBalance(): Promise<string | null> {
     return Promise.resolve(this.usdcBalance);
   }
+
+  quoteXlm(_asset: unknown, amount: string): Promise<string | null> {
+    this.quotes.push(amount);
+    return Promise.resolve(this.dexQuote);
+  }
+}
+
+/** Record `account` as deployed through the relay (what a sponsored `createWallet` does). */
+export async function markCreated(
+  limits: RateLimitStore,
+  account: string,
+  now = 1,
+): Promise<string> {
+  await limits.hit(createdKey(account), 1, 365 * DAY_MS, now);
+  return account;
 }
 
 /** A rate-limit store whose storage is broken (to prove the handler's last-resort catch). */

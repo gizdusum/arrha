@@ -34,33 +34,53 @@ const STATUS: Readonly<Record<DenyCode, number>> = {
   UNAVAILABLE: 503,
 };
 
+/** A server-side log line for a refusal; never sent to the client. */
+export interface DenialLog {
+  readonly reason: Denied["reason"];
+  readonly code: DenyCode;
+  readonly detail?: string;
+}
+
 /** Transport options. */
 export interface HandlerOptions {
   /**
-   * Client IP. Default: first `X-Forwarded-For` hop, then `X-Real-IP`, else `"unknown"`.
-   * Only trust those headers behind your own proxy.
+   * Client IP. Default: {@link clientIp} with the config's `trustedProxyHops`, so proxy
+   * headers count only when the operator says how many of our own proxies sit in front.
    */
   readonly getIp?: (req: Request) => string;
   /** If set, requests whose `Origin` header is outside this list are refused. */
   readonly allowedOrigins?: readonly string[];
+  /** Where refusal details go (simulation errors, unexpected exceptions). Default: `console.warn`. */
+  readonly log?: (entry: DenialLog) => void;
 }
 
 /** A request handler. */
 export type Handler = (req: Request) => Promise<Response>;
 
+/** IP bucket for every client when no trusted proxy is configured. */
+export const SHARED_IP = "shared";
+
 /**
- * Default client-IP lookup from proxy headers.
+ * Client IP for rate limiting. Clients can write any `X-Forwarded-For` they like, so
+ * only the entries our own proxies appended count: with `trustedHops` proxies in front,
+ * the client is the `trustedHops`-th entry from the right. With 0 (the default) the
+ * header is ignored and all clients share {@link SHARED_IP}, so per-IP limits act as a
+ * global limit rather than one that a header can dodge.
  *
  * @example
  * ```ts
- * defaultGetIp(new Request("http://x", { headers: { "x-forwarded-for": "1.2.3.4, 10.0.0.1" } })); // "1.2.3.4"
+ * const req = new Request("http://x", { headers: { "x-forwarded-for": "6.6.6.6, 1.2.3.4" } });
+ * clientIp(req, 1); // "1.2.3.4" (appended by our proxy; "6.6.6.6" was sent by the client)
+ * clientIp(req, 0); // "shared"
  * ```
  */
-export function defaultGetIp(req: Request): string {
-  const xff = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  if (xff !== undefined && xff !== "") return xff;
-  const real = req.headers.get("x-real-ip")?.trim();
-  return real !== undefined && real !== "" ? real : "unknown";
+export function clientIp(req: Request, trustedHops: number): string {
+  if (trustedHops <= 0) return SHARED_IP;
+  const hops = (req.headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s !== "");
+  return hops[hops.length - trustedHops] ?? "unknown";
 }
 
 function json(status: number, body: unknown): Response {
@@ -82,13 +102,38 @@ export function deniedResponse(d: Denied): Response {
   return json(STATUS[d.code], { success: false, error: d.message, code: d.code, reason: d.reason });
 }
 
+/** Read the body as text, stopping as soon as it passes `max` bytes (null then). */
+async function readCapped(req: Request, max: number): Promise<string | null> {
+  if (req.body === null) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
+
 /** Read a JSON body with method, size and syntax checks. */
 async function readJson(req: Request): Promise<{ ok: true; body: unknown } | Denied> {
   if (req.method !== "POST") return deny("METHOD_NOT_ALLOWED");
   if (Number(req.headers.get("content-length") ?? "0") > MAX_BODY_BYTES)
     return deny("BODY_TOO_LARGE");
-  const text = await req.text();
-  if (text.length > MAX_BODY_BYTES) return deny("BODY_TOO_LARGE");
+  const text = await readCapped(req, MAX_BODY_BYTES);
+  if (text === null) return deny("BODY_TOO_LARGE");
   try {
     const body: unknown = JSON.parse(text);
     return { ok: true, body };
@@ -104,19 +149,41 @@ function originAllowed(req: Request, opts: HandlerOptions): boolean {
   );
 }
 
-/** Shared envelope: origin check, body read, and a last-resort catch that answers 503. */
+function defaultLog(entry: DenialLog): void {
+  console.warn(JSON.stringify({ at: "arrha-relay", ...entry }));
+}
+
+/**
+ * Shared envelope: origin check, body read, refusal logging, and a last-resort catch
+ * that answers 503. Clients get only the fixed message, code and reason; details stay
+ * in the server log.
+ */
 function guarded(
   opts: HandlerOptions,
-  inner: (body: unknown, ip: string) => Promise<Response>,
+  trustedHops: number,
+  inner: (body: unknown, ip: string) => Promise<Response | Denied>,
 ): Handler {
+  const log = opts.log ?? defaultLog;
+  const refuse = (d: Denied): Response => {
+    if (d.detail !== undefined || d.code === "UNAVAILABLE") {
+      log({
+        reason: d.reason,
+        code: d.code,
+        ...(d.detail === undefined ? {} : { detail: d.detail }),
+      });
+    }
+    return deniedResponse(d);
+  };
   return async (req) => {
     try {
-      if (!originAllowed(req, opts)) return deniedResponse(deny("ORIGIN_NOT_ALLOWED"));
+      if (!originAllowed(req, opts)) return refuse(deny("ORIGIN_NOT_ALLOWED"));
       const read = await readJson(req);
-      if (isDenied(read)) return deniedResponse(read);
-      return await inner(read.body, (opts.getIp ?? defaultGetIp)(req));
-    } catch {
-      return deniedResponse(deny("INTERNAL"));
+      if (isDenied(read)) return refuse(read);
+      const ip = opts.getIp ? opts.getIp(req) : clientIp(req, trustedHops);
+      const out = await inner(read.body, ip);
+      return out instanceof Response ? out : refuse(out);
+    } catch (e) {
+      return refuse(deny("INTERNAL", e instanceof Error ? e.name : "non-error thrown"));
     }
   };
 }
@@ -131,11 +198,11 @@ function guarded(
  * ```
  */
 export function createRelayHandler(deps: SponsorDeps, opts: HandlerOptions = {}): Handler {
-  return guarded(opts, async (body, ip) => {
+  return guarded(opts, deps.config.trustedProxyHops, async (body, ip) => {
     const call = decodeRelayBody(body);
-    if (isDenied(call)) return deniedResponse(call);
+    if (isDenied(call)) return call;
     const r = await sponsorCall(call, { ip }, deps);
-    if (isDenied(r)) return deniedResponse(r);
+    if (isDenied(r)) return r;
     return json(200, {
       success: true,
       data: {
@@ -159,11 +226,11 @@ export function createRelayHandler(deps: SponsorDeps, opts: HandlerOptions = {})
  * ```
  */
 export function createFaucetHandler(deps: FaucetDeps, opts: HandlerOptions = {}): Handler {
-  return guarded(opts, async (body, ip) => {
+  return guarded(opts, deps.config.trustedProxyHops, async (body, ip) => {
     const parsed = FaucetBodySchema.safeParse(body);
-    if (!parsed.success) return deniedResponse(deny("FAUCET_BODY_INVALID"));
+    if (!parsed.success) return deny("FAUCET_BODY_INVALID");
     const r = await dripUsdc(parsed.data.address, { ip }, deps);
-    if (isDenied(r)) return deniedResponse(r);
+    if (isDenied(r)) return r;
     return json(200, { success: true, data: r });
   });
 }

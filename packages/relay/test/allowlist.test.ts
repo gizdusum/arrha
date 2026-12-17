@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Keypair, xdr } from "@stellar/stellar-sdk";
 import { checkRelayCall, type Allowed } from "../src/allowlist.ts";
+import { MIN_AUTH_MARGIN_LEDGERS } from "../src/config.ts";
 import type { DenyReason } from "../src/errors.ts";
 import {
   LATEST,
@@ -16,6 +17,7 @@ import {
   contract,
   createWallet,
   delegated,
+  entryFor,
   executeTransfer,
   external,
   gAddress,
@@ -102,6 +104,22 @@ describe("allow paths", () => {
     const a = contract();
     allowed(
       invoke(a, "remove_context_rule", [u32(1)], a, { exp: LATEST + cfg.maxAuthLedgers }),
+      "removeRule",
+    );
+  });
+
+  it("auth expiring just past the minimum margin is allowed", () => {
+    const a = contract();
+    allowed(
+      invoke(a, "remove_context_rule", [u32(1)], a, { exp: LATEST + MIN_AUTH_MARGIN_LEDGERS + 1 }),
+      "removeRule",
+    );
+  });
+
+  it("auth expiring just past the minimum margin is allowed", () => {
+    const a = contract();
+    allowed(
+      invoke(a, "remove_context_rule", [u32(1)], a, { exp: LATEST + MIN_AUTH_MARGIN_LEDGERS + 1 }),
       "removeRule",
     );
   });
@@ -225,6 +243,34 @@ describe("hold rule: more deny variants", () => {
 });
 
 describe("calls: more deny variants", () => {
+  it("auth one ledger ahead (would expire before landing)", () => {
+    const a = contract();
+    denied(
+      invoke(a, "remove_context_rule", [u32(1)], a, { exp: LATEST + 1 }),
+      "AUTH_EXPIRES_TOO_SOON",
+    );
+  });
+
+  it("removing the default rule (it carries the guard)", () => {
+    denied(removeRule(contract(), 0), "RULE_PROTECTED");
+  });
+
+  it("the sponsor in muxed (M…) form is refused, not missed", () => {
+    const c = release(cfg, contract(), gAddress());
+    const [first] = c.auth;
+    assert.ok(first !== undefined);
+    const muxed = xdr.ScAddress.scAddressTypeMuxedAccount(
+      new xdr.MuxedEd25519Account({
+        id: xdr.Uint64.fromString("7"),
+        ed25519: Keypair.fromPublicKey(sponsor).rawPublicKey(),
+      }),
+    );
+    denied(
+      { func: c.func, auth: [entryFor(muxed, first.rootInvocation.function)] },
+      "AUTH_ADDRESS_UNSUPPORTED",
+    );
+  });
+
   it("USDC functions other than transfer", () => {
     const a = contract();
     for (const fn of ["approve", "burn", "transfer_from", "set_admin", "mint"]) {

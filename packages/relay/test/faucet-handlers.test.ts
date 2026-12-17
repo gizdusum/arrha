@@ -16,12 +16,15 @@ import { dripUsdc, faucetRules, fromUnits, toUnits, type FaucetDeps } from "../s
 import {
   createFaucetHandler,
   createRelayHandler,
-  defaultGetIp,
+  clientIp,
+  SHARED_IP,
+  MAX_BODY_BYTES,
+  type DenialLog,
   deniedResponse,
 } from "../src/handlers.ts";
 import { MemoryRateLimitStore, hitAll } from "../src/rate-limit.ts";
-import { SerialQueue } from "../src/sponsor.ts";
-import { FakeNetwork, contract, removeRule, testConfig, toBody } from "./fixtures.ts";
+import { SponsorLane } from "../src/sponsor.ts";
+import { FakeNetwork, contract, markCreated, removeRule, testConfig, toBody } from "./fixtures.ts";
 
 const cfg = testConfig();
 const sponsor = Keypair.random();
@@ -38,7 +41,7 @@ beforeEach(() => {
     sponsor,
     network: net,
     limits: new MemoryRateLimitStore(),
-    queue: new SerialQueue(),
+    queue: new SponsorLane(),
     now: () => 5,
   };
 });
@@ -54,11 +57,15 @@ describe("units", () => {
   });
 });
 
+/** A verified Arrha wallet deployed through the relay. */
+const sw = (): Promise<string> => markCreated(deps.limits, net.wallet());
+
 describe("faucet", () => {
-  it("with no USDC: adds the trustline, buys on the DEX with capped XLM, then transfers to the wallet", async () => {
-    const r = await dripUsdc(net.wallet(), { ip: "1.1.1.1" }, deps);
+  it("with no USDC: quotes, adds the trustline, buys at quote + 1 %, then transfers", async () => {
+    const r = await dripUsdc(await sw(), { ip: "1.1.1.1" }, deps);
     assert.ok(r.ok, r.ok ? "" : r.reason);
     assert.ok(r.refillHash !== undefined);
+    assert.deepEqual(net.quotes, ["200.0000000"]);
     const [refill, send] = net.sent;
     assert.ok(isTx(refill) && isTx(send));
     assert.deepEqual(
@@ -68,15 +75,40 @@ describe("faucet", () => {
     const pp = refill.operations[1];
     assert.ok(pp?.type === "pathPaymentStrictReceive");
     assert.equal(pp.destAmount, "200.0000000");
-    assert.equal(pp.sendMax, "500.0000000");
+    assert.equal(pp.sendMax, "88.8800001", "quote 88 XLM + 1 % + 1 stroop");
     assert.equal(pp.destination, sponsor.publicKey());
     assert.equal(send.operations[0]?.type, "invokeHostFunction");
     assert.deepEqual(net.simModes, ["record"], "the faucet records only the sponsor's own auth");
   });
 
+  it("sendMax never exceeds the price cap even with slippage", async () => {
+    net.dexQuote = "400.0000000"; // exactly 2 XLM per USDC: at the cap
+    assert.ok((await dripUsdc(await sw(), { ip: "1.1.1.1" }, deps)).ok);
+    const pp = isTx(net.sent[0]) ? net.sent[0].operations[1] : undefined;
+    assert.ok(pp?.type === "pathPaymentStrictReceive");
+    assert.equal(pp.sendMax, "400.0000000");
+  });
+
+  it("refuses to buy above the price cap and sends nothing", async () => {
+    net.dexQuote = "400.0000001";
+    const r = await dripUsdc(await sw(), { ip: "1.1.1.1" }, deps);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "FAUCET_PRICE_TOO_HIGH");
+    assert.equal(net.sent.length, 0);
+  });
+
+  it("refills count against the daily XLM budget", async () => {
+    const budget = { ...cfg.faucet, xlmBudgetPerDay: "100" };
+    const d = { ...deps, config: testConfig({ ...cfg, faucet: budget }) };
+    net.usdcBalance = "0";
+    assert.ok((await dripUsdc(await sw(), { ip: "1.1.1.1" }, d)).ok, "88.88 XLM fits in 100");
+    net.usdcBalance = "0"; // pretend it is gone again
+    const r = await dripUsdc(await sw(), { ip: "1.1.1.2" }, d);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "FAUCET_XLM_BUDGET");
+  });
+
   it("with a trustline but low balance: buys without a new trustline", async () => {
     net.usdcBalance = "10";
-    assert.ok((await dripUsdc(net.wallet(), { ip: "1.1.1.1" }, deps)).ok);
+    assert.ok((await dripUsdc(await sw(), { ip: "1.1.1.1" }, deps)).ok);
     const [refill] = net.sent;
     assert.ok(isTx(refill));
     assert.deepEqual(
@@ -87,30 +119,42 @@ describe("faucet", () => {
 
   it("with enough USDC: no refill", async () => {
     net.usdcBalance = "75.0000000";
-    const r = await dripUsdc(net.wallet(), { ip: "1.1.1.1" }, deps);
+    const r = await dripUsdc(await sw(), { ip: "1.1.1.1" }, deps);
     assert.ok(r.ok && r.refillHash === undefined);
     assert.equal(net.sent.length, 1);
+    assert.equal(net.quotes.length, 0);
   });
 
-  it("refuses unverified wallets before counting or sending anything", async () => {
-    const r = await dripUsdc(contract(), { ip: "1.1.1.1" }, deps);
-    assert.equal(r.ok ? "ALLOWED" : r.reason, "NOT_ARRHA_WALLET");
+  it("refuses unverified wallets without sending, but counts the IP attempt", async () => {
+    for (let i = 0; i < cfg.faucet.perIpPerDay; i++) {
+      const r = await dripUsdc(contract(), { ip: "1.1.1.1" }, deps);
+      assert.equal(r.ok ? "ALLOWED" : r.reason, "NOT_ARRHA_WALLET");
+    }
+    const r = await dripUsdc(await sw(), { ip: "1.1.1.1" }, deps);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "FAUCET_LIMIT_IP", "chain lookups are rate limited");
+    assert.equal(net.sent.length, 0);
+  });
+
+  it("refuses Arrha wallets that were not deployed through the relay", async () => {
+    net.usdcBalance = "1000";
+    const r = await dripUsdc(net.wallet(), { ip: "1.1.1.1" }, deps);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "FAUCET_WALLET_NOT_SPONSORED");
     assert.equal(net.sent.length, 0);
   });
 
   it("a failed drip uses up no allowance", async () => {
     net.usdcBalance = "1000";
-    const w = net.wallet();
+    const w = await sw();
     net.simError = "boom";
     assert.equal((await dripUsdc(w, { ip: "1.1.1.1" }, deps)).ok, false);
     net.simError = null;
     assert.ok((await dripUsdc(w, { ip: "1.1.1.1" }, deps)).ok);
   });
 
-  it("rules name their refusal reasons", () => {
+  it("rules name their refusal reasons, IP first", () => {
     assert.deepEqual(
       faucetRules(cfg, "C", "ip").map((r) => r.reason),
-      ["FAUCET_LIMIT_TOTAL", "FAUCET_LIMIT_IP", "FAUCET_ALREADY_GIVEN"],
+      ["FAUCET_LIMIT_IP", "FAUCET_LIMIT_TOTAL", "FAUCET_ALREADY_GIVEN"],
     );
   });
 });
@@ -147,6 +191,25 @@ describe("rate limit store", () => {
     await s.hit("b", 5, 1000, 0);
     assert.equal((await s.hit("c", 5, 1000, 0)).allowed, false);
     assert.ok((await s.hit("c", 5, 1000, 1000)).allowed, "expired buckets are swept");
+  });
+
+  it("keeps serving existing keys when the table is full", async () => {
+    const s = new MemoryRateLimitStore(2);
+    await s.hit("global", 100, 1000, 0);
+    await s.hit("x", 5, 1000, 0);
+    assert.equal((await s.hit("fresh", 5, 1000, 0)).allowed, false);
+    assert.ok((await s.hit("global", 100, 1000, 0)).allowed);
+  });
+
+  it("weighs hits by cost and can give cost back", async () => {
+    const s = new MemoryRateLimitStore();
+    assert.ok((await s.hit("fees", 1000, 1000, 0, 600)).allowed);
+    assert.equal((await s.hit("fees", 1000, 1000, 0, 600)).allowed, false, "1200 > 1000");
+    assert.equal(await s.count("fees", 0), 600, "a refused hit records nothing");
+    await s.undo("fees", 0, 600);
+    assert.equal(await s.count("fees", 0), 0);
+    assert.equal(await s.count("never-seen", 0), 0);
+    assert.equal(s.size, 1, "count does not create keys");
   });
 });
 
@@ -203,17 +266,81 @@ describe("handlers", () => {
     assert.equal(res.status, 200);
   });
 
-  it("uses the first X-Forwarded-For hop as the client IP", () => {
-    const req = (h: Record<string, string>): Request => new Request("http://x", { headers: h });
-    assert.equal(defaultGetIp(req({ "x-forwarded-for": "1.2.3.4, 10.0.0.1" })), "1.2.3.4");
-    assert.equal(defaultGetIp(req({ "x-real-ip": "5.6.7.8" })), "5.6.7.8");
-    assert.equal(defaultGetIp(req({})), "unknown");
+  it("trusts only the X-Forwarded-For entries our own proxies appended", () => {
+    const req = new Request("http://x", {
+      headers: { "x-forwarded-for": "6.6.6.6, 7.7.7.7, 1.2.3.4" },
+    });
+    assert.equal(clientIp(req, 0), SHARED_IP);
+    assert.equal(clientIp(req, 1), "1.2.3.4");
+    assert.equal(clientIp(req, 2), "7.7.7.7");
+    assert.equal(clientIp(req, 4), "unknown");
+    assert.equal(clientIp(new Request("http://x"), 1), "unknown");
+  });
+
+  it("a spoofed X-Forwarded-For does not dodge the per-IP limit (no trusted proxy)", async () => {
+    const open = { ...cfg, trustedProxyHops: 0 };
+    const h = createRelayHandler({ ...deps, config: testConfig(open) });
+    const statuses: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const res = await h(
+        post(toBody(removeRule(net.wallet())), { "x-forwarded-for": `198.51.100.${String(i)}` }),
+      );
+      statuses.push(res.status);
+    }
+    assert.equal(statuses.filter((s) => s === 200).length, open.relayLimits.perIpPerHour);
+  });
+
+  it("a spoofed X-Forwarded-For does not dodge the per-IP limit (behind one proxy)", async () => {
+    const h = createRelayHandler(deps); // trustedProxyHops: 1
+    const statuses: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      // The client forges the left part; our proxy appends the real address last.
+      const xff = `198.51.100.${String(i)}, 203.0.113.50`;
+      statuses.push(
+        (await h(post(toBody(removeRule(net.wallet())), { "x-forwarded-for": xff }))).status,
+      );
+    }
+    assert.equal(statuses.filter((s) => s === 200).length, cfg.relayLimits.perIpPerHour);
+  });
+
+  it("stops reading a body without Content-Length as soon as it passes the cap", async () => {
+    let pulled = 0;
+    const chunk = new Uint8Array(64 * 1024);
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        pulled += 1;
+        c.enqueue(chunk);
+      },
+    });
+    // Node needs `duplex` for a streamed body; the DOM typings do not list it yet.
+    const init: RequestInit & { duplex: "half" } = { method: "POST", body, duplex: "half" };
+    const res = await createRelayHandler(deps)(new Request("http://x", init));
+    assert.equal(res.status, 400);
+    assert.equal(ErrorBody.parse(await res.json()).reason, "BODY_TOO_LARGE");
+    assert.ok(pulled <= MAX_BODY_BYTES / chunk.byteLength + 2, `pulled ${String(pulled)} chunks`);
+  });
+
+  it("logs refusal details on the server and never sends them to the client", async () => {
+    const logged: DenialLog[] = [];
+    net.simError = "HostError: Error(Contract, #16)\nsecret-ish backtrace";
+    const h = createRelayHandler(deps, { log: (e) => logged.push(e) });
+    const res = await h(post(toBody(removeRule(net.wallet()))));
+    const text = await res.text();
+    assert.equal(ErrorBody.parse(JSON.parse(text)).reason, "SIMULATION_ERROR");
+    assert.ok(!text.includes("HostError") && !text.includes("backtrace"));
+    assert.deepEqual(logged, [
+      {
+        reason: "SIMULATION_ERROR",
+        code: "SIMULATION_FAILED",
+        detail: "HostError: Error(Contract, #16)",
+      },
+    ]);
   });
 
   it("faucet handler: 200 once, then 429", async () => {
     net.usdcBalance = "1000";
     const h = createFaucetHandler(deps);
-    const w = net.wallet();
+    const w = await sw();
     assert.equal((await h(post({ address: w }))).status, 200);
     const res = await h(post({ address: w }));
     assert.equal(res.status, 429);

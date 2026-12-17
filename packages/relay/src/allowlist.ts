@@ -18,7 +18,7 @@
  */
 import { StrKey, hash, xdr } from "@stellar/stellar-sdk";
 import { z } from "zod";
-import type { RelayConfig } from "./config.ts";
+import { MIN_AUTH_MARGIN_LEDGERS, type RelayConfig } from "./config.ts";
 import { deny, type Denied } from "./errors.ts";
 import {
   addressCredentials,
@@ -177,6 +177,7 @@ function checkAuthEntries(
     if (address === ctx.sponsor) return deny("AUTH_FOR_SPONSOR");
     const exp = creds.signatureExpirationLedger;
     if (exp <= ctx.latestLedger) return deny("AUTH_EXPIRED");
+    if (exp <= ctx.latestLedger + MIN_AUTH_MARGIN_LEDGERS) return deny("AUTH_EXPIRES_TOO_SOON");
     if (exp > ctx.latestLedger + cfg.maxAuthLedgers) return deny("AUTH_TOO_LONG");
     out.push({ entry, address, creds });
   }
@@ -372,6 +373,18 @@ function checkExecute(
   return null;
 }
 
+/**
+ * The rule id the kit gives the wallet's first (default) rule, which carries the passkey
+ * and the guard. Removing it would drop the guard; the policy refuses it too.
+ */
+const DEFAULT_RULE_ID = 0;
+
+function removeRuleArgs(args: readonly xdr.ScVal[]): Denied | null {
+  const id = args.length === 1 ? asU32(args[0]) : null;
+  if (id === null) return deny("ARGS_INVALID");
+  return id === DEFAULT_RULE_ID ? deny("RULE_PROTECTED") : null;
+}
+
 function checkAccountCall(
   call: xdr.InvokeContractArgs,
   account: string,
@@ -393,7 +406,7 @@ function checkAccountCall(
       break;
     case "remove_context_rule":
       action = "removeRule";
-      bad = args.length === 1 && asU32(args[0]) !== null ? null : deny("ARGS_INVALID");
+      bad = removeRuleArgs(args);
       break;
     default:
       return deny("CONTRACT_UNKNOWN");
