@@ -16,7 +16,7 @@ Nothing runs yet. This repository currently holds the project skeleton and the p
 
 ```
 contracts/      Soroban contracts (arrha-hold, arrha-guard; fallback arrha-escrow)
-packages/sdk/   TypeScript merchant SDK (types only for now)
+packages/sdk/   TypeScript merchant SDK: verifyHold, call builders, auth, errors
 apps/web/       Next.js app: merchant console + guest wallet (not scaffolded yet)
 docs/           Design hand-off, spike results, threat model, limitations
 docs/scf/       Stellar Community Fund 2027 preparation

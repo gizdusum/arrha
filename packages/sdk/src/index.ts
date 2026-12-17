@@ -56,4 +56,9 @@ export {
 } from "./builders.ts";
 export { addressCredentials, authorizeForRule, type AuthorizeForRuleParams } from "./auth.ts";
 export { withNextLedgerRetry, type RetryOptions } from "./retry.ts";
-export type { ContextRule, HoldRecord } from "./schemas.ts";
+export {
+  ContextRuleSchema,
+  HoldRecordSchema,
+  type ContextRule,
+  type HoldRecord,
+} from "./schemas.ts";

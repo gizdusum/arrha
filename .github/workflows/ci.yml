@@ -74,6 +74,8 @@ jobs:
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm test
+      - name: SDK API docs (TSDoc warnings fail)
+        run: pnpm --filter @arrha/sdk docs
       - name: Build
         run: pnpm build
 

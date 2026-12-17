@@ -1,0 +1,9 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": ["src/index.ts"],
+  "out": "dist/api",
+  "tsconfig": "tsconfig.json",
+  "excludePrivate": true,
+  "treatWarningsAsErrors": true,
+  "name": "@arrha/sdk"
+}

@@ -60,7 +60,7 @@ Tests live in `contracts/arrha-policy/src/test/`: `unit.rs` (policy called direc
 
 ## What a merchant must check before trusting a hold
 
-`install` cannot read the account's rules (that would be contract re-entry), so it trusts the rule the account passes in. Any contract whose `__check_auth` approves its own calls can call `install` and create a hold record, a `hold_created` event and a `held_total` here without any real hold behind them. **`get_hold`, `held_total` and the events are not proof of a hold on their own.** Requiring the guard on rule 0 (M13) closes part of this; the rest is the merchant's check, which is specified here and not built yet (SDK):
+`install` cannot read the account's rules (that would be contract re-entry), so it trusts the rule the account passes in. Any contract whose `__check_auth` approves its own calls can call `install` and create a hold record, a `hold_created` event and a `held_total` here without any real hold behind them. **`get_hold`, `held_total` and the events are not proof of a hold on their own.** Requiring the guard on rule 0 (M13) closes part of this; the rest is the merchant's check, implemented by `verifyHold` in `packages/sdk` (unit tests `packages/sdk/test/verify.test.ts`, one per refusal reason; opt-in testnet test `packages/sdk/test/testnet.e2e.ts`):
 
 1. The account's contract instance runs the Smart Account Kit 0.11.1 account wasm (`c514d35e…b9e1`).
 2. `get_context_rule(0)` is `Default`, carries the Arrha policy (this deployment's contract id), and `ArrhaPolicy.guarded_token(account)` is the held token.
@@ -71,7 +71,7 @@ With all four, the account's own code enforces the guard and the hold, and the p
 
 ## Not closed (see `docs/LIMITATIONS.md`)
 
-- Hold records are self-reported by the account; merchants must run the check above (not built yet).
+- Hold records are self-reported by the account; merchants must run the check above (`verifyHold`); one that skips it can be shown a fake hold.
 - Same-ledger spends are counted conservatively (M6): a payer spend or new hold can be rejected with `BelowHeld` / `InsufficientFunds` when another transaction of the same account in the same ledger already used the funds, even if that transaction later failed. Retrying in the next ledger works (test `spend_then_hold_in_two_transactions_of_one_ledger_is_rejected`, with its control).
 
 - Token issuer clawback or freeze.
