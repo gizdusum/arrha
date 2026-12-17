@@ -3,7 +3,14 @@ import { HoldFlowDemo, HoldFlowSteps } from "@/components/hold-flow";
 import { River } from "@/components/river";
 import { MockBadge } from "@/components/ui";
 import { config } from "@/lib/arrha/config";
-import { PROOF_CONTRACTS, PROOF_RUN, contractUrl, shorten, txUrl } from "@/lib/testnet-proof";
+import {
+  PROOF_CONTRACTS,
+  PROOF_RUN,
+  accountUrl,
+  contractUrl,
+  shorten,
+  txUrl,
+} from "@/lib/testnet-proof";
 
 const DIFFERENCES = [
   {
@@ -101,7 +108,7 @@ export default function Home() {
         </p>
         <div className="land-proof">
           <div className="land-card">
-            <h3>Contracts</h3>
+            <h3>Contracts and accounts</h3>
             <ul className="proof-list">
               {PROOF_CONTRACTS.map((c) => (
                 <li key={c.id}>
@@ -120,32 +127,48 @@ export default function Home() {
                   </a>
                 </li>
               ))}
+              {PROOF_RUN.parties.map((p) => (
+                <li key={p.id}>
+                  <span className="proof-main">
+                    <span className="proof-name">{p.role}</span>
+                    <span className="proof-detail">Used in the staging run</span>
+                  </span>
+                  <a
+                    className="proof-link"
+                    href={accountUrl(p.id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${p.role} ${p.id} on stellar.expert`}
+                  >
+                    {shorten(p.id)}
+                  </a>
+                </li>
+              ))}
             </ul>
           </div>
           <div className="land-card">
-            <h3>A hold, a capture and a release</h3>
+            <h3>A real hold, capture and release</h3>
             <p className="proof-run">{PROOF_RUN.label}</p>
             <ul className="proof-list">
-              {PROOF_RUN.steps.map((s) =>
-                s.hash === null ? null : (
-                  <li key={s.step}>
-                    <span className="proof-main">
-                      <span className="proof-name">{s.step}</span>
-                      <span className="proof-detail">{s.detail}</span>
-                    </span>
-                    <a
-                      className="proof-link"
-                      href={txUrl(s.hash)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`${s.step} transaction ${s.hash} on stellar.expert`}
-                    >
-                      {shorten(s.hash)}
-                    </a>
-                  </li>
-                ),
-              )}
+              {PROOF_RUN.steps.map((s) => (
+                <li key={s.step}>
+                  <span className="proof-main">
+                    <span className="proof-name">{s.step}</span>
+                    <span className="proof-detail">{s.detail}</span>
+                  </span>
+                  <a
+                    className="proof-link"
+                    href={txUrl(s.hash)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${s.step} transaction ${s.hash} on stellar.expert`}
+                  >
+                    {shorten(s.hash)}
+                  </a>
+                </li>
+              ))}
             </ul>
+            <p className="proof-note">{PROOF_RUN.note}</p>
           </div>
         </div>
       </section>

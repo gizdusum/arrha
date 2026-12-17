@@ -707,6 +707,13 @@ code {
   margin-bottom: 0.25rem;
 }
 
+.proof-note {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+}
+
 .proof-list {
   list-style: none;
   margin: 0.5rem 0 0;
