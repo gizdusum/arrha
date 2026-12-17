@@ -18,6 +18,11 @@
  * - `ledger-time.ts` sizes expiry in slow ledgers, so a hold ends by the time shown.
  * - `local-store.ts` keeps requests and the merchant's scan in this browser; `records.ts` turns
  *   them and the chain's holds into `HoldRecord`s; `merchant-scan.ts` finds the merchant's holds.
+ *
+ * Merchant and payer are usually on two devices, so a request this browser still has as
+ * "requested" may have been approved elsewhere. When the chain shows a hold whose rule names the
+ * request and whose merchant, token and amount are the request's, the request is marked approved
+ * here (`adopt`). Expiry binds through the capture itself, which stops at the request's time.
  */
 import {
   type Balances,
@@ -33,6 +38,7 @@ import {
 } from "../types.ts";
 import type { BackendDeps } from "./backend-deps.ts";
 import { ChainSession } from "./chain-session.ts";
+import { requestIdFromRuleName } from "./encoding.ts";
 import { MAX_HOLD_MS } from "./ledger-time.ts";
 import { LocalStore, type StoredRequest } from "./local-store.ts";
 import { type HoldTarget, type MerchantEvent, MerchantOps } from "./merchant-ops.ts";
@@ -124,7 +130,16 @@ export class SmartAccountHoldBackend implements HoldBackend {
     return this.getHold(request.id);
   }
 
-  cancelRequest(holdId: string): Promise<HoldRecord> {
+  async cancelRequest(holdId: string): Promise<HoldRecord> {
+    // The guest may have approved on their own device already: then there is a hold to release.
+    const s = this.local.request(holdId);
+    if (s?.status === "requested") await this.reconcile(s, true);
+    if (s?.status === "approved") {
+      throw new HoldError(
+        "BAD_STATE",
+        "The payer has already approved this hold; release it instead",
+      );
+    }
     return this.closeRequest(holdId, "cancelled", null);
   }
 
@@ -187,7 +202,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
   // --------------------------------------------------------------- merchant
 
   async capture(input: CaptureInput, merchant: MerchantSigner): Promise<HoldRecord> {
-    const { target, stored } = this.locate(input.holdId);
+    const { target, stored } = await this.locate(input.holdId);
     // Each step is logged as soon as the chain shows it, so a failed release never hides the
     // capture before it.
     this.log(stored, await this.merchant.capture(target, input.amount, merchant));
@@ -199,7 +214,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
   }
 
   async release(holdId: string, merchant: MerchantSigner): Promise<HoldRecord> {
-    const { target, stored } = this.locate(holdId);
+    const { target, stored } = await this.locate(holdId, "release");
     this.log(stored, await this.merchant.release(target, merchant));
     return this.mustGet(holdId);
   }
@@ -208,6 +223,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
 
   async getHold(holdId: string): Promise<HoldRecord | null> {
     const stored = this.local.request(holdId) ?? null;
+    if (stored?.status === "requested") await this.reconcile(stored, false);
     if (stored && (stored.status !== "approved" || !stored.payer || stored.ruleId === null)) {
       return requestRecord(stored);
     }
@@ -247,8 +263,8 @@ export class SmartAccountHoldBackend implements HoldBackend {
   private async payerHolds(payer: string): Promise<HoldRecord[]> {
     const holds = await this.d.reads.getHolds(payer);
     const onChain = await Promise.all(
-      holds.map((hold) =>
-        this.record(payer, hold, this.local.requestFor(payer, hold.rule_id), {
+      holds.map(async (hold) =>
+        this.record(payer, hold, await this.payerRequest(payer, hold), {
           state: "unchecked",
         }),
       ),
@@ -271,6 +287,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
       const stored =
         (ref.requestId ? this.local.request(ref.requestId) : undefined) ??
         this.local.requestFor(ref.account, ref.ruleId);
+      if (stored?.status === "requested") this.adopt(stored, ref.account, hold);
       if (stored) seen.add(stored.request.id);
       const verification = await this.merchant.verification(
         ref.account,
@@ -286,6 +303,71 @@ export class SmartAccountHoldBackend implements HoldBackend {
       out.push(requestRecord(s));
     }
     return out;
+  }
+
+  // ----------------------------------------------------------- reconciling
+
+  /**
+   * Marks a request approved here when `hold` is its approval made on another device: the hold
+   * must be for the request's merchant, token and amount (the caller matched the rule name).
+   */
+  private adopt(stored: StoredRequest, account: string, hold: ChainHold): boolean {
+    const r = stored.request;
+    if (stored.status !== "requested" || !holdMatches(r, hold)) return false;
+    this.local.update(
+      stored,
+      { status: "approved", payer: account, ruleId: hold.rule_id },
+      { kind: "approved", amount: r.amount },
+    );
+    this.emit();
+    return true;
+  }
+
+  /**
+   * Merchant side: looks for the request's hold among the scanned ones and adopts it. With
+   * `scan`, scans the chain first when no scanned hold names the request yet.
+   */
+  private async reconcile(stored: StoredRequest, scan: boolean): Promise<void> {
+    const id = stored.request.id;
+    let ref = this.local.refFor(id);
+    if (!ref && scan) {
+      const { latest } = await this.session.clock();
+      await scanMerchantHolds(this.d.reads, this.local, stored.request.merchant, latest);
+      ref = this.local.refFor(id);
+    }
+    if (!ref) return;
+    const hold = await this.d.reads.getHold(ref.account, ref.ruleId);
+    if (hold) this.adopt(stored, ref.account, hold);
+  }
+
+  /** The hold a payer approved for a request this browser cancelled, if it matches the request. */
+  private async cancelledHold(
+    stored: StoredRequest,
+  ): Promise<{ account: string; ruleId: number } | null> {
+    const ref = this.local.refFor(stored.request.id);
+    if (!ref) return null;
+    const hold = await this.d.reads.getHold(ref.account, ref.ruleId);
+    return hold && holdMatches(stored.request, hold)
+      ? { account: ref.account, ruleId: ref.ruleId }
+      : null;
+  }
+
+  /**
+   * Payer side: the local request behind one of the payer's holds. A hold approved on another
+   * device is matched by its rule name, read only while some request here is still open.
+   */
+  private async payerRequest(payer: string, hold: ChainHold): Promise<StoredRequest | null> {
+    const known = this.local.requestFor(payer, hold.rule_id);
+    if (known) return known;
+    if (!this.local.requests().some((s) => s.status === "requested")) return null;
+    let id: string | null;
+    try {
+      id = requestIdFromRuleName((await this.d.reads.contextRule(payer, hold.rule_id)).name);
+    } catch {
+      return null; // A removed rule has no name.
+    }
+    const stored = id ? this.local.request(id) : undefined;
+    return stored && this.adopt(stored, payer, hold) ? stored : null;
   }
 
   // ---------------------------------------------------------------- helpers
@@ -307,9 +389,22 @@ export class SmartAccountHoldBackend implements HoldBackend {
     });
   }
 
-  private locate(holdId: string): { target: HoldTarget; stored: StoredRequest | null } {
+  private async locate(
+    holdId: string,
+    action: "capture" | "release" = "capture",
+  ): Promise<{ target: HoldTarget; stored: StoredRequest | null }> {
     let where: { account: string; ruleId: number } | null;
     let stored = this.local.request(holdId) ?? null;
+    if (stored?.status === "requested") await this.reconcile(stored, true);
+    // Cancelled here while the payer approved on their device: the hold may only be released.
+    const cancelled = stored?.status === "cancelled" ? await this.cancelledHold(stored) : null;
+    if (cancelled) {
+      if (action === "release") return { target: { ...cancelled, request: null }, stored };
+      throw new HoldError(
+        "BAD_STATE",
+        "This request was cancelled; the payer's hold for it can only be released",
+      );
+    }
     if (stored) {
       if (stored.status !== "approved" || stored.payer === null || stored.ruleId === null) {
         throw new HoldError("BAD_STATE", `Request is ${stored.status}`);
@@ -352,4 +447,11 @@ export class SmartAccountHoldBackend implements HoldBackend {
   private emit(): void {
     for (const l of this.listeners) l();
   }
+}
+
+/** Whether a hold is for the request's merchant, token and amount. */
+function holdMatches(r: SharedRequest, hold: ChainHold): boolean {
+  return (
+    hold.merchant === r.merchant && hold.token === r.token && hold.authorized === BigInt(r.amount)
+  );
 }

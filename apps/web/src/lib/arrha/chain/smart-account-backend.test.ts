@@ -625,3 +625,138 @@ test("an over-capture the policy itself raised is named, with what is left", asy
   );
   assert.equal(chain.holds.get(1)?.captured, 0n);
 });
+
+/** Merchant and guest on two devices: separate local stores, one chain. */
+function twoDevices(chain: FakeChain) {
+  const deps = chain.deps(memoryStore());
+  const merchantSide = new SmartAccountHoldBackend({
+    ...deps,
+    reads: {
+      ...deps.reads,
+      holdCreatedEvents: () =>
+        Promise.resolve({
+          events: [...chain.holds.keys()].map((ruleId) => ({ account: PAYER, ruleId })),
+          latestLedger: chain.ledger,
+        }),
+    },
+  });
+  const guest = new SmartAccountHoldBackend(chain.deps(memoryStore()));
+  return { merchantSide, guest };
+}
+
+test("a hold approved on another device can be captured and released by the merchant", async () => {
+  const chain = new FakeChain();
+  const { merchantSide, guest } = twoDevices(chain);
+  const req = await requested(merchantSide);
+  await guest.openSharedRequest(new URLSearchParams(merchantSide.shareQuery(req)));
+  await guest.approveHold(req.id, chain.payer());
+
+  const [listed] = await merchantSide.listHolds({ merchant: MERCHANT });
+  assert.equal(listed?.id, req.id);
+  assert.equal(listed.status, "active");
+  assert.equal((await merchantSide.getHold(req.id))?.status, "active");
+
+  const captured = await merchantSide.capture(
+    { holdId: req.id, amount: 5n * USDC, final: false },
+    merchant,
+  );
+  assert.equal(captured.captured, 5n * USDC);
+  assert.equal(captured.status, "active");
+  assert.equal(captured.reference, "Room 1");
+  assert.deepEqual(
+    captured.events.map((e) => e.kind),
+    ["requested", "approved", "captured"],
+  );
+
+  const released = await merchantSide.release(req.id, merchant);
+  assert.equal(released.status, "released");
+  assert.deepEqual(
+    chain.submitted.map((s) => s.func),
+    [`capture:1:${5n * USDC}`, "release:1"],
+  );
+});
+
+test("a merchant can capture a hold approved elsewhere before listing it", async () => {
+  const chain = new FakeChain();
+  const { merchantSide, guest } = twoDevices(chain);
+  const req = await requested(merchantSide);
+  await guest.openSharedRequest(new URLSearchParams(merchantSide.shareQuery(req)));
+  await guest.approveHold(req.id, chain.payer());
+
+  // The detail view before any scan still shows the request; the capture finds the hold itself.
+  const h = await merchantSide.capture({ holdId: req.id, amount: 20n * USDC }, merchant);
+  assert.equal(h.status, "captured");
+  assert.equal(h.payer, PAYER);
+});
+
+test("a hold that does not match the request is never taken as its approval", async () => {
+  for (const change of [
+    { authorized: 19n * USDC },
+    { merchant: OTHER },
+    { token: POLICY },
+  ] satisfies Partial<ChainHold>[]) {
+    const chain = new FakeChain();
+    const { merchantSide } = twoDevices(chain);
+    const req = await requested(merchantSide);
+    // A rule named after the request, but for other terms.
+    chain.ruleNames.set(1, `arrha ${req.id}`);
+    chain.holds.set(1, {
+      rule_id: 1,
+      token: TOKEN,
+      merchant: MERCHANT,
+      authorized: 20n * USDC,
+      captured: 0n,
+      valid_until: chain.ledger + 500,
+      released: false,
+      ...change,
+    });
+    await merchantSide.listHolds({ merchant: MERCHANT });
+    assert.equal((await merchantSide.getHold(req.id))?.status, "requested");
+    await assert.rejects(
+      merchantSide.capture({ holdId: req.id, amount: 5n * USDC, final: false }, merchant),
+      { code: "BAD_STATE" },
+    );
+    assert.equal(chain.submitted.length, 0);
+  }
+});
+
+test("a guest on a second device sees a hold approved on the first as approved", async () => {
+  const chain = new FakeChain();
+  const { merchantSide, guest } = twoDevices(chain);
+  const req = await requested(merchantSide);
+  const query = new URLSearchParams(merchantSide.shareQuery(req));
+  await guest.openSharedRequest(query);
+  await guest.approveHold(req.id, chain.payer());
+
+  const second = new SmartAccountHoldBackend(chain.deps(memoryStore()));
+  await second.openSharedRequest(query);
+  const [mine] = await second.listHolds({ payer: PAYER });
+  assert.equal(mine?.id, req.id);
+  assert.equal(mine.reference, "Room 1");
+  assert.deepEqual(await second.listHolds({ status: ["requested"] }), []);
+  assert.equal((await second.getHold(req.id))?.status, "active");
+});
+
+test("a request approved elsewhere cannot be cancelled; one cancelled first can still be released", async () => {
+  const chain = new FakeChain();
+  const { merchantSide, guest } = twoDevices(chain);
+  const req = await requested(merchantSide);
+  const query = new URLSearchParams(merchantSide.shareQuery(req));
+  await guest.openSharedRequest(query);
+  await guest.approveHold(req.id, chain.payer());
+  await assert.rejects(merchantSide.cancelRequest(req.id), { code: "BAD_STATE" });
+  assert.equal((await merchantSide.getHold(req.id))?.status, "active");
+
+  // The merchant cancels before the guest's approval reaches the chain.
+  const late = await requested(merchantSide);
+  await merchantSide.cancelRequest(late.id);
+  await guest.openSharedRequest(new URLSearchParams(merchantSide.shareQuery(late)));
+  await guest.approveHold(late.id, chain.payer());
+  await merchantSide.listHolds({ merchant: MERCHANT });
+  await assert.rejects(merchantSide.capture({ holdId: late.id, amount: 5n * USDC }, merchant), {
+    code: "BAD_STATE",
+  });
+  await merchantSide.release(late.id, merchant);
+  assert.equal(chain.holds.get(2)?.released, true);
+  assert.equal(chain.holds.get(2)?.captured, 0n);
+});

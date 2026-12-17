@@ -82,6 +82,15 @@ export class LocalStore {
     return this.requests().find((s) => s.payer === account && s.ruleId === ruleId) ?? null;
   }
 
+  /** The on-chain hold a merchant scan matched to request `id` by its rule name, if any. */
+  refFor(id: string): HoldRef | null {
+    for (const scan of Object.values(this.state.scans)) {
+      const ref = scan.holds.find((h) => h.requestId === id);
+      if (ref) return ref;
+    }
+    return null;
+  }
+
   /** Adds a request seen for the first time (created here or opened from a link). */
   addRequest(request: SharedRequest): StoredRequest {
     const existing = this.state.requests[request.id];
