@@ -4,6 +4,8 @@ Everything here is Arrha-only: the `arrha` system user, files under `/srv/arrha`
 to `127.0.0.1:8790`, nginx names prefixed `arrha_`. Nothing touches other sites on the server.
 No real email addresses, IP addresses or secrets belong in this repository.
 
+The web app with the relay (staging.arrha.app, port 8791) has its own guide: `deploy/app/README.md`.
+
 | Piece             | Where on the server                                  | Owner / mode              |
 | ----------------- | ---------------------------------------------------- | ------------------------- |
 | Static site       | the arrha.app web root (as today)                    | as today                  |

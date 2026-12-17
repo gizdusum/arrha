@@ -1,0 +1,178 @@
+# Deploying the Arrha app to staging.arrha.app
+
+The web app (merchant console, guest wallet) with the testnet fee sponsor and faucet mounted at
+`/api/relay` and `/api/faucet`, as one Node service behind nginx. Testnet only. It goes on its
+own host name, `staging.arrha.app`, behind HTTP basic auth: arrha.app keeps the holding page
+until the launch.
+
+Everything here is Arrha-only, like the waitlist (`deploy/README.md`): the `arrha` system user,
+files under `/srv/arrha` and `/etc/arrha`, a service bound to `127.0.0.1:8791`, nginx names
+prefixed `arrha_` / `arrha-`. Nothing touches other sites on the server. No secrets, real
+addresses or server IPs belong in this repository.
+
+| Piece                 | Where on the server                                            | Owner / mode              |
+| --------------------- | -------------------------------------------------------------- | ------------------------- |
+| Releases (built code) | `/srv/arrha/apps/app-releases/<commit>`                        | `root:arrha`, read-only   |
+| Current release       | `/srv/arrha/apps/app`, a symlink to one release                | `root`                    |
+| Relay database        | `/srv/arrha/app-data/relay.db` (+ `-wal`, `-shm`)              | `arrha:arrha`, `0700` dir |
+| Run-time settings     | `/etc/arrha/app.env` (holds the sponsor secret)                | `root:arrha`, `0640`      |
+| systemd unit          | `/etc/systemd/system/arrha-app.service`                        | `root`                    |
+| nginx                 | `conf.d/arrha-app.conf` + `sites-available/arrha-staging.conf` | `root`                    |
+| Basic auth users      | `/etc/nginx/arrha-staging.htpasswd`                            | `root:www-data`, `0640`   |
+
+Files in this folder:
+
+- `arrha-app.service`: the systemd unit (hardened like the waitlist's, but with internet access:
+  the relay calls the Stellar testnet RPC and Horizon).
+- `nginx-arrha-app.conf`: rate limits, log format and the `staging.arrha.app` site.
+- `app.env.example`: every run-time setting, no values that matter.
+- `build.env`: the public build-time settings (`NEXT_PUBLIC_*`), in git on purpose.
+- `build.sh`: builds one release folder. `smoke.sh`: checks a running service; spends nothing.
+
+## Requirements
+
+- Node.js 22 (the server has v22.23) at `/usr/bin/node`. The app does not need Node 24, and CI
+  builds and starts every commit on Node 22 (job "Deploy build"). Do not upgrade the system Node
+  for this; other projects share it.
+- pnpm 10, git, and a checkout of this repository (any directory, for example in the deploy
+  user's home).
+- Build tools for `better-sqlite3` if no prebuilt binary matches (`build-essential`, `python3`).
+  It is a native module, so it is built on the server, for the server's Node, by `build.sh`.
+- A DNS record for `staging.arrha.app` pointing at the server, and a TLS certificate for it.
+- Port 8791 free: `sudo ss -ltnp | grep ':8791' || echo "8791 is free"`.
+
+## 1. User and directories (once)
+
+The `arrha` user and `/srv/arrha` exist already if the waitlist is installed; `install -d` and
+the `id` check leave them as they are.
+
+```bash
+id arrha || sudo useradd --system --no-create-home --shell /usr/sbin/nologin arrha
+sudo install -d -o root -g arrha -m 0750 /srv/arrha /srv/arrha/apps
+sudo install -d -o root -g arrha -m 0750 /srv/arrha/apps/app-releases
+sudo install -d -o arrha -g arrha -m 0700 /srv/arrha/app-data
+sudo install -d -o root -g arrha -m 0750 /etc/arrha
+```
+
+## 2. Sponsor key and settings (once)
+
+Make a new testnet sponsor key for the server and never reuse one that lives elsewhere. On the
+server, from the checkout, as a user that has no `~/.arrha/testnet.env` yet, `sponsor:init`
+creates a friendbot-funded key in `~/.arrha/testnet.env` (mode 0600) and prints only its public
+key. If it says the secret is already set, stop: that file holds a key from somewhere else.
+
+```bash
+pnpm --filter @arrha/relay sponsor:init
+```
+
+Then write `/etc/arrha/app.env` from the example and move the secret into it through a pipe, so
+it never appears on a command line, on the screen or in the shell history:
+
+```bash
+sudo install -o root -g arrha -m 0640 deploy/app/app.env.example /etc/arrha/app.env
+sudo sed -i '/^ARRHA_SPONSOR_SECRET=$/d' /etc/arrha/app.env
+grep '^ARRHA_SPONSOR_SECRET=' ~/.arrha/testnet.env | sudo tee -a /etc/arrha/app.env > /dev/null
+sudo sed -i 's|^ARRHA_POLICY_ID=.*|ARRHA_POLICY_ID=CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY|' /etc/arrha/app.env
+sudo grep -c '^ARRHA_SPONSOR_SECRET=S' /etc/arrha/app.env   # expect: 1
+rm ~/.arrha/testnet.env
+```
+
+`ARRHA_TRUSTED_PROXY_HOPS=1` and `ARRHA_ALLOWED_ORIGINS=https://staging.arrha.app` are already set
+by the example. The policy id must equal `NEXT_PUBLIC_ARRHA_POLICY_ID` in `build.env`.
+
+## 3. Build and install a release
+
+Each release is built on the server into its own folder named after its commit, then switched
+to by one symlink. The previous release stays on disk for a rollback.
+
+```bash
+cd <checkout> && git fetch && git checkout <release commit>
+rel=$(git rev-parse --short=12 HEAD)
+deploy/app/build.sh /tmp/arrha-app-$rel
+sudo cp -R /tmp/arrha-app-$rel /srv/arrha/apps/app-releases/$rel
+sudo chown -R root:arrha /srv/arrha/apps/app-releases/$rel
+sudo chmod -R u=rwX,g=rX,o= /srv/arrha/apps/app-releases/$rel
+rm -rf /tmp/arrha-app-$rel
+cat /srv/arrha/apps/app-releases/$rel/RELEASE   # the full commit hash
+```
+
+Switch to it. The first time, also install the unit:
+
+```bash
+sudo ln -sfn /srv/arrha/apps/app-releases/$rel /srv/arrha/apps/app
+sudo install -m 0644 deploy/app/arrha-app.service /etc/systemd/system/arrha-app.service   # first time, or when the unit changed
+sudo systemctl daemon-reload
+sudo systemctl enable arrha-app      # first time
+sudo systemctl restart arrha-app
+sudo systemctl status arrha-app --no-pager
+deploy/app/smoke.sh                  # expect: OK: pages load, relay and faucet are configured
+sudo systemd-analyze security arrha-app --no-pager | tail -1
+```
+
+`smoke.sh` talks to `127.0.0.1:8791` directly (no basic auth needed). It fails with a pointer
+if the relay is not configured (bad key, policy id missing, database not writable).
+
+## 4. nginx (once)
+
+1. Certificate. With certbot, without letting it edit any existing site:
+   `sudo certbot certonly --nginx -d staging.arrha.app` (or `--webroot` if that is how the other
+   sites on the server get theirs).
+2. Basic auth users (one line per person; `htpasswd` is in `apache2-utils`). It asks for the
+   password; nothing is stored in this repository:
+   ```bash
+   sudo htpasswd -c -B /etc/nginx/arrha-staging.htpasswd <user>   # -c only for the first user
+   sudo chown root:www-data /etc/nginx/arrha-staging.htpasswd && sudo chmod 0640 /etc/nginx/arrha-staging.htpasswd
+   ```
+3. Config. Part 1 of `deploy/app/nginx-arrha-app.conf` goes to `/etc/nginx/conf.d/arrha-app.conf`
+   (the `http {}` context), part 2 to `/etc/nginx/sites-available/arrha-staging.conf`:
+   ```bash
+   sudo ln -s /etc/nginx/sites-available/arrha-staging.conf /etc/nginx/sites-enabled/arrha-staging.conf
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+4. Check from outside: `https://staging.arrha.app` asks for the password, then shows the app.
+   Create a wallet with a passkey and request the test USDC: that proves the relay reaches the
+   Stellar testnet from inside its sandbox.
+
+Logs: nginx writes `/var/log/nginx/arrha-staging.access.log` without request bodies or query
+strings (hold links carry the hold in the query). The service logs to journald:
+`sudo journalctl -u arrha-app -n 50 --no-pager`. Rotate the two Arrha nginx logs like the
+waitlist's (`deploy/README.md`, logrotate example).
+
+## Update
+
+Repeat step 3 with the new commit. The switch is one symlink and one restart; the relay
+database stays, with its rate limits, daily budgets, faucet record and pending deployments.
+
+## Rollback
+
+Point the symlink back at the previous release and restart:
+
+```bash
+ls -1t /srv/arrha/apps/app-releases            # newest first
+sudo ln -sfn /srv/arrha/apps/app-releases/<previous> /srv/arrha/apps/app
+sudo systemctl restart arrha-app && deploy/app/smoke.sh
+```
+
+The database is kept. If a release ever changes its schema, an older release refuses the newer
+file and the relay answers 503 (fail closed); the release notes will say so. Clean up old
+releases by hand when they are no longer needed (`sudo rm -rf
+/srv/arrha/apps/app-releases/<commit>`); keep at least the current and the previous one.
+
+## Launch on arrha.app (later, owner's decision)
+
+Passkeys are made for the relying party `arrha.app` (`NEXT_PUBLIC_WEBAUTHN_RP_ID` in `build.env`),
+so wallets created on staging keep working on arrha.app. At launch: add `https://arrha.app` to
+`ARRHA_ALLOWED_ORIGINS`, serve the app from the arrha.app server block (same proxy settings and
+headers), keep the waitlist's `/api/waitlist` location there, and drop basic auth.
+
+## Removal
+
+```bash
+sudo systemctl disable --now arrha-app && sudo rm /etc/systemd/system/arrha-app.service
+sudo rm /etc/nginx/sites-enabled/arrha-staging.conf /etc/nginx/sites-available/arrha-staging.conf /etc/nginx/conf.d/arrha-app.conf
+sudo nginx -t && sudo systemctl reload nginx
+sudo rm -rf /srv/arrha/apps/app /srv/arrha/apps/app-releases /srv/arrha/app-data /etc/arrha/app.env
+```
+
+Removing `/srv/arrha/app-data` loses the relay's record of which wallets it deployed and
+funded; the sponsor account on testnet is unaffected.
