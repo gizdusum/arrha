@@ -115,9 +115,9 @@ if the relay is not configured (bad key, policy id missing, database not writabl
 
 Next's standalone server exits with code 143 on SIGTERM, so the unit sets
 `SuccessExitStatus=143`: a restart then logs a clean stop rather than "Failed with result
-'exit-code'". The waitlist unit does not need it, because the waitlist catches SIGTERM and exits
-0. If an older copy of the unit is installed, reinstall it with the `install` line above and run
-`daemon-reload`.
+'exit-code'". The waitlist unit does not need it: the waitlist catches SIGTERM itself and exits
+with code 0. If an older copy of the unit is installed, reinstall it with the `install` line
+above and run `daemon-reload`.
 
 ## 4. nginx (once)
 
