@@ -37,7 +37,12 @@ const enabled = process.env.ARRHA_TESTNET === "1";
 
 const RelayOk = z.object({
   success: z.literal(true),
-  data: z.object({ hash: z.string(), status: z.literal("SUCCESS"), account: z.string() }),
+  data: z.object({
+    hash: z.string(),
+    status: z.literal("SUCCESS"),
+    account: z.string(),
+    feeStroops: z.string().regex(/^\d+$/),
+  }),
 });
 const RelayError = z.object({ success: z.literal(false), code: z.string(), reason: z.string() });
 
@@ -127,7 +132,7 @@ describe("testnet (opt-in)", { skip: enabled ? false : "set ARRHA_TESTNET=1" }, 
     const res = await post(await walletDeployment(guardOnly()));
     const body = RelayOk.parse(await res.json());
     wallet = body.data.account;
-    console.log(`wallet ${wallet} deploy tx ${body.data.hash}`);
+    console.log(`wallet ${wallet} deploy tx ${body.data.hash} fee ${body.data.feeStroops}`);
     assert.equal(await network.contractWasmHash(wallet), config.accountWasmHash);
   });
 

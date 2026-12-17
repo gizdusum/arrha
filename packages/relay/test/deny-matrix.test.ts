@@ -404,11 +404,13 @@ const CASES = {
   FEE_BUDGET_EXHAUSTED: async () => {
     // Each call is under the per-transaction ceiling; together they pass the daily budget.
     const { net, deps } = world();
-    const budget = { ...cfg.relayLimits, feeBudgetStroopsPerDay: 500_000 };
+    // The budget must cover one call at the largest ceiling (5 XLM here); 900,100-stroop
+    // calls fit five times, the sixth passes the budget.
+    const budget = { ...cfg.relayLimits, feeBudgetStroopsPerDay: 5_000_000 };
     const tight = { ...deps, config: testConfig({ ...cfg, relayLimits: budget }) };
-    net.minResourceFee = "200000";
+    net.minResourceFee = "900000";
     let last: DenyReason | "ALLOWED" = "ALLOWED";
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 6; i++) {
       const call = decodeRelayBody(toBody(removeRule(net.wallet())));
       assert.ok(call.ok);
       last = reasonOf(await sponsorCall(call, { ip: IP }, tight));
@@ -419,7 +421,7 @@ const CASES = {
     pipeline(
       () => createWallet(cfg),
       (net) => {
-        net.minResourceFee = String(cfg.feeCeilingStroops + 1);
+        net.minResourceFee = String(cfg.feeCeilings.createWallet + 1);
       },
     ),
   ASSEMBLY_MISMATCH: () => {

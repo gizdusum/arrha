@@ -456,10 +456,25 @@ describe("config", () => {
     const c = loadConfig(
       readEnv({ ARRHA_POLICY_ID: contract(), ARRHA_FEE_CEILING_STROOPS: "" }, "/nonexistent"),
     );
-    assert.equal(c.feeCeilingStroops, DEFAULT_FEE_CEILING_STROOPS);
+    assert.equal(c.feeCeilings.capture, DEFAULT_FEE_CEILING_STROOPS);
     assert.equal(DEFAULT_FEE_CEILING_STROOPS, 2_500_000);
+    assert.equal(c.feeCeilings.addHold, 5_000_000);
+    assert.equal(c.feeCeilings.createWallet, 1_850_000);
     assert.equal(c.maxAuthLedgers, 1_000);
     assert.equal(c.usdcSacId, "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA");
+  });
+
+  it("refuses a daily fee budget smaller than one call at the largest ceiling", () => {
+    assert.throws(
+      () =>
+        loadConfig(
+          readEnv(
+            { ARRHA_POLICY_ID: contract(), ARRHA_SPONSOR_FEE_BUDGET_STROOPS_PER_DAY: "4999999" },
+            "/nonexistent",
+          ),
+        ),
+      RelayConfigError,
+    );
   });
 
   it("never echoes a bad sponsor secret", () => {

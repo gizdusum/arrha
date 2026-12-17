@@ -295,7 +295,7 @@ export async function sendUsdc(
     if (rpc.Api.isSimulationError(sim)) return deny("SIMULATION_ERROR", sim.error.split("\n")[0]);
     if (!rpc.Api.isSimulationSuccess(sim)) return deny("SIMULATION_ERROR");
     const prepared = rpc.assembleTransaction(tx, sim).build();
-    if (BigInt(prepared.fee) > BigInt(cfg.feeCeilingStroops))
+    if (BigInt(prepared.fee) > BigInt(cfg.feeCeilings.faucetTransfer))
       return deny("FEE_OVER_CEILING", `fee ${prepared.fee}`);
     const charged = await chargeFee(deps, prepared.fee, now);
     if (!charged.ok) return charged;

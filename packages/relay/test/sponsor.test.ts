@@ -8,7 +8,13 @@ import {
   type FeeBumpTransaction,
   type Transaction,
 } from "@stellar/stellar-sdk";
-import { decodeRelayBody, type DecodedCall } from "../src/allowlist.ts";
+import { decodeRelayBody, type Action, type DecodedCall } from "../src/allowlist.ts";
+import {
+  DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS,
+  DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS,
+  DEFAULT_FEE_CEILING_STROOPS,
+  feeCeilings,
+} from "../src/config.ts";
 import { MemoryRateLimitStore } from "../src/rate-limit.ts";
 import { MemoryWalletRegistry } from "../src/registry.ts";
 import { FEE_BUDGET_KEY, SponsorLane, sponsorCall, type SponsorDeps } from "../src/sponsor.ts";
@@ -69,7 +75,7 @@ describe("sponsorCall", () => {
     const [tx] = net.sent;
     assert.ok(isTx(tx));
     assert.equal(tx.source, sponsor.publicKey());
-    assert.ok(BigInt(tx.fee) <= BigInt(cfg.feeCeilingStroops));
+    assert.ok(BigInt(tx.fee) <= BigInt(cfg.feeCeilings.createWallet));
     assert.equal(tx.signatures.length, 1);
     const [sig] = tx.signatures;
     assert.ok(sig && sponsor.verify(Buffer.from(tx.hash()), Buffer.from(sig.signature.toBytes())));
@@ -136,16 +142,83 @@ describe("sponsorCall", () => {
   });
 
   it("resource + inclusion fee over the ceiling is refused", async () => {
-    net.minResourceFee = String(cfg.feeCeilingStroops - 50);
+    net.minResourceFee = String(cfg.feeCeilings.createWallet - 50);
     const r = await sponsorCall(dec(createWallet(cfg)), meta, deps);
     assert.equal(r.ok ? "ALLOWED" : r.reason, "FEE_OVER_CEILING");
     assert.equal(net.sent.length, 0);
   });
 
   it("a configured lower ceiling is honoured", async () => {
-    const low = testConfig({ ...cfg, feeCeilingStroops: 10_000 });
+    const low = testConfig({ ...cfg, feeCeilings: { ...cfg.feeCeilings, createWallet: 10_000 } });
     const r = await sponsorCall(dec(createWallet(low)), meta, { ...deps, config: low });
     assert.equal(r.ok ? "ALLOWED" : r.reason, "FEE_OVER_CEILING");
+  });
+
+  describe("each action has its own fee ceiling (the fee offered may equal it, not pass it)", () => {
+    const merchant = gAddress();
+    const calls: Record<Action, (account: string) => Call> = {
+      createWallet: () => createWallet(cfg),
+      addHold: (a) => addHoldRule(cfg, a),
+      capture: (a) => capture(cfg, a, merchant),
+      execute: (a) => executeTransfer(cfg, a, gAddress()),
+      release: (a) => release(cfg, a, merchant),
+      removeRule: (a) => removeRule(a),
+    };
+    const actions: readonly Action[] = [
+      "createWallet",
+      "addHold",
+      "capture",
+      "execute",
+      "release",
+      "removeRule",
+    ];
+    for (const action of actions) {
+      const make = calls[action];
+      it(action, async () => {
+        const cap = cfg.feeCeilings[action];
+        const run = async (fee: number): Promise<string> => {
+          const n = new FakeNetwork(cfg);
+          const a = n.wallet();
+          n.hold(a, 3, merchant);
+          n.minResourceFee = String(fee - 100); // + the 100-stroop inclusion fee
+          const d = { ...deps, network: n, queue: new SponsorLane() };
+          const r = await sponsorCall(dec(make(a)), meta, d);
+          return r.ok ? "ALLOWED" : r.reason;
+        };
+        assert.equal(await run(cap), "ALLOWED");
+        assert.equal(await run(cap + 1), "FEE_OVER_CEILING");
+      });
+    }
+  });
+
+  it("default ceilings: hold approval at 0.39 XLM passes, at 0.6 XLM is refused", async () => {
+    const defaults = testConfig({ ...cfg, feeCeilings: feeCeilings({}) });
+    const run = async (fee: number): Promise<string> => {
+      const n = new FakeNetwork(defaults);
+      n.minResourceFee = String(fee - 100);
+      const d = { ...deps, config: defaults, network: n, queue: new SponsorLane() };
+      const r = await sponsorCall(dec(addHoldRule(defaults, n.wallet())), meta, d);
+      return r.ok ? "ALLOWED" : r.reason;
+    };
+    assert.equal(await run(3_900_000), "ALLOWED");
+    assert.equal(await run(6_000_000), "FEE_OVER_CEILING");
+  });
+
+  it("default ceilings: wallet creation fits its measured cost, ordinary calls keep 0.25 XLM", () => {
+    const c = feeCeilings({});
+    assert.equal(c.createWallet, DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS);
+    assert.ok(c.createWallet >= 1_460_364 * 1.25, "25 % over the measured 1,460,364 stroops");
+    assert.equal(c.addHold, DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS);
+    for (const k of ["capture", "execute", "release", "removeRule", "faucetTransfer"] as const) {
+      assert.equal(c[k], DEFAULT_FEE_CEILING_STROOPS);
+    }
+    const tight = feeCeilings({ ARRHA_FEE_CEILING_STROOPS: 400_000 });
+    assert.equal(tight.capture, 400_000);
+    assert.equal(
+      tight.addHold,
+      DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS,
+      "the override is for ordinary calls",
+    );
   });
 
   it("simulation errors are reported with the first line as detail", async () => {
@@ -288,7 +361,7 @@ describe("sponsorCall", () => {
         n.simError = "Error(Auth, InvalidSignature)";
       },
       (n: FakeNetwork) => {
-        n.minResourceFee = String(cfg.feeCeilingStroops + 1);
+        n.minResourceFee = String(cfg.feeCeilings.createWallet + 1);
       },
       (n: FakeNetwork) => {
         n.sendStatus = "ERROR";

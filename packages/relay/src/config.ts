@@ -18,11 +18,23 @@ export const KIT_SHARED_DEPLOYER = Keypair.fromRawEd25519Seed(
 ).publicKey();
 
 /**
- * 0.25 XLM in stroops. The costliest sponsored call, a wallet deployment with the
- * production guard, measured 1,433,434 stroops on testnet (17 Dec 2026); this leaves
- * ~1.7x headroom for fee surges while still bounding what one request can burn.
+ * 0.25 XLM in stroops: the per-transaction fee cap for ordinary calls (capture, spend,
+ * release, rule removal, the faucet's transfer), which cost well under it.
  */
 export const DEFAULT_FEE_CEILING_STROOPS = 2_500_000;
+/**
+ * 0.185 XLM: wallet deployment with the guard measured 1,433,434 and 1,460,364 stroops on
+ * testnet (17 Dec 2026); ~25 % margin over the higher one.
+ */
+export const DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS = 1_850_000;
+/**
+ * 0.5 XLM: hold approval (`add_context_rule` installing the Arrha policy) measured up to
+ * 3,930,000 stroops offered (3,420,000 charged) in the web app's testnet run (17 Dec 2026);
+ * ~25 % margin.
+ */
+export const DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS = 5_000_000;
+
+const feeCap = z.number().int().positive().max(100_000_000);
 /** The kit signs auth entries for latest + 720 ledgers (~1 h); allow a little slack, no more. */
 export const DEFAULT_MAX_AUTH_LEDGERS = 1_000;
 /**
@@ -63,7 +75,17 @@ export const RelayConfigSchema = z
     webauthnVerifier: contractId,
     /** Deployer address allowed in wallet creation (the kit's shared deployer). */
     deployer: accountId,
-    feeCeilingStroops: z.number().int().positive().max(100_000_000),
+    /** Most fee (stroops) the sponsor offers for one transaction, per sponsored action. */
+    feeCeilings: z.strictObject({
+      createWallet: feeCap,
+      addHold: feeCap,
+      capture: feeCap,
+      execute: feeCap,
+      release: feeCap,
+      removeRule: feeCap,
+      /** The faucet's own SAC transfer. */
+      faucetTransfer: feeCap,
+    }),
     maxAuthLedgers: z.number().int().positive().max(LEDGERS_PER_DAY),
     maxHoldLedgers: z.number().int().positive().max(MAX_HOLD_LEDGERS),
     /**
@@ -109,6 +131,13 @@ export const RelayConfigSchema = z
       error: "faucet.xlmBudgetPerDay must cover at least one drip at faucet.maxXlmPerUsdc",
       path: ["faucet", "xlmBudgetPerDay"],
     },
+  )
+  .refine(
+    (c) => c.relayLimits.feeBudgetStroopsPerDay >= Math.max(...Object.values(c.feeCeilings)),
+    {
+      error: "relayLimits.feeBudgetStroopsPerDay must cover at least one call at every fee ceiling",
+      path: ["relayLimits", "feeBudgetStroopsPerDay"],
+    },
   );
 export type RelayConfig = z.infer<typeof RelayConfigSchema>;
 
@@ -133,6 +162,8 @@ export const RelayEnvSchema = z.object({
   ARRHA_WEBAUTHN_VERIFIER: optionalStr,
   ARRHA_DEPLOYER: optionalStr,
   ARRHA_FEE_CEILING_STROOPS: optionalInt,
+  ARRHA_FEE_CEILING_CREATE_WALLET_STROOPS: optionalInt,
+  ARRHA_FEE_CEILING_ADD_HOLD_STROOPS: optionalInt,
   ARRHA_MAX_AUTH_LEDGERS: optionalInt,
   ARRHA_MAX_HOLD_LEDGERS: optionalInt,
   ARRHA_RELAY_PER_WALLET_PER_HOUR: optionalInt,
@@ -217,13 +248,37 @@ function formatIssues(error: z.ZodError): string {
 }
 
 /**
+ * Per-action fee ceilings: wallet deployment and hold approval have their own (measured)
+ * caps; `ARRHA_FEE_CEILING_STROOPS` sets the cap for every other call.
+ *
+ * @example
+ * ```ts
+ * feeCeilings({}).addHold; // 5_000_000
+ * feeCeilings({ ARRHA_FEE_CEILING_STROOPS: 1_000_000 }).capture; // 1_000_000
+ * ```
+ */
+export function feeCeilings(env: RelayEnv): RelayConfig["feeCeilings"] {
+  const ordinary = env.ARRHA_FEE_CEILING_STROOPS ?? DEFAULT_FEE_CEILING_STROOPS;
+  return {
+    createWallet:
+      env.ARRHA_FEE_CEILING_CREATE_WALLET_STROOPS ?? DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS,
+    addHold: env.ARRHA_FEE_CEILING_ADD_HOLD_STROOPS ?? DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS,
+    capture: ordinary,
+    execute: ordinary,
+    release: ordinary,
+    removeRule: ordinary,
+    faucetTransfer: ordinary,
+  };
+}
+
+/**
  * Build the relay configuration from a validated environment. Fail-closed: a missing
  * policy id, a non-testnet passphrase or any malformed value throws {@link RelayConfigError}.
  *
  * @example
  * ```ts
  * const config = loadConfig(readEnv());
- * config.feeCeilingStroops; // 2_500_000 unless ARRHA_FEE_CEILING_STROOPS is set
+ * config.feeCeilings.addHold; // 5_000_000 unless ARRHA_FEE_CEILING_ADD_HOLD_STROOPS is set
  * ```
  */
 export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
@@ -238,7 +293,7 @@ export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
     accountWasmHash: env.ARRHA_ACCOUNT_WASM_HASH ?? KIT_ACCOUNT_WASM_HASH,
     webauthnVerifier: env.ARRHA_WEBAUTHN_VERIFIER ?? TESTNET_WEBAUTHN_VERIFIER,
     deployer: env.ARRHA_DEPLOYER ?? KIT_SHARED_DEPLOYER,
-    feeCeilingStroops: env.ARRHA_FEE_CEILING_STROOPS ?? DEFAULT_FEE_CEILING_STROOPS,
+    feeCeilings: feeCeilings(env),
     maxAuthLedgers: env.ARRHA_MAX_AUTH_LEDGERS ?? DEFAULT_MAX_AUTH_LEDGERS,
     maxHoldLedgers: env.ARRHA_MAX_HOLD_LEDGERS ?? MAX_HOLD_LEDGERS,
     trustedProxyHops: env.ARRHA_TRUSTED_PROXY_HOPS ?? 0,
@@ -248,7 +303,9 @@ export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
       globalPerHour: env.ARRHA_RELAY_GLOBAL_PER_HOUR ?? 120,
       walletCreationsPerHour: env.ARRHA_RELAY_WALLETS_PER_HOUR ?? 20,
       failuresPerMinute: env.ARRHA_RELAY_FAILURES_PER_MINUTE ?? 30,
-      // 50 XLM: ~35 wallet deployments or ~1,000 ordinary calls a day.
+      // 50 XLM. At the ceilings (worst case) that is 100 hold approvals, 270 wallet
+      // deployments or 200 ordinary calls a day; at measured fees (0.34 XLM per approval,
+      // 0.146 per deployment) about 145 approvals or 340 deployments.
       feeBudgetStroopsPerDay: env.ARRHA_SPONSOR_FEE_BUDGET_STROOPS_PER_DAY ?? 500_000_000,
     },
     faucet: {

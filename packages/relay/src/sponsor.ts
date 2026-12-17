@@ -256,7 +256,7 @@ async function prepareAndSend(
   if (rpc.Api.isSimulationRestore(sim)) return deny("SIMULATION_NEEDS_RESTORE");
   if (!rpc.Api.isSimulationSuccess(sim)) return deny("SIMULATION_ERROR");
 
-  const ceiling = BigInt(cfg.feeCeilingStroops);
+  const ceiling = BigInt(cfg.feeCeilings[allowed.action]);
   if (BigInt(sim.minResourceFee) > ceiling)
     return deny("FEE_OVER_CEILING", `resource fee ${sim.minResourceFee}`);
   const prepared = rpc.assembleTransaction(tx, sim).build();
