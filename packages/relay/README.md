@@ -12,7 +12,7 @@ export const POST = (req: Request) => handleRelay(req); // e.g. app/api/relay/ro
 `handleRelay` speaks smart-account-kit 0.11.1's `RelayerClient` protocol, so the web app can set
 `relayerUrl` to it: `POST {func, auth[]}` (base64 `HostFunction` + auth entries, preferred) or
 `POST {xdr}` (a transaction envelope; only its single `invokeHostFunction` is used, the sponsor
-rebuilds the transaction). Answers `{success: true, data: {hash, status, action, account, feeStroops}}`
+rebuilds the transaction). Answers `{success: true, data: {hash, status, action, account, feeStroops, registered?}}`
 or `{success: false, error, code, reason}`:
 
 - `reason` is stable and specific (`POLICY_COUNT`, `RULE_EXPIRY_RANGE`, `FEE_OVER_CEILING`, …). The
@@ -41,15 +41,24 @@ simulation and inclusion, which would cost the fee for nothing), at most 4 entri
 
 Then:
 
-1. **Limits**, all-or-none, global ones first so a flood of fresh IPs or wallets is stopped
+1. **Failure window.** A client with 30 rejected requests in the last minute
+   (`RATE_LIMIT_FAILURES`) is refused here, before any lookup.
+2. **Limits**, all-or-none, global ones first so a flood of fresh IPs or wallets is stopped
    before it creates per-client keys: sponsored calls per hour (default 120), wallet
-   deployments per hour (20), per IP per hour (60), per wallet per hour (30). If the on-chain
-   checks then refuse the wallet, the global slots are given back and the IP hit stays.
-2. **On-chain checks** (last column above).
-3. **Submit** in the sponsor lane: rebuild with the sponsor as source, simulate in **enforce**
+   deployments per hour (20), per IP per hour (60), per wallet per hour (30).
+3. **On-chain checks** (last column above).
+4. **Submit** in the sponsor lane: rebuild with the sponsor as source, simulate in **enforce**
    auth mode, refuse a fee over the per-transaction ceiling (default 0.25 XLM), refuse if the
    assembled transaction differs from what was checked, charge the daily fee budget (default
    50 XLM), sign, submit, poll.
+
+**Only a submitted transaction uses up quota.** Any refusal after step 2 (not an Arrha
+wallet, simulation error, fee over the ceiling, assembly mismatch, rejected submission) gives
+every slot back (each hit carries a receipt for the window it was counted in, and a counter
+given back to zero is deleted) and counts once in the client's one-minute failure window
+instead. Refusals that are our doing (network down, budget used up) give slots back without
+counting against the client. A wallet deployment is recorded as the relay's own
+(`registered: true`) only once it is confirmed on chain.
 
 The lane serializes submissions and remembers the sequence number of the last transaction it
 sent: RPC reports the sponsor's sequence only after inclusion, so the next transaction is
@@ -64,16 +73,22 @@ default `console.warn`), never to the client.
 
 ## Faucet
 
-`POST {address: C…}`: counts the IP attempt (5 a day) before any network lookup, verifies the
-address is an Arrha wallet (kit wasm + USDC guard) **that this relay deployed**, then gives it
-`ARRHA_FAUCET_AMOUNT` (default 50) testnet USDC once per wallet, within a daily total (100 drips).
+`POST {address: C…}`: checks the address is a wallet **this relay deployed** (a local lookup),
+then that it is an Arrha wallet on chain (kit wasm + USDC guard), then gives it
+`ARRHA_FAUCET_AMOUNT` (default 50) testnet USDC once per wallet, within 5 a day per IP and a
+daily total (100 drips). Refused addresses count only in the client's one-minute failure window
+(30), never in the daily limits.
 
 No browser needed: when the sponsor runs low it buys Circle testnet USDC with friendbot XLM on
-the testnet DEX. It quotes the order book first (Horizon strict-receive paths, direct only),
-refuses above `ARRHA_FAUCET_MAX_XLM_PER_USDC` (default 2; the book quoted ~0.44 on 17 Dec),
-sets `sendMax` to the quote + 1 % (never above the cap), and charges the spend to a daily XLM
-budget (default 250 XLM). Then it sends the USDC with a SAC `transfer` (a C-address cannot
-receive a classic payment). A drip that fails on our side gives every allowance back.
+the testnet DEX in batches of up to `ARRHA_FAUCET_REFILL_DRIPS` (4) drips, shrunk so the batch
+fits what is left of the daily XLM budget (default 250 XLM) even at the price cap; the config is
+refused if the budget cannot buy one drip at the cap. It quotes the order book first (Horizon
+strict-receive paths, direct only), refuses above `ARRHA_FAUCET_MAX_XLM_PER_USDC` (default 2;
+the book quoted ~0.44 on 17 Dec), and sets `sendMax` to the quote + 1 % (never above the cap).
+The budget is charged `sendMax`, and given back only if the network never accepted the
+transaction (a refill whose confirmation timed out may still land). Then it sends the USDC with
+a SAC `transfer` (a C-address cannot receive a classic payment). A drip that fails on our side
+gives every allowance back.
 
 ## How it fails closed
 
@@ -124,6 +139,10 @@ Current `arrha-policy` `CAT7WEREW…BKHV`:
 - Faucet drip after on-chain verification: tx
   `3b3b4d4bdc07b19c5bdeb2e37c392f93dc5e4c5292dea7a566148092a1ad202a`; a second drip is refused with
   `FAUCET_ALREADY_GIVEN`.
+
+After the DoS fixes (same policy): wallet `CDENIKXO6V37M4CHVJGRLVNEHWUWJAR66H6WCHRQJWFCTQFFLUSPLIOT`,
+deploy tx `8cea4c83166c5540260db0f2ed6f43b92c04cfeabcecd98684aad304190dd8b4` (recorded only after
+confirmation), drip tx `816b9301dfc4cca39e0ceff59d05fc2d9fdad60bde5454c36c63d1b7ad51272f`.
 
 Earlier `arrha-policy` `CDAH5MCI…ROAN` (same behaviour, superseded): wallet
 `CDNRD2YRNYO5BCV6EXSEDLYCUWRIPCXAIQLXU7GYXGUAKM7WBNOJRK2V`, deploy tx
