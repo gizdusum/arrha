@@ -1,41 +1,42 @@
 /*
- * Arrha brand tokens (dark). Contrast ratios are WCAG 2.1 and measured on --surface
- * unless noted; every text colour passes AA (4.5:1), every control border passes 3:1.
+ * Arrha "Bosphorus night" tokens. docs/brand.md is the source of truth for these values.
+ * Contrast ratios are WCAG 2.1 against --surface unless noted. Every text colour passes AA
+ * (4.5:1) on bg, surface and raised; every control border passes 3:1 (1.4.11).
  */
 :root {
   color-scheme: dark;
 
   /* surfaces */
-  --bg: #07060d;
-  --surface: #0f0d1a;
-  --surface-2: #151225;
-  --line: #2a2542;
-  --line-strong: #6b6390; /* input and button borders: 3.3:1 on --surface-2 */
+  --bg: #050b12;
+  --surface: #0b1621;
+  --raised: #102030; /* inputs, hold rows, balance tiles */
+  --line: #1d2a38; /* card edges and dividers, decorative */
+  --line-strong: #2c3e52; /* secondary dividers, decorative */
+  --control: #56708a; /* input and button borders: 3.2:1 on --raised, 3.6:1 on --surface */
 
   /* text */
-  --text: #ecebf5; /* 16.3:1 */
-  --muted: #a9a6c2; /* 8.2:1 */
-  --faint: #8b88a6; /* 5.7:1 */
+  --text: #e6edf2; /* 15.4:1 */
+  --muted: #93a3b3; /* 7.1:1, 6.4:1 on --raised */
 
   /* brand */
-  --violet: #8b5cf6;
-  --cyan: #22d3ee;
-  --gradient: linear-gradient(100deg, var(--violet) 0%, var(--cyan) 100%);
-  --on-gradient: #07060d; /* 4.8:1 on violet, 11:1 on cyan */
-  --accent: #a78bfa; /* violet text, 7.1:1 */
-  --focus: #22d3ee; /* focus ring, 10.6:1 */
+  --amber: #f2a541; /* accent text 8.9:1; links, eyebrow, focus, primary fill */
+  --on-amber: #1a1105; /* text on an amber fill, 9.1:1 */
+  --amber-hover: #f6b860;
+  --sea: #4fb3a9; /* success and "Verified on chain", 7.3:1 */
+  --water: 143 184 222; /* rgb triplet for the night-water haze and ripples */
 
-  /* states: text on --surface and on its own 14% tint */
-  --held: #fbbf24; /* 11.5:1 */
-  --held-bg: rgb(251 191 36 / 0.14);
-  --ok: #34d399; /* 10.0:1 */
-  --ok-bg: rgb(52 211 153 / 0.14);
-  --danger: #f87171; /* 7.0:1 */
-  --danger-bg: rgb(248 113 113 / 0.14);
-  --info: #93c5fd; /* 10.7:1 */
-  --info-bg: rgb(147 197 253 / 0.14);
-  --mock: #f0abfc; /* 10.9:1 */
-  --mock-bg: rgb(240 171 252 / 0.1);
+  /* states: text on --surface, and on its own 14% tint */
+  --held: var(--amber); /* 8.9:1, 7.0:1 on its tint */
+  --held-bg: rgb(242 165 65 / 0.14);
+  --ok: var(--sea);
+  --ok-bg: rgb(79 179 169 / 0.14); /* 5.8:1 */
+  --danger: #f3a39a; /* 9.1:1, 7.1:1 on its tint */
+  --danger-bg: rgb(243 163 154 / 0.14);
+  --info: #8fb8de; /* waiting for guest, 8.8:1, 6.8:1 on its tint */
+  --info-bg: rgb(143 184 222 / 0.14);
+  --mock: #e9a8f5; /* orchid, outside the brand palette on purpose, 9.9:1 */
+  --mock-bg: rgb(233 168 245 / 0.1);
+  --focus: var(--amber); /* 8.9:1 */
 
   /* shape and type */
   --radius: 14px;
@@ -79,8 +80,9 @@ body {
 }
 
 /*
- * Soft aurora glows. Static, so there is no motion to reduce. Anchored to the top of the page
- * (not fixed) so it does not shift as the iOS toolbar collapses; it fades out within its own box.
+ * Night water: a faint cool haze at the top and a few horizontal ripple lines. Static, anchored to
+ * the top of the page (not fixed, so it does not shift with the iOS toolbar) and faded out within
+ * its own box. The landing page draws a live river canvas over it (river.tsx); money screens do not.
  */
 body::before {
   content: "";
@@ -92,12 +94,15 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 55% 40% at 15% -5%, rgb(139 92 246 / 0.18), transparent 70%),
-    radial-gradient(ellipse 45% 35% at 95% 10%, rgb(34 211 238 / 0.1), transparent 70%);
+    repeating-linear-gradient(to bottom, transparent 0 36px, rgb(var(--water) / 0.045) 36px 37px),
+    repeating-linear-gradient(to bottom, transparent 0 58px, rgb(var(--water) / 0.03) 58px 59px),
+    radial-gradient(ellipse 80% 45% at 50% -10%, rgb(var(--water) / 0.1), transparent 70%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.6) 45%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.6) 45%, transparent 100%);
 }
 
 a {
-  color: var(--accent);
+  color: var(--amber);
 }
 
 h1,
@@ -126,7 +131,7 @@ code {
 }
 
 ::selection {
-  background: rgb(139 92 246 / 0.45);
+  background: rgb(242 165 65 / 0.35);
 }
 
 /* chrome */
@@ -137,7 +142,7 @@ code {
   padding: calc(0.75rem + var(--safe-t)) calc(var(--pad-x) + var(--safe-r)) 0.75rem
     calc(var(--pad-x) + var(--safe-l));
   border-bottom: 1px solid var(--line);
-  background: rgb(7 6 13 / 0.7);
+  background: rgb(5 11 18 / 0.72);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
@@ -147,13 +152,15 @@ code {
   font-weight: 800;
   letter-spacing: -0.03em;
   text-decoration: none;
-  background: var(--gradient);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--text);
   min-height: var(--tap);
   display: inline-flex;
   align-items: center;
+}
+
+/* The full stop after the name is the only colour in the wordmark. */
+.wordmark-dot {
+  color: var(--amber);
 }
 
 .topbar nav {
@@ -176,7 +183,7 @@ code {
 
 .topbar nav a:hover {
   color: var(--text);
-  background: var(--surface-2);
+  background: var(--raised);
 }
 
 .page {
@@ -190,7 +197,7 @@ code {
 
 .footer {
   text-align: center;
-  color: var(--faint);
+  color: var(--muted);
   font-family: var(--mono);
   font-size: 0.75rem;
   letter-spacing: 0.02em;
@@ -201,7 +208,7 @@ code {
   font-family: var(--mono);
   font-size: 0.8rem;
   letter-spacing: 0.04em;
-  color: var(--accent);
+  color: var(--amber);
   margin-bottom: 0.5rem;
 }
 
@@ -223,6 +230,18 @@ code {
 }
 
 /* home */
+/* Landing only: the live river sits behind everything. lvh keeps it covering the screen as the
+   iOS toolbar collapses. */
+.river {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100lvh;
+  z-index: -1;
+  pointer-events: none;
+}
+
 .home {
   max-width: 760px;
   padding-top: 2rem;
@@ -257,7 +276,7 @@ code {
 }
 
 .persona:hover {
-  border-color: var(--violet);
+  border-color: var(--amber);
   transform: translateY(-1px);
 }
 
@@ -266,7 +285,7 @@ code {
   font-size: 0.75rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--amber);
 }
 
 .persona-title {
@@ -277,7 +296,7 @@ code {
 
 .persona-title::after {
   content: " →" / "";
-  color: var(--accent);
+  color: var(--amber);
 }
 
 .persona-body {
@@ -363,8 +382,8 @@ input,
 select {
   font: inherit;
   color: var(--text);
-  background: var(--surface-2);
-  border: 1px solid var(--line-strong);
+  background: var(--raised);
+  border: 1px solid var(--control);
   border-radius: var(--radius-sm);
   padding: 0.6rem 0.75rem;
   min-height: var(--tap);
@@ -372,7 +391,7 @@ select {
 }
 
 input::placeholder {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 input:disabled,
@@ -402,18 +421,17 @@ select:focus-visible,
   min-height: var(--tap);
   padding: 0.55rem 1rem;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line-strong);
-  background: var(--surface-2);
+  border: 1px solid var(--control);
+  background: var(--raised);
   color: var(--text);
   cursor: pointer;
   transition:
     background 0.15s ease,
-    border-color 0.15s ease,
-    filter 0.15s ease;
+    border-color 0.15s ease;
 }
 
 .btn:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--amber);
 }
 
 .btn:disabled {
@@ -422,20 +440,20 @@ select:focus-visible,
 }
 
 .btn-primary {
-  background: var(--gradient);
-  border-color: transparent;
-  color: var(--on-gradient);
+  background: var(--amber);
+  border-color: var(--amber);
+  color: var(--on-amber);
 }
 
 .btn-primary:hover:not(:disabled) {
-  border-color: transparent;
-  filter: brightness(1.12);
+  background: var(--amber-hover);
+  border-color: var(--amber-hover);
 }
 
-/* A dimmed gradient reads poorly, so a disabled primary turns flat and keeps readable text. */
+/* A dimmed amber fill reads poorly, so a disabled primary turns flat and keeps readable text. */
 .btn-primary:disabled {
-  background: var(--surface-2);
-  border: 1px dashed var(--line-strong);
+  background: var(--raised);
+  border: 1px dashed var(--control);
   color: var(--muted);
   opacity: 1;
 }
@@ -522,9 +540,9 @@ select:focus-visible,
 }
 
 .badge-net {
-  color: var(--cyan);
-  background: rgb(34 211 238 / 0.08);
-  border: 1px solid rgb(34 211 238 / 0.35);
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--control);
 }
 
 .badge-net::before {
@@ -544,7 +562,7 @@ select:focus-visible,
   font-weight: 600;
   padding: 0.15rem 0.55rem;
   border-radius: 999px;
-  background: var(--surface-2);
+  background: var(--raised);
   border: 1px solid var(--line);
   color: var(--muted);
 }
@@ -597,7 +615,7 @@ select:focus-visible,
 
 .address-hint {
   font-size: 0.7rem;
-  color: var(--accent);
+  color: var(--amber);
   text-decoration: underline;
 }
 
@@ -671,12 +689,12 @@ select:focus-visible,
   padding: 0.9rem 1rem;
   display: grid;
   gap: 0.7rem;
-  background: var(--surface-2);
+  background: var(--raised);
 }
 
 .hold-focus {
-  border-color: var(--violet);
-  box-shadow: 0 0 0 3px rgb(139 92 246 / 0.25);
+  border-color: var(--amber);
+  box-shadow: 0 0 0 3px rgb(242 165 65 / 0.2);
 }
 
 .hold-main {
@@ -734,7 +752,7 @@ select:focus-visible,
   width: 20px;
   height: 20px;
   min-height: 0;
-  accent-color: var(--violet);
+  accent-color: var(--amber);
 }
 
 .fineprint {
@@ -762,14 +780,14 @@ select:focus-visible,
   gap: 0.15rem;
   padding: 0.8rem;
   border-radius: 12px;
-  background: var(--surface-2);
+  background: var(--raised);
   border: 1px solid var(--line);
   min-width: 0;
 }
 
 .balance-held {
   background: var(--held-bg);
-  border-color: rgb(251 191 36 / 0.3);
+  border-color: rgb(242 165 65 / 0.35);
 }
 
 .balance-held .balance-label {

@@ -13,7 +13,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#07060d",
+  themeColor: "#050b12",
   colorScheme: "dark",
 };
 
@@ -24,6 +24,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <header className="topbar">
           <Link href="/" className="wordmark">
             Arrha
+            <span className="wordmark-dot" aria-hidden="true">
+              .
+            </span>
           </Link>
           <nav aria-label="Personas">
             <Link href="/merchant">Merchant</Link>

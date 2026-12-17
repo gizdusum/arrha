@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { River } from "@/components/river";
 
 export default function Home() {
   return (
     <div className="home">
+      <River />
       <p className="eyebrow">Authorize now, capture later, in USDC.</p>
       <h1>Card-style holds for stablecoin payments.</h1>
       <p className="lede">
