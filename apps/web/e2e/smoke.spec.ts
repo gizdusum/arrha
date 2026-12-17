@@ -11,8 +11,8 @@ test("landing links to both personas", async ({ page }) => {
 
 test("merchant console loads on the mock backend", async ({ page }) => {
   await page.goto("/merchant");
-  await expect(page.getByRole("heading", { name: "Merchant console", exact: true })).toBeVisible();
-  await expect(page.getByTestId("mock-badge").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Front desk", exact: true })).toBeVisible();
+  await expect(page.getByTestId("mock-banner")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Create hold request", exact: true }),
   ).toBeEnabled();
@@ -83,7 +83,15 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await expect(hold).toContainText("Held");
   await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("150");
   await hold.getByRole("button", { name: "Capture", exact: true }).click();
-  await expect(page.getByText("Captured", { exact: true })).toBeVisible();
+  // Nothing moves before the confirmation, which states the outcome.
+  await expect(hold.getByTestId("confirm-action")).toContainText(
+    "Capture 150.00 USDC and release 50.00 to the guest?",
+  );
+  await hold.getByRole("button", { name: "Capture 150.00", exact: true }).click();
+  const closed = page.getByTestId("merchant-hold").filter({ hasText: "Captured 150.00" });
+  await expect(closed.getByTestId("outcome")).toHaveText("Captured 150.00 · released 50.00");
+  await expect(closed.getByTestId("receipt")).toContainText("Captured 150.00 USDC.");
+  await expect(closed.getByTestId("receipt")).toContainText("50.00 released to the guest.");
 
   await guest.reload();
   await expect(guest.getByTestId("balances")).toContainText("250.00"); // total and available
@@ -135,11 +143,22 @@ test("a failed capture shows an error and moves no funds", async ({ page, contex
   const hold = page.getByTestId("merchant-hold").first();
   await expect(hold).toContainText("Held");
   await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("250");
+  await expect(
+    hold.getByText("More than the 200.00 left. The network will refuse it."),
+  ).toBeVisible();
   await hold.getByRole("button", { name: "Capture", exact: true }).click();
-
-  await expect(hold.getByRole("alert")).toHaveText(
-    "Capture is larger than what the payer approved",
+  await expect(hold.getByTestId("confirm-action")).toContainText(
+    "The hold contract will refuse it",
   );
+  await hold.getByRole("button", { name: "Capture 250.00", exact: true }).click();
+
+  const failure = hold.getByTestId("chain-progress");
+  await expect(failure).toHaveAttribute("data-step", "failed");
+  await expect(failure).toContainText("Capture is larger than what the payer approved");
+  await expect(failure).toContainText("Nothing moved.");
+  // Back to the form: the typed amount survives the failed attempt.
+  await hold.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(hold.getByLabel("Capture amount (USDC)", { exact: true })).toHaveValue("250");
   await expect(hold).toContainText("Held");
   await expect(hold).not.toContainText("captured");
 
@@ -181,7 +200,8 @@ test("closed holds can be removed after a confirmation; active ones cannot", asy
   const hold = page.getByTestId("merchant-hold").first();
   await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("50");
   await hold.getByRole("button", { name: "Capture", exact: true }).click();
-  await expect(page.getByText("Captured", { exact: true })).toBeVisible();
+  await hold.getByRole("button", { name: "Capture 50.00", exact: true }).click();
+  await expect(page.getByTestId("outcome").first()).toHaveText("Captured 50.00");
 
   await guest.reload();
   await expect(guest.getByTestId("closed-hold")).toHaveCount(1);
@@ -202,4 +222,75 @@ test("closed holds can be removed after a confirmation; active ones cannot", asy
   // The merchant still sees the hold it captured.
   await page.reload();
   await expect(page.getByTestId("merchant-hold").first()).toContainText("Captured");
+});
+
+test("merchant desk: a request is listed at once and its QR stays reachable after Done", async ({
+  page,
+}) => {
+  await page.goto("/merchant");
+  await page.getByLabel("Reference", { exact: true }).fill("Room 512");
+  await page.getByLabel("Amount (USDC)", { exact: true }).fill("80");
+  await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+  // Focus moves to the share card (M-05).
+  await expect(page.getByRole("heading", { name: "Show this to the guest" })).toBeFocused();
+  const row = page.getByTestId("merchant-hold").filter({ hasText: "Room 512" });
+  await expect(row).toContainText("Waiting for guest");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByTestId("share-card")).toHaveCount(0);
+  await row.getByRole("button", { name: "Show QR", exact: true }).click();
+  await expect(page.getByTestId("share-link")).toHaveValue(/\/wallet\?hold=/);
+  // The large QR opens in a dialog and closes with Escape.
+  await page.getByTestId("qr-enlarge").click();
+  await expect(page.getByRole("dialog", { name: "Hold request QR code" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The reference is cleared for the next guest (M-06).
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByLabel("Reference", { exact: true })).toHaveValue("");
+  // A field-level amount error, attached to the input (M-10).
+  await page.getByLabel("Amount (USDC)", { exact: true }).fill("abc");
+  await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+  const amount = page.getByLabel("Amount (USDC)", { exact: true });
+  await expect(amount).toHaveAttribute("aria-invalid", "true");
+  await expect(amount).toBeFocused();
+  // Cancel asks first too, with its own words.
+  await row.getByRole("button", { name: "Cancel request", exact: true }).click();
+  await expect(row.getByTestId("confirm-action")).toContainText("Cancel this hold request?");
+  await row.getByRole("button", { name: "Cancel request", exact: true }).click();
+  await expect(row.getByTestId("outcome")).toContainText("Cancelled before the guest approved");
+});
+
+test("merchant desk: release asks first, Back moves nothing", async ({ page, context }) => {
+  const guest = await requestAndOpen(page, context, "120");
+  await guest
+    .getByTestId("wallet-request")
+    .first()
+    .getByRole("button", { name: "Approve hold", exact: true })
+    .click();
+  await expect(guest.getByRole("heading", { name: "Active holds (1)", exact: true })).toBeVisible();
+
+  await page.reload();
+  const hold = page.getByTestId("merchant-hold").first();
+  await expect(hold).toContainText("Held");
+  await hold.getByRole("button", { name: "Release all", exact: true }).click();
+  await expect(hold.getByTestId("confirm-action")).toContainText(
+    "Release 120.00 USDC to the guest and close the hold?",
+  );
+  await hold.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(hold.getByTestId("confirm-action")).toHaveCount(0);
+  await expect(hold.getByRole("button", { name: "Release all", exact: true })).toBeFocused();
+  await expect(hold).toContainText("Held");
+
+  // Keyboard: Escape backs out of the confirmation too.
+  await hold.getByRole("button", { name: "Release all", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(hold.getByTestId("confirm-action")).toHaveCount(0);
+
+  await hold.getByRole("button", { name: "Release all", exact: true }).click();
+  await hold.getByRole("button", { name: "Release 120.00", exact: true }).click();
+  await expect(page.getByTestId("outcome").first()).toHaveText("Released 120.00 to the guest");
+  await expect(page.getByTestId("desk-receipt").first()).toBeFocused();
+  await expect(page.getByTestId("receipt").first()).toContainText(
+    "Released 120.00 USDC to the guest.",
+  );
 });

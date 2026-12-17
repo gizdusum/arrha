@@ -68,11 +68,10 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
 }) => {
   // --- Merchant: a fresh demo key, funded by friendbot, with a USDC trustline.
   await page.goto("/merchant");
-  await page
-    .getByRole("button", { name: "Set up testnet merchant account", exact: true })
-    .click(CHAIN_STEP);
-  await expect(page.getByText("Ready to receive USDC", { exact: true })).toBeVisible(CHAIN_STEP);
-  note("merchant", await page.locator(".account .address").first().getAttribute("title"));
+  await page.getByRole("button", { name: "Set up the front desk", exact: true }).click(CHAIN_STEP);
+  const deskAddress = page.getByTestId("desk-address").locator(".address");
+  await expect(deskAddress).toBeVisible(CHAIN_STEP);
+  note("merchant", await deskAddress.getAttribute("title"));
 
   await page.getByLabel("Reference", { exact: true }).fill("Room 204");
   await page.getByLabel("Amount (USDC)", { exact: true }).fill("20");
@@ -121,7 +120,7 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   expect(await balances(guest)).toEqual({ available: "30.00", held: "20.00", total: "50.00" });
 
   // --- Guest spends free funds through account.execute; held funds stay put.
-  const merchantAddress = await page.locator(".account .address").first().getAttribute("title");
+  const merchantAddress = await deskAddress.getAttribute("title");
   await guest.getByRole("button", { name: "Send USDC", exact: true }).click();
   await guest.getByLabel(/^To/).fill(merchantAddress ?? "");
   await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("31");
@@ -145,23 +144,42 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("5");
   await hold.getByRole("checkbox", { name: "Release the rest" }).uncheck();
   await hold.getByRole("button", { name: "Capture", exact: true }).click();
-  await expect(hold).toContainText("captured 5.00", CHAIN_STEP);
+  await expect(hold.getByTestId("confirm-action")).toContainText(
+    "Capture 5.00 USDC from the guest? 15.00 stays held.",
+  );
+  await hold.getByRole("button", { name: "Capture 5.00", exact: true }).click();
+  await expect(hold.getByTestId("chain-progress")).toBeVisible();
+  await expect(hold).toContainText("captured 5.00 of 20.00", CHAIN_STEP);
   await expect(hold).toContainText("Held");
+  const captureTx = hold.getByTestId("receipt").getByRole("link", { name: /^Transaction / });
+  await expect(captureTx).toHaveCount(1, CHAIN_STEP);
+  note("capture tx", await captureTx.getAttribute("href"));
 
   // Over-capture: 16 > 15 left. The network refuses it, nothing moves.
   await expect(hold.getByTestId("verification")).toContainText("Verified on chain", CHAIN_STEP);
   await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("16");
   await hold.getByRole("button", { name: "Capture", exact: true }).click();
-  await expect(hold.getByTestId("action-error")).toContainText(
+  await expect(hold.getByTestId("confirm-action")).toContainText("more than the 15.00 left");
+  await hold.getByRole("button", { name: "Capture 16.00", exact: true }).click();
+  const overCapture = hold.getByTestId("chain-progress");
+  await expect(overCapture).toContainText(
     "larger than what is left of the hold (15.00 USDC)",
     CHAIN_STEP,
   );
-  await expect(hold).toContainText("captured 5.00");
+  await expect(overCapture).toContainText("Nothing moved.");
+  await hold.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(hold).toContainText("captured 5.00 of 20.00");
 
   // Release the remaining 15.
   await hold.getByRole("button", { name: "Release all", exact: true }).click();
-  const closed = page.getByTestId("merchant-hold").filter({ hasText: "Room 204" }).first();
-  await expect(closed).toContainText("Released", CHAIN_STEP);
+  await hold.getByRole("button", { name: "Release 15.00", exact: true }).click();
+  const closed = page
+    .getByTestId("merchant-hold")
+    .filter({ hasText: "Captured 5.00 · released 15.00" });
+  await expect(closed.getByTestId("outcome")).toBeVisible(CHAIN_STEP);
+  const releaseTx = closed.getByTestId("receipt").getByRole("link", { name: /^Transaction / });
+  await expect(releaseTx).toHaveCount(1, CHAIN_STEP);
+  note("release tx", await releaseTx.getAttribute("href"));
 
   // --- Guest: 50 - 1 sent - 5 captured = 44, nothing held.
   await expect

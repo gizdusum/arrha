@@ -109,11 +109,12 @@ staging build sets `arrha.app` ([`deploy/app/build.env`](deploy/app/build.env)).
 fee ceilings are listed, names only, in [`.env.example`](.env.example); set them in
 `~/.arrha/testnet.env` or the environment.
 
-In the app: on `/merchant`, press **Set up testnet merchant account** (a testnet key made in the
-browser, funded by friendbot, with a USDC trustline) and **Create hold request**. Open the link
-it gives in another tab, press **Create wallet with passkey** (the faucet then sends the wallet 50
-test USDC) and **Approve hold**. Back on `/merchant`, the hold shows **Verified on chain**:
-capture part of it, then **Release all**.
+In the app: on `/merchant`, press **Set up the front desk** (a testnet key made in the browser,
+funded by friendbot, with a USDC trustline) and **Create hold request**. Open the link it gives
+in another tab, press **Create wallet with passkey** (the faucet then sends the wallet 50 test
+USDC) and **Approve hold**. Back on `/merchant`, the hold shows **Verified on chain**: capture
+part of it, then **Release all**. Each money action asks for a confirmation first and ends in a
+receipt with its stellar.expert transaction link.
 
 ### Offline demo (mock backend)
 

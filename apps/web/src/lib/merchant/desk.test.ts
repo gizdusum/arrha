@@ -1,7 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { HoldRecord } from "../arrha/types.ts";
-import { isOpen, mergeDeskHolds, remainingOf } from "./desk.ts";
+import {
+  barAmounts,
+  confirmInput,
+  endsSoon,
+  failureCopy,
+  isOpen,
+  mergeDeskHolds,
+  outcomeLine,
+  overCaptureWarning,
+  receiptInput,
+  remainingOf,
+  timeLeft,
+  txEvents,
+} from "./desk.ts";
 
 const M = "GMERCHANT";
 
@@ -82,4 +95,152 @@ test("open means waiting for the guest or held", () => {
 test("what is left to capture after a partial capture", () => {
   assert.equal(remainingOf(hold({ id: "a", captured: 50_0000000n })), 150_0000000n);
   assert.equal(remainingOf(hold({ id: "b", captured: 250_0000000n })), 0n);
+});
+
+const U = 10_000_000n; // 1 USDC
+const NOW = new Date("2026-12-18T10:00:00.000Z");
+const at = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
+
+test("time left reads in front-desk terms, not ledgers", () => {
+  assert.equal(timeLeft(at(2 * 86_400_000 + 23 * 3_600_000 + 5 * 60_000), NOW), "2 d 23 h left");
+  assert.equal(timeLeft(at(3 * 86_400_000), NOW), "3 d left");
+  assert.equal(timeLeft(at(5 * 3_600_000 + 30 * 60_000), NOW), "5 h 30 min left");
+  assert.equal(timeLeft(at(58 * 60_000 + 10_000), NOW), "58 min left");
+  assert.equal(timeLeft(at(30_000), NOW), "Less than a minute left");
+  assert.equal(timeLeft(at(-1), NOW), "Expired");
+});
+
+test("ends soon only in the last hour", () => {
+  assert.equal(endsSoon(at(59 * 60_000), NOW), true);
+  assert.equal(endsSoon(at(2 * 3_600_000), NOW), false);
+  assert.equal(endsSoon(at(-1), NOW), false);
+});
+
+test("closed rows lead with the outcome (M-06)", () => {
+  const base = { id: "a", authorized: 200n * U };
+  assert.equal(
+    outcomeLine(hold({ ...base, status: "captured", captured: 140n * U })),
+    "Captured 140.00 · released 60.00",
+  );
+  assert.equal(
+    outcomeLine(hold({ ...base, status: "captured", captured: 200n * U })),
+    "Captured 200.00",
+  );
+  assert.equal(outcomeLine(hold({ ...base, status: "released" })), "Released 200.00 to the guest");
+  assert.equal(
+    outcomeLine(hold({ ...base, status: "released", captured: 5n * U })),
+    "Captured 5.00 · released 195.00",
+  );
+  assert.equal(
+    outcomeLine(hold({ ...base, status: "expired" })),
+    "Expired · 200.00 back to the guest",
+  );
+  assert.match(outcomeLine(hold({ ...base, status: "declined" })), /nothing was held/);
+  assert.match(outcomeLine(hold({ ...base, status: "cancelled" })), /nothing was held/);
+});
+
+test("the hold bar shows captured, held and released out of the authorized amount", () => {
+  const base = { id: "a", authorized: 200n * U, captured: 140n * U };
+  assert.deepEqual(barAmounts(hold({ ...base, status: "active" })), {
+    held: 60n * U,
+    captured: 140n * U,
+    released: 0n,
+  });
+  assert.deepEqual(barAmounts(hold({ ...base, status: "captured" })), {
+    held: 0n,
+    captured: 140n * U,
+    released: 60n * U,
+  });
+});
+
+test("the confirmation is asked with the outcome of the capture (M-04)", () => {
+  const h = hold({ id: "a", status: "active", authorized: 200n * U });
+  assert.deepEqual(confirmInput(h, { kind: "capture", amount: 140n * U, final: true }), {
+    kind: "capture",
+    amount: 140n * U,
+    releaseRest: 60n * U,
+  });
+  assert.deepEqual(confirmInput(h, { kind: "capture", amount: 140n * U, final: false }), {
+    kind: "capture",
+    amount: 140n * U,
+    keepHeld: 60n * U,
+  });
+  const partly = hold({ ...h, captured: 5n * U });
+  assert.deepEqual(confirmInput(partly, { kind: "release" }), {
+    kind: "release",
+    amount: 195n * U,
+  });
+});
+
+test("over-capture stays possible but is called out: the chain refuses it", () => {
+  const h = hold({ id: "a", status: "active", authorized: 20n * U, captured: 5n * U });
+  assert.match(overCaptureWarning(h, 16n * U) ?? "", /more than the 15.00 left/);
+  assert.equal(overCaptureWarning(h, 15n * U), null);
+});
+
+test("receipts carry what moved and the action's own transaction", () => {
+  const before = hold({ id: "a", status: "active", authorized: 200n * U });
+  const since = NOW.toISOString();
+  const closed = hold({
+    ...before,
+    status: "captured",
+    captured: 140n * U,
+    events: [
+      { kind: "approved", at: at(-10_000), amount: 200n * U, txHash: "aa" },
+      { kind: "captured", at: at(1_000), amount: 140n * U, txHash: "bb" },
+      { kind: "released", at: at(2_000), amount: 60n * U, txHash: "cc" },
+    ],
+  });
+  assert.deepEqual(
+    receiptInput(before, closed, { kind: "capture", amount: 140n * U, final: true }, since),
+    { kind: "capture", amount: 140n * U, released: 60n * U, txHash: "bb" },
+  );
+  const partial = hold({
+    ...before,
+    captured: 5n * U,
+    events: [{ kind: "captured", at: at(1_000), amount: 5n * U, txHash: "dd" }],
+  });
+  assert.deepEqual(
+    receiptInput(before, partial, { kind: "capture", amount: 5n * U, final: false }, since),
+    { kind: "capture", amount: 5n * U, remaining: 195n * U, txHash: "dd" },
+  );
+  const released = hold({
+    ...partial,
+    status: "released",
+    events: [{ kind: "released", at: at(3_000), amount: 195n * U, txHash: "ee" }],
+  });
+  assert.deepEqual(receiptInput(partial, released, { kind: "release" }, since), {
+    kind: "release",
+    amount: 195n * U,
+    txHash: "ee",
+  });
+  assert.equal(txEvents(closed).length, 3);
+  assert.equal(txEvents(hold({ ...closed, events: [{ kind: "captured", at: at(0) }] })).length, 0);
+});
+
+test("errors say what happened, whether money moved and what to do (C-04)", () => {
+  const over = failureCopy(
+    { kind: "capture", amount: 16n * U, final: false },
+    "Capture is larger than what is left of the hold (15.00 USDC)",
+    0n,
+  );
+  assert.match(over.title, /refused/);
+  assert.equal(over.moved, "Nothing moved.");
+  const net = failureCopy({ kind: "release" }, "fetch failed", 0n);
+  assert.equal(net.title, "The test network did not answer.");
+  const half = failureCopy(
+    { kind: "capture", amount: 5n * U, final: true },
+    "fetch failed",
+    5n * U,
+  );
+  assert.equal(half.moved, "5.00 USDC was captured before it stopped.");
+  assert.match(failureCopy({ kind: "release" }, "fetch failed", null).moved, /could not check/);
+  const pending = failureCopy({ kind: "release" }, "Sent, but not confirmed yet", 0n);
+  assert.match(pending.moved, /may still land/);
+  const cancel = failureCopy(
+    { kind: "cancel" },
+    "The payer has already approved this hold; release it instead",
+    0n,
+  );
+  assert.match(cancel.next, /release it/);
 });

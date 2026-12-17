@@ -1,43 +1,626 @@
-/* Merchant front desk. Uses the tokens in globals.css only (docs/brand.md). */
+/*
+ * Merchant front desk. Desk first (a front-desk laptop at 1280 to 1440), clean at 375.
+ * Colours come from the tokens in globals.css (docs/brand.md). Spacing, type and motion use
+ * the v2 token names with today's values as fallbacks, so they follow design system v2 when it
+ * lands without a change here.
+ */
 
-/* The QR stays dark on white with a 4-module quiet zone so every phone camera reads it. */
-.share {
+/* Two working columns inside the shared content width, aligned with the top bar. */
+.desk {
   display: grid;
-  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
-  gap: 1.25rem;
+  gap: var(--sp-6, 24px);
+}
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4, 16px);
+  flex-wrap: wrap;
+}
+
+.head h1 {
+  margin: 0;
+}
+
+.lede {
+  margin: var(--sp-1, 4px) 0 0;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3, 12px);
+  flex-wrap: wrap;
+}
+
+.accountAddr {
+  font-size: var(--fs-sm, 0.875rem);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2, 8px);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
+  gap: var(--sp-6, 24px);
   align-items: start;
 }
 
+/* The request and share card stay in reach while the holds list scrolls. */
+.left {
+  position: sticky;
+  top: calc(var(--sp-4, 16px) + 72px);
+  display: grid;
+  gap: var(--sp-6, 24px);
+}
+
+.right {
+  display: grid;
+  gap: var(--sp-6, 24px);
+  min-width: 0;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card, var(--radius));
+  padding: var(--sp-5, 20px);
+  box-shadow: var(--elev-1, none);
+  min-width: 0;
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3, 12px);
+  margin-bottom: var(--sp-4, 16px);
+}
+
+.panelHead h2 {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2, 8px);
+  text-wrap: balance;
+}
+
+.count {
+  font-family: var(--mono);
+  font-size: var(--fs-sm, 0.875rem);
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 1.75rem;
+  padding: 0 var(--sp-2, 8px);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill, 999px);
+  text-align: center;
+}
+
+.live {
+  font-size: var(--fs-xs, 0.75rem);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2, 8px);
+}
+
+.live::before {
+  content: "" / "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.empty,
+.loading {
+  color: var(--muted);
+  margin: 0;
+  padding: var(--sp-2, 8px) 0;
+}
+
+.stale {
+  margin: 0 0 var(--sp-3, 12px);
+  padding: var(--sp-2, 8px) var(--sp-3, 12px);
+  border-radius: var(--r-row, 10px);
+  background: var(--info-bg);
+  color: var(--info);
+  font-size: var(--fs-sm, 0.875rem);
+}
+
+/* first run */
+.firstRun {
+  max-width: 640px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card, var(--radius));
+  padding: var(--sp-8, 32px);
+  display: grid;
+  gap: var(--sp-4, 16px);
+  justify-items: start;
+}
+
+.firstRun h2 {
+  margin: 0;
+}
+
+.firstRunText {
+  margin: 0;
+  color: var(--muted);
+  max-width: 60ch;
+  text-wrap: pretty;
+}
+
+.firstRunAddr {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2, 8px);
+  font-size: var(--fs-sm, 0.875rem);
+  color: var(--muted);
+}
+
+/* how it works, while there are no holds */
+.how {
+  display: grid;
+  gap: var(--sp-3, 12px);
+}
+
+.howLead {
+  margin: 0;
+  color: var(--text);
+}
+
+.howSteps {
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--muted);
+  display: grid;
+  gap: var(--sp-2, 8px);
+  max-width: 62ch;
+}
+
+.howSteps li::marker {
+  font-family: var(--mono);
+  color: var(--amber);
+}
+
+/* forms */
+.money {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-md, 1rem);
+}
+
+.money[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.fieldLabel {
+  font-size: var(--fs-sm, 0.875rem);
+  color: var(--muted);
+}
+
+.fieldHelp,
+.fieldError,
+.fieldWarn {
+  font-size: var(--fs-sm, 0.875rem);
+}
+
+.fieldHelp {
+  color: var(--muted);
+}
+
+.fieldError {
+  color: var(--danger);
+}
+
+.fieldWarn {
+  color: var(--held);
+}
+
+.formNote {
+  margin: 0;
+  font-size: var(--fs-sm, 0.875rem);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+/* share */
+.share {
+  display: grid;
+  gap: var(--sp-4, 16px);
+}
+
+.share .panelHead {
+  margin-bottom: 0;
+}
+
+.shareSummary {
+  display: grid;
+  gap: var(--sp-1, 4px);
+}
+
+.shareSummary p {
+  margin: 0;
+}
+
+.shareAmount {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--fs-xl, 1.75rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--lh-tight, 1.15);
+}
+
+.shareAmount span {
+  font-size: var(--fs-sm, 0.875rem);
+  color: var(--muted);
+  letter-spacing: 0;
+}
+
+/* The QR stays dark on white with a 4-module quiet zone so every phone camera reads it (M-02). */
 .qr {
   display: block;
   width: 100%;
-  max-width: 300px;
+  max-width: 320px;
   height: auto;
   aspect-ratio: 1;
-  border-radius: var(--radius-sm);
-  background: #fff;
+  border-radius: var(--r-row, 10px);
+  background: var(--qr-paper, #fff);
 }
 
 .qrFailed {
   display: grid;
   place-items: center;
-  padding: 1rem;
+  padding: var(--sp-4, 16px);
   text-align: center;
   margin: 0;
+  color: var(--danger);
   background: var(--danger-bg);
   border: 1px solid var(--danger);
 }
 
 .qrButton {
   display: block;
+  width: 100%;
+  max-width: 320px;
   padding: 0;
   border: 0;
   background: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--r-row, 10px);
   cursor: zoom-in;
 }
 
+.shareActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2, 8px);
+}
+
+.linkBox {
+  display: flex;
+  gap: var(--sp-2, 8px);
+}
+
+/* 16 px so iOS does not zoom when it is focused (M-11). */
+.linkBox input {
+  font-family: var(--mono);
+  font-size: var(--fs-md, 1rem);
+  min-width: 0;
+}
+
+.qrDialog {
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card, var(--radius));
+  background: var(--surface);
+  color: var(--text);
+  max-width: min(94vw, 720px);
+  max-height: 96dvh;
+  box-shadow: var(--elev-3, none);
+}
+
+.qrDialog::backdrop {
+  background: var(--scrim, rgb(5 11 18 / 0.82));
+}
+
+.qrDialogBody {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-3, 12px);
+  padding: var(--sp-5, 20px);
+  text-align: center;
+}
+
+.qrDialogBody p {
+  margin: 0;
+}
+
+.qrBig {
+  width: min(78vmin, 640px);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: var(--r-row, 10px);
+  background: var(--qr-paper, #fff);
+}
+
+/* hold rows */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-3, 12px);
+}
+
+.row {
+  display: grid;
+  gap: var(--sp-3, 12px);
+  padding: var(--sp-4, 16px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-row, 10px);
+  background: var(--raised);
+  transition: border-color var(--dur-state, 180ms) var(--ease-out, ease-out);
+}
+
+.rowBusy {
+  border-color: var(--amber-line, rgb(242 165 65 / 0.35));
+}
+
+.rowFailed {
+  border-color: var(--danger);
+}
+
+.rowClosed {
+  background: transparent;
+  gap: var(--sp-2, 8px);
+}
+
+.rowHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--sp-4, 16px);
+}
+
+.rowTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2, 8px) var(--sp-3, 12px);
+  min-width: 0;
+}
+
+.rowTitle :global(.pill) {
+  white-space: nowrap;
+}
+
+.ref {
+  margin: 0;
+  font-weight: 650;
+  font-size: var(--fs-lg, 1.25rem);
+  line-height: var(--lh-snug, 1.3);
+  overflow-wrap: anywhere;
+}
+
+.rowAmount,
+.rowAmountMuted {
+  margin: 0;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: var(--fs-lg, 1.25rem);
+  white-space: nowrap;
+  text-align: right;
+}
+
+.rowAmount span,
+.rowAmountMuted span {
+  font-size: var(--fs-xs, 0.75rem);
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.rowAmountMuted {
+  color: var(--muted);
+  font-size: var(--fs-md, 1rem);
+}
+
+.meta {
+  margin: 0;
+  font-size: var(--fs-sm, 0.875rem);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.soon {
+  color: var(--held);
+  font-weight: 600;
+}
+
+.outcome {
+  margin: 0;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.okLine,
+.badLine,
+.waitLine,
+.verifyMock {
+  margin: 0;
+  font-size: var(--fs-sm, 0.875rem);
+  display: flex;
+  gap: var(--sp-2, 8px);
+  align-items: baseline;
+}
+
+.okLine {
+  color: var(--ok);
+}
+
+.okLine::before {
+  content: "✓" / "";
+  font-weight: 700;
+}
+
+.badLine {
+  color: var(--danger);
+}
+
+.badLine::before {
+  content: "✕" / "";
+  font-weight: 700;
+}
+
+.waitLine {
+  color: var(--info);
+}
+
+.verifyMock {
+  color: var(--muted);
+  align-items: center;
+}
+
+/* capture */
+.capture {
+  display: grid;
+  grid-template-columns: minmax(0, 18rem) auto;
+  justify-content: start;
+  align-items: end;
+  gap: var(--sp-3, 12px) var(--sp-4, 16px);
+}
+
+.capture[hidden] {
+  display: none;
+}
+
+.capture > .actions,
+.capture > .formNote {
+  grid-column: 1 / -1;
+}
+
+.amountField {
+  display: grid;
+  gap: var(--sp-1, 4px);
+}
+
+.amountInput {
+  position: relative;
+  display: flex;
+}
+
+.amountInput input {
+  padding-right: 4rem;
+}
+
+.maxChip {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  translate: 0 -50%;
+  font: inherit;
+  font-family: var(--mono);
+  font-size: var(--fs-xs, 0.75rem);
+  font-weight: 600;
+  color: var(--amber);
+  background: transparent;
+  border: 1px solid var(--control);
+  border-radius: var(--r-chip, 6px);
+  padding: 0 var(--sp-2, 8px);
+  height: 32px;
+  cursor: pointer;
+}
+
+/* 44 px hit area around the 32 px chip. */
+.maxChip::after {
+  content: "";
+  position: absolute;
+  inset: -6px -4px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2, 8px);
+}
+
+.details {
+  font-size: var(--fs-sm, 0.875rem);
+  color: var(--muted);
+}
+
+.details summary {
+  cursor: pointer;
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  border-radius: var(--r-chip, 6px);
+}
+
+.details dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--sp-1, 4px) var(--sp-4, 16px);
+  margin: 0;
+  align-items: center;
+}
+
+.details dd {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+/* A capture above what is left: the chain will refuse it, said before it is sent. */
+.warning {
+  margin: 0;
+  color: var(--held);
+  font-size: var(--fs-sm, 0.875rem);
+}
+
+/* All transactions of a closed hold. */
+.txList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-1, 4px);
+  font-size: var(--fs-sm, 0.875rem);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.txList li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0 var(--sp-3, 12px);
+}
+
+.more {
+  margin-top: var(--sp-3, 12px);
+}
+
+/* focus */
 .qrButton:focus-visible,
+.maxChip:focus-visible,
+.details summary:focus-visible,
 .focusTarget:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -47,39 +630,45 @@
   outline: none;
 }
 
-.qrDialog {
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-  max-width: min(92vw, 720px);
-  max-height: 96dvh;
+@media (hover: hover) and (pointer: fine) {
+  .details summary:hover {
+    color: var(--text);
+  }
+  .maxChip:hover {
+    border-color: var(--amber);
+  }
 }
 
-.qrDialog::backdrop {
-  background: rgb(5 11 18 / 0.82);
-}
-
-.qrDialogBody {
-  display: grid;
-  justify-items: center;
-  gap: 0.75rem;
-  padding: 1.25rem;
-  text-align: center;
-}
-
-.qrBig {
-  width: min(80vmin, 640px);
-  height: auto;
-  aspect-ratio: 1;
-  border-radius: var(--radius-sm);
-  background: #fff;
+/* Laptop narrower than the desk: the form column gives way first. */
+@media (max-width: 960px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .left {
+    position: static;
+  }
 }
 
 @media (max-width: 560px) {
-  .share {
+  .panel {
+    padding: var(--sp-4, 16px);
+  }
+  .firstRun {
+    padding: var(--sp-5, 20px);
+  }
+  .capture {
     grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
+  }
+  .qr,
+  .qrButton {
+    max-width: none;
+  }
+  .rowHead {
+    flex-direction: column;
+    gap: var(--sp-1, 4px);
+  }
+  .rowAmount,
+  .rowAmountMuted {
+    text-align: left;
   }
 }

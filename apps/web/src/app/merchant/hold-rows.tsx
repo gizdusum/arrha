@@ -1,0 +1,542 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  Address,
+  ChainProgress,
+  ConfirmAction,
+  HoldBar,
+  MockBadge,
+  Receipt,
+  StatusPill,
+  TxLink,
+  chainBusy,
+  chainButtonLabel,
+  formatDate,
+  useAnnounce,
+  type ChainStep,
+  type ReceiptProps,
+} from "@/components/ui";
+import { requireBackend } from "@/components/use-action";
+import {
+  formatUsdc,
+  parseUsdc,
+  type HoldBackend,
+  type HoldRecord,
+  type MerchantSigner,
+} from "@/lib/arrha";
+import { errorText } from "@/lib/arrha/action";
+import { useHoldBackend } from "@/lib/arrha/react";
+import {
+  type MoneyAction,
+  barAmounts,
+  confirmInput,
+  endsSoon,
+  failureCopy,
+  outcomeLine,
+  overCaptureWarning,
+  receiptInput,
+  remainingOf,
+  timeLeft,
+  txEvents,
+} from "@/lib/merchant/desk";
+import styles from "./desk.module.css";
+
+/** A receipt kept by the desk, so it survives the row moving from Open to Closed. */
+export type DeskReceipt = Omit<ReceiptProps, "onDismiss" | "mock" | "announce">;
+
+type Action = MoneyAction | { kind: "cancel" };
+
+type Phase =
+  | { kind: "idle" }
+  | { kind: "confirm"; action: Action }
+  | { kind: "running"; action: Action; step: ChainStep }
+  | { kind: "failed"; action: Action; error: string; moved: string };
+
+/** Ends a message with a full stop, so two joined messages read as two sentences. */
+const sentence = (t: string) => (/[.!?]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
+
+/** The desk key signs captures and releases; it loads with the page. */
+function needSigner(s: MerchantSigner | null): MerchantSigner {
+  if (!s) throw new Error("The desk key is still loading. Try again in a moment.");
+  return s;
+}
+
+/** A receipt wrapped so it can take focus when it appears (focus otherwise lands on body). */
+function DeskReceiptView({
+  receipt,
+  mock,
+  focus,
+  onDismiss,
+}: {
+  receipt: DeskReceipt;
+  mock: boolean;
+  focus: boolean;
+  onDismiss: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focus) ref.current?.focus();
+  }, [focus]);
+  return (
+    <div ref={ref} tabIndex={-1} className={styles.focusTarget} data-testid="desk-receipt">
+      <Receipt {...receipt} mock={mock} onDismiss={onDismiss} />
+    </div>
+  );
+}
+
+export function OpenRow({
+  hold,
+  now,
+  isMock,
+  signer,
+  onShare,
+  receipt,
+  focusReceipt,
+  onReceipt,
+  onDismiss,
+}: {
+  hold: HoldRecord;
+  now: Date;
+  isMock: boolean;
+  signer: MerchantSigner | null;
+  onShare: () => void;
+  receipt: DeskReceipt | null;
+  focusReceipt: boolean;
+  onReceipt: (r: DeskReceipt) => void;
+  onDismiss: () => void;
+}) {
+  const backend = useHoldBackend();
+  const announce = useAnnounce();
+  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const rowRef = useRef<HTMLLIElement>(null);
+  // Never treat an on-chain hold as valid without the merchant-side checks.
+  const canCapture = isMock || hold.verification.state === "verified";
+  const soon = endsSoon(hold.expiresAt, now);
+  const signerKind = isMock ? "mock" : "merchant-key";
+
+  const backToTrigger = (action: Action) => {
+    setPhase({ kind: "idle" });
+    const label =
+      action.kind === "release"
+        ? "Release all"
+        : action.kind === "cancel"
+          ? "Cancel request"
+          : "Capture";
+    window.requestAnimationFrame(() => {
+      const buttons = rowRef.current?.querySelectorAll<HTMLButtonElement>("button");
+      [...(buttons ?? [])].find((b) => b.textContent === label)?.focus();
+    });
+  };
+
+  const run = (action: Action) => {
+    const before = hold;
+    const since = new Date(Date.now() - 1000).toISOString();
+    // The desk key signs in this browser at once, then the backend sends and waits for the
+    // ledger in one call; the desk can only see that call, so it shows "submitted" for it
+    // (docs/LIMITATIONS.md). Mock: one "prepare" step.
+    setPhase({ kind: "running", action, step: isMock ? "signing" : "submitted" });
+    void (async () => {
+      let b: HoldBackend | null = null;
+      try {
+        b = requireBackend(backend);
+        let after: HoldRecord;
+        if (action.kind === "cancel") after = await b.cancelRequest(hold.id);
+        else if (action.kind === "release") after = await b.release(hold.id, needSigner(signer));
+        else {
+          after = await b.capture(
+            { holdId: hold.id, amount: action.amount, final: action.final },
+            needSigner(signer),
+          );
+        }
+        setPhase({ kind: "idle" });
+        if (action.kind === "cancel") {
+          onReceipt({ kind: "cancel", perspective: "merchant", at: new Date().toISOString() });
+          return;
+        }
+        const r = receiptInput(before, after, action, since);
+        onReceipt({ ...r, perspective: "merchant", at: new Date().toISOString() });
+      } catch (e) {
+        // What the chain shows moved during the attempt, read again after the failure.
+        let moved: bigint | null = null;
+        try {
+          const fresh = b ? await b.getHold(hold.id) : null;
+          if (fresh) {
+            moved = fresh.captured > before.captured ? fresh.captured - before.captured : 0n;
+          }
+        } catch {
+          // Unknown: the copy says so instead of claiming nothing moved.
+        }
+        const copy = failureCopy(action, errorText(e), moved);
+        setPhase({
+          kind: "failed",
+          action,
+          error: `${sentence(copy.title)} ${copy.next}`,
+          moved: copy.moved,
+        });
+      }
+    })();
+  };
+
+  const active = phase.kind === "confirm" || phase.kind === "running" || phase.kind === "failed";
+  const step: ChainStep =
+    phase.kind === "running" ? phase.step : phase.kind === "failed" ? "failed" : "idle";
+  const busy = chainBusy(step);
+  const action = active ? phase.action : null;
+
+  return (
+    <li
+      ref={rowRef}
+      className={`${styles.row} ${busy ? styles.rowBusy : ""} ${phase.kind === "failed" ? styles.rowFailed : ""}`}
+      data-testid="merchant-hold"
+    >
+      <div className={styles.rowHead}>
+        <div className={styles.rowTitle}>
+          <p className={styles.ref}>{hold.reference || "No reference"}</p>
+          <StatusPill status={hold.status} />
+        </div>
+        <p className={styles.rowAmount}>
+          {formatUsdc(hold.status === "active" ? remainingOf(hold) : hold.authorized)}
+          <span> USDC{hold.status === "active" ? " held" : ""}</span>
+        </p>
+      </div>
+
+      <p className={styles.meta}>
+        <span className={soon ? styles.soon : undefined} title={formatDate(hold.expiresAt)}>
+          {hold.status === "requested" ? "Request valid for " : ""}
+          {timeLeft(hold.expiresAt, now)}
+        </span>
+        {hold.status === "active" && hold.captured > 0n && (
+          <span>
+            {" "}
+            · captured {formatUsdc(hold.captured)} of {formatUsdc(hold.authorized)}
+          </span>
+        )}
+      </p>
+
+      {hold.status === "active" && <HoldBar {...barAmounts(hold)} />}
+      {hold.status === "active" && <Verification hold={hold} isMock={isMock} />}
+
+      {receipt && !active && (
+        <DeskReceiptView
+          receipt={receipt}
+          mock={isMock}
+          focus={focusReceipt}
+          onDismiss={onDismiss}
+        />
+      )}
+
+      {action && (
+        <ConfirmAction
+          {...(action.kind === "cancel" ? { kind: "cancel" as const } : confirmInput(hold, action))}
+          busyLabel={busy ? chainButtonLabel(step, "", signerKind) : null}
+          onConfirm={() => run(action)}
+          onBack={() => backToTrigger(action)}
+        >
+          {action.kind === "capture" && phase.kind === "confirm" && (
+            <OverCapture hold={hold} amount={action.amount} />
+          )}
+          <ChainProgress
+            step={step}
+            signer={signerKind}
+            mock={isMock}
+            {...(phase.kind === "failed"
+              ? // The desk key signs locally; failures come from the network or the contract.
+                {
+                  error: phase.error,
+                  moved: phase.moved,
+                  failedAt: isMock ? (0 as const) : (1 as const),
+                }
+              : {})}
+          />
+        </ConfirmAction>
+      )}
+
+      {hold.status === "requested" && !active && (
+        <div className={styles.actions}>
+          <button className="btn" onClick={onShare}>
+            Show QR
+          </button>
+          <button
+            className="btn btn-ghost"
+            onClick={() => setPhase({ kind: "confirm", action: { kind: "cancel" } })}
+          >
+            Cancel request
+          </button>
+        </div>
+      )}
+
+      {hold.status === "active" && (
+        <CaptureForm
+          key={`${hold.id}:${hold.captured}`}
+          hidden={active}
+          hold={hold}
+          canCapture={canCapture}
+          onAsk={(a) => {
+            setPhase({ kind: "confirm", action: a });
+            if (a.kind === "capture") {
+              const warn = overCaptureWarning(hold, a.amount);
+              if (warn) announce(warn);
+            }
+          }}
+        />
+      )}
+
+      <ChainDetails hold={hold} />
+    </li>
+  );
+}
+
+function OverCapture({ hold, amount }: { hold: HoldRecord; amount: bigint }) {
+  const warn = overCaptureWarning(hold, amount);
+  return warn ? <p className={styles.warning}>{warn}</p> : null;
+}
+
+/**
+ * The amount to capture and the two money buttons. Keyed by `hold.captured` in the row, so the
+ * amount resets to what is left after every capture (M-03). Hidden, not unmounted, while the
+ * confirmation is open, so a typed amount survives a failed attempt. Nothing moves from here:
+ * each button opens the confirmation first (M-04).
+ */
+function CaptureForm({
+  hold,
+  hidden,
+  canCapture,
+  onAsk,
+}: {
+  hold: HoldRecord;
+  hidden: boolean;
+  canCapture: boolean;
+  onAsk: (a: MoneyAction) => void;
+}) {
+  const remaining = remainingOf(hold);
+  const max = formatUsdc(remaining).replace(/,/g, "");
+  const [value, setValue] = useState(max);
+  const [releaseRest, setReleaseRest] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const id = `cap-${hold.id}`;
+
+  let over = false;
+  try {
+    over = parseUsdc(value) > remaining;
+  } catch {
+    over = false;
+  }
+
+  return (
+    <form
+      className={styles.capture}
+      hidden={hidden}
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        try {
+          const amount = parseUsdc(value);
+          if (amount <= 0n) throw new Error("Enter an amount above 0");
+          setError(null);
+          onAsk({ kind: "capture", amount, final: releaseRest });
+        } catch (err) {
+          setError(errorText(err));
+          inputRef.current?.focus();
+        }
+      }}
+    >
+      <div className={styles.amountField}>
+        <label htmlFor={id} className={styles.fieldLabel}>
+          Capture amount (USDC)
+        </label>
+        <div className={styles.amountInput}>
+          <input
+            ref={inputRef}
+            id={id}
+            inputMode="decimal"
+            autoComplete="off"
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value);
+              setError(null);
+            }}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={`${id}-help`}
+            className={styles.money}
+          />
+          <button
+            type="button"
+            className={styles.maxChip}
+            onClick={() => setValue(max)}
+            aria-label={`Use the full ${max} left`}
+          >
+            Max
+          </button>
+        </div>
+        <span
+          id={`${id}-help`}
+          className={error ? styles.fieldError : over ? styles.fieldWarn : styles.fieldHelp}
+        >
+          {error ??
+            (over
+              ? `More than the ${formatUsdc(remaining)} left. The network will refuse it.`
+              : `${formatUsdc(remaining)} left to capture`)}
+        </span>
+      </div>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={releaseRest}
+          onChange={(e) => setReleaseRest(e.target.checked)}
+        />
+        Release the rest
+      </label>
+      <div className={styles.actions}>
+        <button
+          className="btn btn-primary"
+          type="submit"
+          disabled={!canCapture}
+          aria-describedby={canCapture ? undefined : `${id}-locked`}
+        >
+          Capture
+        </button>
+        <button className="btn btn-ghost" type="button" onClick={() => onAsk({ kind: "release" })}>
+          Release all
+        </button>
+      </div>
+      {!canCapture && (
+        <p id={`${id}-locked`} className={styles.formNote}>
+          Capture unlocks once the hold is verified on chain.
+        </p>
+      )}
+    </form>
+  );
+}
+
+export function ClosedRow({
+  hold,
+  isMock,
+  receipt,
+  focusReceipt,
+  onDismiss,
+}: {
+  hold: HoldRecord;
+  isMock: boolean;
+  receipt: DeskReceipt | null;
+  focusReceipt: boolean;
+  onDismiss: () => void;
+}) {
+  // Every transaction of the hold, minus the one the fresh receipt already links.
+  const txs = txEvents(hold).filter((t) => t.txHash !== receipt?.txHash);
+  const hasBar =
+    hold.status === "captured" || hold.status === "released" || hold.status === "expired";
+  return (
+    <li className={`${styles.row} ${styles.rowClosed}`} data-testid="merchant-hold">
+      <div className={styles.rowHead}>
+        <div className={styles.rowTitle}>
+          <p className={styles.ref}>{hold.reference || "No reference"}</p>
+          <StatusPill status={hold.status} />
+        </div>
+        <p className={styles.rowAmountMuted}>
+          {formatUsdc(hold.authorized)}
+          <span> USDC asked</span>
+        </p>
+      </div>
+      <p className={styles.outcome} data-testid="outcome">
+        {outcomeLine(hold)}
+      </p>
+      {hasBar && <HoldBar {...barAmounts(hold)} />}
+      <p className={styles.meta}>Closed {formatDate(hold.updatedAt)}</p>
+      {receipt && (
+        <DeskReceiptView
+          receipt={receipt}
+          mock={isMock}
+          focus={focusReceipt}
+          onDismiss={onDismiss}
+        />
+      )}
+      {txs.length > 0 && (
+        <ul className={styles.txList} aria-label="Transactions">
+          {txs.map((t) => (
+            <li key={t.txHash}>
+              <span>{t.text}</span>
+              {t.txHash && <TxLink hash={t.txHash} />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/** Rule id, ledger and the full guest address, out of the way until asked for (M-09). */
+function ChainDetails({ hold }: { hold: HoldRecord }) {
+  if (!hold.payer && hold.ruleId === null) return null;
+  return (
+    <details className={styles.details}>
+      <summary>Chain details</summary>
+      <dl>
+        {hold.payer && (
+          <>
+            <dt>Guest wallet</dt>
+            <dd>
+              <Address value={hold.payer} full />
+            </dd>
+          </>
+        )}
+        {hold.ruleId !== null && (
+          <>
+            <dt>Hold rule</dt>
+            <dd>#{hold.ruleId}</dd>
+          </>
+        )}
+        {hold.validUntilLedger !== null && (
+          <>
+            <dt>Valid until ledger</dt>
+            <dd>{hold.validUntilLedger}</dd>
+          </>
+        )}
+        <dt>Expires</dt>
+        <dd>{new Date(hold.expiresAt).toLocaleString()}</dd>
+      </dl>
+    </details>
+  );
+}
+
+/** Whether the hold passed the merchant-side checks (docs/threat-model.md). */
+function Verification({ hold, isMock }: { hold: HoldRecord; isMock: boolean }) {
+  const announce = useAnnounce();
+  const v = hold.verification;
+  const state = isMock ? "mock" : v.state;
+  // Say it once when the chain check settles (C-05).
+  useEffect(() => {
+    if (state === "verified") {
+      announce(`${hold.reference || "The hold"} is verified on chain. Capture is open.`);
+    }
+  }, [announce, state, hold.reference]);
+  if (isMock) {
+    return (
+      <p className={styles.verifyMock} data-testid="verification">
+        <MockBadge title="Mock: nothing is on chain, so nothing is verified" /> Not verified on
+        chain (mock backend).
+      </p>
+    );
+  }
+  switch (v.state) {
+    case "verified":
+      return (
+        <p className={styles.okLine} data-testid="verification">
+          Verified on chain: Arrha wallet, guard on, hold rule only for you.
+        </p>
+      );
+    case "failed":
+      return (
+        <p className={styles.badLine} role="alert" data-testid="verification">
+          Not verified: {v.reason} Do not hand over goods against this hold.
+        </p>
+      );
+    case "unchecked":
+      return (
+        <p className={styles.waitLine} data-testid="verification">
+          Checking the hold on chain…
+        </p>
+      );
+  }
+}
