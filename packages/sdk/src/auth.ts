@@ -12,6 +12,7 @@ import {
   type Keypair,
 } from "@stellar/stellar-sdk";
 import { z } from "zod";
+import type { Invocation } from "./builders.ts";
 import { ArrhaSdkError } from "./errors.ts";
 import { addr, delegated, map, sym, u32 } from "./scval.ts";
 import { ContractSchema, U32Schema } from "./schemas.ts";
@@ -40,18 +41,30 @@ export function addressCredentials(
   }
 }
 
+/** Default signature lifetime of {@link authorizeForRule}, in ledgers: about 5 minutes. */
+export const DEFAULT_AUTH_LEDGERS = 60;
+/** Largest signature lifetime {@link authorizeForRule} accepts: about one hour. */
+export const MAX_AUTH_LEDGERS = 720;
+
 /** Parameters of {@link authorizeForRule}. */
 export interface AuthorizeForRuleParams {
   /** Auth entries from simulation (recording mode), base64. */
   readonly entries: readonly string[];
+  /**
+   * The call the signer means to authorize, from a builder. The account's entry must
+   * have exactly this as its root invocation and no sub-invocations.
+   */
+  readonly expected: Invocation;
   /** The smart account to authorize for. */
   readonly account: string;
   /** Context rule the signer acts through (0 = payer, hold rule = merchant). */
   readonly ruleId: number;
   /** The rule's `Delegated` signer, or null to send no signer (only useful in tests). */
   readonly signer: Keypair | null;
-  /** Last ledger at which the signatures are valid. */
-  readonly validUntilLedger: number;
+  /** The latest ledger, from a reader you trust. */
+  readonly latestLedger: number;
+  /** Signatures expire this many ledgers after `latestLedger`. Default 60, max 720. */
+  readonly ledgersValid?: number;
   /** Network passphrase. */
   readonly networkPassphrase: string;
 }
@@ -60,9 +73,25 @@ const ParamsSchema = z.object({
   entries: z.array(z.string()),
   account: ContractSchema,
   ruleId: U32Schema,
-  validUntilLedger: U32Schema,
+  latestLedger: U32Schema,
+  ledgersValid: z.number().int().min(1).max(MAX_AUTH_LEDGERS).default(DEFAULT_AUTH_LEDGERS),
   networkPassphrase: z.string().min(1),
 });
+
+/** Throws unless `root` is exactly `expected` with no sub-invocations. */
+function assertExpectedRoot(root: xdr.SorobanAuthorizedInvocation, expected: Invocation): void {
+  const fn = root.function;
+  const same =
+    fn.type === "sorobanAuthorizedFunctionTypeContractFn" &&
+    Address.fromScAddress(fn.contractFn.contractAddress).toString() === expected.contractId &&
+    fn.contractFn.functionName.toString() === expected.functionName &&
+    fn.contractFn.args.length === expected.args.length &&
+    fn.contractFn.args.every((a, i) => a.toXdr("base64") === expected.args[i]);
+  if (!same)
+    throw new ArrhaSdkError("UNEXPECTED_AUTH", "the account's auth entry is not the expected call");
+  if (root.subInvocations.length !== 0)
+    throw new ArrhaSdkError("UNEXPECTED_AUTH", "the account's auth entry has sub-invocations");
+}
 
 function parseEntry(b64: string): xdr.SorobanAuthorizationEntry {
   try {
@@ -79,21 +108,25 @@ function parseEntry(b64: string): xdr.SorobanAuthorizationEntry {
  * keeps its credential kind (V1 or V2); other entries pass through unchanged.
  * Returns base64 entries for `Operation.invokeHostFunction({ func, auth })`.
  *
- * One rule id per entry: use it for calls with a single authorized context (a capture,
- * an `execute`, an `add_context_rule`).
+ * Signs only what the caller meant: the account's entry must be exactly `expected` (the
+ * builder's invocation) with no sub-invocations, there must be exactly one such entry,
+ * and signatures expire at most {@link MAX_AUTH_LEDGERS} ledgers after `latestLedger`.
+ * Anything else throws {@link ArrhaSdkError} `UNEXPECTED_AUTH`.
  *
  * @example
  * ```ts
+ * const call = buildCapture({ account, token, to: merchant, amount, ruleId });
  * const auth = await authorizeForRule({ entries: sim.result.auth.map((a) => a.toXdr("base64")),
- *   account, ruleId, signer: merchantKeypair, validUntilLedger: latest + 60,
- *   networkPassphrase: Networks.TESTNET });
+ *   expected: call, account, ruleId, signer: merchantKeypair,
+ *   latestLedger: await reader.latestLedger(), networkPassphrase: Networks.TESTNET });
  * ```
  */
 export async function authorizeForRule(p: AuthorizeForRuleParams): Promise<string[]> {
   const parsed = ParamsSchema.safeParse(p);
   if (!parsed.success)
     throw new ArrhaSdkError("INVALID_PARAMS", parsed.error.issues.map((i) => i.message).join("; "));
-  const { account, ruleId, validUntilLedger, networkPassphrase } = parsed.data;
+  const { account, ruleId, networkPassphrase } = parsed.data;
+  const validUntilLedger = parsed.data.latestLedger + parsed.data.ledgersValid;
   const ruleIds = xdr.ScVal.scvVec([u32(ruleId)]);
   const out: xdr.SorobanAuthorizationEntry[] = [];
   let found = false;
@@ -103,7 +136,10 @@ export async function authorizeForRule(p: AuthorizeForRuleParams): Promise<strin
       out.push(entry);
       continue;
     }
+    if (found)
+      throw new ArrhaSdkError("UNEXPECTED_AUTH", "more than one auth entry for the account");
     found = true;
+    assertExpectedRoot(entry.rootInvocation, p.expected);
     const payloadHash = hash(
       buildAuthorizationEntryPreimage(entry, validUntilLedger, networkPassphrase).toXdr(),
     );

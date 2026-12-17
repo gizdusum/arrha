@@ -1,25 +1,35 @@
 /**
  * The merchant-side check of `docs/threat-model.md` ("What a merchant must check before
  * trusting a hold"). The policy's own records are self-reported by the account, so a
- * hold is real only if the account runs the kit wasm, its rule 0 carries the Arrha guard
+ * hold is real only if the Arrha factory deployed the account (guard installed by its
+ * constructor), the account has no rule besides its guard rule and Arrha hold rules,
  * and the hold's rule is exactly the rule the policy expects.
  */
 import { z } from "zod";
 import { GUARD_RULE_ID, KIT_ACCOUNT_WASM_HASH } from "./constants.ts";
 import { decodeArrhaError, errorText } from "./errors.ts";
-import type { ChainReader } from "./reader.ts";
-import { addr, toB64, u32 } from "./scval.ts";
+import type { AtLedger, ChainReader } from "./reader.ts";
+import { addr, hex, toB64, u32 } from "./scval.ts";
 import {
   AddressSchema,
   ContextRuleSchema,
   ContractSchema,
+  FactoryConfigSchema,
   GuardedTokenSchema,
   HashHexSchema,
+  HoldListSchema,
   HoldRecordSchema,
   U32Schema,
   decodeReturn,
   type ContextRule,
+  type HoldRecord,
 } from "./schemas.ts";
+
+/** Default `minLedgersLeft` of {@link verifyHold}: about 10 minutes at 5 s a ledger. */
+export const DEFAULT_MIN_LEDGERS_LEFT = 120;
+
+/** Default `maxLedgerSpread` of {@link verifyHold}. */
+export const DEFAULT_MAX_LEDGER_SPREAD = 3;
 
 /** Parameters of {@link verifyHold}. */
 export const VerifyHoldParamsSchema = z.object({
@@ -33,8 +43,17 @@ export const VerifyHoldParamsSchema = z.object({
   token: ContractSchema,
   /** The Arrha policy contract the merchant trusts. */
   policy: ContractSchema,
+  /** The Arrha factory the merchant trusts; it must have deployed the account. */
+  factory: ContractSchema,
   /** Account wasm hash to require; defaults to {@link KIT_ACCOUNT_WASM_HASH}. */
   accountWasmHash: HashHexSchema.optional(),
+  /**
+   * Ledgers the hold must still have left: a capture needs time to land. A hold with
+   * `valid_until <= ledger + minLedgersLeft` is `HOLD_EXPIRES_TOO_SOON`.
+   */
+  minLedgersLeft: U32Schema.default(DEFAULT_MIN_LEDGERS_LEFT),
+  /** Most ledgers the reads may lie apart before the result counts as inconsistent. */
+  maxLedgerSpread: U32Schema.default(DEFAULT_MAX_LEDGER_SPREAD),
 });
 
 /** Parameters of {@link verifyHold}. */
@@ -44,9 +63,13 @@ export type VerifyHoldParams = z.input<typeof VerifyHoldParamsSchema>;
 export type VerifyReason =
   | "INVALID_PARAMS"
   | "READ_FAILED"
+  | "INCONSISTENT_READS"
+  | "FACTORY_MISMATCH"
   | "ACCOUNT_NOT_KIT"
+  | "NOT_FACTORY_ACCOUNT"
   | "GUARD_MISSING"
   | "GUARD_TOKEN_MISMATCH"
+  | "UNEXPECTED_RULE"
   | "RULE_NOT_FOUND"
   | "RULE_WRONG_TYPE"
   | "RULE_SIGNERS_MISMATCH"
@@ -56,9 +79,10 @@ export type VerifyReason =
   | "HOLD_MISMATCH"
   | "HOLD_RELEASED"
   | "HOLD_CAPTURED"
-  | "HOLD_EXPIRED";
+  | "HOLD_EXPIRED"
+  | "HOLD_EXPIRES_TOO_SOON";
 
-/** A hold that passed every check, at `latestLedger`. */
+/** A hold that passed every check. */
 export interface VerifiedHold {
   readonly account: string;
   readonly ruleId: number;
@@ -72,8 +96,8 @@ export interface VerifiedHold {
   readonly remaining: bigint;
   /** Last ledger (inclusive) at which the merchant can capture. */
   readonly validUntilLedger: number;
-  /** Ledger the check ran against. */
-  readonly latestLedger: number;
+  /** The newest ledger any read saw; every read lay within `maxLedgerSpread` of it. */
+  readonly ledger: number;
 }
 
 /** Result of {@link verifyHold}. */
@@ -90,30 +114,51 @@ const fail = (reason: VerifyReason, detail: string): VerifyResult => ({
 class Refused extends Error {
   readonly result: VerifyResult;
   constructor(result: VerifyResult) {
-    super("refused");
+    super(result.ok ? "ok" : result.reason);
     this.result = result;
   }
 }
 
-async function read<T>(
-  reader: ChainReader,
-  schema: z.ZodType<T>,
-  contract: string,
-  fn: string,
-  args: string[],
-): Promise<T> {
-  let raw: string;
-  try {
-    raw = await reader.call(contract, fn, args);
-  } catch (e) {
-    const decoded = decodeArrhaError(e);
-    if (decoded.kind === "account" && decoded.name === "ContextRuleNotFound")
-      throw new Refused(fail("RULE_NOT_FOUND", `${fn}: no such context rule`));
-    throw new Refused(fail("READ_FAILED", `${fn}: ${errorText(e).slice(0, 300)}`));
+type Params = z.output<typeof VerifyHoldParamsSchema>;
+
+/** Collects the ledger of every read, to check they agree. */
+class Reads {
+  readonly ledgers: number[] = [];
+  readonly reader: ChainReader;
+  readonly account: string;
+
+  constructor(reader: ChainReader, account: string) {
+    this.reader = reader;
+    this.account = account;
   }
-  const decoded = decodeReturn(schema, raw);
-  if (decoded === null) throw new Refused(fail("READ_FAILED", `${fn}: unexpected return value`));
-  return decoded.value;
+
+  private seen<T>(r: AtLedger<T>): T {
+    this.ledgers.push(r.ledger);
+    return r.value;
+  }
+
+  async latest(): Promise<void> {
+    this.ledgers.push(await this.reader.latestLedger());
+  }
+
+  async wasm(contract: string): Promise<string | null> {
+    return this.seen(await this.reader.contractWasmHash(contract));
+  }
+
+  async call<T>(schema: z.ZodType<T>, contract: string, fn: string, args: string[]): Promise<T> {
+    let raw: AtLedger<string>;
+    try {
+      raw = await this.reader.call(contract, fn, args);
+    } catch (e) {
+      const d = decodeArrhaError(e, { account: this.account });
+      if (d.kind === "account" && d.name === "ContextRuleNotFound")
+        throw new Refused(fail("RULE_NOT_FOUND", `${fn}: no such context rule`));
+      throw new Refused(fail("READ_FAILED", `${fn}: ${errorText(e).slice(0, 300)}`));
+    }
+    const decoded = decodeReturn(schema, this.seen(raw));
+    if (decoded === null) throw new Refused(fail("READ_FAILED", `${fn}: unexpected return value`));
+    return decoded.value;
+  }
 }
 
 const isOnly = <T>(list: readonly T[], want: (x: T) => boolean): boolean =>
@@ -123,21 +168,27 @@ const isOnly = <T>(list: readonly T[], want: (x: T) => boolean): boolean =>
  * Check, against chain state, that a hold is real and still capturable. Fail-closed:
  * any read failure, decode failure or mismatch returns `ok: false`; it never throws.
  *
- * Checks, in order:
- * 1. the account instance runs the kit account wasm;
+ * Checks:
+ * 1. the factory is the one for `policy` and `token`; it deployed the account, and the
+ *    account instance runs the kit account wasm;
  * 2. rule 0 is `Default`, carries the Arrha policy, and the guard protects `token`;
- * 3. rule `ruleId` is `CallContract(token)`, its only signer is `Delegated(merchant)`,
- *    its only policy is the Arrha policy, and its `valid_until` is set;
- * 4. the policy's hold record for `(account, ruleId)` names the same token, merchant
- *    and `valid_until`, is not released or fully captured, and has not expired.
+ * 3. the account has no rule besides rule 0 and the rules of the policy's hold records,
+ *    and each of those is `CallContract(token)` with only `Delegated(its merchant)` and
+ *    only the Arrha policy (closed holds included);
+ * 4. rule `ruleId` is that shape for `merchant`, with a `valid_until`;
+ * 5. the policy's record for `(account, ruleId)` names the same token, merchant and
+ *    `valid_until`, is not released or fully captured, and has more than
+ *    `minLedgersLeft` ledgers left;
+ * 6. all reads lie within `maxLedgerSpread` ledgers of each other.
  *
- * The result is a snapshot at `latestLedger`. While the hold is active the guard stops
+ * Use an RPC you trust (your own node or a provider you contract with): every check
+ * reads through it. The result is a snapshot; while the hold is active the guard stops
  * the payer from changing it, so it can only shrink by the merchant's own captures or
  * end by expiry or release.
  *
  * @example
  * ```ts
- * const r = await verifyHold(reader, { account, ruleId, merchant, token, policy });
+ * const r = await verifyHold(reader, { account, ruleId, merchant, token, policy, factory });
  * if (!r.ok) return refuse(r.reason);
  * ship(r.hold.remaining);
  * ```
@@ -150,65 +201,131 @@ export async function verifyHold(
   if (!parsed.success)
     return fail("INVALID_PARAMS", parsed.error.issues.map((i) => i.message).join("; "));
   try {
-    return await check(reader, parsed.data);
+    return await check(new Reads(reader, parsed.data.account), parsed.data);
   } catch (e) {
     if (e instanceof Refused) return e.result;
     return fail("READ_FAILED", errorText(e).slice(0, 300));
   }
 }
 
-async function check(
-  reader: ChainReader,
-  p: z.output<typeof VerifyHoldParamsSchema>,
-): Promise<VerifyResult> {
-  const account = toB64(addr(p.account));
-  const latest = U32Schema.safeParse(await reader.latestLedger());
-  if (!latest.success) return fail("READ_FAILED", "latest ledger is not a u32");
+/** Shape of a hold rule: `CallContract(token)`, only `Delegated(merchant)`, only the policy. */
+function holdRuleProblem(rule: ContextRule, p: Params, merchant: string): VerifyResult | null {
+  const type = rule.context_type;
+  if (type[0] !== "CallContract" || type[1] !== p.token)
+    return fail("RULE_WRONG_TYPE", `rule ${String(rule.id)} is not CallContract(token)`);
+  if (!isOnly(rule.signers, (s) => s[0] === "Delegated" && s[1] === merchant))
+    return fail("RULE_SIGNERS_MISMATCH", `rule ${String(rule.id)}: signer is not the merchant`);
+  if (!isOnly(rule.policies, (x) => x === p.policy))
+    return fail("RULE_POLICIES_MISMATCH", `rule ${String(rule.id)}: not only the Arrha policy`);
+  if (rule.valid_until === null)
+    return fail("RULE_EXPIRY_MISMATCH", `rule ${String(rule.id)} has no expiry`);
+  return null;
+}
 
-  // 1. The account runs the kit wasm, so it enforces its rules' policies.
-  const wasm = await reader.contractWasmHash(p.account);
-  if (wasm !== (p.accountWasmHash ?? KIT_ACCOUNT_WASM_HASH))
-    return fail("ACCOUNT_NOT_KIT", `account wasm is ${wasm ?? "none"}`);
+async function check(r: Reads, p: Params): Promise<VerifyResult> {
+  const account = toB64(addr(p.account));
+  const ruleArg = (id: number) => [toB64(u32(id))];
+  const wantWasm = p.accountWasmHash ?? KIT_ACCOUNT_WASM_HASH;
+
+  // Every independent read at once, so they land in as few ledgers as possible. They
+  // settle before any is judged, so the first failing check names the reason (a SAC's
+  // failed rule read must not hide that it is not a kit account).
+  const settled = <T>(p: Promise<T>) =>
+    p.then(
+      (value) => () => value,
+      (e: unknown) => () => {
+        throw e;
+      },
+    );
+  const [latest, config, vouched, wasm, count, guard, guarded, holdList] = await Promise.all([
+    settled(r.latest()),
+    settled(r.call(FactoryConfigSchema, p.factory, "config", [])),
+    settled(r.call(z.boolean(), p.factory, "is_arrha_account", [account])),
+    settled(r.wasm(p.account)),
+    settled(r.call(U32Schema, p.account, "get_context_rules_count", [])),
+    settled(r.call(ContextRuleSchema, p.account, "get_context_rule", ruleArg(GUARD_RULE_ID))),
+    settled(r.call(GuardedTokenSchema, p.policy, "guarded_token", [account])),
+    settled(r.call(HoldListSchema, p.policy, "get_holds", [account])),
+  ]);
+  latest();
+
+  // 1. The factory made this account with the guard in its constructor.
+  const c = config();
+  if (hex(c.account_wasm_hash) !== wantWasm || c.policy !== p.policy || c.token !== p.token)
+    return fail("FACTORY_MISMATCH", "the factory is not pinned to this wasm, policy and token");
+  const code = wasm();
+  if (code !== wantWasm) return fail("ACCOUNT_NOT_KIT", `account wasm is ${code ?? "none"}`);
+  if (!vouched()) return fail("NOT_FACTORY_ACCOUNT", "the factory did not deploy this account");
 
   // 2. Rule 0 carries the guard, for this token.
-  const guard: ContextRule = await read(reader, ContextRuleSchema, p.account, "get_context_rule", [
-    toB64(u32(GUARD_RULE_ID)),
-  ]);
-  if (guard.context_type[0] !== "Default" || !guard.policies.includes(p.policy))
+  const rule0 = guard();
+  if (rule0.context_type[0] !== "Default" || !rule0.policies.includes(p.policy))
     return fail("GUARD_MISSING", "rule 0 is not Default with the Arrha policy");
-  const guarded = await read(reader, GuardedTokenSchema, p.policy, "guarded_token", [account]);
-  if (guarded !== p.token)
-    return fail("GUARD_TOKEN_MISMATCH", `guard protects ${guarded ?? "nothing"}`);
+  const protects = guarded();
+  if (protects !== p.token)
+    return fail("GUARD_TOKEN_MISMATCH", `guard protects ${protects ?? "nothing"}`);
 
-  // 3. The hold rule is exactly what the policy expects.
-  const rule = await read(reader, ContextRuleSchema, p.account, "get_context_rule", [
-    toB64(u32(p.ruleId)),
-  ]);
-  const type = rule.context_type;
-  if (rule.id !== p.ruleId || type[0] !== "CallContract" || type[1] !== p.token)
-    return fail("RULE_WRONG_TYPE", "rule is not CallContract(token)");
-  if (!isOnly(rule.signers, (s) => s[0] === "Delegated" && s[1] === p.merchant))
-    return fail("RULE_SIGNERS_MISMATCH", "rule's only signer is not Delegated(merchant)");
-  if (!isOnly(rule.policies, (x) => x === p.policy))
-    return fail("RULE_POLICIES_MISMATCH", "rule's only policy is not the Arrha policy");
-  if (rule.valid_until === null) return fail("RULE_EXPIRY_MISMATCH", "rule has no expiry");
+  // 3. No rule besides rule 0 and Arrha hold rules. Rule ids are unique and the count
+  // is of live rules, so if every hold record's rule exists and the count matches,
+  // there is nothing else.
+  const holds = holdList();
+  const byRule = new Map<number, HoldRecord>(holds.map((h) => [h.rule_id, h]));
+  if (byRule.has(GUARD_RULE_ID) || byRule.size !== holds.length)
+    return fail("HOLD_MISMATCH", "hold records repeat a rule id or claim rule 0");
+  const rulesCount = count();
+  if (rulesCount !== byRule.size + 1)
+    return fail(
+      "UNEXPECTED_RULE",
+      `account has ${String(rulesCount)} rules; only ${String(byRule.size + 1)} are the guard and holds`,
+    );
+  const target = byRule.get(p.ruleId);
+  if (target === undefined) return fail("HOLD_NOT_FOUND", "the policy has no hold on this rule");
+  const rules = await Promise.all(
+    [...byRule.keys()].map((id) =>
+      r.call(ContextRuleSchema, p.account, "get_context_rule", ruleArg(id)),
+    ),
+  );
+  for (const rule of rules) {
+    const h = byRule.get(rule.id);
+    if (h === undefined) return fail("UNEXPECTED_RULE", `rule ${String(rule.id)} is not a hold`);
+    if (rule.id === p.ruleId) continue; // checked below with the merchant's own reasons
+    if (holdRuleProblem(rule, p, h.merchant) !== null)
+      return fail("UNEXPECTED_RULE", `rule ${String(rule.id)} is not an Arrha hold rule`);
+  }
 
-  // 4. The policy's record matches the rule and is still capturable.
-  const hold = await read(reader, HoldRecordSchema, p.policy, "get_hold", [
+  // 4. The hold rule is exactly what the policy expects, for this merchant.
+  const rule = rules.find((x) => x.id === p.ruleId);
+  if (rule === undefined) return fail("RULE_NOT_FOUND", "the hold's rule is missing");
+  const problem = holdRuleProblem(rule, p, p.merchant);
+  if (problem !== null) return problem;
+
+  // 5. The policy's record matches the rule and is still capturable.
+  const hold = await r.call(HoldRecordSchema, p.policy, "get_hold", [
     account,
-    toB64(u32(p.ruleId)),
+    ...ruleArg(p.ruleId),
   ]);
   if (hold === null) return fail("HOLD_NOT_FOUND", "the policy has no hold on this rule");
   if (hold.rule_id !== p.ruleId || hold.token !== p.token || hold.merchant !== p.merchant)
     return fail("HOLD_MISMATCH", "hold record names another rule, token or merchant");
-  if (hold.valid_until !== rule.valid_until)
+  if (hold.valid_until !== rule.valid_until || hold.valid_until !== target.valid_until)
     return fail("RULE_EXPIRY_MISMATCH", "rule and hold expire at different ledgers");
   if (hold.authorized <= 0n || hold.captured < 0n || hold.captured > hold.authorized)
     return fail("HOLD_MISMATCH", "hold amounts are inconsistent");
   if (hold.released) return fail("HOLD_RELEASED", "the merchant released this hold");
   if (hold.captured === hold.authorized) return fail("HOLD_CAPTURED", "fully captured");
-  if (hold.valid_until < latest.data)
+
+  // 6. The reads agree on the ledger, and the hold outlives the margin.
+  const ledger = Math.max(...r.ledgers);
+  const oldest = Math.min(...r.ledgers);
+  if (ledger - oldest > p.maxLedgerSpread)
+    return fail("INCONSISTENT_READS", `reads span ledgers ${String(oldest)}..${String(ledger)}`);
+  if (hold.valid_until < ledger)
     return fail("HOLD_EXPIRED", `expired at ledger ${String(hold.valid_until)}`);
+  if (hold.valid_until <= ledger + p.minLedgersLeft)
+    return fail(
+      "HOLD_EXPIRES_TOO_SOON",
+      `${String(hold.valid_until - ledger)} ledgers left, need more than ${String(p.minLedgersLeft)}`,
+    );
 
   return {
     ok: true,
@@ -221,7 +338,7 @@ async function check(
       captured: hold.captured,
       remaining: hold.authorized - hold.captured,
       validUntilLedger: hold.valid_until,
-      latestLedger: latest.data,
+      ledger,
     },
   };
 }

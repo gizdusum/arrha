@@ -17,21 +17,33 @@ export {
   MAX_HOLDS_PER_ACCOUNT,
   MAX_HOLD_LEDGERS,
   READ_ONLY_SOURCE,
+  FACTORY_WASM_HASH,
+  TESTNET_FACTORY_ID,
   TESTNET_POLICY_ID,
+  TESTNET_USDC_ID,
 } from "./constants.ts";
 export {
   ACCOUNT_ERRORS,
   ARRHA_ERRORS,
   ArrhaSdkError,
+  ChainCallError,
   decodeArrhaError,
   errorText,
+  type DecodeContext,
   type AccountErrorName,
   type ArrhaErrorName,
   type DecodedError,
   type SdkErrorCode,
 } from "./errors.ts";
-export { createRpcReader, type ChainReader, type RpcReaderOptions } from "./reader.ts";
 export {
+  createRpcReader,
+  type AtLedger,
+  type ChainReader,
+  type RpcReaderOptions,
+} from "./reader.ts";
+export {
+  DEFAULT_MAX_LEDGER_SPREAD,
+  DEFAULT_MIN_LEDGERS_LEFT,
   VerifyHoldParamsSchema,
   verifyHold,
   type VerifiedHold,
@@ -54,10 +66,18 @@ export {
   type Invocation,
   type SignedBy,
 } from "./builders.ts";
-export { addressCredentials, authorizeForRule, type AuthorizeForRuleParams } from "./auth.ts";
-export { withNextLedgerRetry, type RetryOptions } from "./retry.ts";
+export {
+  DEFAULT_AUTH_LEDGERS,
+  MAX_AUTH_LEDGERS,
+  addressCredentials,
+  authorizeForRule,
+  type AuthorizeForRuleParams,
+} from "./auth.ts";
+export { withNextLedgerRetry, type RetryAttempt, type RetryOptions } from "./retry.ts";
 export {
   ContextRuleSchema,
+  FactoryConfigSchema,
+  HoldListSchema,
   HoldRecordSchema,
   type ContextRule,
   type HoldRecord,

@@ -2,22 +2,33 @@
  * Read-only access to chain state. {@link verifyHold} and {@link withNextLedgerRetry}
  * need only this interface, so tests and other RPC stacks can supply their own.
  */
+import { ChainCallError } from "./errors.ts";
 import { Account, Address, Operation, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
 import { READ_ONLY_SOURCE } from "./constants.ts";
 import { fromB64, hex } from "./scval.ts";
 
-/** What the SDK reads from the chain. Every method throws on any failure. */
+/** A value read from the chain and the ledger the RPC read it at. */
+export interface AtLedger<T> {
+  readonly value: T;
+  /** The RPC's latest ledger when it served the read. */
+  readonly ledger: number;
+}
+
+/**
+ * What the SDK reads from the chain. Every method throws on any failure. Use an RPC you
+ * trust: a lying RPC can make any read say anything.
+ */
 export interface ChainReader {
   /** Sequence of the latest closed ledger. */
   latestLedger(): Promise<number>;
   /** Hex wasm hash a contract instance runs, or null if it has none (a SAC, say). */
-  contractWasmHash(contractId: string): Promise<string | null>;
+  contractWasmHash(contractId: string): Promise<AtLedger<string | null>>;
   /**
    * Simulate `contractId.fn(args)` and return its return value. Arguments and result
    * are base64 `ScVal`s. Throws if the call fails (the error text carries the host
-   * error, for {@link decodeArrhaError}).
+   * error and its diagnostic events, for {@link decodeArrhaError}).
    */
-  call(contractId: string, fn: string, args: readonly string[]): Promise<string>;
+  call(contractId: string, fn: string, args: readonly string[]): Promise<AtLedger<string>>;
 }
 
 /** Options of {@link createRpcReader}. */
@@ -56,13 +67,15 @@ export function createRpcReader(opts: RpcReaderOptions): ChainReader {
           durability: xdr.ContractDataDurability.persistent,
         }),
       );
-      const [entry] = (await server.getLedgerEntries(key)).entries;
+      const res = await server.getLedgerEntries(key);
+      const [entry] = res.entries;
       if (entry === undefined) throw new Error(`no contract instance for ${contractId}`);
-      if (entry.val.type !== "contractData") return null;
+      const at = (value: string | null) => ({ value, ledger: res.latestLedger });
+      if (entry.val.type !== "contractData") return at(null);
       const val = entry.val.contractData.val;
-      if (val.type !== "scvContractInstance") return null;
+      if (val.type !== "scvContractInstance") return at(null);
       const exe = val.instance.executable;
-      return exe.type === "contractExecutableWasm" ? hex(exe.wasmHash) : null;
+      return at(exe.type === "contractExecutableWasm" ? hex(exe.wasmHash) : null);
     },
     async call(contractId, fn, args) {
       const tx = new TransactionBuilder(new Account(READ_ONLY_SOURCE, "0"), {
@@ -79,10 +92,14 @@ export function createRpcReader(opts: RpcReaderOptions): ChainReader {
         .setTimeout(30)
         .build();
       const sim = await server.simulateTransaction(tx);
-      if (rpc.Api.isSimulationError(sim)) throw new Error(`${fn}: ${sim.error}`);
+      if (rpc.Api.isSimulationError(sim))
+        throw new ChainCallError(
+          `${fn}: ${sim.error}`,
+          sim.events.map((ev) => ev.toXdr("base64")),
+        );
       if (!rpc.Api.isSimulationSuccess(sim) || sim.result === undefined)
         throw new Error(`${fn}: no simulation result`);
-      return sim.result.retval.toXdr("base64");
+      return { value: sim.result.retval.toXdr("base64"), ledger: sim.latestLedger };
     },
   };
 }

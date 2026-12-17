@@ -45,6 +45,16 @@ export const HoldRecordSchema = z
 /** A stored hold as the policy reports it. */
 export type HoldRecord = NonNullable<z.infer<typeof HoldRecordSchema>>;
 
+/** `ArrhaPolicy.get_holds` → `Vec<Hold>`: every hold still stored for the account. */
+export const HoldListSchema = z.array(HoldRecordSchema.unwrap());
+
+/** `ArrhaFactory.config` → `Config`. */
+export const FactoryConfigSchema = z.object({
+  account_wasm_hash: z.instanceof(Uint8Array),
+  policy: ContractSchema,
+  token: ContractSchema,
+});
+
 /** `ArrhaPolicy.guarded_token` → `Option<Address>`. */
 export const GuardedTokenSchema = AddressSchema.nullable();
 

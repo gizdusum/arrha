@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { xdr } from "@stellar/stellar-sdk";
 import { addr, delegated, variant } from "../src/scval.ts";
 import { verifyHold, type VerifyReason, type VerifyResult } from "../src/verify.ts";
-import { xdr } from "@stellar/stellar-sdk";
 import {
   LATEST,
   UNTIL,
+  addHold,
   contract,
   fakeReader,
   gAddress,
@@ -16,14 +17,13 @@ import {
 
 const rule = (w: World, id: number) => {
   const r = w.rules.get(id);
-  assert.ok(r);
+  assert.ok(r, `rule ${String(id)}`);
   return r;
 };
 const hold = (w: World) => {
   assert.ok(w.hold);
   return w.hold;
 };
-
 const outcome = (r: VerifyResult): string => (r.ok ? "OK" : r.reason);
 
 async function refused(change: (w: World) => void, reason: VerifyReason, params = {}) {
@@ -33,8 +33,15 @@ async function refused(change: (w: World) => void, reason: VerifyReason, params 
   assert.equal(outcome(r), reason, r.ok ? "verified" : r.detail);
 }
 
+async function passes(change: (w: World) => void, params = {}) {
+  const w = world();
+  change(w);
+  const r = await verifyHold(fakeReader(w), { ...paramsOf(w), ...params });
+  assert.equal(outcome(r), "OK", r.ok ? "" : r.detail);
+}
+
 describe("verifyHold: a real hold", () => {
-  it("passes and reports amount, captured, remaining and expiry", async () => {
+  it("passes and reports amount, captured, remaining, expiry and ledger", async () => {
     const w = world();
     const r = await verifyHold(fakeReader(w), paramsOf(w));
     assert.deepEqual(r, {
@@ -48,37 +55,66 @@ describe("verifyHold: a real hold", () => {
         captured: 60n,
         remaining: 140n,
         validUntilLedger: UNTIL,
-        latestLedger: LATEST,
+        ledger: LATEST,
       },
     });
   });
 
-  it("passes on the expiry ledger itself (valid_until is inclusive)", async () => {
-    const w = world();
-    w.latest = UNTIL;
-    assert.equal((await verifyHold(fakeReader(w), paramsOf(w))).ok, true);
-  });
+  it("passes with just over the margin left", () => passes((w) => (w.latest = UNTIL - 121)));
+
+  it("passes on the last ledger before expiry when the caller asks for no margin", () =>
+    passes((w) => (w.latest = UNTIL - 1), { minLedgersLeft: 0 }));
 
   it("passes for a contract merchant", async () => {
     const w = world();
     const m = contract();
     rule(w, 1).signers = [delegated(m)];
     hold(w).merchant = m;
-    assert.equal((await verifyHold(fakeReader(w), { ...paramsOf(w), merchant: m })).ok, true);
+    const r = await verifyHold(fakeReader(w), { ...paramsOf(w), merchant: m });
+    assert.equal(outcome(r), "OK");
+  });
+
+  it("accepts other holds, open or closed, for any merchant", () =>
+    passes((w) => {
+      addHold(w, gAddress());
+      addHold(w, gAddress(), true);
+      addHold(w, w.merchant);
+    }));
+
+  it("reports the newest ledger its reads saw", async () => {
+    const w = world();
+    w.readLedger.set("get_holds", LATEST + 2);
+    const r = await verifyHold(fakeReader(w), paramsOf(w));
+    assert.equal(r.ok && r.hold.ledger, LATEST + 2);
   });
 });
 
-describe("verifyHold: step 1, account code", () => {
+describe("verifyHold: step 1, factory and account code", () => {
+  it("rejects an account the factory did not deploy (late guard)", () =>
+    refused((w) => w.vouched.clear(), "NOT_FACTORY_ACCOUNT"));
+  it("rejects a factory pinned to another policy", () =>
+    refused((w) => (w.factoryConfig.policy = contract()), "FACTORY_MISMATCH"));
+  it("rejects a factory pinned to another token", () =>
+    refused((w) => (w.factoryConfig.token = contract()), "FACTORY_MISMATCH"));
+  it("rejects a factory pinned to another wasm", () =>
+    refused((w) => (w.factoryConfig.wasm = "11".repeat(32)), "FACTORY_MISMATCH"));
   it("rejects an account that is not the kit wasm", () =>
     refused((w) => (w.wasm = "00".repeat(32)), "ACCOUNT_NOT_KIT"));
   it("rejects a contract with no wasm (a SAC)", () =>
     refused((w) => (w.wasm = null), "ACCOUNT_NOT_KIT"));
-  it("accepts another wasm only when the caller asks for it", async () => {
+  it("names a SAC as not a kit account even though its rule reads fail", async () => {
     const w = world();
-    w.wasm = "ab".repeat(32);
-    const r = await verifyHold(fakeReader(w), { ...paramsOf(w), accountWasmHash: "ab".repeat(32) });
-    assert.equal(r.ok, true);
+    const r = await verifyHold(fakeReader(w), { ...paramsOf(w), account: w.token });
+    assert.equal(outcome(r), "ACCOUNT_NOT_KIT");
   });
+  it("accepts another wasm only when the caller and the factory both name it", () =>
+    passes(
+      (w) => {
+        w.wasm = "ab".repeat(32);
+        w.factoryConfig.wasm = "ab".repeat(32);
+      },
+      { accountWasmHash: "ab".repeat(32) },
+    ));
 });
 
 describe("verifyHold: step 2, guard on rule 0", () => {
@@ -92,8 +128,54 @@ describe("verifyHold: step 2, guard on rule 0", () => {
     refused((w) => (w.guardedToken = null), "GUARD_TOKEN_MISMATCH"));
 });
 
-describe("verifyHold: step 3, the hold rule", () => {
-  it("reports a missing rule", () => refused(() => undefined, "RULE_NOT_FOUND", { ruleId: 7 }));
+describe("verifyHold: step 3, no other rules", () => {
+  it("rejects the reviewer's drain rule: CallContract(token), payer signer, no policy", () =>
+    refused((w) => {
+      w.rules.set(2, {
+        id: 2,
+        type: variant("CallContract", addr(w.token)),
+        signers: [delegated(gAddress())],
+        policies: [],
+        validUntil: null,
+      });
+    }, "UNEXPECTED_RULE"));
+  it("rejects a hold-shaped rule with no hold record", () =>
+    refused((w) => {
+      addHold(w, gAddress());
+      w.otherHolds.pop();
+    }, "UNEXPECTED_RULE"));
+  it("rejects the main rule when the policy has no record for it", () =>
+    refused((w) => (w.hold = null), "UNEXPECTED_RULE"));
+  it("rejects another hold's rule with an extra signer", () =>
+    refused((w) => {
+      rule(w, addHold(w, gAddress())).signers.push(delegated(gAddress()));
+    }, "UNEXPECTED_RULE"));
+  it("rejects another hold's rule with an extra policy", () =>
+    refused((w) => {
+      rule(w, addHold(w, gAddress())).policies.push(contract());
+    }, "UNEXPECTED_RULE"));
+  it("rejects another hold's rule that is not CallContract(token)", () =>
+    refused((w) => {
+      rule(w, addHold(w, gAddress())).type = variant("Default");
+    }, "UNEXPECTED_RULE"));
+  it("rejects records that claim rule 0", () =>
+    refused((w) => {
+      addHold(w, gAddress());
+      const other = w.otherHolds[0];
+      assert.ok(other);
+      other.ruleId = 0;
+    }, "HOLD_MISMATCH"));
+  it("reports a hold record whose rule is gone", () =>
+    refused((w) => {
+      const id = addHold(w, gAddress());
+      w.rules.delete(id);
+      w.rules.set(99, { ...rule(w, 1), id: 99 });
+    }, "RULE_NOT_FOUND"));
+});
+
+describe("verifyHold: step 4, the hold rule", () => {
+  it("reports a rule the policy has no hold on", () =>
+    refused(() => undefined, "HOLD_NOT_FOUND", { ruleId: 7 }));
   it("rejects a Default rule", () =>
     refused((w) => (rule(w, 1).type = variant("Default")), "RULE_WRONG_TYPE"));
   it("rejects CallContract on another contract", () =>
@@ -121,16 +203,17 @@ describe("verifyHold: step 3, the hold rule", () => {
     refused((w) => (rule(w, 1).policies = [contract()]), "RULE_POLICIES_MISMATCH"));
   it("rejects a rule without expiry", () =>
     refused((w) => (rule(w, 1).validUntil = null), "RULE_EXPIRY_MISMATCH"));
+  it("rejects the hold for the wrong merchant", () =>
+    refused(() => undefined, "RULE_SIGNERS_MISMATCH", { merchant: gAddress() }));
 });
 
-describe("verifyHold: step 4, the policy's record", () => {
-  it("rejects a rule with no hold record", () => refused((w) => (w.hold = null), "HOLD_NOT_FOUND"));
+describe("verifyHold: step 5, the policy's record", () => {
   it("rejects a record for another merchant", () =>
     refused((w) => (hold(w).merchant = gAddress()), "HOLD_MISMATCH"));
   it("rejects a record for another token", () =>
     refused((w) => (hold(w).token = contract()), "HOLD_MISMATCH"));
   it("rejects a record for another rule", () =>
-    refused((w) => (hold(w).ruleId = 2), "HOLD_MISMATCH"));
+    refused((w) => (hold(w).ruleId = 2), "HOLD_NOT_FOUND"));
   it("rejects a record whose expiry differs from the rule's", () =>
     refused((w) => (hold(w).validUntil = UNTIL + 1), "RULE_EXPIRY_MISMATCH"));
   it("rejects inconsistent amounts", () =>
@@ -139,14 +222,35 @@ describe("verifyHold: step 4, the policy's record", () => {
   it("rejects a fully captured hold", () =>
     refused((w) => (hold(w).captured = 200n), "HOLD_CAPTURED"));
   it("rejects an expired hold", () => refused((w) => (w.latest = UNTIL + 1), "HOLD_EXPIRED"));
+  it("rejects a hold on its last capturable ledger", () =>
+    refused((w) => (w.latest = UNTIL), "HOLD_EXPIRES_TOO_SOON"));
+  it("rejects a hold within the default margin of 120 ledgers", () =>
+    refused((w) => (w.latest = UNTIL - 120), "HOLD_EXPIRES_TOO_SOON"));
+  it("honours a larger margin", () =>
+    refused(() => undefined, "HOLD_EXPIRES_TOO_SOON", { minLedgersLeft: 500 }));
+});
+
+describe("verifyHold: step 6, consistent reads", () => {
+  it("rejects reads that lie too many ledgers apart", () =>
+    refused((w) => w.readLedger.set("get_holds", LATEST - 4), "INCONSISTENT_READS"));
+  it("accepts reads within the default spread of 3", () =>
+    passes((w) => w.readLedger.set("get_holds", LATEST - 3)));
+  it("honours a tighter spread", () =>
+    refused((w) => w.readLedger.set("config", LATEST - 1), "INCONSISTENT_READS", {
+      maxLedgerSpread: 0,
+    }));
 });
 
 describe("verifyHold: fail-closed", () => {
   for (const fn of [
     "latestLedger",
     "contractWasmHash",
+    "config",
+    "is_arrha_account",
+    "get_context_rules_count",
     "get_context_rule",
     "guarded_token",
+    "get_holds",
     "get_hold",
   ])
     it(`fails when ${fn} fails`, () =>
@@ -158,11 +262,29 @@ describe("verifyHold: fail-closed", () => {
         "READ_FAILED",
       ));
 
-  it("fails on a malformed return value", async () => {
+  it("does not take an unattributed #3000 as a missing rule", async () => {
     const w = world();
     const reader = fakeReader(w);
     const r = await verifyHold(
-      { ...reader, call: () => Promise.resolve(xdr.ScVal.scvU32(1).toXdr("base64")) },
+      {
+        ...reader,
+        call: (id, fn, args) =>
+          fn === "get_context_rule"
+            ? Promise.reject(new Error("HostError: Error(Contract, #3000)"))
+            : reader.call(id, fn, args),
+      },
+      paramsOf(w),
+    );
+    assert.equal(outcome(r), "READ_FAILED");
+  });
+
+  it("fails on a malformed return value", async () => {
+    const w = world();
+    const r = await verifyHold(
+      {
+        ...fakeReader(w),
+        call: () => Promise.resolve({ value: xdr.ScVal.scvU32(1).toXdr("base64"), ledger: LATEST }),
+      },
       paramsOf(w),
     );
     assert.equal(outcome(r), "READ_FAILED");
@@ -171,7 +293,7 @@ describe("verifyHold: fail-closed", () => {
   it("fails on a return value that is not XDR", async () => {
     const w = world();
     const r = await verifyHold(
-      { ...fakeReader(w), call: () => Promise.resolve("not base64!") },
+      { ...fakeReader(w), call: () => Promise.resolve({ value: "not base64!", ledger: LATEST }) },
       paramsOf(w),
     );
     assert.equal(outcome(r), "READ_FAILED");
@@ -186,9 +308,12 @@ describe("verifyHold: fail-closed", () => {
       { ruleId: -1 },
       { merchant: "G123" },
       { token: gAddress() },
+      { factory: gAddress() },
+      { minLedgersLeft: -1 },
+      { maxLedgerSpread: 1.5 },
     ]) {
       const r = await verifyHold(reader, { ...paramsOf(w), ...bad });
-      assert.equal(outcome(r), "INVALID_PARAMS");
+      assert.equal(outcome(r), "INVALID_PARAMS", JSON.stringify(bad));
     }
     assert.deepEqual(reader.calls, []);
   });

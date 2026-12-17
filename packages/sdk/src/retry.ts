@@ -4,16 +4,31 @@
  * another spend of the same account can be rejected with `InsufficientFunds` or
  * `BelowHeld` even though the funds are there. It succeeds in the next ledger.
  */
+import { xdr } from "@stellar/stellar-sdk";
 import { ArrhaSdkError, decodeArrhaError, type ArrhaErrorName } from "./errors.ts";
 import type { ChainReader } from "./reader.ts";
 
+/**
+ * One attempt is one transaction: `build` makes, signs and returns a fresh transaction
+ * envelope (base64) with exactly one `invokeHostFunction` operation; `submit` sends it.
+ * On retry `build` runs again, so the transaction gets a new sequence number and new
+ * auth signatures; the SDK refuses to resend the same envelope.
+ */
+export interface RetryAttempt<T> {
+  readonly build: () => Promise<string>;
+  readonly submit: (envelope: string) => Promise<T>;
+}
+
 /** Options of {@link withNextLedgerRetry}. */
 export interface RetryOptions {
+  /** The Arrha policy: only its own errors are retried (see `decodeArrhaError`). */
+  readonly policy: string;
   /** Arrha errors that trigger the retry. Default: `InsufficientFunds`, `BelowHeld`. */
   readonly retryOn?: readonly ArrhaErrorName[];
   /**
-   * Also retry an opaque `Error(Auth, InvalidAction)`. A payer spend rejected inside
-   * `__check_auth` reaches clients only in that form. Default false.
+   * Also retry an opaque `Error(Auth, InvalidAction)` that carries no attributable
+   * error. A payer spend rejected inside `__check_auth` may reach clients only in that
+   * form. Default false.
    */
   readonly retryOpaqueAuth?: boolean;
   /** How long to wait for the next ledger, in ms. Default 30 000. */
@@ -26,29 +41,56 @@ export interface RetryOptions {
 
 const DEFAULT_RETRY_ON: readonly ArrhaErrorName[] = ["InsufficientFunds", "BelowHeld"];
 
+/** Throws unless `envelope` is one transaction with exactly one contract invocation. */
+function assertOneInvocation(envelope: string): void {
+  let env: xdr.TransactionEnvelope;
+  try {
+    env = xdr.TransactionEnvelope.fromXdr(envelope, "base64");
+  } catch {
+    throw new ArrhaSdkError("INVALID_XDR", "build() must return a base64 TransactionEnvelope");
+  }
+  const ops =
+    env.type === "envelopeTypeTx"
+      ? env.v1.tx.operations
+      : env.type === "envelopeTypeTxFeeBump"
+        ? env.feeBump.tx.innerTx.v1.tx.operations
+        : [];
+  if (ops.length !== 1 || ops[0]?.body.type !== "invokeHostFunction")
+    throw new ArrhaSdkError(
+      "NOT_ONE_INVOCATION",
+      "an attempt must be one transaction with one invokeHostFunction",
+    );
+}
+
 /**
- * Run `attempt`; if it fails with a same-ledger rejection, wait until the chain is past
- * the ledger that was current before the attempt and run it exactly once more. Any
- * other failure, and a second failure, is rethrown unchanged.
+ * Build, sign and submit one transaction; if it fails with a same-ledger rejection
+ * raised by the Arrha policy, wait until the chain is past the ledger that was current
+ * before the attempt, then build, sign and submit it once more. Any other failure, and
+ * a second failure, is rethrown unchanged. An error raised by any other contract (the
+ * token's `#10`, say) is never retried.
  *
  * @example
  * ```ts
- * await submit(buildSpend({ account, token, to, amount }));
- * const hash = await withNextLedgerRetry(reader, () => submit(buildHoldRule(hold)));
+ * const hash = await withNextLedgerRetry(reader, {
+ *   build: () => signHoldTx(buildHoldRule(hold)),   // fresh sequence + signatures
+ *   submit: (env) => sendAndPoll(env),
+ * }, { policy: TESTNET_POLICY_ID });
  * ```
  */
 export async function withNextLedgerRetry<T>(
   reader: ChainReader,
-  attempt: () => Promise<T>,
-  opts: RetryOptions = {},
+  attempt: RetryAttempt<T>,
+  opts: RetryOptions,
 ): Promise<T> {
   const retryOn = opts.retryOn ?? DEFAULT_RETRY_ON;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const before = await reader.latestLedger();
+  const first = await attempt.build();
+  assertOneInvocation(first);
   try {
-    return await attempt();
+    return await attempt.submit(first);
   } catch (e) {
-    const d = decodeArrhaError(e);
+    const d = decodeArrhaError(e, { policy: opts.policy });
     const retry =
       (d.kind === "arrha" && retryOn.includes(d.name)) ||
       (d.kind === "auth-rejected" && opts.retryOpaqueAuth === true);
@@ -60,5 +102,9 @@ export async function withNextLedgerRetry<T>(
       throw new ArrhaSdkError("RETRY_TIMEOUT", "the next ledger did not close in time");
     await sleep(opts.pollMs ?? 1_000);
   }
-  return attempt();
+  const second = await attempt.build();
+  assertOneInvocation(second);
+  if (second === first)
+    throw new ArrhaSdkError("RETRY_NOT_REBUILT", "build() returned the same transaction again");
+  return attempt.submit(second);
 }

@@ -10,6 +10,18 @@ export const KIT_ACCOUNT_WASM_HASH =
 /** The `arrha-policy` contract on testnet (`docs/testnet.md`). Testnet only. */
 export const TESTNET_POLICY_ID = "CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY";
 
+/** Circle's testnet USDC, as a Stellar Asset Contract. Testnet only. */
+export const TESTNET_USDC_ID = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+
+/**
+ * The `arrha-factory` on testnet, pinned to {@link KIT_ACCOUNT_WASM_HASH},
+ * {@link TESTNET_POLICY_ID} and {@link TESTNET_USDC_ID} (`docs/testnet.md`). Testnet only.
+ */
+export const TESTNET_FACTORY_ID = "CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B";
+
+/** Wasm hash of `arrha-factory` as uploaded to testnet, for deploying more factories. */
+export const FACTORY_WASM_HASH = "1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8";
+
 /** Ledgers in one day at the 5-second close time the contract assumes. */
 export const DAY_IN_LEDGERS = 17_280;
 
