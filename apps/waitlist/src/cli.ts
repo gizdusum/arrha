@@ -29,9 +29,11 @@ export function run(args: string[], dbPath: string, out: (s: string) => void): n
     case "delete": {
       const email = rest[0];
       if (!email || rest.length !== 1) throw new UsageError("usage: delete <email>");
-      const store = new WaitlistStore(dbPath);
+      const store = new WaitlistStore(dbPath, { mustExist: true });
       try {
-        out(store.remove(email) ? "deleted\n" : "not on the list\n");
+        const r = store.remove(email);
+        out(r.removed ? "deleted\n" : "not on the list\n");
+        if (!r.flushed) out("warning: the write-ahead log is still in use; run delete again\n");
       } finally {
         store.close();
       }

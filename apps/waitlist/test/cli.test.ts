@@ -3,8 +3,9 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { existsSync } from "node:fs";
 import { UsageError, run } from "../src/cli.ts";
-import { WaitlistStore, toCsv } from "../src/store.ts";
+import { MissingDatabase, WaitlistStore, toCsv } from "../src/store.ts";
 
 function seeded() {
   const dir = mkdtempSync(join(tmpdir(), "arrha-waitlist-cli-"));
@@ -50,6 +51,39 @@ test("delete removes one address, in any case or spacing", () => {
     assert.equal(c.run("delete", "a@example.com"), "not on the list\n");
     assert.equal(c.run("count"), "1\n");
     assert.doesNotMatch(c.run("export"), /a@example\.com/);
+  } finally {
+    c.done();
+  }
+});
+
+test("a mistyped database path fails loudly and creates nothing", () => {
+  const c = seeded();
+  try {
+    const wrong = join(c.dir, "typo.db");
+    for (const args of [["delete", "a@example.com"], ["export"], ["count"]]) {
+      assert.throws(() => run(args, wrong, () => undefined), MissingDatabase);
+    }
+    assert.equal(existsSync(wrong), false);
+  } finally {
+    c.done();
+  }
+});
+
+test("a deleted address leaves no trace in the database file or its log", () => {
+  const c = seeded();
+  try {
+    // The service keeps its own connection open, as on the server.
+    const service = new WaitlistStore(c.db);
+    service.add("forget-me@example.com", "v1", new Date("2026-12-18T11:00:00Z"));
+    const files = () =>
+      [c.db, `${c.db}-wal`]
+        .filter((f) => existsSync(f))
+        .map((f) => readFileSync(f).toString("latin1"))
+        .join("");
+    assert.match(files(), /forget-me@example\.com/);
+    assert.equal(c.run("delete", "forget-me@example.com"), "deleted\n");
+    assert.doesNotMatch(files(), /forget-me/);
+    service.close();
   } finally {
     c.done();
   }

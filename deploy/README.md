@@ -68,11 +68,38 @@ arrha.app HTTPS `server {}` block. Then:
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-If the site sends a Content-Security-Policy, keep `script-src 'none'` and add `form-action 'self'`
-(the form posts to `/api/waitlist`; `form-action` does not fall back to `default-src`).
+The snippet sets no headers itself (an `add_header` in a location would stop the server-level
+ones from applying there). The site needs this Content-Security-Policy at server level. Compared
+with today's header, only `form-action` changes, from `'none'` to `'self'`, because the form posts
+to `/api/waitlist` (`form-action` does not fall back to `default-src`):
 
-The privacy notice says access logs are kept for at most 14 days. Check the arrha.app access log's
-rotation (`/etc/logrotate.d/nginx`, or a per-site `access_log`) matches, or change the notice.
+```nginx
+add_header Content-Security-Policy "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" always;
+```
+
+`style-src 'unsafe-inline'` is for the pages' inline `<style>`, `img-src 'self'` for the favicon.
+
+Logs and the privacy notice: no request to `/api/waitlist` is logged. The snippet turns the access
+log off there and in its named error locations, and sends their error log to
+`/var/log/nginx/arrha-waitlist.error.log` at `crit`, a level that per-request messages with a
+client IP never reach (the file normally stays empty). The notice says the logs of page visits
+are kept for at most 14 days: check the arrha.app access log rotation
+(`/etc/logrotate.d/nginx`, or a per-site `access_log`) matches, or change the notice. Rotate the
+Arrha error log the same way, for example in `/etc/logrotate.d/arrha-waitlist`:
+
+```
+/var/log/nginx/arrha-waitlist.error.log {
+    daily
+    rotate 14
+    missingok
+    notifempty
+    compress
+    sharedscripts
+    postrotate
+        [ -s /run/nginx.pid ] && kill -USR1 "$(cat /run/nginx.pid)"
+    endscript
+}
+```
 
 ## 4. Static site
 
@@ -101,11 +128,16 @@ From a repository checkout the same commands are `pnpm --silent --filter @arrha/
 never overwrites one. The CSV holds personal data: keep it off shared drives and delete it after
 use.
 
-## Backups and removal
+## Deletion, copies and removal
 
-The database is one file; back it up with `sudo -u arrha sqlite3 /srv/arrha/waitlist/waitlist.db
-".backup /srv/arrha/waitlist/backup.db"` (or stop the service and copy it). Retention: delete the
-whole list 12 months after the launch notice (the privacy notice promises this):
+`delete` overwrites the row (`secure_delete`) and empties the write-ahead log, so the address is
+gone from the database files. It is not gone from copies: no backups are made, on purpose. Any
+copy (an exported CSV, a copy of the database file) holds every address it had when it was made,
+deletions after that included, so delete each copy as soon as it has served its purpose. Losing
+the database file loses the list.
+
+Retention: delete the whole list 12 months after the launch notice (the privacy notice promises
+this):
 
 ```bash
 sudo systemctl disable --now arrha-waitlist && sudo rm -rf /srv/arrha/waitlist

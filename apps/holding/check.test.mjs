@@ -87,7 +87,8 @@ test("every redirect target of the service has a message on the page", async () 
 test("the privacy notice says what is kept, why, where, how long and how to delete it", () => {
   const t = textOf(privacy);
   assert.ok(!privacy.includes("{{"), "no unfilled setting");
-  assert.equal(privacy.split(`mailto:${CONTACT}`).length - 1, 2);
+  assert.equal(privacy.split(`mailto:${CONTACT}`).length - 1, 3);
+  assert.doesNotMatch(t, /unsubscribe/i);
   for (const must of [
     /your email address, the time you signed up, and which version of this notice you agreed to\. Nothing else/,
     /one notice when the Arrha testnet demo or product launches/,
