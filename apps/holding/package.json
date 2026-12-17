@@ -2,10 +2,11 @@
   "name": "@arrha/holding",
   "version": "0.0.0",
   "private": true,
-  "description": "Static holding page for arrha.app until the testnet demo is published",
+  "description": "Static holding page for arrha.app, with the early-access form and privacy notice",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
+    "build:site": "node build.mjs",
     "test": "node --test check.test.mjs"
   }
 }

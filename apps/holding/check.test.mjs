@@ -1,54 +1,108 @@
-// Checks for the static holding page: size budget, nothing loaded from elsewhere, the meta tags a
-// phone and a link preview need, and the project's wording rules.
+// Checks for the built holding site: size budget, nothing loaded from elsewhere, the meta tags a
+// phone and a link preview need, the script-free waitlist form, the privacy notice, and the
+// project's wording rules.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { build } from "./build.mjs";
 
-const dir = dirname(fileURLToPath(import.meta.url));
-const SHIPPED = ["index.html", "favicon.svg"];
-const html = readFileSync(join(dir, "index.html"), "utf8");
-const text = html
-  .replace(/<style[\s\S]*?<\/style>/g, "")
-  .replace(/<[^>]+>/g, " ")
-  .replace(/\s+/g, " ");
+const CONTACT = "privacy-test@example.org";
+const tmp = mkdtempSync(join(tmpdir(), "arrha-holding-"));
+const dist = build(CONTACT, join(tmp, "dist"));
+after(() => rmSync(tmp, { recursive: true, force: true }));
 
-test("everything shipped fits in 30 KB", () => {
-  const total = SHIPPED.reduce((sum, f) => sum + statSync(join(dir, f)).size, 0);
+const SHIPPED = ["favicon.svg", "index.html", "privacy/index.html"];
+const read = (f) => readFileSync(join(dist, f), "utf8");
+const index = read("index.html");
+const privacy = read("privacy/index.html");
+const textOf = (html) =>
+  html
+    .replace(/<style[\s\S]*?<\/style>/g, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ");
+
+test("the build refuses to run without a real contact address", () => {
+  for (const bad of [undefined, "", "{{PRIVACY_CONTACT}}", "not an email"]) {
+    assert.throws(() => build(bad, join(tmp, "nope")), /ARRHA_PRIVACY_CONTACT/);
+  }
+});
+
+test("exactly the expected files are built, in under 30 KB", () => {
+  const files = readdirSync(dist, { recursive: true })
+    .filter((f) => statSync(join(dist, f)).isFile())
+    .sort();
+  assert.deepEqual(files, SHIPPED);
+  const total = files.reduce((sum, f) => sum + statSync(join(dist, f)).size, 0);
   assert.ok(total < 30 * 1024, `${total} bytes`);
 });
 
-test("only the files listed here are shipped", () => {
-  const extra = readdirSync(dir).filter(
-    (f) => !SHIPPED.includes(f) && !["package.json", "check.test.mjs", "README.md"].includes(f),
-  );
-  assert.deepEqual(extra, []);
-});
-
-test("nothing is loaded from another host: no scripts, fonts, trackers or forms", () => {
-  assert.doesNotMatch(html, /<script/i);
-  assert.doesNotMatch(html, /<form|<input|<iframe|<img/i);
-  assert.doesNotMatch(html, /@import|url\(/i);
-  assert.doesNotMatch(html, /(src|href)=["']?(https?:)?\/\//i);
+test("no script, font, tracker or other host anywhere", () => {
+  for (const html of [index, privacy]) {
+    assert.doesNotMatch(html, /<script|<iframe|<img|@import|url\(/i);
+    assert.doesNotMatch(html, /(src|href|action)=["']?(https?:)?\/\//i);
+  }
 });
 
 test("phone, accessibility and preview basics are present", () => {
-  assert.match(html, /<html lang="en">/);
-  assert.match(html, /name="viewport" content="[^"]*viewport-fit=cover/);
-  assert.match(html, /env\(safe-area-inset-bottom\)/);
-  assert.match(html, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(html, /<title>[^<]+<\/title>/);
-  for (const name of ['name="description"', 'property="og:title"', 'property="og:description"']) {
-    assert.ok(html.includes(name), name);
+  for (const html of [index, privacy]) {
+    assert.match(html, /<html lang="en">/);
+    assert.match(html, /name="viewport" content="[^"]*viewport-fit=cover/);
+    assert.match(html, /env\(safe-area-inset-bottom\)/);
+    assert.match(html, /<title>[^<]+<\/title>/);
+    assert.match(html, /name="description"/);
   }
-  assert.match(html, /rel="icon" href="favicon.svg"/);
+  assert.match(index, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(index, /property="og:title"/);
+  assert.match(index, /rel="icon" href="favicon.svg"/);
+});
+
+test("the form posts to the waitlist service without a script", () => {
+  assert.match(index, /<form method="post" action="\/api\/waitlist">/);
+  assert.match(index, /<input[^>]*name="email"[^>]*type="email"[^>]*required/);
+  assert.match(index, /maxlength="254"/);
+  assert.match(index, /<input type="checkbox" name="consent" value="yes" required/);
+  assert.match(textOf(index), /I agree to the privacy notice/);
+  assert.match(index, /href="\/privacy\/">privacy notice<\/a>/);
+  // The honeypot is off screen, out of the tab order and hidden from screen readers.
+  assert.match(index, /class="hp" aria-hidden="true"[\s\S]*?name="website" tabindex="-1"/);
+});
+
+test("every redirect target of the service has a message on the page", async () => {
+  // Kept in step with apps/waitlist: JOINED and errorLocation(code).
+  assert.match(index, /id="joined"[^>]*>You’re on the list\./);
+  for (const code of ["email", "consent", "rate", "invalid", "server"]) {
+    assert.match(index, new RegExp(`id="error-${code}" class="note err" role="alert"`), code);
+  }
+  assert.match(index, /\.note:target \{\s*display: block;/);
+  assert.match(index, /#joined:target ~ form \{\s*display: none;/);
+});
+
+test("the privacy notice says what is kept, why, where, how long and how to delete it", () => {
+  const t = textOf(privacy);
+  assert.ok(!privacy.includes("{{"), "no unfilled setting");
+  assert.equal(privacy.split(`mailto:${CONTACT}`).length - 1, 2);
+  for (const must of [
+    /your email address, the time you signed up, and which version of this notice you agreed to\. Nothing else/,
+    /one notice when the Arrha testnet demo or product launches/,
+    /never sell, rent or share/,
+    /no cookies, trackers or analytics/,
+    /our own server/,
+    /launch notice, plus 12 months/,
+    /KVKK/,
+    /GDPR/,
+    /Istanbul, Türkiye/,
+  ]) {
+    assert.match(t, must);
+  }
 });
 
 test("the copy follows the project's wording rules", () => {
-  assert.match(text, /Testnet demo coming soon/);
-  assert.match(text, /© 2026 Arrha · Built on Stellar/);
-  assert.doesNotMatch(html, /\b(earn|earns|earning|yield|yields|interest)\b/i);
-  // No partner or endorsement claims, and no Stellar logo.
-  assert.doesNotMatch(html, /SDF|Stellar Development Foundation|powered by|partner|official/i);
+  for (const html of [index, privacy]) {
+    assert.match(textOf(html), /© 2026 Arrha · Built on Stellar/);
+    assert.doesNotMatch(html, /\b(earn|earns|earning|yield|yields|interest)\b/i);
+    assert.doesNotMatch(html, /SDF|Stellar Development Foundation|powered by|partner|official/i);
+  }
+  assert.match(textOf(index), /Testnet demo coming soon/);
 });

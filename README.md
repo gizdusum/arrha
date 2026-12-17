@@ -27,7 +27,9 @@ This is one run on testnet with a virtual passkey, not a product: see Limitation
 contracts/      Soroban contracts (arrha-hold, arrha-guard; fallback arrha-escrow)
 packages/sdk/   TypeScript merchant SDK: verifyHold, call builders, auth, errors
 apps/web/       Next.js app: merchant console + guest wallet (not scaffolded yet)
-apps/holding/   Static holding page for arrha.app until the demo is published
+apps/holding/   Static holding page for arrha.app: early-access form and privacy notice, no JS
+apps/waitlist/  Early-access waitlist service (Node 24, SQLite) behind nginx on arrha.app
+deploy/         systemd unit, nginx snippet and steps for the waitlist on the server
 docs/           Design hand-off, spike results, threat model, limitations
 docs/scf/       Stellar Community Fund 2027 preparation
 ```
@@ -58,6 +60,8 @@ NEXT_PUBLIC_USDC_SAC_ID=CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
 ```
 
 (or copy `apps/web/.env.example` to `apps/web/.env.local` and fill in the smart-account values its comments give). The whole flow on testnet, with a virtual passkey: `pnpm --filter @arrha/web test:e2e:testnet`. See Limitations for what is still mocked or weak.
+
+The arrha.app holding page and its early-access waitlist: `ARRHA_PRIVACY_CONTACT=<address> pnpm --filter @arrha/holding build:site` builds the static site into `apps/holding/dist/`; `ARRHA_WAITLIST_DB=./waitlist.db ARRHA_WAITLIST_PORT=8790 pnpm --filter @arrha/waitlist start` runs the service on `127.0.0.1`. Server setup is in `deploy/README.md`.
 
 ## Quality
 

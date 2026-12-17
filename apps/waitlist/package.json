@@ -1,0 +1,27 @@
+{
+  "name": "@arrha/waitlist",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Early-access waitlist for arrha.app: stores an email and its consent, nothing else",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --experimental-strip-types --no-warnings src/main.ts",
+    "export": "node --experimental-strip-types --no-warnings src/cli.ts export",
+    "delete": "node --experimental-strip-types --no-warnings src/cli.ts delete",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --experimental-strip-types --no-warnings --test 'test/**/*.test.ts'"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22",
+    "typescript": "^5.9.3"
+  }
+}

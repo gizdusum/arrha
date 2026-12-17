@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Arrha · Card-style holds for stablecoin payments</title>
+    <meta
+      name="description"
+      content="Arrha brings card-style holds to stablecoin payments: authorize, capture, release. Testnet demo coming soon. Built on Stellar."
+    />
+    <meta name="theme-color" content="#05070c" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Arrha" />
+    <meta property="og:title" content="Arrha" />
+    <meta
+      property="og:description"
+      content="Card-style holds for stablecoin payments: authorize, capture, release. Testnet demo coming soon."
+    />
+    <meta name="twitter:card" content="summary" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <style>
+      :root {
+        --bg: #05070c;
+        --text: #f5f7fb;
+        --muted: #9aa3b5;
+        --faint: #8089a0;
+        --blue-1: #8ec5ff;
+        --blue-2: #3b82f6;
+        --blue-3: #2563eb;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        grid-template-rows: 1fr auto;
+        overflow-x: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+          env(safe-area-inset-left);
+      }
+      /* A soft blue glow behind the wordmark. */
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(
+          ellipse 60% 45% at 50% 46%,
+          rgba(59, 130, 246, 0.16),
+          rgba(59, 130, 246, 0.05) 45%,
+          transparent 72%
+        );
+        animation: breathe 9s ease-in-out infinite;
+      }
+      @keyframes breathe {
+        50% {
+          opacity: 0.7;
+        }
+      }
+      main {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(0.75rem, min(2.4vw, 3vh), 1.4rem);
+        padding: 1.5rem;
+        text-align: center;
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(3.5rem, min(17vw, 24vh), 10rem);
+        font-weight: 800;
+        line-height: 0.95;
+        letter-spacing: -0.025em;
+      }
+      h1 .accent {
+        background: linear-gradient(
+          120deg,
+          var(--blue-1) 0%,
+          var(--blue-2) 55%,
+          var(--blue-3) 100%
+        );
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .tagline {
+        margin: 0;
+        max-width: 30ch;
+        font-size: clamp(1.05rem, 2.6vw, 1.35rem);
+        line-height: 1.45;
+        color: var(--muted);
+      }
+      .status {
+        margin: 0.4rem 0 0;
+        padding: 0.4rem 0.85rem;
+        border: 1px solid rgba(142, 197, 255, 0.18);
+        border-radius: 999px;
+        font-size: 0.8rem;
+        letter-spacing: 0.04em;
+        color: var(--blue-1);
+        background: rgba(59, 130, 246, 0.06);
+      }
+      /* Early-access form: one line, an arrow, and the consent box. */
+      .signup {
+        width: min(100%, 26rem);
+        margin-top: 0.6rem;
+      }
+      .row {
+        display: flex;
+        padding: 0.3rem;
+        border: 1px solid rgba(142, 197, 255, 0.2);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.03);
+      }
+      .row:focus-within {
+        border-color: rgba(142, 197, 255, 0.55);
+      }
+      .row input {
+        flex: 1;
+        min-width: 0;
+        padding: 0.55rem 0.9rem;
+        border: 0;
+        background: transparent;
+        color: var(--text);
+        font: inherit;
+        font-size: 1rem;
+        outline: none;
+      }
+      .row input::placeholder {
+        color: var(--faint);
+      }
+      .row button {
+        flex: none;
+        width: 2.6rem;
+        height: 2.6rem;
+        border: 0;
+        border-radius: 50%;
+        background: linear-gradient(135deg, var(--blue-1), var(--blue-3));
+        color: #04101f;
+        font: inherit;
+        font-size: 1.25rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .row button:focus-visible,
+      .consent input:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--blue-1);
+        outline-offset: 3px;
+      }
+      .consent {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: 0.8rem;
+        font-size: 0.85rem;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .consent input {
+        width: 1rem;
+        height: 1rem;
+        margin: 0;
+        accent-color: var(--blue-2);
+      }
+      a {
+        color: var(--blue-1);
+        text-underline-offset: 2px;
+      }
+      /* Bots fill every field; people never see this one. */
+      .hp {
+        position: absolute;
+        left: -10000px;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      /* The service redirects to /?joined=1#joined or /?error=<code>#error-<code>; no script. */
+      .note {
+        display: none;
+        margin: 0 0 0.9rem;
+        font-size: 0.95rem;
+        line-height: 1.4;
+        outline: none;
+      }
+      .note:target {
+        display: block;
+      }
+      .note.ok {
+        color: var(--blue-1);
+        font-size: 1.1rem;
+        font-weight: 600;
+      }
+      .note.err {
+        color: #ffb4b4;
+      }
+      #joined:target ~ form {
+        display: none;
+      }
+      footer {
+        position: relative;
+        padding: 1rem 1.5rem 1.25rem;
+        text-align: center;
+        font-size: 0.75rem;
+        color: var(--faint);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        body::before {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Ar<span class="accent">rha</span></h1>
+      <p class="tagline">
+        Card-style holds for stablecoin payments.<br />Authorize, capture, release.
+      </p>
+      <p class="status">Testnet demo coming soon</p>
+      <div class="signup">
+        <p id="joined" class="note ok" role="status" tabindex="-1">You’re on the list.</p>
+        <p id="error-email" class="note err" role="alert" tabindex="-1">
+          That email address doesn’t look right. Please check it and try again.
+        </p>
+        <p id="error-consent" class="note err" role="alert" tabindex="-1">
+          Please tick the box to agree to the privacy notice.
+        </p>
+        <p id="error-rate" class="note err" role="alert" tabindex="-1">
+          Too many tries. Please wait a few minutes and try again.
+        </p>
+        <p id="error-invalid" class="note err" role="alert" tabindex="-1">
+          That didn’t come through. Please try again.
+        </p>
+        <p id="error-server" class="note err" role="alert" tabindex="-1">
+          Something went wrong on our side. Please try again later.
+        </p>
+        <form method="post" action="/api/waitlist">
+          <div class="row">
+            <label class="sr-only" for="email">Email address</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              maxlength="254"
+              autocomplete="email"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="Email for early access"
+            />
+            <button type="submit" aria-label="Join the early-access list">
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+          <label class="consent">
+            <input type="checkbox" name="consent" value="yes" required />
+            <span>I agree to the <a href="/privacy/">privacy notice</a></span>
+          </label>
+          <div class="hp" aria-hidden="true">
+            <label
+              >Leave this field empty <input name="website" tabindex="-1" autocomplete="off"
+            /></label>
+          </div>
+        </form>
+      </div>
+    </main>
+    <footer>© 2026 Arrha · Built on Stellar · <a href="/privacy/">Privacy</a></footer>
+  </body>
+</html>
