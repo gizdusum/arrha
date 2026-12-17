@@ -8,6 +8,10 @@
 // ARRHA_POLICY_ID to use another one, or ARRHA_POLICY_ID=deploy to upload and deploy
 // contracts/target/wasm32v1-none/release/arrha_policy.wasm first.
 //
+// The payer's wallet is made the way real Arrha wallets are: by an arrha-factory. A
+// factory's token is fixed at construction, so each run deploys a factory for its ARRT
+// from the uploaded factory wasm (docs/testnet.md).
+//
 // Run: pnpm --filter @arrha/testnet-e2e start
 import {
   Address,
@@ -32,6 +36,7 @@ const RPC_URL = process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.
 const PASSPHRASE = Networks.TESTNET;
 const KIT_ACCOUNT_WASM_HASH = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
 const DEPLOYED_POLICY = "CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY";
+const FACTORY_WASM_HASH = "1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8";
 const POLICY_WASM = fileURLToPath(
   new URL("../../contracts/target/wasm32v1-none/release/arrha_policy.wasm", import.meta.url),
 );
@@ -351,23 +356,44 @@ if (policy === "deploy") {
   log.push({ step: "deploy policy", hash: d.hash, result: policy });
 }
 
-// Payer's smart account: kit wasm, signer = payer, guard on the default rule
-const guardParams = xdr.ScVal.scvVec([sym("Guard"), map([[sym("token"), addr(token)]])]);
-const accountDeploy = await submit(
+// A factory for this run's token, pinned to the kit wasm and the policy
+const factoryDeploy = await submit(
   ops,
   Operation.createCustomContract({
     address: Address.fromString(ops.publicKey()),
-    wasmHash: Buffer.from(KIT_ACCOUNT_WASM_HASH, "hex"),
+    wasmHash: Buffer.from(FACTORY_WASM_HASH, "hex"),
     constructorArgs: [
-      xdr.ScVal.scvVec([delegated(payer.publicKey())]),
-      map([[addr(policy), guardParams]]),
+      xdr.ScVal.scvBytes(Buffer.from(KIT_ACCOUNT_WASM_HASH, "hex")),
+      addr(policy),
+      addr(token),
     ],
   }),
+  "deploy factory",
+);
+const factory = Address.fromScVal(retOf(factoryDeploy)).toString();
+log.push({ step: "deploy arrha-factory for ARRT", hash: factoryDeploy.hash, result: factory });
+
+// Payer's smart account, made by the factory: signer = payer, guard from the constructor
+const accountDeploy = await submit(
+  ops,
+  invokeOp(factory, "deploy", [
+    xdr.ScVal.scvBytes(Keypair.random().rawPublicKey()),
+    xdr.ScVal.scvVec([delegated(payer.publicKey())]),
+  ]),
   "deploy account",
 );
 const account = Address.fromScVal(retOf(accountDeploy)).toString();
-log.push({ step: "deploy smart account with guard", hash: accountDeploy.hash, result: account });
-console.log({ token, policy, account });
+log.push({
+  step: "factory.deploy smart account with guard",
+  hash: accountDeploy.hash,
+  result: account,
+});
+expectEq(
+  "factory vouches for the account",
+  await readCall(ops, factory, "is_arrha_account", [addr(account)]),
+  true,
+);
+console.log({ token, policy, factory, account });
 
 const U = 10_000_000n; // 7 decimals
 async function readI128(contract: string, fn: string, args: xdr.ScVal[]): Promise<bigint> {
@@ -671,7 +697,7 @@ expectEq("account balance at end", await balance(), 0n);
 
 console.log("\nRESULTS");
 console.log(
-  JSON.stringify({ token, policy, account, merchant: merchant.publicKey(), log }, null, 2),
+  JSON.stringify({ token, policy, factory, account, merchant: merchant.publicKey(), log }, null, 2),
 );
 if (failures > 0) {
   console.error(`${failures} step(s) did not behave as expected`);

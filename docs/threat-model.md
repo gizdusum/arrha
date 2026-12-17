@@ -60,14 +60,20 @@ Tests live in `contracts/arrha-policy/src/test/`: `unit.rs` (policy called direc
 
 ## What a merchant must check before trusting a hold
 
-`install` cannot read the account's rules (that would be contract re-entry), so it trusts the rule the account passes in. Any contract whose `__check_auth` approves its own calls can call `install` and create a hold record, a `hold_created` event and a `held_total` here without any real hold behind them. **`get_hold`, `held_total` and the events are not proof of a hold on their own.** Requiring the guard on rule 0 (M13) closes part of this; the rest is the merchant's check, implemented by `verifyHold` in `packages/sdk` (unit tests `packages/sdk/test/verify.test.ts`, one per refusal reason; opt-in testnet test `packages/sdk/test/testnet.e2e.ts`):
+`install` cannot read the account's rules (that would be contract re-entry), so it trusts the rule the account passes in. Any contract whose `__check_auth` approves its own calls can call `install` and create a hold record, a `hold_created` event and a `held_total` here without any real hold behind them. **`get_hold`, `held_total` and the events are not proof of a hold on their own.**
 
-1. The account's contract instance runs the Smart Account Kit 0.11.1 account wasm (`c514d35e…b9e1`).
-2. `get_context_rule(0)` is `Default`, carries the Arrha policy (this deployment's contract id), and `ArrhaPolicy.guarded_token(account)` is the held token.
-3. `get_context_rule(rule_id)` of the hold is `CallContract(token)`, its only signer is `Delegated(merchant)`, its only policy is the Arrha policy, and its `valid_until` equals the hold's `valid_until`.
-4. `ArrhaPolicy.get_hold(account, rule_id)` is `Active` with the expected token, merchant and amount.
+The guard has the same blind spot. **Late guard (found in independent review, 17 Dec):** a kit account created without the guard can add an unguarded `CallContract(token)` rule signed by the payer, then add the guard to rule 0. `install` accepts it (rule 0, `Default`), holds open normally, and the payer drains the held funds through the older rule; the merchant's capture then fails in the token (`Error(Contract, #10)`). An allowance granted before the guard has the same effect. Contract-level reproduction: `arrha-policy` test `factory::late_guard_account_drains_a_valid_hold_and_is_not_vouched_for`; on testnet: `packages/sdk/test/testnet.e2e.ts`, "refuses the reviewer's late-guard account". The guard cannot refuse to be added after construction: telling construction from a later `add_policy` would need the account's rule list or history, and reading the account from `install` is re-entry.
 
-With all four, the account's own code enforces the guard and the hold, and the policy's records match the rules. The check reads chain state only; it needs no trust in the payer's client.
+So Arrha wallets come from `arrha-factory`, which deploys the kit account wasm with the guard as its only constructor policy and records every wallet it deployed. A wallet the factory recorded has had the guard since its first instruction, so it cannot hold an older rule or allowance. The merchant's check is implemented by `verifyHold` in `packages/sdk` (unit tests `packages/sdk/test/verify.test.ts`, one per refusal reason; opt-in testnet test `packages/sdk/test/testnet.e2e.ts`):
+
+1. The factory's `config()` names the kit account wasm (`c514d35e…b9e1`), this policy and the held token; `factory.is_arrha_account(account)` is true; and the account's instance runs that wasm.
+2. `get_context_rule(0)` is `Default`, carries the Arrha policy, and `ArrhaPolicy.guarded_token(account)` is the held token.
+3. The account has no other rules: `get_context_rules_count()` equals 1 plus the number of `ArrhaPolicy.get_holds(account)` records, and every record's rule is `CallContract(token)` with only `Delegated(its merchant)` and only the Arrha policy (closed holds included). This is defence in depth: a factory wallet adds rules only through the guard, which accepts only such rules.
+4. `get_context_rule(rule_id)` of the hold is `CallContract(token)`, its only signer is `Delegated(merchant)`, its only policy is the Arrha policy, and its `valid_until` equals the hold's `valid_until`.
+5. `ArrhaPolicy.get_hold(account, rule_id)` is active with the expected token and merchant, and has more than `minLedgersLeft` ledgers left (default 120, about 10 minutes), so a capture has time to land.
+6. Every read reports a latest ledger within `maxLedgerSpread` (default 3) of the others; the result carries the newest.
+
+With all six, the account's own code enforces the guard and the hold, and the policy's records match the rules. The check reads chain state only; it needs no trust in the payer's client, but it does trust the RPC it reads through: a merchant must use an RPC it trusts (its own node or a provider it contracts with).
 
 ## Not closed (see `docs/LIMITATIONS.md`)
 
@@ -75,6 +81,6 @@ With all four, the account's own code enforces the guard and the hold, and the p
 - Same-ledger spends are counted conservatively (M6): a payer spend or new hold can be rejected with `BelowHeld` / `InsufficientFunds` when another transaction of the same account in the same ledger already used the funds, even if that transaction later failed. Retrying in the next ledger works (test `spend_then_hold_in_two_transactions_of_one_ledger_is_rejected`, with its control).
 
 - Token issuer clawback or freeze.
-- Accounts where the guard was added after creation (pre-existing allowances or rules). The policy refuses a guard on any rule but 0, and the merchant check above confirms the kit wasm and rule 0; allowances granted before the guard existed cannot exist on a wallet whose constructor installed the guard.
+- Accounts where the guard was added after creation (pre-existing allowances or rules): the policy accepts such a guard. Merchants are protected only by checking `factory.is_arrha_account` (`verifyHold` does); allowances or rules from before the guard cannot exist on a factory wallet.
 - Fee sponsor (fail-closed signing, fee ceiling, rate limit) is not part of this contract and not built yet.
 - No external audit.
