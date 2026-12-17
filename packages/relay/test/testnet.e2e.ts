@@ -1,13 +1,14 @@
-// Opt-in testnet test. Runs only with ARRHA_TESTNET=1:
-//   pnpm --filter @arrha/relay test:testnet
-//
-// Needs ARRHA_SPONSOR_SECRET (env or ~/.arrha/testnet.env). ARRHA_POLICY_ID
-// defaults to the spike policy (same Guard{token} encoding) until the
-// production policy is deployed; the full faucet check (which reads the
-// production policy's `guarded_token`) runs only when ARRHA_POLICY_ID is set.
+/**
+ * Opt-in testnet test. Runs only with ARRHA_TESTNET=1:
+ *   pnpm --filter @arrha/relay test:testnet
+ *
+ * Needs ARRHA_SPONSOR_SECRET (env or ~/.arrha/testnet.env). ARRHA_POLICY_ID defaults to
+ * the production `arrha-policy` deployment listed in docs/testnet.md. The spike policy
+ * deployments are unsafe (docs/spike-results.md) and must not be used.
+ */
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
 import { randomBytes } from "node:crypto";
+import { describe, it } from "node:test";
 import {
   Address,
   Keypair,
@@ -19,31 +20,52 @@ import {
   scValToNative,
   xdr,
 } from "@stellar/stellar-sdk";
+import { z } from "zod";
 import { KIT_SHARED_DEPLOYER, loadConfig, loadSponsor, readEnv } from "../src/config.ts";
-import { dripUsdc, sendUsdc } from "../src/faucet.ts";
+import { dripUsdc, toUnits } from "../src/faucet.ts";
 import { createRelayHandler } from "../src/handlers.ts";
 import { RpcNetwork } from "../src/network.ts";
 import { MemoryRateLimitStore } from "../src/rate-limit.ts";
 
-const SPIKE_POLICY = "CBDVO25CHL5RUQEBRYVBP27GIQBHDUACXDOW5CNODIU6G3ZRZ6TNULKZ";
+/** Production `arrha-policy` on testnet (wasm c1d2ac24…c411), deployed 17 Dec 2026. */
+const TESTNET_POLICY = "CBSNMFRG5GG7GSEWITY3FWRXXHTCZFZU5JP364QLEVWMVLIRFJAYOC3Z";
 const enabled = process.env.ARRHA_TESTNET === "1";
 
-describe("testnet (opt-in)", { skip: !enabled && "set ARRHA_TESTNET=1" }, () => {
+const RelayOk = z.object({
+  success: z.literal(true),
+  data: z.object({ hash: z.string(), status: z.literal("SUCCESS"), account: z.string() }),
+});
+const RelayError = z.object({ success: z.literal(false), code: z.string(), reason: z.string() });
+
+describe("testnet (opt-in)", { skip: enabled ? false : "set ARRHA_TESTNET=1" }, () => {
+  if (!enabled) return;
   const env = readEnv();
-  const productionPolicy = Boolean(env.ARRHA_POLICY_ID);
-  const config = loadConfig({ ...env, ARRHA_POLICY_ID: env.ARRHA_POLICY_ID || SPIKE_POLICY });
+  const config = loadConfig({ ...env, ARRHA_POLICY_ID: env.ARRHA_POLICY_ID ?? TESTNET_POLICY });
   const sponsor = loadSponsor(env);
   const network = new RpcNetwork(config.rpcUrl, config.horizonUrl, config.networkPassphrase);
   const deps = { config, sponsor, network, limits: new MemoryRateLimitStore() };
   const relay = createRelayHandler(deps, { getIp: () => "testnet-e2e" });
   const deployer = Keypair.fromRawEd25519Seed(hash(Buffer.from("openzeppelin-smart-account-kit")));
   assert.equal(deployer.publicKey(), KIT_SHARED_DEPLOYER);
-  const sym = (s: string) => xdr.ScVal.scvSymbol(s);
-  const addr = (a: string) => Address.fromString(a).toScVal();
+  const sym = (s: string): xdr.ScVal => xdr.ScVal.scvSymbol(s);
+  const addr = (a: string): xdr.ScVal => Address.fromString(a).toScVal();
   let wallet = "";
 
-  /** Build {func, auth} for a kit-style wallet deployment, the way smart-account-kit does with the shared deployer. */
-  async function walletDeployment(policies: xdr.ScVal) {
+  const guardOnly = (): xdr.ScVal =>
+    xdr.ScVal.scvMap([
+      new xdr.ScMapEntry({
+        key: addr(config.policyId),
+        val: xdr.ScVal.scvVec([
+          sym("Guard"),
+          xdr.ScVal.scvMap([
+            new xdr.ScMapEntry({ key: sym("token"), val: addr(config.usdcSacId) }),
+          ]),
+        ]),
+      }),
+    ]);
+
+  /** `{func, auth}` for a kit-style wallet deployment, built the way smart-account-kit does with the shared deployer. */
+  async function walletDeployment(policies: xdr.ScVal): Promise<{ func: string; auth: string[] }> {
     const passkey = xdr.ScVal.scvVec([
       sym("External"),
       addr(config.webauthnVerifier),
@@ -58,77 +80,86 @@ describe("testnet (opt-in)", { skip: !enabled && "set ARRHA_TESTNET=1" }, () => 
             salt: randomBytes(32),
           }),
         ),
-        executable: xdr.ContractExecutable.contractExecutableWasm(Buffer.from(config.accountWasmHash, "hex")),
+        executable: xdr.ContractExecutable.contractExecutableWasm(
+          Buffer.from(config.accountWasmHash, "hex"),
+        ),
         constructorArgs: [xdr.ScVal.scvVec([passkey]), policies],
       }),
     );
     const source = await network.getAccount(sponsor.publicKey());
-    const draft = new TransactionBuilder(source, { fee: "100", networkPassphrase: config.networkPassphrase })
+    const draft = new TransactionBuilder(source, {
+      fee: "100",
+      networkPassphrase: config.networkPassphrase,
+    })
       .addOperation(Operation.invokeHostFunction({ func, auth: [] }))
       .setTimeout(60)
       .build();
     const sim = await network.server.simulateTransaction(draft);
-    assert.ok(rpc.Api.isSimulationSuccess(sim), rpc.Api.isSimulationError(sim) ? sim.error : "sim");
+    assert.ok(
+      rpc.Api.isSimulationSuccess(sim),
+      rpc.Api.isSimulationError(sim) ? sim.error : "simulation",
+    );
     const latest = await network.latestLedger();
     const auth = await Promise.all(
-      (sim.result?.auth ?? []).map((e) => authorizeEntry(e, deployer, latest + 720, config.networkPassphrase)),
+      (sim.result?.auth ?? []).map((e) =>
+        authorizeEntry(e, deployer, latest + 720, config.networkPassphrase),
+      ),
     );
     return { func: func.toXdr("base64"), auth: auth.map((a) => a.toXdr("base64")) };
   }
 
-  const post = (body: unknown) =>
-    relay(new Request("http://localhost/api/relay", { method: "POST", body: JSON.stringify(body) }));
-
-  const guardOnly = () =>
-    xdr.ScVal.scvMap([
-      new xdr.ScMapEntry({
-        key: addr(config.policyId),
-        val: xdr.ScVal.scvVec([sym("Guard"), xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: sym("token"), val: addr(config.usdcSacId) })])]),
-      }),
-    ]);
+  const post = (body: unknown): Promise<Response> =>
+    relay(
+      new Request("http://localhost/api/relay", { method: "POST", body: JSON.stringify(body) }),
+    );
 
   it("sponsors a kit wallet deployment with the Arrha guard", { timeout: 120_000 }, async () => {
     const res = await post(await walletDeployment(guardOnly()));
-    const j = (await res.json()) as { success: boolean; data?: { hash: string; status: string; account: string }; error?: string };
-    assert.equal(j.success, true, j.error);
-    assert.equal(j.data!.status, "SUCCESS");
-    wallet = j.data!.account;
-    console.log(`wallet ${wallet} deploy tx ${j.data!.hash}`);
+    const body = RelayOk.parse(await res.json());
+    wallet = body.data.account;
+    console.log(`wallet ${wallet} deploy tx ${body.data.hash}`);
     assert.equal(await network.contractWasmHash(wallet), config.accountWasmHash);
   });
 
-  it("refuses a deployment with an extra policy before it reaches the network", { timeout: 60_000 }, async () => {
-    // Take a valid, deployer-signed payload and add a second policy to the constructor.
+  it("refuses a signed deployment tampered to add a policy", { timeout: 60_000 }, async () => {
     const ok = await walletDeployment(guardOnly());
     const f = xdr.HostFunction.fromXdr(ok.func, "base64");
     assert.ok(f.type === "hostFunctionTypeCreateContractV2");
     const a = f.createContractV2;
+    const [signers, policies] = a.constructorArgs;
+    assert.ok(signers !== undefined && policies?.type === "scvMap");
     const extra = xdr.ScVal.scvMap([
-      ...(a.constructorArgs[1]!.type === "scvMap" ? a.constructorArgs[1]!.map ?? [] : []),
+      ...(policies.map ?? []),
       new xdr.ScMapEntry({ key: addr(Keypair.random().publicKey()), val: xdr.ScVal.scvVoid() }),
     ]);
     const tampered = xdr.HostFunction.hostFunctionTypeCreateContractV2(
-      new xdr.CreateContractArgsV2({ contractIdPreimage: a.contractIdPreimage, executable: a.executable, constructorArgs: [a.constructorArgs[0]!, extra] }),
+      new xdr.CreateContractArgsV2({
+        contractIdPreimage: a.contractIdPreimage,
+        executable: a.executable,
+        constructorArgs: [signers, extra],
+      }),
     );
     const res = await post({ func: tampered.toXdr("base64"), auth: ok.auth });
     assert.equal(res.status, 403);
-    const j = (await res.json()) as { code: string; error: string };
-    assert.equal(j.code, "UNAUTHORIZED");
-    assert.match(j.error, /exactly one policy/);
+    assert.equal(RelayError.parse(await res.json()).reason, "POLICY_COUNT");
   });
 
-  it("buys test USDC on the DEX if needed and sends it to the wallet", { timeout: 180_000 }, async () => {
-    assert.ok(wallet, "needs the deployed wallet");
-    const r = await sendUsdc(wallet, deps);
-    assert.equal(r.ok, true, r.ok ? "" : r.reason);
-    if (r.ok) console.log(`faucet tx ${r.hash}${r.refillHash ? ` (refill ${r.refillHash})` : ""}`);
-    const bal = await network.read(sponsor.publicKey(), config.usdcSacId, "balance", [addr(wallet)]);
-    assert.ok(BigInt(scValToNative(bal)) >= 10_000_000n);
-  });
-
-  it("full faucet with wallet verification (production policy only)", { skip: !productionPolicy && "ARRHA_POLICY_ID not set" }, async () => {
+  it("drips test USDC to a verified Arrha wallet once", { timeout: 180_000 }, async () => {
+    assert.ok(wallet !== "", "needs the deployed wallet");
     const r = await dripUsdc(wallet, { ip: "testnet-e2e" }, deps);
-    // The wallet above used the production policy, so it verifies; it already received USDC from sendUsdc but not from dripUsdc's limits.
-    assert.equal(r.ok, true, r.ok ? "" : r.reason);
+    assert.ok(r.ok, r.ok ? "" : r.reason);
+    console.log(
+      `faucet tx ${r.hash}${r.refillHash === undefined ? "" : ` (refill ${r.refillHash})`}`,
+    );
+    const balance = z
+      .bigint()
+      .parse(
+        scValToNative(
+          await network.read(sponsor.publicKey(), config.usdcSacId, "balance", [addr(wallet)]),
+        ),
+      );
+    assert.equal(balance, toUnits(config.faucet.amount));
+    const again = await dripUsdc(wallet, { ip: "testnet-e2e" }, deps);
+    assert.ok(!again.ok && again.reason === "FAUCET_ALREADY_GIVEN");
   });
 });
