@@ -6,10 +6,16 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Arrha: card-style holds for stablecoins",
   description:
-    "Authorize, capture, release. Card-style holds for USDC. Built on Stellar. Testnet only.",
+    "Authorize now, capture later, in USDC. Card-style holds, built on Stellar. Testnet only.",
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#f6f3ee" };
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#07060d",
+  colorScheme: "dark",
+};
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -17,7 +23,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <header className="topbar">
           <Link href="/" className="wordmark">
-            arrha
+            Arrha
           </Link>
           <nav aria-label="Personas">
             <Link href="/merchant">Merchant</Link>

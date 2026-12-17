@@ -3,7 +3,7 @@ import Link from "next/link";
 export default function Home() {
   return (
     <div className="home">
-      <p className="eyebrow">Authorize · Capture · Release</p>
+      <p className="eyebrow">Authorize now, capture later, in USDC.</p>
       <h1>Card-style holds for stablecoin payments.</h1>
       <p className="lede">
         A hotel asks for a deposit. The guest approves a hold with a passkey. The funds stay in the
