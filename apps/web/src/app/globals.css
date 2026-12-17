@@ -1399,6 +1399,14 @@ select:focus-visible,
 }
 
 /* wallet */
+/* The persona kicker above the page title, in v2 sans type (not uppercase mono). */
+.page-kicker {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--amber);
+  margin-bottom: var(--sp-1);
+}
+
 .account {
   display: flex;
   align-items: center;
@@ -1407,49 +1415,295 @@ select:focus-visible,
   margin-bottom: var(--sp-4);
 }
 
-.balances {
+/* Guest wallet: the address on one line, its kind (passkey, demo) under it (audit W-12). */
+.wallet .account {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  justify-items: start;
   gap: var(--sp-2);
+  margin-bottom: var(--sp-5);
 }
 
-.balance {
-  display: grid;
-  gap: var(--sp-1);
-  padding: var(--sp-3);
-  border-radius: var(--r-row);
-  background: var(--raised);
-  border: 1px solid var(--line);
-  min-width: 0;
+.wallet .account .address code {
+  white-space: nowrap;
 }
 
-.balance-held {
-  background: var(--held-bg);
-  border-color: var(--amber-line);
-}
-
-.balance-held .balance-label {
-  color: var(--held);
-}
-
-.balance-total {
-  background: transparent;
-}
-
-.balance-label {
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-label);
+.account-demo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
 
-.balance-value {
+/* Total as the headline, then the free / held bar with its figures (audit W-07). */
+.wallet-balance {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.wallet-total {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.wallet-total-label {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  flex-basis: 100%;
+}
+
+.wallet-total-value {
   font-family: var(--mono);
   font-size: var(--fs-xl);
+  line-height: var(--lh-tight);
   font-weight: 600;
+  letter-spacing: var(--tracking-tight);
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-unit,
+.sheet-unit {
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* The approval sheet: the request a guest came for, first on the page (audit W-01, W-02). */
+.sheet-anchor:focus {
+  outline: none;
+}
+
+.sheet {
+  display: grid;
+  gap: var(--sp-5);
+  padding: var(--sp-6) var(--sp-5);
+  background: var(--surface);
+  border: 1px solid var(--amber-line);
+  border-radius: var(--r-card);
+  box-shadow: var(--elev-2);
+}
+
+.sheet-from {
+  margin: 0 0 calc(var(--sp-4) * -1);
+  font-size: var(--fs-lg);
+  line-height: var(--lh-snug);
+  font-weight: 650;
+  letter-spacing: var(--tracking-tight);
+  overflow-wrap: anywhere;
+}
+
+.sheet-title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 400;
+  color: var(--muted);
+  letter-spacing: 0;
+}
+
+.sheet-amount {
+  display: block;
+  margin-top: var(--sp-2);
+  font-family: var(--mono);
+  font-size: var(--fs-2xl);
+  line-height: var(--lh-tight);
+  font-weight: 650;
+  letter-spacing: var(--tracking-tight);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 420px) {
+  .sheet-amount {
+    font-size: var(--fs-xl);
+  }
+}
+
+.sheet-terms {
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+.sheet-terms > div {
+  display: grid;
+  grid-template-columns: minmax(7rem, auto) minmax(0, 1fr);
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line);
+  align-items: baseline;
+}
+
+.sheet-terms dt {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.sheet-terms dd {
+  margin: 0;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-payee summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  min-height: var(--tap);
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--r-chip);
+}
+
+.sheet-payee summary::-webkit-details-marker {
+  display: none;
+}
+
+.sheet-payee summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sheet-payee-toggle {
+  font-size: var(--fs-sm);
+  color: var(--amber);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sheet-payee[open] .sheet-payee-toggle {
+  display: none;
+}
+
+.sheet-payee .address {
+  margin-top: var(--sp-2);
+}
+
+.sheet-unverified {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.sheet-unverified::before {
+  content: "i" / "";
+  display: inline-grid;
+  place-items: center;
+  width: 1.1em;
+  height: 1.1em;
+  margin-right: var(--sp-2);
+  border: 1px solid var(--control);
+  border-radius: var(--r-pill);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  font-style: normal;
+}
+
+.sheet-actions {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.btn-block {
+  width: 100%;
+}
+
+.sheet-hint,
+.sheet-next {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  text-align: center;
+}
+
+.sheet-next {
+  text-align: left;
+  color: var(--text);
+}
+
+.sheet-shortfall {
+  margin: 0 0 var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-row);
+  background: var(--held-bg);
+  color: var(--held);
+  font-size: var(--fs-sm);
+}
+
+.hold-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+/* Send: collapsed until asked for (audit W-06); the refused over-held send gets a stage (W-09). */
+.send-closed {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.send-amount {
+  display: grid;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.send-amount-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-2);
+}
+
+.send-amount .fineprint {
+  margin: 0;
+}
+
+.refusal {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--amber-line);
+  border-radius: var(--r-row);
+  background: var(--held-bg);
+}
+
+.refusal-mark {
+  width: var(--sp-3);
+  height: 100%;
+  min-height: var(--sp-10);
+  border-radius: var(--r-pill);
+  background: var(--held-hatch);
+}
+
+.refusal-title {
+  margin: 0;
+  font-weight: 650;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.refusal-detail,
+.refusal-moved {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.refusal-moved {
+  color: var(--held);
+}
+
+.refusal .btn {
+  margin-top: var(--sp-3);
 }
 
 .history {
@@ -1460,15 +1714,34 @@ select:focus-visible,
 
 .history li {
   display: grid;
-  grid-template-columns: 7.5rem 1fr auto;
+  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
   gap: var(--sp-3);
-  padding: var(--sp-2) 0;
+  padding: var(--sp-3) 0;
   border-top: 1px solid var(--line);
   align-items: baseline;
 }
 
 .history li:first-child {
   border-top: none;
+}
+
+.history-text {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.history-out {
+  color: var(--text);
+}
+
+.history-held {
+  color: var(--held);
+}
+
+.history-back {
+  color: var(--ok);
 }
 
 /* terminal hold states: each one distinct, none of them amber (audit W-09) */
@@ -1496,7 +1769,6 @@ select:focus-visible,
 .pill,
 .amount,
 .amount-lg,
-.balance-value,
 .hold-bar-value,
 .tx-link code {
   font-variant-numeric: tabular-nums;
@@ -2124,12 +2396,6 @@ select:focus-visible,
 @media (max-width: 560px) {
   .share {
     grid-template-columns: 1fr;
-  }
-  .balances {
-    grid-template-columns: 1fr 1fr;
-  }
-  .balance-total {
-    grid-column: span 2;
   }
   .history li {
     grid-template-columns: 1fr auto;

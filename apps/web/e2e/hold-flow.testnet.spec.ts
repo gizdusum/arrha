@@ -24,16 +24,17 @@ function note(label: string, value: string | null) {
 async function balances(page: Page) {
   const box = page.getByTestId("balances");
   await expect(box).not.toContainText("…", { timeout: 30_000 });
-  const read = async (name: string) =>
-    (
-      (await box
-        .locator(`.balance:has(.balance-label:text-is("${name}")) .balance-value`)
-        .textContent()) ?? ""
-    ).trim();
+  // The legend leaves Held out while nothing is held.
+  const read = async (name: string) => {
+    const value = box.locator(
+      `.hold-bar-legend li:has(.hold-bar-label:text-is("${name}")) .hold-bar-value`,
+    );
+    return (await value.count()) === 0 ? "0.00" : ((await value.textContent()) ?? "").trim();
+  };
   return {
-    available: await read("Available"),
+    available: await read("Free"),
     held: await read("Held"),
-    total: await read("Total USDC"),
+    total: ((await box.getByTestId("balance-total").textContent()) ?? "").trim(),
   };
 }
 
@@ -86,9 +87,10 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   const guest = await context.newPage();
   const auth = await addVirtualAuthenticator(guest);
   await guest.goto(link);
-  await expect(
-    guest.getByRole("heading", { name: "A merchant is asking for a hold" }),
-  ).toBeVisible();
+  // The request is shown before sign-in, with the address it pays to (audit W-01, W-13).
+  const preview = guest.getByTestId("wallet-request");
+  await expect(preview).toContainText("20.00 USDC");
+  await expect(preview.getByTestId("pays-to")).toBeVisible();
   await guest.getByRole("button", { name: "Create wallet with passkey", exact: true }).click();
   await expect(guest.getByText("Passkey · testnet", { exact: true })).toBeVisible(CHAIN_STEP);
   expect(await auth.credentials()).toHaveLength(1);
@@ -107,6 +109,12 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   const request = guest.getByTestId("wallet-request").first();
   await expect(request).toContainText("20.00 USDC");
   await request.getByRole("button", { name: "Approve hold", exact: true }).click();
+  // The passkey step, then the network, then a receipt with the transaction (audit W-08, C-02).
+  await expect(guest.getByTestId("receipt").first()).toContainText("Held 20.00 USDC", CHAIN_STEP);
+  note(
+    "approve tx",
+    await guest.getByTestId("receipt").first().getByTestId("tx-link").getAttribute("href"),
+  );
   await expect(guest.getByRole("heading", { name: "Active holds (1)", exact: true })).toBeVisible(
     CHAIN_STEP,
   );
@@ -114,13 +122,18 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
 
   // --- Guest spends free funds through account.execute; held funds stay put.
   const merchantAddress = await page.locator(".account .address").first().getAttribute("title");
+  await guest.getByRole("button", { name: "Send USDC", exact: true }).click();
   await guest.getByLabel(/^To/).fill(merchantAddress ?? "");
   await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("31");
   await guest.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(guest.getByTestId("action-error")).toContainText("held for a merchant");
+  const refused = guest.getByTestId("send-refused");
+  await expect(refused).toContainText("You can send up to 30.00 USDC.", CHAIN_STEP);
+  await expect(refused).toContainText("Nothing moved.");
   await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("1");
   await guest.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(guest.getByText("Sent 1.00 USDC", { exact: true })).toBeVisible(CHAIN_STEP);
+  const sent = guest.getByTestId("receipt").filter({ hasText: "Sent 1.00 USDC" });
+  await expect(sent).toBeVisible(CHAIN_STEP);
+  note("send tx", await sent.getByTestId("tx-link").getAttribute("href"));
 
   // --- Merchant: sees the hold, verified on chain.
   await page.reload();

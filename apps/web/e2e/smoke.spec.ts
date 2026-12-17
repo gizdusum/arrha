@@ -44,23 +44,37 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   // Guest opens the link in another tab (same browser: mock state is shared via localStorage).
   const guest = await context.newPage();
   await guest.goto(link);
+  // The request is shown before sign-in (audit W-01).
+  await expect(guest.getByTestId("wallet-request")).toContainText("200.00 USDC");
+  await expect(guest.getByTestId("wallet-request")).toContainText("Up to 200.00 USDC");
+  // One mock banner; a badge only where behaviour differs (the demo wallet button).
+  await expect(guest.getByTestId("mock-banner")).toHaveCount(1);
+  await expect(guest.getByTestId("mock-badge")).toHaveCount(1);
   await guest.getByRole("button", { name: /demo wallet/ }).click();
   const request = guest.getByTestId("wallet-request").first();
   await expect(request).toContainText("200.00 USDC");
   await request.getByRole("button", { name: "Approve hold", exact: true }).click();
-  await expect(guest.getByTestId("balances")).toContainText("300.00"); // available
+  await expect(guest.getByTestId("receipt").first()).toContainText(
+    "Held 200.00 USDC for Hotel Galata",
+  );
+  await expect(guest.getByTestId("wallet-request")).toHaveCount(0);
+  await expect(guest.getByTestId("balances")).toContainText("300.00"); // free
   await expect(guest.getByTestId("balances")).toContainText("200.00"); // held
 
   // Guest cannot send held funds, can send the free part (through execute in the real wallet).
+  await guest.getByRole("button", { name: "Send USDC", exact: true }).click();
   await guest.getByLabel(/^To/).fill("GFRIENDXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX");
   await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("301");
   await guest.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(guest.getByTestId("action-error")).toHaveText(
-    "That would dip into funds held for a merchant",
-  );
+  const refused = guest.getByTestId("send-refused");
+  await expect(refused).toContainText("You can send up to 300.00 USDC.");
+  await expect(refused).toContainText("200.00 USDC for Hotel Galata");
+  await expect(refused).toContainText("Nothing moved.");
+  await refused.getByRole("button", { name: "Send 300.00 instead" }).click();
+  await expect(guest.getByLabel("Send amount (USDC)", { exact: true })).toHaveValue("300.00");
   await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("100");
   await guest.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(guest.getByText("Sent 100.00 USDC", { exact: true })).toBeVisible();
+  await expect(guest.getByTestId("receipt").filter({ hasText: "Sent 100.00 USDC" })).toBeVisible();
   await expect(guest.getByTestId("balances")).toContainText("400.00"); // total
 
   // Merchant captures 150 and releases the rest.
@@ -73,7 +87,8 @@ test("full mock flow: request, approve, partial capture, remainder released", as
 
   await guest.reload();
   await expect(guest.getByTestId("balances")).toContainText("250.00"); // total and available
-  await expect(guest.getByText(/^Released to you ·/)).toBeVisible();
+  await expect(guest.getByText(/released the rest/)).toBeVisible();
+  await expect(guest.getByText("−150.00", { exact: true })).toBeVisible();
 });
 
 /** Merchant creates a hold request; the guest opens its link with a fresh demo wallet. */
@@ -93,12 +108,16 @@ test("a failed approve shows an error and leaves the request open", async ({ pag
   // 600 USDC is more than the demo wallet's 500.
   const guest = await requestAndOpen(page, context, "600");
   const request = guest.getByTestId("wallet-request").first();
-  await request.getByRole("button", { name: "Approve hold", exact: true }).click();
 
-  await expect(request.getByRole("alert")).toHaveText(
-    "Available balance is lower than the hold amount",
+  // Said before the guest tries, and again with "nothing moved" after the refusal.
+  await expect(request).toContainText("You have 500.00 USDC free; this hold needs 600.00.");
+  await request.getByRole("button", { name: "Approve hold", exact: true }).click();
+  const progress = request.getByTestId("chain-progress");
+  await expect(progress).toContainText(
+    "You have 500.00 USDC free, less than the 600.00 USDC needed. Add USDC and try again. Nothing moved.",
   );
-  await expect(request.getByRole("button", { name: "Approve hold", exact: true })).toBeEnabled();
+  await expect(progress.locator(".chain-status")).toBeFocused();
+  await expect(request.getByRole("button", { name: "Try again", exact: true })).toBeEnabled();
   await expect(guest.getByTestId("balances")).toContainText("0.00"); // nothing held
   await expect(guest.getByRole("heading", { name: "Active holds (0)", exact: true })).toBeVisible();
 });
@@ -152,11 +171,9 @@ test("closed holds can be removed after a confirmation; active ones cannot", asy
     .first()
     .getByRole("button", { name: "Approve hold", exact: true })
     .click();
-  await expect(guest.getByTestId("hold-slots")).toHaveText(
-    "1 of 14 hold slots in use on this wallet",
-  );
-  // Active: nothing to remove.
-  await expect(guest.getByText("No closed holds to remove.")).toBeVisible();
+  await expect(guest.getByTestId("hold-slots")).toHaveText("1 of 14 slots used");
+  // Active: nothing to remove, and no empty Closed holds card (audit W-06).
+  await expect(guest.getByRole("heading", { name: /^Closed holds/ })).toHaveCount(0);
   await expect(guest.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
 
   // The merchant captures it in full, which closes it.
@@ -173,13 +190,14 @@ test("closed holds can be removed after a confirmation; active ones cannot", asy
   await guest.getByRole("button", { name: "Keep them", exact: true }).click();
   await expect(guest.getByTestId("closed-hold")).toHaveCount(1);
   await guest.getByRole("button", { name: "Remove 1 closed hold", exact: true }).click();
-  await expect(guest.getByText("Remove 1 closed hold?", { exact: true })).toBeVisible();
+  await expect(
+    guest.getByText("Remove 1 closed hold from your wallet?", { exact: true }),
+  ).toBeFocused();
+  await expect(guest.getByTestId("closed-hold")).toContainText("took 50.00 USDC.");
   await guest.getByRole("button", { name: "Remove 1 hold", exact: true }).click();
   await expect(guest.getByText("Removed 1 closed hold.", { exact: true })).toBeVisible();
   await expect(guest.getByTestId("closed-hold")).toHaveCount(0);
-  await expect(guest.getByTestId("hold-slots")).toHaveText(
-    "0 of 14 hold slots in use on this wallet",
-  );
+  await expect(guest.getByTestId("hold-slots")).toHaveText("0 of 14 slots used");
 
   // The merchant still sees the hold it captured.
   await page.reload();

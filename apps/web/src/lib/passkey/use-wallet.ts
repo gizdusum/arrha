@@ -2,6 +2,7 @@
 
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { z } from "zod";
+import { walletErrorText } from "@/app/wallet/wallet-copy";
 import { errorText } from "@/lib/arrha/action";
 import type { PayerSigner } from "@/lib/arrha/types";
 
@@ -73,6 +74,8 @@ export function useWallet() {
   const [busy, setBusy] = useState<BusyKind | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** The faucet served this wallet in this tab: it serves each wallet once (audit W-12). */
+  const [dripped, setDripped] = useState(false);
 
   /** Never rejects: a failure ends up in `error`, which the Connect card shows. */
   const run = useCallback((kind: BusyKind, fn: () => Promise<WalletSession | null>) => {
@@ -85,7 +88,9 @@ export function useWallet() {
           else setError("No passkey wallet found on this device.");
         },
         (e: unknown) => {
-          setError(errorText(e));
+          setError(
+            kind === "connect" || kind === "create" ? walletErrorText(e, kind) : errorText(e),
+          );
         },
       )
       .finally(() => {
@@ -104,6 +109,7 @@ export function useWallet() {
       .then(({ getRelayClient }) => getRelayClient().drip(address))
       .then(
         () => {
+          setDripped(true);
           setNotice("Test USDC is on its way to your wallet.");
         },
         (e: unknown) => {
@@ -127,6 +133,7 @@ export function useWallet() {
         try {
           const { getRelayClient } = await import("@/lib/arrha");
           await getRelayClient().drip(w.contractId);
+          setDripped(true);
           setNotice("Wallet created. 50 test USDC are on the way.");
         } catch (e) {
           setNotice(`Wallet created, but the test USDC faucet failed: ${errorText(e)}`);
@@ -158,6 +165,8 @@ export function useWallet() {
     const wasPasskey = session?.mode === "passkey";
     writeSession(null);
     setError(null);
+    setNotice(null);
+    setDripped(false);
     if (!wasPasskey) return;
     import("./smart-account")
       .then(({ disconnectPasskeyWallet }) => disconnectPasskeyWallet())
@@ -187,6 +196,7 @@ export function useWallet() {
     busy,
     error,
     notice,
+    dripped,
     create,
     drip,
     connect,
