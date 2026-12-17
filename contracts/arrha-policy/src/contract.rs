@@ -84,16 +84,25 @@ impl ArrhaPolicy {
     }
 
     /// The stored hold on `rule_id` of `smart_account`, if any (any status).
+    ///
+    /// Self-reported by the account: not proof of a hold without the merchant-side
+    /// checks in the crate docs.
     pub fn get_hold(e: &Env, smart_account: Address, rule_id: u32) -> Option<Hold> {
         storage::get_hold(e, &smart_account, rule_id)
     }
 
     /// All holds of an account that are still stored (active or closed, not yet removed).
+    ///
+    /// Self-reported by the account: not proof of a hold without the merchant-side
+    /// checks in the crate docs.
     pub fn get_holds(e: &Env, smart_account: Address) -> Vec<Hold> {
         storage::holds(e, &smart_account)
     }
 
     /// Sum of remaining amounts of active holds: what the payer cannot spend.
+    ///
+    /// Self-reported by the account: not proof of a hold without the merchant-side
+    /// checks in the crate docs.
     pub fn held_total(e: &Env, smart_account: Address) -> i128 {
         storage::held_total(e, &smart_account)
     }

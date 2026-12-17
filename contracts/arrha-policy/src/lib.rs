@@ -17,6 +17,23 @@
 //!   new rules, removal of the guard, account upgrades and direct calls to this
 //!   policy. New holds may only reserve the free (unheld) balance.
 //!
+//! The balance check holds per transaction, not just per call: `__check_auth` sees
+//! every context of an auth entry before any of them runs, so the guard keeps a
+//! per-ledger sum of the outflows it approved and subtracts it (see
+//! `storage::Outflow`). Within one ledger this can reject a spend that would fit; it
+//! never lets one through that would not.
+//!
+//! ## What the stored state proves
+//!
+//! `install` cannot read the account's rules (that would be contract re-entry), so it
+//! trusts the rule the account passes in. Any contract that authorizes itself can
+//! therefore create hold records here. **`get_hold`, `held_total` and the events are
+//! not proof of a hold on their own.** A merchant must also check the account
+//! on chain: its wasm is the Smart Account Kit account wasm, rule 0 is `Default` with
+//! this policy, and the hold's rule is `CallContract(token)` with only
+//! `Delegated(merchant)` as signer, only this policy and the same `valid_until`. The
+//! full checklist is in `docs/threat-model.md`.
+//!
 //! See `docs/spike-results.md` for why the design looks like this, and
 //! `docs/threat-model.md` for the attack cases the tests cover.
 #![no_std]

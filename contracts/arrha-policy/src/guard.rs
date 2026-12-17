@@ -261,8 +261,11 @@ fn self_call(
         // add_signer / batch_add_signer / add_policy on the payer's rule only make it
         // stricter.
     }
-    // Any other rule id: none exists on an Arrha wallet except holds and the guard
-    // rule (every new rule must carry this policy), so the account will reject it.
+    // Any other rule id: on a wallet created with the guard on rule 0 none exists
+    // except holds and the guard rule (every new rule must carry this policy), so the
+    // account will reject the call. A merchant must check that the wallet was created
+    // that way (`docs/threat-model.md`, merchant-side verification); for any other
+    // account this policy proves nothing.
 }
 
 /// Whether `policy_id` on the guard rule refers to this contract. `rule` is the rule
