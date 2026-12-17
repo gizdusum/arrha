@@ -6,6 +6,12 @@ license.workspace = true
 version.workspace = true
 publish.workspace = true
 
+# The spike is frozen evidence for docs/spike-results.md and is superseded by
+# arrha-policy, so it keeps default clippy lints instead of the workspace set. Declaring its
+# own [lints] table also tells cargo the opt-out is deliberate (`missing_lints_inheritance`).
+[lints.rust]
+unsafe_code = "deny"
+
 [lib]
 crate-type = ["cdylib", "rlib"]
 doctest = false

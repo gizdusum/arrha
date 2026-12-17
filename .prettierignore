@@ -1,0 +1,41 @@
+# Generated, vendored or owned by other tools.
+pnpm-lock.yaml
+eslint-suppressions.json
+node_modules/
+.next/
+dist/
+coverage/
+playwright-report/
+test-results/
+contracts/target/
+contracts/**/test_snapshots/
+next-env.d.ts
+*.wasm
+
+# ---------------------------------------------------------------------------
+# Format baseline: files on main that predate the Prettier config. Each owner runs
+# `pnpm exec prettier --write <file>` on their own branch and deletes the line here, so
+# the format check stays green while nobody rewrites someone else's open work.
+# Listed with owners in docs/quality-report.md. Do not add new entries.
+# ---------------------------------------------------------------------------
+/apps/web/e2e/smoke.spec.ts
+/apps/web/README.md
+/apps/web/src/app/globals.css
+/apps/web/src/app/layout.tsx
+/apps/web/src/app/merchant/merchant-console.tsx
+/apps/web/src/app/page.tsx
+/apps/web/src/app/wallet/guest-wallet.tsx
+/apps/web/src/components/ui.tsx
+/apps/web/src/lib/arrha/config.ts
+/apps/web/src/lib/arrha/mock-backend.test.ts
+/apps/web/src/lib/arrha/mock-backend.ts
+/apps/web/src/lib/arrha/types.ts
+/apps/web/src/lib/passkey/smart-account.ts
+/apps/web/src/lib/passkey/use-wallet.ts
+/apps/web/tsconfig.json
+/docs/HANDOFF.md
+/docs/scf/competitive-landscape.md
+/docs/scf/integration-targets.md
+/docs/scf/milestones-budget-draft.md
+/docs/scf/traction-plan.md
+/docs/spike-results.md

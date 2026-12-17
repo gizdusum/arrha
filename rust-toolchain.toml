@@ -1,0 +1,6 @@
+# One Rust toolchain for local builds and CI (rustup reads this from any subdirectory).
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32v1-none"]
+profile = "minimal"

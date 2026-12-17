@@ -14,6 +14,36 @@ publish = false
 soroban-sdk = "28.0.0"
 stellar-accounts = "=0.8.0"
 
+# Lint set for every contract crate. A member opts in with `[lints] workspace = true`.
+# CI runs `cargo clippy --all-targets -- -D warnings`, so every `warn` here blocks a merge.
+# See docs/ENGINEERING.md ("Contracts").
+[workspace.lints.rust]
+# `deny`, not `forbid`: soroban-sdk macros emit `#[allow(unsafe_code)]` on generated items.
+unsafe_code = "deny"
+# `missing_docs` is off: soroban-sdk macros generate undocumentable public items
+# (spec functions on every #[contracttype]). Doc comments are a review gate instead.
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+# Contract code fails only through named `ArrhaError`s raised with `panic_with_error!`.
+# Tests may still unwrap/expect/panic (see contracts/clippy.toml).
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+# Amounts are i128: every +, -, * on them must be checked or saturating.
+arithmetic_side_effects = "warn"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"
+# Wide but useful families. `pedantic` stays off: its style lints are noise against
+# soroban-sdk macro output (`must_use_candidate`, `needless_pass_by_value` on `Env`).
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+
 [profile.release]
 opt-level = "z"
 overflow-checks = true

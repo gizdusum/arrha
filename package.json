@@ -12,10 +12,24 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter @arrha/web test:e2e",
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write . && cargo fmt --manifest-path contracts/Cargo.toml",
+    "format:check": "prettier --check . && cargo fmt --manifest-path contracts/Cargo.toml --check",
+    "contracts:lint": "cargo clippy --manifest-path contracts/Cargo.toml --all-targets -- -D warnings",
     "contracts:test": "cargo test --manifest-path contracts/Cargo.toml",
-    "test:e2e": "pnpm --filter @arrha/web test:e2e"
+    "contracts:build": "stellar contract build --manifest-path contracts/Cargo.toml",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm contracts:lint && pnpm contracts:test && pnpm contracts:build && pnpm build && pnpm test:e2e"
   },
   "devDependencies": {
-    "typescript": "^5.9.3"
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "16.5.3",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0"
   }
 }
