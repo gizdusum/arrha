@@ -1,0 +1,88 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { chainStages, chainStatus, type ChainSigner, type ChainStep } from "./chain-progress-model";
+import { useAnnounce } from "./live-region";
+import { TxLink } from "./tx-link";
+
+export interface ChainProgressProps {
+  step: ChainStep;
+  signer: ChainSigner;
+  /** Shown as soon as it exists; "pending" until the step is `confirmed`. */
+  txHash?: string | null;
+  /** For `failed`: which stage failed (0 sign, 1 submit, 2 confirm). */
+  failedAt?: 0 | 1 | 2;
+  /** For `confirmed`: the outcome sentence (see `receiptText`). */
+  outcome?: string;
+  /** For `failed`: what happened, in plain words. */
+  error?: string;
+  /** For `failed`: whether money moved. Default "Nothing moved." */
+  moved?: string;
+  /** For `failed`: the passkey prompt was dismissed (muted, not an error). */
+  cancelled?: boolean;
+  /** Mock backend: shows a Mock chip and never a tx link. */
+  mock?: boolean;
+}
+
+/**
+ * The five states of an on-chain action (audit "Chain-progress UX"): signing, submitted,
+ * confirming, confirmed, failed. Renders nothing while idle. Announces each state once through the
+ * shared live region; on failure it also moves focus to the message.
+ */
+export function ChainProgress({
+  step,
+  signer,
+  txHash = null,
+  failedAt,
+  outcome,
+  error,
+  moved,
+  cancelled = false,
+  mock = false,
+}: ChainProgressProps) {
+  const announce = useAnnounce();
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const status = chainStatus({ step, signer, outcome, error, moved, cancelled });
+
+  useEffect(() => {
+    announce(status);
+    if (step === "failed" && !cancelled) statusRef.current?.focus();
+  }, [announce, status, step, cancelled]);
+
+  if (step === "idle") return null;
+  const stages = chainStages(step, signer, failedAt ?? (txHash ? 2 : 0));
+  const tone = step === "failed" ? (cancelled ? "cancelled" : "failed") : step;
+
+  return (
+    <div className={`chain chain-${tone}`} data-testid="chain-progress" data-step={step}>
+      <ol className="chain-stages" aria-label="Progress">
+        {stages.map((s) => (
+          <li
+            key={s.label}
+            className={`chain-stage chain-stage-${s.state}`}
+            aria-current={s.state === "active" ? "step" : undefined}
+          >
+            <span className="chain-dot" aria-hidden="true" />
+            <span>
+              {s.label}
+              <span className="sr-only">
+                {s.state === "done" ? ", done" : s.state === "failed" ? ", failed" : ""}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      {step === "confirming" && <div className="chain-bar" aria-hidden="true" />}
+      <p className="chain-status" ref={statusRef} tabIndex={-1}>
+        {status}
+      </p>
+      <div className="chain-foot">
+        {mock ? (
+          <span className="badge badge-mock">Mock</span>
+        ) : txHash ? (
+          <TxLink hash={txHash} pending={step !== "confirmed"} />
+        ) : null}
+      </div>
+    </div>
+  );
+}

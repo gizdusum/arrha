@@ -1,0 +1,248 @@
+"use client";
+
+import { useState } from "react";
+import {
+  ChainProgress,
+  ConfirmAction,
+  HoldBar,
+  MockBadge,
+  MockBanner,
+  Receipt,
+  StatusPill,
+  chainButtonLabel,
+  type ChainStep,
+} from "@/components/ui";
+import { parseUsdc } from "@/lib/arrha/amount";
+
+const u = parseUsdc;
+const HASH = "84cc6590a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293affee";
+const STEPS: ChainStep[] = ["signing", "submitted", "confirming", "confirmed", "failed"];
+
+function Section({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="card ds-section" aria-labelledby={id} data-testid={`ds-${id}`}>
+      <h2 id={id}>{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** A live ChainProgress driven by buttons, to check announcements and focus. */
+function ChainDemo() {
+  const [step, setStep] = useState<ChainStep>("idle");
+  const busy = step === "signing" || step === "submitted" || step === "confirming";
+  return (
+    <div className="ds-stack">
+      <div className="ds-row">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={busy}
+          onClick={() => {
+            setStep("signing");
+            window.setTimeout(() => setStep("submitted"), 700);
+            window.setTimeout(() => setStep("confirming"), 1400);
+            window.setTimeout(() => setStep("confirmed"), 2600);
+          }}
+          data-testid="ds-run"
+        >
+          {chainButtonLabel(step, "Capture 140.00", "merchant-key")}
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={() => setStep("failed")}>
+          Fail it
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={() => setStep("idle")}>
+          Reset
+        </button>
+      </div>
+      <ChainProgress
+        step={step}
+        signer="merchant-key"
+        txHash={step === "signing" || step === "idle" ? null : HASH}
+        outcome="Captured 140.00 USDC. 60.00 released to the guest."
+        error="The network refused the capture: the hold expired."
+      />
+    </div>
+  );
+}
+
+function ConfirmDemo() {
+  const [open, setOpen] = useState(true);
+  const [step, setStep] = useState<ChainStep>("idle");
+  if (!open) {
+    return (
+      <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
+        Capture 140.00
+      </button>
+    );
+  }
+  return (
+    <ConfirmAction
+      kind="capture"
+      amount={u("140")}
+      releaseRest={u("60")}
+      onBack={() => {
+        setOpen(false);
+        setStep("idle");
+      }}
+      onConfirm={() => {
+        setStep("signing");
+        window.setTimeout(() => setStep("confirming"), 800);
+      }}
+      busyLabel={step === "idle" ? null : chainButtonLabel(step, "", "merchant-key")}
+    >
+      <ChainProgress
+        step={step}
+        signer="merchant-key"
+        txHash={step === "confirming" ? HASH : null}
+      />
+    </ConfirmAction>
+  );
+}
+
+export function DesignSystem() {
+  return (
+    <div className="ds">
+      <header className="page-head">
+        <h1>Design system</h1>
+        <p className="muted">Every shared component in every state. Not served in production.</p>
+      </header>
+
+      <Section id="mock-banner" title="MockBanner">
+        <MockBanner />
+      </Section>
+
+      <Section id="buttons" title="Buttons">
+        <div className="ds-row">
+          <button type="button" className="btn btn-primary">
+            Approve hold
+          </button>
+          <button type="button" className="btn">
+            Secondary
+          </button>
+          <button type="button" className="btn btn-ghost">
+            Ghost
+          </button>
+          <button type="button" className="btn btn-primary" disabled>
+            Disabled
+          </button>
+        </div>
+      </Section>
+
+      <Section id="pills" title="Status pills">
+        <div className="ds-row">
+          {(
+            [
+              "requested",
+              "active",
+              "captured",
+              "released",
+              "expired",
+              "declined",
+              "cancelled",
+            ] as const
+          ).map((s) => (
+            <StatusPill key={s} status={s} />
+          ))}
+          <MockBadge />
+        </div>
+      </Section>
+
+      <Section id="hold-bar" title="HoldBar">
+        <div className="ds-stack">
+          <HoldBar caption="Wallet balances" free={u("300")} held={u("200")} legend />
+          <HoldBar caption="A hold, partly captured" held={u("15")} captured={u("5")} legend />
+          <HoldBar
+            caption="The hotel stay, closed"
+            size="lg"
+            captured={u("140")}
+            released={u("60")}
+            legend
+          />
+          <HoldBar caption="A small hold stays visible" free={u("9990")} held={u("10")} legend />
+          <HoldBar caption="Empty" free={0n} held={0n} legend />
+        </div>
+      </Section>
+
+      <Section id="chain-progress" title="ChainProgress">
+        <div className="ds-stack">
+          <ChainDemo />
+          {STEPS.map((step) => (
+            <ChainProgress
+              key={step}
+              step={step}
+              signer="passkey"
+              txHash={step === "signing" ? null : HASH}
+              outcome="Held 200.00 USDC for Hotel Galata."
+              error="The network refused the approval."
+            />
+          ))}
+          <ChainProgress step="failed" signer="passkey" cancelled />
+          <ChainProgress step="confirmed" signer="mock" mock outcome="Held 200.00 USDC (mock)." />
+        </div>
+      </Section>
+
+      <Section id="receipt" title="Receipt">
+        <div className="ds-stack">
+          <Receipt
+            kind="capture"
+            perspective="merchant"
+            amount={u("140")}
+            released={u("60")}
+            txHash={HASH}
+            at="2026-12-18T10:42:00Z"
+            announce={false}
+          />
+          <Receipt
+            kind="capture"
+            perspective="guest"
+            amount={u("140")}
+            released={u("60")}
+            counterparty="Hotel Galata"
+            txHash={HASH}
+            announce={false}
+          />
+          <Receipt
+            kind="approve"
+            perspective="guest"
+            amount={u("200")}
+            counterparty="Hotel Galata"
+            txHash={HASH}
+            announce={false}
+          />
+          <Receipt
+            kind="release"
+            perspective="merchant"
+            amount={u("200")}
+            txHash={HASH}
+            announce={false}
+            onDismiss={() => undefined}
+          />
+          <Receipt
+            kind="send"
+            perspective="guest"
+            amount={u("25")}
+            counterparty="GABC…XYZ"
+            mock
+            announce={false}
+          />
+          <Receipt kind="remove" perspective="guest" count={2} txHash={HASH} announce={false} />
+          <Receipt kind="decline" perspective="merchant" announce={false} />
+          <Receipt kind="expire" perspective="guest" amount={u("200")} announce={false} />
+        </div>
+      </Section>
+
+      <Section id="confirm" title="ConfirmAction">
+        <ConfirmDemo />
+      </Section>
+    </div>
+  );
+}

@@ -1,0 +1,68 @@
+"use client";
+
+import { useEffect } from "react";
+import { useAnnounce } from "./live-region";
+import { receiptText, type ReceiptInput } from "./receipt-model";
+import { TxLink } from "./tx-link";
+
+export interface ReceiptProps extends ReceiptInput {
+  /** The confirmed transaction. Left out in mock mode. */
+  txHash?: string | null;
+  /** When it happened (ISO). Shown as a time. */
+  at?: string;
+  /** Mock backend: a Mock chip instead of a tx link. */
+  mock?: boolean;
+  /** Shows a dismiss button. Without it the receipt stays until replaced. */
+  onDismiss?: () => void;
+  /** Read the receipt out through the live region when it appears. Default true. */
+  announce?: boolean;
+}
+
+/**
+ * The outcome of a money action, in place (audit C-02, C-03): what moved, what did not, and the
+ * transaction. Use it after a `ChainProgress` reaches `confirmed`, in place of it.
+ */
+export function Receipt({
+  txHash = null,
+  at,
+  mock = false,
+  onDismiss,
+  announce: speak = true,
+  ...input
+}: ReceiptProps) {
+  const announce = useAnnounce();
+  const { title, detail } = receiptText(input);
+
+  useEffect(() => {
+    if (speak) announce(`${title} ${detail}`);
+  }, [announce, speak, title, detail]);
+
+  return (
+    <div className={`receipt receipt-${input.kind}`} data-testid="receipt">
+      <span className="receipt-mark" aria-hidden="true" />
+      <div className="receipt-body">
+        <p className="receipt-title">{title}</p>
+        <p className="receipt-detail">{detail}</p>
+        <div className="receipt-foot">
+          {mock ? (
+            <span className="badge badge-mock">Mock</span>
+          ) : txHash ? (
+            <TxLink hash={txHash} />
+          ) : null}
+          {at && (
+            <time dateTime={at} className="receipt-time">
+              {new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+            </time>
+          )}
+        </div>
+      </div>
+      {onDismiss && (
+        <button type="button" className="icon-btn" onClick={onDismiss} aria-label="Dismiss">
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+            <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" strokeWidth="1.5" />
+          </svg>
+        </button>
+      )}
+    </div>
+  );
+}

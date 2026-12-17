@@ -65,6 +65,10 @@ tiles use `--raised`.
 | Error             | `#f3a39a` | error 14%     | 9.1        | 8.3       | 7.1             | 6.4            | ✕ icon, `role="alert"`    |
 | Waiting for guest | `#8fb8de` | blue 14%      | 8.8        | 7.9       | 6.8             | 6.0            | Label "Waiting for guest" |
 | Mock              | `#e9a8f5` | orchid 10%    | 9.9        | 9.0       | 8.2             | 7.3            | Dashed border, "Mock"     |
+| Released          | `#93a3b3` | grey 12%      | 7.1        | 6.4       | 5.9             | 5.2            | Label "Released"          |
+| Expired           | `#c9b28a` | sand 12%      | 8.9        | 8.0       | 7.2             | 6.4            | Label "Expired"           |
+| Declined          | `#93a3b3` | none          | 7.1        | 6.4       |                 |                | Solid `--control` border  |
+| Cancelled         | `#93a3b3` | none          | 7.1        | 6.4       |                 |                | Dashed `--control` border |
 | Focus             | `#f2a541` | none          | 8.9        | 8.0       |                 |                | 2px ring, 2px offset      |
 
 **Held vs primary.** Both use amber, so they follow one rule: a **solid amber fill** with dark
@@ -72,16 +76,35 @@ text means "act" (the primary button), and **amber text on a tint** means "state
 Held never uses a solid fill, and a primary button never uses a tint. Held tiles also carry a thin
 amber border and the label "Held", so they read as a state even in greyscale.
 
+**Terminal states** (released, expired, declined, cancelled) each look different, and none uses
+amber or sea-glass: nothing about a closed hold asks for action or reads as a success.
+
 **Mock** is orchid on purpose: it is outside the brand palette so that nothing mocked can be
 mistaken for a real state.
 
 ## Typography
 
-- Headings and body: the system sans stack (`ui-sans-serif, -apple-system, ...`). Headings at
-  weight 650 with -0.02em tracking.
-- Monospace (`ui-monospace, "SF Mono", ...`) for addresses, amounts, balances, hashes, badges,
-  status pills, eyebrows and the footer.
+- Headings and body: the system sans stack (`--sans`). Headings at weight 650 with
+  `--tracking-tight`.
+- Monospace (`--mono`) for addresses, amounts, balances, hashes, badges and status pills. Every
+  number that can change uses `font-variant-numeric: tabular-nums`.
 - No web fonts, no external font requests.
+
+One 7-step scale, shared by sans and mono. No other font size is allowed in `globals.css`.
+
+| Token          | Size                        | Use                                                 |
+| -------------- | --------------------------- | --------------------------------------------------- |
+| `--fs-xs`      | 12px (0.75rem)              | Labels, pills, badges, tx hashes, stage names       |
+| `--fs-sm`      | 14px (0.875rem)             | Meta, helper text, fine print, nav links            |
+| `--fs-md`      | 16px (1rem)                 | Body and every input (no iOS zoom)                  |
+| `--fs-lg`      | 20px (1.25rem)              | Card titles, row amounts, the lede, confirm prompt  |
+| `--fs-xl`      | 28px (1.75rem)              | Balances, the approval amount, section titles       |
+| `--fs-2xl`     | 40px (2.5rem)               | Page titles (clamped down from `--fs-xl` on phones) |
+| `--fs-display` | clamp(2.25rem, 5vw, 3.5rem) | Landing hero only                                   |
+
+Line heights: `--lh-tight` 1.15 (headings, big amounts), `--lh-snug` 1.3 (card titles, short
+blocks), `--lh-body` 1.5. Tracking: `--tracking-tight` -0.02em (headings),
+`--tracking-label` 0.04em (mono labels).
 
 ## Wordmark
 
@@ -115,8 +138,166 @@ dot is centred at (51.5, 48) with radius 4.5. `apps/web/src/app/icon.svg` and
   landing hold flow is the one exception: its amounts are an illustration, with no action next to
   them.
 
-## Shape and layout
+## Space, shape, depth and motion (v2 tokens)
 
-- Radius: 14px for cards, 10px for inputs and buttons, pills fully rounded.
-- Tap targets: at least 44px high (`--tap`).
-- iPhone: `viewport-fit=cover` and `env(safe-area-inset-*)` padding on the top bar, page and footer.
+All of these live in `:root` in `apps/web/src/app/globals.css`. Every margin, padding, gap,
+radius, shadow, duration and layer in the stylesheet is one of them; a one-off value is a bug.
+
+**Space** (4px base): `--sp-1` 4, `--sp-2` 8, `--sp-3` 12, `--sp-4` 16, `--sp-5` 20, `--sp-6` 24,
+`--sp-8` 32, `--sp-10` 40, `--sp-12` 48, `--sp-16` 64 (px). Page gutters: `--pad-x`
+(clamp 16 to 40px) plus the safe-area insets.
+
+**Radius**, concentric: an inner corner is the outer corner minus the gap between them.
+
+| Token         | Value | Use                                  |
+| ------------- | ----- | ------------------------------------ |
+| `--r-card`    | 16px  | Cards, the landing panel             |
+| `--r-row`     | 10px  | Rows, tiles and panels inside a card |
+| `--r-control` | 10px  | Buttons, inputs, nav links           |
+| `--r-chip`    | 6px   | Small chips, code, address boxes     |
+| `--r-pill`    | 999px | Pills, badges, progress rails        |
+
+**Elevation**: `--elev-1` (cards: a top highlight and a 2px shadow), `--elev-2` (sheets, share
+panel, ConfirmAction), `--elev-3` (landing panel, dialogs).
+
+**Motion**: `--dur-press` 100ms (button `:active`, scale 0.98), `--dur-state` 180ms (colour,
+pills, row backgrounds), `--dur-sheet` 240ms (receipts, progress and confirm panels entering),
+`--dur-bar` 240ms (hold bar segments). Enters use `--ease-out` cubic-bezier(0.23, 1, 0.32, 1);
+things that move on screen use `--ease-in-out` cubic-bezier(0.65, 0, 0.35, 1); colour and hover
+use `ease`. Never `transition: all`. Hover styles sit inside
+`@media (hover: hover) and (pointer: fine)` so taps on a phone never stick. Every animation is
+off under `prefers-reduced-motion: reduce`.
+
+**Layers**: `--z-below` -1 (river and water), `--z-bar` 10 (sticky top bar), `--z-sheet` 20,
+`--z-toast` 30, `--z-skip` 40 (the skip link when focused). No other z-index.
+
+**Colour details**: `--amber-line` (amber hairlines), `--amber-wash` (hover on amber rows),
+`--amber-hatch` and `--held-hatch` (the held stripe), `--free-fill` (free funds in a bar),
+`--scrim` (behind the top bar and sheets), `--qr-ink` and `--qr-paper`, plus the terminal-state
+colours above (`--released`, `--expired` and their `-bg` tints).
+
+**Sizes**: `--tap` 44px (every tap target), `--content-max` 1080px (page column and top bar).
+iPhone: `viewport-fit=cover` and `env(safe-area-inset-*)` padding on the top bar, page and footer.
+
+## Components
+
+Shared React components live in `apps/web/src/components/ui/` and are imported from
+`@/components/ui`. Each has a pure model (`*-model.ts`) with unit tests in `models.test.ts`, so
+copy rules are tested without a browser. Every state renders at `/design-system` in development
+(it returns 404 in production); `e2e/design-system.spec.ts` covers focus, announcements and the
+chrome. Amounts are `Amount` (bigint, 7 decimals) and formatted with `formatUsdc`.
+
+### Global chrome (root layout, nothing to add per page)
+
+- **Skip link**: "Skip to content", the first tab stop, visible only when focused; jumps to
+  `<main id="main">`.
+- **SiteNav**: the persona links. The current page has `aria-current="page"`, full text colour
+  and a 2px amber underline (no weight change). Below 560px the labels shorten to "Merchant" and
+  "Guest" and the Testnet badge shows only its dot, so the bar stays on one row; accessible
+  names stay full.
+- **Top bar**: sticky, content aligned to `--content-max`.
+- **LiveRegionProvider**: the page's one `role="status"` polite live region. Pages never add
+  their own; call `const announce = useAnnounce(); announce("One sentence.")`.
+  `ActionError` keeps `role="alert"` for errors that need attention now.
+- **Buttons** (`.btn`, `.btn-primary`, `.btn-ghost`): 44px high, press scales to 0.98 in
+  `--dur-press`, a 2px amber focus ring with a 2px offset, hover only on fine pointers.
+
+### ChainProgress
+
+The five states of an on-chain action. Put it directly under the button that started it.
+
+| Prop        | Type                                                                            | Default             | Notes                                                |
+| ----------- | ------------------------------------------------------------------------------- | ------------------- | ---------------------------------------------------- |
+| `step`      | `"idle" \| "signing" \| "submitted" \| "confirming" \| "confirmed" \| "failed"` |                     | `idle` renders nothing                               |
+| `signer`    | `"passkey" \| "merchant-key" \| "mock"`                                         |                     | Words of the first stage and the signing line        |
+| `txHash`    | `string \| null`                                                                | `null`              | Shown as soon as known; "Pending tx" until confirmed |
+| `failedAt`  | `0 \| 1 \| 2`                                                                   | 0, or 2 with a hash | Which stage failed                                   |
+| `outcome`   | `string`                                                                        |                     | `confirmed`: the receipt sentence                    |
+| `error`     | `string`                                                                        |                     | `failed`: what happened                              |
+| `moved`     | `string`                                                                        | "Nothing moved."    | `failed`: whether money moved                        |
+| `cancelled` | `boolean`                                                                       | false               | Passkey prompt dismissed: muted, not red             |
+| `mock`      | `boolean`                                                                       | false               | Mock chip instead of a tx link                       |
+
+| State      | Button label (`chainButtonLabel`)             | Status line                                                  |
+| ---------- | --------------------------------------------- | ------------------------------------------------------------ |
+| signing    | "Confirm with passkey…" (passkey), "Signing…" | "Approve on this device with Face ID, Touch ID or your PIN." |
+| submitted  | "Submitting…"                                 | "Sent to Stellar testnet. Waiting for the next ledger." + tx |
+| confirming | "Confirming…"                                 | "Confirming on chain (about 5 seconds)." Sweep after 800ms   |
+| confirmed  | the idle label                                | `outcome`, then show a `Receipt` in its place                |
+| failed     | "Try again"                                   | `error` + `moved`; focus moves to this line                  |
+| cancelled  | "Try again"                                   | "Approval cancelled. Nothing was signed." (muted)            |
+
+Every state change is announced once through the live region. Disable the button and any
+conflicting action while `chainBusy(step)` is true. No percentages: the rails show stages only.
+
+### Receipt
+
+The outcome of a money action, in place: what moved, then what did not.
+
+| Prop           | Type                                                                                             | Notes                                           |
+| -------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| `kind`         | `"approve" \| "decline" \| "cancel" \| "capture" \| "release" \| "send" \| "remove" \| "expire"` |                                                 |
+| `perspective`  | `"merchant" \| "guest"`                                                                          | The same event reads differently to each side   |
+| `amount`       | `Amount`                                                                                         | Held, captured, released, sent or freed         |
+| `released`     | `Amount`                                                                                         | capture: released to the guest in the same step |
+| `remaining`    | `Amount`                                                                                         | capture: still held after a partial capture     |
+| `count`        | `number`                                                                                         | remove: how many closed holds                   |
+| `counterparty` | `string`                                                                                         | Merchant name, "the guest" or a short address   |
+| `txHash`       | `string \| null`                                                                                 | A "View tx" link                                |
+| `at`           | ISO string                                                                                       | Shown as a time                                 |
+| `mock`         | `boolean`                                                                                        | Mock chip instead of a tx link                  |
+| `onDismiss`    | `() => void`                                                                                     | Adds a dismiss button                           |
+| `announce`     | `boolean`, default true                                                                          | Read it out when it appears                     |
+
+Examples: merchant capture "Captured 140.00 USDC." / "60.00 released to the guest. The hold is
+closed."; guest approve "Held 200.00 USDC for Hotel Galata." / "The money is still in your
+wallet. Nothing was sent." The mark is sea for money that moved, amber for a new hold and grey
+for closed-without-moving (decline, cancel, expire, remove). `receiptText(input)` gives the two
+sentences for history rows or toasts.
+
+### HoldBar
+
+The signature visual: one bar of free, held, captured and released funds, drawn as SVG (the CSP
+allows no inline styles).
+
+| Prop                                   | Type                       | Default | Notes                                                         |
+| -------------------------------------- | -------------------------- | ------- | ------------------------------------------------------------- |
+| `free`, `held`, `captured`, `released` | `Amount`                   |         | Pass the ones that apply; zero segments are not drawn         |
+| `legend`                               | `boolean \| SegmentKind[]` | false   | Legend with figures; `true` lists every kind passed in        |
+| `size`                                 | `"md" \| "lg"`             | `"md"`  | 12px for rows and balances, 28px for the landing and approval |
+| `caption`                              | `string`                   |         | Visible caption above the bar                                 |
+
+Wallet: `free` + `held`. One hold: `held` + `captured` + `released` out of the authorized amount.
+Free is water, held is the amber hatch, captured is sea-glass, released is `--control` grey.
+Segments keep the order free, held, captured, released; a non-zero segment is at least 3% wide.
+The bar's accessible name is the summary, e.g. "300.00 free, 200.00 held (USDC)".
+
+### ConfirmAction
+
+Asks before money moves. Render it in place of the action row.
+
+| Prop           | Type                                                       | Notes                                             |
+| -------------- | ---------------------------------------------------------- | ------------------------------------------------- |
+| `kind`         | `"capture" \| "release" \| "cancel" \| "remove" \| "send"` |                                                   |
+| `amount`       | `Amount`                                                   | Capture, release or send amount                   |
+| `releaseRest`  | `Amount`                                                   | capture: released in the same step                |
+| `keepHeld`     | `Amount`                                                   | capture: stays held after a partial capture       |
+| `count`        | `number`                                                   | remove                                            |
+| `counterparty` | `string`                                                   | Default "the guest"                               |
+| `onConfirm`    | `() => void`                                               | Runs the action; the panel stays open             |
+| `onBack`       | `() => void`                                               | Escape does the same; return focus to the trigger |
+| `busyLabel`    | `string \| null`                                           | While running: both buttons disabled              |
+| `children`     | node                                                       | Put the `ChainProgress` here                      |
+
+Example: "Capture 140.00 USDC and release 60.00 to the guest?" with "Capture 140.00" and "Back",
+and the note "This closes the hold. It cannot be undone." Focus lands on the question, never on
+the confirm button, so a repeated Enter cannot confirm. The way back is never labelled "Cancel".
+
+### MockBanner, MockBadge, TxLink, StatusPill
+
+- **MockBanner**: once per page under the page head on the mock backend. Default text "Offline
+  demo: nothing here is on chain. Holds and balances live in this browser." Keep `MockBadge`
+  only next to behaviour that differs from the real app.
+- **TxLink** `{ hash, pending? }`: "View tx" (or "Pending tx") plus the short hash, opens
+  stellar.expert in a new tab; the accessible name carries the full hash.
+- **StatusPill** `{ status }`: one look per hold status, as in the States table.
