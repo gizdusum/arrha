@@ -1,0 +1,33 @@
+# deps / build
+node_modules/
+.pnpm-store/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+
+# rust / soroban
+target/
+contracts/**/test_snapshots/
+.soroban/
+.stellar/
+
+# env and secrets: never commit
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*secret*
+testnet.env
+
+# data
+.data/
+*.db
+pglite-data/
+
+# tooling
+.DS_Store
+playwright-report/
+test-results/
