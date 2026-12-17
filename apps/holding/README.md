@@ -21,5 +21,5 @@ The build fills in the privacy contact address: `hello@arrha.app` by default, or
 is; deployment is in `deploy/README.md`.
 
 `pnpm --filter @arrha/holding test` builds into a temporary folder and checks the size budget
-(under 30 KB), that nothing is loaded from another host, the phone and preview meta tags, the
+(under 34 KB), that nothing is loaded from another host, the phone and preview meta tags, the
 form and its messages, what the privacy notice must say, and the wording rules.

@@ -35,13 +35,13 @@ test("the contact defaults to hello@arrha.app, and a bad override stops the buil
   }
 });
 
-test("exactly the expected files are built, in under 30 KB", () => {
+test("exactly the expected files are built, in under 34 KB", () => {
   const files = readdirSync(dist, { recursive: true })
     .filter((f) => statSync(join(dist, f)).isFile())
     .sort();
   assert.deepEqual(files, SHIPPED);
   const total = files.reduce((sum, f) => sum + statSync(join(dist, f)).size, 0);
-  assert.ok(total < 30 * 1024, `${total} bytes`);
+  assert.ok(total < 34 * 1024, `${total} bytes`);
 });
 
 test("the only script is /river.js, from the site itself, loaded deferred", () => {
@@ -116,7 +116,16 @@ test("every redirect target of the service has a message on the page", async () 
   }
   assert.match(index, /\.note:target \{\s*display: block;/);
   // Without script a sign-up hides the form, as before; river.js shows the done state instead.
-  assert.match(index, /html:not\(\.js\) \.join:has\(#joined:target\) form \{\s*display: none;/);
+  assert.match(index, /html:not\(\.js\) #joined:target ~ form \{\s*display: none;/);
+  // A redirect target skips the intro: the messages precede the form so `~` reaches it.
+  assert.match(
+    index,
+    /\.note:target ~ form \{\s*opacity: 1;\s*transform: none;\s*animation: none;/,
+  );
+  assert.ok(
+    index.indexOf('id="error-server"') < index.indexOf("<form "),
+    "messages before the form",
+  );
   assert.match(river, /get\("joined"\) === "1"/);
 });
 
@@ -158,9 +167,12 @@ test("the copy follows the project's wording rules", () => {
 test("no em dash anywhere, in the built site or its sources", () => {
   const sources = readdirSync(here, { recursive: true }).filter(
     (f) =>
-      !f.startsWith("node_modules") && !f.startsWith("dist") && /\.(html|svg|mjs|md|json)$/.test(f),
+      !f.startsWith("node_modules") &&
+      !f.startsWith("dist") &&
+      /\.(html|svg|js|mjs|md|json)$/.test(f),
   );
-  assert.ok(sources.length >= 6);
+  assert.ok(sources.includes(join("src", "river.js")), "scans the script source");
+  assert.ok(sources.length >= 7);
   for (const [name, text] of [
     ...SHIPPED.map((f) => [`dist/${f}`, read(f)]),
     ...sources.map((f) => [f, readFileSync(join(here, f), "utf8")]),

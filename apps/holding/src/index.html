@@ -174,12 +174,24 @@
       .slogan .key {
         color: var(--text);
       }
+      /* The messages come first in the markup so that a sibling selector can reach the form;
+         `order` puts them back under it on screen. */
       .join {
+        display: flex;
+        flex-direction: column;
         width: min(27.5rem, 100%);
         margin-top: 2.1rem;
+      }
+      .join form {
         opacity: 0;
         transform: translateY(14px);
         animation: rise 0.9s ease-out 1.9s forwards;
+      }
+      /* Back from the service (a message is the target): show the form at once, no intro. */
+      .note:target ~ form {
+        opacity: 1;
+        transform: none;
+        animation: none;
       }
 
       /* The email field: floating label, amber focus glow, arrow that lights up when valid. */
@@ -346,10 +358,17 @@
          message shows with or without script. */
       .note {
         display: none;
+        order: 1;
         margin: 0.9rem 0 0;
         font: 0.85rem/1.45 var(--mono);
         outline: none;
-        animation: rise 0.6s ease-out both;
+        animation: note-in 0.5s ease-out both;
+      }
+      @keyframes note-in {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
       }
       .note:target {
         display: block;
@@ -361,7 +380,7 @@
         color: var(--error);
       }
       /* Without script a sign-up hides the form; with it the field shows its success state. */
-      html:not(.js) .join:has(#joined:target) form {
+      html:not(.js) #joined:target ~ form {
         display: none;
       }
 
@@ -378,7 +397,7 @@
         .mark span,
         .mark .dot,
         .slogan span,
-        .join,
+        .join form,
         .note,
         footer {
           animation: none;
@@ -411,6 +430,24 @@
         <span>in USDC.</span>
       </p>
       <div class="join">
+        <p id="joined" class="note ok" role="status" tabindex="-1">
+          You’re on the list. We’ll write once, when the testnet demo opens.
+        </p>
+        <p id="error-email" class="note err" role="alert" tabindex="-1">
+          That email address doesn’t look right. Please check it and try again.
+        </p>
+        <p id="error-consent" class="note err" role="alert" tabindex="-1">
+          Please tick the box to agree to the privacy notice.
+        </p>
+        <p id="error-rate" class="note err" role="alert" tabindex="-1">
+          Too many tries. Please wait a few minutes and try again.
+        </p>
+        <p id="error-invalid" class="note err" role="alert" tabindex="-1">
+          That didn’t come through. Please try again.
+        </p>
+        <p id="error-server" class="note err" role="alert" tabindex="-1">
+          Something went wrong on our side. Please try again later.
+        </p>
         <form method="post" action="/api/waitlist">
           <div class="field">
             <input
@@ -440,24 +477,6 @@
             /></label>
           </div>
         </form>
-        <p id="joined" class="note ok" role="status" tabindex="-1">
-          You’re on the list. We’ll write once, when the testnet demo opens.
-        </p>
-        <p id="error-email" class="note err" role="alert" tabindex="-1">
-          That email address doesn’t look right. Please check it and try again.
-        </p>
-        <p id="error-consent" class="note err" role="alert" tabindex="-1">
-          Please tick the box to agree to the privacy notice.
-        </p>
-        <p id="error-rate" class="note err" role="alert" tabindex="-1">
-          Too many tries. Please wait a few minutes and try again.
-        </p>
-        <p id="error-invalid" class="note err" role="alert" tabindex="-1">
-          That didn’t come through. Please try again.
-        </p>
-        <p id="error-server" class="note err" role="alert" tabindex="-1">
-          Something went wrong on our side. Please try again later.
-        </p>
       </div>
     </main>
     <footer>© 2026 Arrha · Built on Stellar · <a href="/privacy/">Privacy</a></footer>

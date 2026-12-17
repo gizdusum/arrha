@@ -12,6 +12,9 @@
   const WATER = "150,180,205";
   const LIGHTS = ["242,165,65", "255,214,150", "79,179,169"];
   const ROWS = 70;
+  // A ripple ring falls off as exp(-(distance from its front)^2 / 900): past this many pixels
+  // from the front it moves a line by less than a ten-thousandth of a pixel, so it is skipped.
+  const REACH = 90;
   const MAX_DPR = 2;
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -61,8 +64,9 @@
     }
     sync(); // the browser may have filled the field already
 
-    // Back from a successful sign-up: the field shows the done state and a big ripple spreads
-    // once the form has risen into view.
+    // Back from a successful sign-up: the field shows the done state and a big ripple spreads.
+    // With the message as the target the form skips the intro, so the ripple can come early;
+    // otherwise it waits for the form to rise into view.
     if (new URLSearchParams(window.location.search).get("joined") === "1") {
       field.classList.add("done");
       window.setTimeout(
@@ -70,7 +74,7 @@
           const p = below(field, 0, 40);
           river.drop(p[0], p[1], 2.2);
         },
-        motion.matches ? 0 : 2000,
+        motion.matches ? 0 : document.querySelector(".note:target") ? 400 : 2000,
       );
     }
   }
@@ -89,6 +93,7 @@
     let W = 0;
     let H = 0;
     let lights = [];
+    let lightsW = -1;
     let drops = [];
     let frameId = 0;
     // Pointer, eased towards its target; `wake` fades after the pointer stops.
@@ -106,6 +111,14 @@
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Only a width change moves the shore lights: on a phone the toolbar showing or hiding
+      // changes the height alone, and the lights should stay where they are.
+      if (W !== lightsW) placeLights();
+      if (motion.matches) draw(0);
+    }
+
+    function placeLights() {
+      lightsW = W;
       const n = Math.max(6, Math.round(W / 120));
       lights = [];
       for (let i = 0; i < n; i++) {
@@ -116,7 +129,6 @@
           ph: Math.random() * 6.283,
         });
       }
-      if (motion.matches) draw(0);
     }
 
     function draw(t) {
@@ -157,6 +169,24 @@
       drops = drops.filter(function (D) {
         return now - D.t0 < 3;
       });
+      // Each live ripple, with what every row needs from it worked out once per frame.
+      const rings = drops.map(function (D) {
+        const age = now - D.t0;
+        const front = age * 140;
+        return {
+          x: D.x,
+          y: D.y,
+          front: front,
+          gain: D.s * 6 * (1 - age / 3),
+          outer: front + REACH,
+          inner: Math.max(0, front - REACH),
+          x0: 0,
+          x1: 0,
+          h0: 0,
+          ey2: 0,
+        };
+      });
+      const near = [];
       const wakeOn = wake > 0.005;
       const px = mx * W;
       const py = my * H;
@@ -169,6 +199,19 @@
         const speed = 0.6 + p * 0.6;
         ctx.strokeStyle = "rgba(" + WATER + "," + (0.025 + p * 0.06).toFixed(3) + ")";
         ctx.lineWidth = 0.6 + p * 0.8;
+        // The ripples whose ring crosses this row, and the stretch of the row each one touches
+        // (between its inner and outer edge).
+        near.length = 0;
+        for (const R of rings) {
+          const ey = (y0 - R.y) * 1.8;
+          if (Math.abs(ey) >= R.outer) continue;
+          const half = Math.sqrt(R.outer * R.outer - ey * ey);
+          R.x0 = R.x - half;
+          R.x1 = R.x + half;
+          R.h0 = Math.abs(ey) < R.inner ? Math.sqrt(R.inner * R.inner - ey * ey) : 0;
+          R.ey2 = ey * ey;
+          near.push(R);
+        }
         ctx.beginPath();
         for (let x = 0; x <= W; x += 10) {
           const sh = x + par * p * 120;
@@ -180,18 +223,13 @@
             const dist = Math.sqrt(dx * dx + dy * dy);
             y += wake * 10 * Math.exp((-dist * dist) / 18000) * Math.sin(dist * 0.06 - t * 3);
           }
-          for (const D of drops) {
-            const age = now - D.t0;
-            const ex = x - D.x;
-            const ey = (y0 - D.y) * 1.8;
-            const dd = Math.sqrt(ex * ex + ey * ey);
-            const front = age * 140;
-            y +=
-              D.s *
-              6 *
-              Math.exp(-((dd - front) * (dd - front)) / 900) *
-              (1 - age / 3) *
-              Math.sin(dd * 0.09);
+          for (const R of near) {
+            if (x < R.x0 || x > R.x1) continue;
+            const ex = x - R.x;
+            if (R.h0 && Math.abs(ex) < R.h0) continue; // inside the ring, already calm
+            const dd = Math.sqrt(ex * ex + R.ey2);
+            const u = dd - R.front;
+            y += R.gain * Math.exp((-u * u) / 900) * Math.sin(dd * 0.09);
           }
           if (x === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
@@ -280,7 +318,9 @@
       if (document.hidden) stop();
       else start();
     });
-    motion.addEventListener("change", setMotion);
+    // Safari before 14 has only the older addListener on MediaQueryList.
+    if (typeof motion.addEventListener === "function") motion.addEventListener("change", setMotion);
+    else if (typeof motion.addListener === "function") motion.addListener(setMotion);
 
     resize();
     setMotion();
