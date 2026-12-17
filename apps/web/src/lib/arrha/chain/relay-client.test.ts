@@ -46,7 +46,11 @@ test("wallet creation: EXISTS is success without a hash; other calls never accep
     success: true,
     data: { status: "EXISTS", action: "createWallet", account: "CW", registered: false },
   });
-  assert.deepEqual(await client.deployWallet("f"), { status: "EXISTS", account: "CW" });
+  assert.deepEqual(await client.deployWallet("f"), {
+    status: "EXISTS",
+    account: "CW",
+    registered: false,
+  });
   await assert.rejects(
     client.submit("f", []),
     (e: unknown) => e instanceof RelayRefusal && e.reason === "BAD_RESPONSE",
@@ -63,4 +67,18 @@ test("wallet creation: EXISTS is success without a hash; other calls never accep
   });
   answer({ success: true, data: { hash: "h", status: "SUCCESS" } });
   await assert.rejects(client.deployWallet("f"), RelayRefusal);
+});
+
+test("wallet creation: IN_FLIGHT (hash or null) is a wait, never accepted by other calls", async () => {
+  for (const hash of [null, "h"]) {
+    answer({
+      success: true,
+      data: { status: "IN_FLIGHT", action: "createWallet", account: "CW", hash },
+    });
+    assert.deepEqual(await client.deployWallet("f"), { status: "IN_FLIGHT", account: "CW" });
+    await assert.rejects(
+      client.submit("f", []),
+      (e: unknown) => e instanceof RelayRefusal && e.reason === "BAD_RESPONSE",
+    );
+  }
 });

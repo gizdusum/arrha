@@ -33,6 +33,7 @@ import { Address, hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import type { AssembledTransaction, SmartAccountKit } from "smart-account-kit";
 import { z } from "zod";
 import { config } from "@/lib/arrha/config";
+import { DeployAddressMismatch, deployThroughRelay } from "./deploy";
 import type {
   Amount,
   ExpectedCall,
@@ -169,7 +170,9 @@ function walletParams(credentialId: string, publicKeyHex: string): WalletParams 
  * factory already deployed for this passkey (the relay's `EXISTS`, or a deploy that failed
  * after someone else sent the same one) counts as created.
  */
-export async function createPasskeyWallet(userName: string): Promise<PasskeyWallet> {
+export async function createPasskeyWallet(
+  userName: string,
+): Promise<PasskeyWallet & { registered: boolean }> {
   if (!canCreatePasskeyWallet())
     throw new PasskeyWalletError("NOT_CONFIGURED", CANNOT_CREATE_MESSAGE);
   const kit = await getKit();
@@ -186,24 +189,22 @@ export async function createPasskeyWallet(userName: string): Promise<PasskeyWall
   const { address } = await walletStatus(reader, params);
 
   const { getRelayClient } = await import("@/lib/arrha");
-  try {
-    const sent = await getRelayClient().deployWallet(buildWalletDeploy(params).hostFunction);
-    if (sent.account !== address) {
-      throw new PasskeyWalletError(
-        "SUBMIT_FAILED",
-        "The fee sponsor reported a different wallet address than the factory gives",
-      );
-    }
-  } catch (e) {
-    const st = await walletStatus(reader, params).catch(() => null);
-    if (!st?.deployed) throw e;
-  }
+  const { registered } = await deployThroughRelay({
+    address,
+    send: () => getRelayClient().deployWallet(buildWalletDeploy(params).hostFunction),
+    deployed: async () => (await walletStatus(reader, params)).deployed,
+    waitUntilDeployed: () => waitUntilDeployed(params),
+  }).catch((e: unknown) => {
+    if (e instanceof DeployAddressMismatch)
+      throw new PasskeyWalletError("SUBMIT_FAILED", e.message);
+    throw e;
+  });
   await waitUntilDeployed(params);
   // Recorded before connecting, so a failure below does not lose the wallet.
   remember(passkey.credentialId, address, publicKey);
   const wallet = { contractId: address, credentialId: passkey.credentialId };
   await attach(kit, wallet);
-  return wallet;
+  return { ...wallet, registered };
 }
 
 /** Polls the factory until it vouches for the wallet (the relay may answer PENDING). */

@@ -10,10 +10,11 @@ import { z } from "zod";
 const RelayOkSchema = z.object({
   success: z.literal(true),
   data: z.object({
-    hash: z.string().optional(),
+    hash: z.string().nullable().optional(),
     // SUCCESS: confirmed by the relay. PENDING: sent, not confirmed yet; the caller must confirm.
-    // EXISTS (wallet creation only): the factory already deployed this wallet; nothing was sent.
-    status: z.enum(["SUCCESS", "PENDING", "EXISTS"]),
+    // Wallet creation only: EXISTS, the factory already deployed this wallet (nothing was sent);
+    // IN_FLIGHT, the relay's earlier deployment of it may still land (nothing was sent).
+    status: z.enum(["SUCCESS", "PENDING", "EXISTS", "IN_FLIGHT"]),
     action: z.string().optional(),
     account: z.string().optional(),
     registered: z.boolean().optional(),
@@ -53,7 +54,8 @@ export interface RelayResult {
 }
 
 export type WalletDeployResult =
-  | { status: "EXISTS"; account: string }
+  | { status: "EXISTS"; account: string; registered: boolean }
+  | { status: "IN_FLIGHT"; account: string }
   | { status: "SUCCESS" | "PENDING"; hash: string; account: string; registered: boolean };
 
 async function post(url: string, body: unknown): Promise<unknown> {
@@ -95,7 +97,7 @@ export class RelayClient {
   /** Submits a host function (base64) with its signed auth entries (base64 each). */
   async submit(func: string, auth: string[]): Promise<RelayResult> {
     const d = await this.send(func, auth);
-    if (d.status === "EXISTS" || d.hash === undefined)
+    if (d.status === "EXISTS" || d.status === "IN_FLIGHT" || typeof d.hash !== "string")
       throw new RelayRefusal("Unexpected fee sponsor answer", "BAD_RESPONSE", "INTERNAL");
     return {
       hash: d.hash,
@@ -106,14 +108,18 @@ export class RelayClient {
 
   /**
    * Submits `factory.deploy(salt, signers)` (base64 host function, no auth entries). `EXISTS`
-   * means the factory already deployed this exact wallet and nothing was sent: as good as done.
+   * means the factory already deployed this exact wallet and nothing was sent: as good as done;
+   * `registered` says whether the relay's faucet will serve it. `IN_FLIGHT` means the relay's
+   * earlier deployment of it may still land: wait like `PENDING`, then ask again.
    */
   async deployWallet(func: string): Promise<WalletDeployResult> {
     const d = await this.send(func, []);
     if (d.account === undefined)
       throw new RelayRefusal("Unexpected fee sponsor answer", "BAD_RESPONSE", "INTERNAL");
-    if (d.status === "EXISTS") return { status: "EXISTS", account: d.account };
-    if (d.hash === undefined)
+    if (d.status === "EXISTS")
+      return { status: "EXISTS", account: d.account, registered: d.registered ?? false };
+    if (d.status === "IN_FLIGHT") return { status: "IN_FLIGHT", account: d.account };
+    if (typeof d.hash !== "string")
       throw new RelayRefusal("Unexpected fee sponsor answer", "BAD_RESPONSE", "INTERNAL");
     return {
       status: d.status,

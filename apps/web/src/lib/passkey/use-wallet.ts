@@ -120,12 +120,17 @@ export function useWallet() {
       const { createPasskeyWallet } = await import("./smart-account");
       const w = await createPasskeyWallet(`guest-${new Date().toISOString().slice(0, 10)}`);
       // Fund the new wallet with test USDC. A faucet failure must not lose the wallet.
-      try {
-        const { getRelayClient } = await import("@/lib/arrha");
-        await getRelayClient().drip(w.contractId);
-        setNotice("Wallet created. 50 test USDC are on the way.");
-      } catch (e) {
-        setNotice(`Wallet created, but the test USDC faucet failed: ${errorText(e)}`);
+      if (!w.registered) {
+        // The relay did not record this deployment (sent elsewhere, or before a restart).
+        setNotice("Wallet created. This server's test USDC faucet cannot serve it.");
+      } else {
+        try {
+          const { getRelayClient } = await import("@/lib/arrha");
+          await getRelayClient().drip(w.contractId);
+          setNotice("Wallet created. 50 test USDC are on the way.");
+        } catch (e) {
+          setNotice(`Wallet created, but the test USDC faucet failed: ${errorText(e)}`);
+        }
       }
       return { mode: "passkey", address: w.contractId, credentialId: w.credentialId };
     });
