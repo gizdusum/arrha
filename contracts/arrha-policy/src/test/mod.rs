@@ -61,6 +61,16 @@ impl Drainer {
 
 /// Result of a call made through the real host: `Ok(())`, or the contract error code
 /// that caused the failure (0 if the failure carries no contract error).
+/// Nonce of the signer's `__check_auth` entry that goes with account nonce `n`.
+pub fn signer_nonce(n: i64) -> i64 {
+    n.checked_add(1).expect("nonce")
+}
+
+/// `i` as a `u32`, for small loop indexes in tests.
+pub fn small(i: usize) -> u32 {
+    u32::try_from(i).expect("small index")
+}
+
 pub type Outcome = Result<(), u32>;
 
 /// The outcome expected when the policy rejects with `code`.
@@ -165,6 +175,8 @@ pub struct T {
     pub token: Address,
     pub policy: Address,
     nonce: core::cell::Cell<i64>,
+    /// While set, signed actions stay in the current ledger (see [`T::same_ledger`]).
+    same_ledger: core::cell::Cell<bool>,
 }
 
 impl T {
@@ -212,18 +224,38 @@ impl T {
             token,
             policy,
             nonce: core::cell::Cell::new(1),
+            same_ledger: core::cell::Cell::new(false),
         }
     }
 
-    /// Moves to the next ledger, as a new transaction on chain would.
-    pub fn next_ledger(&self) {
-        let seq = self.e.ledger().sequence();
-        self.e.ledger().set_sequence_number(seq + 1);
+    /// Runs `f` with every signed action in it landing in the ledger that is current
+    /// when it starts, as several transactions in one ledger would on chain. Outside
+    /// this, [`T::auth`] moves to a new ledger before each signed action.
+    pub fn same_ledger<R>(&self, f: impl FnOnce() -> R) -> R {
+        self.next_ledger();
+        self.same_ledger.set(true);
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+        self.same_ledger.set(false);
+        r.unwrap_or_else(|p| std::panic::resume_unwind(p))
     }
 
+    /// Moves to the next ledger, as a new transaction on chain would. Does nothing
+    /// inside [`T::same_ledger`].
+    pub fn next_ledger(&self) {
+        if self.same_ledger.get() {
+            return;
+        }
+        let seq = self.e.ledger().sequence();
+        self.e
+            .ledger()
+            .set_sequence_number(seq.checked_add(1).expect("ledger sequence"));
+    }
+
+    /// A fresh nonce for the account's auth entry; the signer's `__check_auth` entry
+    /// uses [`signer_nonce`] of it.
     pub fn next_nonce(&self) -> i64 {
         let n = self.nonce.get();
-        self.nonce.set(n + 2);
+        self.nonce.set(n.checked_add(2).expect("nonce"));
         n
     }
 
@@ -247,7 +279,7 @@ impl T {
             entry(&self.account, n, sv(e, payload), root),
             entry(
                 signer,
-                n + 1,
+                signer_nonce(n),
                 ScVal::Void,
                 inv(&self.account, "__check_auth", std::vec![sv(e, pre)]),
             ),

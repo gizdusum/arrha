@@ -272,10 +272,12 @@ fn self_call(
 /// being enforced, i.e. the guard rule itself.
 fn policy_id_is_self(e: &Env, rule: &ContextRule, policy_id: u32) -> bool {
     let me = e.current_contract_address();
-    for (i, id) in rule.policy_ids.iter().enumerate() {
+    let mut policies = rule.policies.iter();
+    for id in rule.policy_ids.iter() {
+        let policy = policies.next();
         if id == policy_id {
             // A policy id with no matching address is malformed: treat it as the guard.
-            return rule.policies.get(i as u32).is_none_or(|p| p == me);
+            return policy.is_none_or(|p| p == me);
         }
     }
     false

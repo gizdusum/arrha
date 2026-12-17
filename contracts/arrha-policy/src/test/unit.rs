@@ -10,6 +10,7 @@ use soroban_sdk::{
 };
 use stellar_accounts::smart_account::{ContextRule, ContextRuleType, Signer};
 
+use super::small;
 use crate::{
     storage::{Key, EXTEND_THRESHOLD, EXTEND_TO, MAX_HOLDS_PER_ACCOUNT},
     ArrhaError, ArrhaPolicy, ArrhaPolicyClient, GuardInstalled, GuardParams, GuardRemoved,
@@ -80,11 +81,11 @@ impl U {
         let e = &self.e;
         let mut signer_ids = Vec::new(e);
         for i in 0..signers.len() {
-            signer_ids.push_back(i + 10);
+            signer_ids.push_back(i.saturating_add(10));
         }
         let mut policy_ids = Vec::new(e);
         for i in 0..policies.len() {
-            policy_ids.push_back(i + 20);
+            policy_ids.push_back(i.saturating_add(20));
         }
         ContextRule {
             id,
@@ -1242,11 +1243,11 @@ fn every_error_variant_is_covered() {
     for (i, v) in all.iter().enumerate() {
         assert_eq!(
             *v as u32,
-            i as u32 + 1,
+            small(i).saturating_add(1),
             "codes are contiguous and listed in order"
         );
     }
-    let next = Error::from_contract_error(all.len() as u32 + 1);
+    let next = Error::from_contract_error(small(all.len()).saturating_add(1));
     assert!(
         ArrhaError::try_from(next).is_err(),
         "a variant is missing from this list"

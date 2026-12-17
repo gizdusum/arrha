@@ -67,7 +67,10 @@ impl T {
         };
         let mut entries = std::vec![entry(&self.account, n, sv(e, payload), root)];
         for (i, s) in signers.iter().enumerate() {
-            let nn = 50_000 + n * 10 + i as i64;
+            let nn = n
+                .saturating_mul(10)
+                .saturating_add(50_000)
+                .saturating_add(i64::from(small(i)));
             let check = inv(&self.account, "__check_auth", std::vec![sv(e, pre.clone())]);
             entries.push(entry(s, nn, ScVal::Void, check));
         }
@@ -239,7 +242,7 @@ fn replayed_capture_rejected() {
     let check = inv(&t.account, "__check_auth", std::vec![sv(e, pre)]);
     let entries = [
         entry(&t.account, n, sv(e, payload), root),
-        entry(&t.merchant, n + 1, ScVal::Void, check),
+        entry(&t.merchant, signer_nonce(n), ScVal::Void, check),
     ];
     // Control and replay differ only in the nonce having been used.
     e.set_auths(&entries);
@@ -464,7 +467,7 @@ fn fourteen_concurrent_holds_and_budget() {
     };
     let mut rules = std::vec::Vec::new();
     for i in 0..14 {
-        rules.push(t.create_hold(merchant(i), 50, UNTIL + i as u32));
+        rules.push(t.create_hold(merchant(i), 50, UNTIL.saturating_add(small(i))));
     }
     assert_eq!(t.pol().held_total(&t.account), 700);
     assert_eq!(t.pol().get_holds(&t.account).len(), 14);

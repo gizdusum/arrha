@@ -107,7 +107,7 @@ impl T {
             entry(&self.account, n, sv(e, payload), root),
             entry(
                 &self.payer,
-                n + 1,
+                signer_nonce(n),
                 ScVal::Void,
                 inv(&self.account, "__check_auth", std::vec![sv(e, pre)]),
             ),
@@ -135,7 +135,7 @@ impl T {
             entries.push(entry(&self.account, n, sv(e, payload), root));
             entries.push(entry(
                 &self.payer,
-                n + 1,
+                signer_nonce(n),
                 ScVal::Void,
                 inv(&self.account, "__check_auth", std::vec![sv(e, pre)]),
             ));
@@ -214,10 +214,8 @@ fn hold_then_spend_in_one_entry_cannot_double_book() {
 fn spend_then_hold_in_one_entry_cannot_double_book() {
     let (t, b, to) = setup();
     t.next_ledger();
-    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        t.batch(&b, &[t.spend(&to, 1_000), t.add_hold(&t.merchant, 600)])
-    }));
-    assert!(r.is_err());
+    let r = outcome(|| t.batch(&b, &[t.spend(&to, 1_000), t.add_hold(&t.merchant, 600)]));
+    assert_eq!(r, rejected(ArrhaError::InsufficientFunds));
     assert_eq!(t.balance(), 1_000);
     assert_eq!(t.pol().held_total(&t.account), 0);
 }
@@ -230,4 +228,28 @@ fn hold_and_spend_that_fit_together_pass() {
     t.batch(&b, &[t.add_hold(&t.merchant, 600), t.spend(&to, 400)]);
     assert_eq!(t.balance(), 600);
     assert_eq!(t.pol().held_total(&t.account), 600);
+}
+
+#[test]
+fn spend_then_hold_in_two_transactions_of_one_ledger_is_rejected() {
+    // Documented strict behaviour (docs/LIMITATIONS.md): the guard counts every spend it
+    // approved in this ledger, so a hold in a second transaction of the same ledger sees
+    // the 600 left minus the 400 already counted: 200 free, too little for 300.
+    let (t, _, to) = setup();
+    let args = t.exec_transfer_args(&to, 400);
+    let token = t.token.clone();
+    let hold = t.same_ledger(|| {
+        assert_eq!(t.payer_execute(&token, "transfer", args), Ok(()));
+        assert_eq!(t.balance(), 600);
+        outcome(|| {
+            t.create_hold(&t.merchant, 300, START + 1_000);
+        })
+    });
+    assert_eq!(hold, rejected(ArrhaError::InsufficientFunds));
+    assert_eq!(t.pol().held_total(&t.account), 0);
+
+    // Control: the same hold in the next ledger goes through.
+    t.create_hold(&t.merchant, 300, START + 1_000);
+    assert_eq!(t.pol().held_total(&t.account), 300);
+    assert_eq!(t.balance(), 600);
 }
