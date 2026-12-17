@@ -36,13 +36,16 @@ import {
   buildCapture,
   buildHoldRule,
   buildRelease,
+  buildWalletDeploy,
   createRpcReader,
   decodeArrhaError,
   errorText,
   guardInstallParams,
   verifyHold,
+  walletStatus,
   type Invocation,
   type VerifyResult,
+  type WalletParams,
 } from "../src/index.ts";
 import { addr, delegated, fromB64, i128, map, toB64, u32, variant } from "../src/scval.ts";
 
@@ -195,6 +198,7 @@ describe("verifyHold on testnet", { skip: !ENABLED }, () => {
   const token = asset.contractId(PASSPHRASE);
   let factory = "";
   let account = "";
+  let walletParams: WalletParams = { salt: "", signers: [] };
   let ruleId = -1;
 
   before(async () => {
@@ -219,15 +223,15 @@ describe("verifyHold on testnet", { skip: !ENABLED }, () => {
     );
 
     // The payer's wallet, made by the factory: payer on rule 0, guard from the constructor.
-    account = contractOf(
-      await invoke(
-        ops,
-        invocation(factory, "deploy", [
-          xdr.ScVal.scvBytes(Keypair.random().rawPublicKey()),
-          xdr.ScVal.scvVec([delegated(payer.publicKey())]),
-        ]),
-      ),
-    );
+    walletParams = {
+      factory,
+      salt: Buffer.from(Keypair.random().rawPublicKey()).toString("hex"),
+      signers: [{ kind: "delegated", address: payer.publicKey() }],
+    };
+    const before = await walletStatus(reader, walletParams);
+    assert.equal(before.deployed, false);
+    account = contractOf(await invoke(ops, buildWalletDeploy(walletParams)));
+    assert.equal(account, before.address, "account_address predicted the address");
     await submit(
       issuer,
       Operation.invokeContractFunction({
@@ -281,6 +285,24 @@ describe("verifyHold on testnet", { skip: !ENABLED }, () => {
   it("rejects the real hold under a factory for another token (the USDC one)", async () => {
     const r = await verifyHold(reader, { ...params(), factory: TESTNET_FACTORY_ID });
     assert.equal(reasonOf(r), "FACTORY_MISMATCH");
+  });
+
+  it("treats a second deploy of the same wallet as already done", async () => {
+    // A front-run (or a retry) of the same salt and signers fails on chain...
+    await assert.rejects(invoke(ops, buildWalletDeploy(walletParams)));
+    // ...and walletStatus shows the wallet exists, recorded by the factory.
+    assert.deepEqual(await walletStatus(reader, walletParams), {
+      address: account,
+      deployed: true,
+    });
+  });
+
+  it("rejects a fake factory: a contract with another wasm, or none", async () => {
+    // The kit account is a wasm contract that is not arrha-factory; the token has no wasm.
+    for (const fake of [account, token]) {
+      const r = await verifyHold(reader, { ...params(), factory: fake });
+      assert.equal(reasonOf(r), "FACTORY_NOT_ARRHA");
+    }
   });
 
   it("rejects a contract that is not a kit account", async () => {

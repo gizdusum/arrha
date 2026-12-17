@@ -21,7 +21,10 @@ export interface AtLedger<T> {
 export interface ChainReader {
   /** Sequence of the latest closed ledger. */
   latestLedger(): Promise<number>;
-  /** Hex wasm hash a contract instance runs, or null if it has none (a SAC, say). */
+  /**
+   * Hex wasm hash a contract instance runs, or null if it runs none (a SAC, say) or
+   * there is no such contract instance.
+   */
   contractWasmHash(contractId: string): Promise<AtLedger<string | null>>;
   /**
    * Simulate `contractId.fn(args)` and return its return value. Arguments and result
@@ -69,8 +72,8 @@ export function createRpcReader(opts: RpcReaderOptions): ChainReader {
       );
       const res = await server.getLedgerEntries(key);
       const [entry] = res.entries;
-      if (entry === undefined) throw new Error(`no contract instance for ${contractId}`);
       const at = (value: string | null) => ({ value, ledger: res.latestLedger });
+      if (entry === undefined) return at(null); // no such contract (or not readable)
       if (entry.val.type !== "contractData") return at(null);
       const val = entry.val.contractData.val;
       if (val.type !== "scvContractInstance") return at(null);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { xdr } from "@stellar/stellar-sdk";
 import { addr, delegated, variant } from "../src/scval.ts";
+import { TESTNET_FACTORY_ID } from "../src/constants.ts";
 import { verifyHold, type VerifyReason, type VerifyResult } from "../src/verify.ts";
 import {
   LATEST,
@@ -90,6 +91,20 @@ describe("verifyHold: a real hold", () => {
 });
 
 describe("verifyHold: step 1, factory and account code", () => {
+  it("rejects a fake factory running another wasm that vouches for the account", () =>
+    refused((w) => (w.factoryWasm = "22".repeat(32)), "FACTORY_NOT_ARRHA"));
+  it("rejects a factory address with no wasm", () =>
+    refused((w) => (w.factoryWasm = null), "FACTORY_NOT_ARRHA"));
+  it("rejects a factory address the chain knows nothing about", () =>
+    refused(() => undefined, "FACTORY_NOT_ARRHA", { factory: contract() }));
+  it("accepts another factory wasm only when the caller names it", () =>
+    passes((w) => (w.factoryWasm = "33".repeat(32)), { factoryWasmHash: "33".repeat(32) }));
+  it("defaults to the testnet factory", async () => {
+    const w = world();
+    w.factory = TESTNET_FACTORY_ID;
+    const { factory: _omit, ...rest } = paramsOf(w);
+    assert.equal(outcome(await verifyHold(fakeReader(w), rest)), "OK");
+  });
   it("rejects an account the factory did not deploy (late guard)", () =>
     refused((w) => w.vouched.clear(), "NOT_FACTORY_ACCOUNT"));
   it("rejects a factory pinned to another policy", () =>

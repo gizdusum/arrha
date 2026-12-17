@@ -1,7 +1,7 @@
 /** Chain-state fixtures and a scriptable fake {@link ChainReader}. */
 import { Address, Keypair, StrKey, xdr } from "@stellar/stellar-sdk";
 import { randomBytes } from "node:crypto";
-import { KIT_ACCOUNT_WASM_HASH } from "../src/constants.ts";
+import { FACTORY_WASM_HASH, KIT_ACCOUNT_WASM_HASH } from "../src/constants.ts";
 import type { ChainReader } from "../src/reader.ts";
 import { addr, delegated, fromB64, i128, struct, toB64, u32, variant } from "../src/scval.ts";
 
@@ -37,6 +37,8 @@ export interface World {
   factory: string;
   /** Accounts the factory vouches for. */
   vouched: Set<string>;
+  /** Wasm the factory contract runs (null: not a wasm contract). */
+  factoryWasm: string | null;
   /** What `factory.config` returns. */
   factoryConfig: { wasm: string; policy: string; token: string };
   policy: string;
@@ -68,6 +70,7 @@ export function world(): World {
     account,
     factory,
     vouched: new Set([account]),
+    factoryWasm: FACTORY_WASM_HASH,
     factoryConfig: { wasm: KIT_ACCOUNT_WASM_HASH, policy, token },
     otherHolds: [],
     readLedger: new Map(),
@@ -183,7 +186,8 @@ export function fakeReader(w: World): ChainReader & { calls: string[] } {
     },
     contractWasmHash(id) {
       w.fault?.("contractWasmHash");
-      return at("contractWasmHash", id === w.account ? w.wasm : null);
+      const code = id === w.account ? w.wasm : id === w.factory ? w.factoryWasm : null;
+      return at("contractWasmHash", code);
     },
     call(id, fn, args) {
       calls.push(fn);

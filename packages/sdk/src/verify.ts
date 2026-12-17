@@ -6,7 +6,12 @@
  * and the hold's rule is exactly the rule the policy expects.
  */
 import { z } from "zod";
-import { GUARD_RULE_ID, KIT_ACCOUNT_WASM_HASH } from "./constants.ts";
+import {
+  FACTORY_WASM_HASH,
+  GUARD_RULE_ID,
+  KIT_ACCOUNT_WASM_HASH,
+  TESTNET_FACTORY_ID,
+} from "./constants.ts";
 import { decodeArrhaError, errorText } from "./errors.ts";
 import type { AtLedger, ChainReader } from "./reader.ts";
 import { addr, hex, toB64, u32 } from "./scval.ts";
@@ -43,8 +48,14 @@ export const VerifyHoldParamsSchema = z.object({
   token: ContractSchema,
   /** The Arrha policy contract the merchant trusts. */
   policy: ContractSchema,
-  /** The Arrha factory the merchant trusts; it must have deployed the account. */
-  factory: ContractSchema,
+  /**
+   * The Arrha factory the merchant trusts; it must have deployed the account. Take it from
+   * your own configuration, never from the payer or the request. Default
+   * {@link TESTNET_FACTORY_ID}.
+   */
+  factory: ContractSchema.default(TESTNET_FACTORY_ID),
+  /** Wasm hash the factory must run; defaults to {@link FACTORY_WASM_HASH}. */
+  factoryWasmHash: HashHexSchema.optional(),
   /** Account wasm hash to require; defaults to {@link KIT_ACCOUNT_WASM_HASH}. */
   accountWasmHash: HashHexSchema.optional(),
   /**
@@ -64,6 +75,7 @@ export type VerifyReason =
   | "INVALID_PARAMS"
   | "READ_FAILED"
   | "INCONSISTENT_READS"
+  | "FACTORY_NOT_ARRHA"
   | "FACTORY_MISMATCH"
   | "ACCOUNT_NOT_KIT"
   | "NOT_FACTORY_ACCOUNT"
@@ -169,8 +181,8 @@ const isOnly = <T>(list: readonly T[], want: (x: T) => boolean): boolean =>
  * any read failure, decode failure or mismatch returns `ok: false`; it never throws.
  *
  * Checks:
- * 1. the factory is the one for `policy` and `token`; it deployed the account, and the
- *    account instance runs the kit account wasm;
+ * 1. the factory runs the arrha-factory wasm and is pinned to the kit wasm, `policy` and
+ *    `token`; it deployed the account, and the account instance runs the kit account wasm;
  * 2. rule 0 is `Default`, carries the Arrha policy, and the guard protects `token`;
  * 3. the account has no rule besides rule 0 and the rules of the policy's hold records,
  *    and each of those is `CallContract(token)` with only `Delegated(its merchant)` and
@@ -237,19 +249,26 @@ async function check(r: Reads, p: Params): Promise<VerifyResult> {
         throw e;
       },
     );
-  const [latest, config, vouched, wasm, count, guard, guarded, holdList] = await Promise.all([
-    settled(r.latest()),
-    settled(r.call(FactoryConfigSchema, p.factory, "config", [])),
-    settled(r.call(z.boolean(), p.factory, "is_arrha_account", [account])),
-    settled(r.wasm(p.account)),
-    settled(r.call(U32Schema, p.account, "get_context_rules_count", [])),
-    settled(r.call(ContextRuleSchema, p.account, "get_context_rule", ruleArg(GUARD_RULE_ID))),
-    settled(r.call(GuardedTokenSchema, p.policy, "guarded_token", [account])),
-    settled(r.call(HoldListSchema, p.policy, "get_holds", [account])),
-  ]);
+  const [latest, factoryCode, config, vouched, wasm, count, guard, guarded, holdList] =
+    await Promise.all([
+      settled(r.latest()),
+      settled(r.wasm(p.factory)),
+      settled(r.call(FactoryConfigSchema, p.factory, "config", [])),
+      settled(r.call(z.boolean(), p.factory, "is_arrha_account", [account])),
+      settled(r.wasm(p.account)),
+      settled(r.call(U32Schema, p.account, "get_context_rules_count", [])),
+      settled(r.call(ContextRuleSchema, p.account, "get_context_rule", ruleArg(GUARD_RULE_ID))),
+      settled(r.call(GuardedTokenSchema, p.policy, "guarded_token", [account])),
+      settled(r.call(HoldListSchema, p.policy, "get_holds", [account])),
+    ]);
   latest();
 
-  // 1. The factory made this account with the guard in its constructor.
+  // 1. The factory is a real arrha-factory (anyone can deploy a contract that answers
+  // `is_arrha_account` with true) and it made this account with the guard.
+  const wantFactory = p.factoryWasmHash ?? FACTORY_WASM_HASH;
+  const fcode = factoryCode();
+  if (fcode !== wantFactory)
+    return fail("FACTORY_NOT_ARRHA", `factory wasm is ${fcode ?? "none"}, not arrha-factory`);
   const c = config();
   if (hex(c.account_wasm_hash) !== wantWasm || c.policy !== p.policy || c.token !== p.token)
     return fail("FACTORY_MISMATCH", "the factory is not pinned to this wasm, policy and token");

@@ -82,3 +82,13 @@ export {
   type ContextRule,
   type HoldRecord,
 } from "./schemas.ts";
+export {
+  WalletParamsSchema,
+  WalletSignerSchema,
+  buildWalletAddress,
+  buildWalletDeploy,
+  walletStatus,
+  type WalletParams,
+  type WalletSigner,
+  type WalletStatus,
+} from "./wallet.ts";
