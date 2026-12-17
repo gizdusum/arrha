@@ -10,7 +10,16 @@ A merchant asks for a hold (authorize), later takes the real amount (capture) an
 
 ## What works today
 
-Nothing runs yet. This repository currently holds the project skeleton and the plan for the first technical spike (`docs/spike-results.md`). This section is updated as parts start working.
+On Stellar testnet, in one opt-in end-to-end run of the web app on 17 Dec 2026 (`pnpm --filter @arrha/web test:e2e:testnet`; all hashes in [`docs/testnet.md`](docs/testnet.md), "Web app run"):
+
+- A guest creates a passkey wallet in the browser. The fee sponsor deploys it through the Arrha wallet factory, which puts the Arrha guard on it ([tx](https://stellar.expert/explorer/testnet/tx/fdc16bbd9730bfb9bff9b36850c072155fb59e3dd8c9ce86f8b972348c18e7a8)), and the test faucet sends it 50 testnet USDC ([tx](https://stellar.expert/explorer/testnet/tx/9054cc1a882e24c2a902777b9c822e198757ab52ffba905db024df2e36df45fd)).
+- The guest approves a 20 USDC hold with the passkey. The funds stay in the guest's own wallet, held by a rule on it ([tx](https://stellar.expert/explorer/testnet/tx/5b8c165e38f7aeacdd84059ae547a8e00839725fd7f9baefd3b05694d68fe69b)).
+- While the hold is active, the app refuses a send larger than the free balance, and a 1 USDC send through the wallet goes through ([tx](https://stellar.expert/explorer/testnet/tx/fe81fa177cc58fb57c28be16f64743221eefa39779889c67c2cd889a4cd17cec)).
+- The merchant console checks the hold with `@arrha/sdk` `verifyHold` and captures 5 USDC ([tx](https://stellar.expert/explorer/testnet/tx/16d8557fa3d89acc5340c366d9028c313c874b64fd1aa89cf340eba13bade824)). A capture of 16 USDC, more than the 15 left, is refused by the network.
+- The merchant releases the remaining 15 USDC ([tx](https://stellar.expert/explorer/testnet/tx/971927f77c87b66d667f8c6c6a3e887ad9bf3bb15e54c66a044ede8517bc2b6a)); the guest ends with 44 USDC and nothing held.
+- The fee sponsor pays the fees of the wallet, faucet, hold, send, capture and release transactions. The merchant pays only its own one-time trustline setup, with friendbot testnet XLM.
+
+This is one run on testnet with a virtual passkey, not a product: see Limitations for what is mocked, missing or weak. `pnpm dev` alone runs the app on a mock backend with nothing on chain.
 
 ## Repository layout
 
@@ -44,8 +53,7 @@ pnpm test:e2e   # first run: pnpm --filter @arrha/web exec playwright install ch
 ```bash
 NEXT_PUBLIC_ARRHA_BACKEND=smart-account NEXT_PUBLIC_RELAYER_URL=/api/relay \
 NEXT_PUBLIC_ARRHA_POLICY_ID=CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY \
-NEXT_PUBLIC_USDC_SAC_ID=CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA \
-ARRHA_FEE_CEILING_STROOPS=5000000 pnpm dev
+NEXT_PUBLIC_USDC_SAC_ID=CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA pnpm dev
 ```
 
 (or copy `apps/web/.env.example` to `apps/web/.env.local` and fill in the smart-account values its comments give). The whole flow on testnet, with a virtual passkey: `pnpm --filter @arrha/web test:e2e:testnet`. See Limitations for what is still mocked or weak.

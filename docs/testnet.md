@@ -111,9 +111,31 @@ The previous run (same policy, wallet deployed directly with the guard, before t
 
 The script retries only transport errors of the public RPC (for example "preflight queue full; retry later"); a contract rejection is never retried.
 
-## Web app run (17 Dec 2026)
+## Web app run (17 Dec 2026, wallet from the factory)
 
-`pnpm --filter @arrha/web test:e2e:testnet`: the web app on its smart-account backend, a passkey wallet from Chromium's virtual authenticator, the relay mounted in the app (`/api/relay`, `/api/faucet`, fee ceiling 0.5 XLM), the current policy and Circle testnet USDC. Passed in 1.4 min.
+`pnpm --filter @arrha/web test:e2e:testnet`: the web app on its smart-account backend, a passkey wallet from Chromium's virtual authenticator deployed through the Arrha factory (`CCDOAQUI…RH5B`), the relay mounted in the app (`/api/relay`, `/api/faucet`, its default per-action fee ceilings, no override), the current policy (`CAU4OLZJ…II3FY`) and Circle testnet USDC. Calls are built with `@arrha/sdk` and holds are checked with its `verifyHold`. Passed in 1.3 min.
+
+- Merchant (demo key in the browser): `GDQ5WPEMOCABEYAOUD3QXGCR7P3L22P3UU3V6NBMP75YUVCP2N372XM6`
+- Guest passkey wallet: `CD3EUEAERBFH5N7NHPU7OYXL5CZJOXQTP7T47JSOQB6F5RKB56QD22ND` (`factory.is_arrha_account` = true, checked after the run)
+
+| Step                                                                 | Result                                      | Fee (XLM) | Transaction                                                        |
+| -------------------------------------------------------------------- | ------------------------------------------- | --------- | ------------------------------------------------------------------ |
+| Merchant funded by friendbot                                         | ok                                          | —         | `6aad6a21c4319ad7476d8b51baa394893076d3b11e9f183863c762233187188b` |
+| Merchant adds the USDC trustline                                     | ok                                          | —         | `1f030c4a131f8605fc67fab0d7bb58128cc3db30f875f29ace1af248a2915360` |
+| Wallet deployed: `factory.deploy(salt, [passkey])` through the relay | ok, guard on rule 0 (installed by factory)  | 0.313     | `fdc16bbd9730bfb9bff9b36850c072155fb59e3dd8c9ce86f8b972348c18e7a8` |
+| Faucet drips 50 USDC to the wallet                                   | ok                                          | 0.053     | `9054cc1a882e24c2a902777b9c822e198757ab52ffba905db024df2e36df45fd` |
+| Guest approves a 20 USDC hold (passkey, `add_context_rule`)          | ok, held 20                                 | 0.349     | `5b8c165e38f7aeacdd84059ae547a8e00839725fd7f9baefd3b05694d68fe69b` |
+| Guest sends 31 (more than the free 30)                               | refused in the app                          | —         | —                                                                  |
+| Guest sends 1 USDC to the merchant via `execute` (passkey)           | ok                                          | 0.002     | `fe81fa177cc58fb57c28be16f64743221eefa39779889c67c2cd889a4cd17cec` |
+| Merchant verifies the hold (`verifyHold`), captures 5                | ok, 15 left held                            | 0.104     | `16d8557fa3d89acc5340c366d9028c313c874b64fd1aa89cf340eba13bade824` |
+| Merchant captures 16 (over the 15 left)                              | refused in the relay's simulation, no retry | —         | —                                                                  |
+| Merchant releases the rest                                           | ok, held 0, guest total 44                  | 0.0009    | `971927f77c87b66d667f8c6c6a3e887ad9bf3bb15e54c66a044ede8517bc2b6a` |
+
+Max fees offered: deployment 0.360 XLM (relay cap 0.45), approval 0.402 XLM (cap 0.5). The faucet had USDC in stock, so no DEX refill ran.
+
+### Earlier web app run (superseded: wallet from the kit's shared deployer)
+
+Same flow before the factory switch, with the relay's fee ceiling raised by `ARRHA_FEE_CEILING_STROOPS=5000000`. Wallets made this way are no longer Arrha wallets (`verifyHold` gives `NOT_FACTORY_ACCOUNT`). Passed in 1.4 min.
 
 - Merchant (demo key in the browser): `GBDCUQJUSFRI5L42O2IZFJSTORCZVJKTLSTN32DK75CH6LOKGJ5ERHWC`
 - Guest passkey wallet: `CAEQAS6CEGEFP2OXE5ETMTOANEQPDH7D4G65GY5WTHA2OT353IET4D2F`
