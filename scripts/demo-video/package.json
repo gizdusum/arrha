@@ -1,0 +1,18 @@
+{
+  "name": "@arrha/demo-video",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Records and renders the Arrha demo video (docs/demo-video.md)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "storyboard": "node storyboard.ts",
+    "record": "node record.ts",
+    "render": "node render.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^22.20.8"
+  }
+}

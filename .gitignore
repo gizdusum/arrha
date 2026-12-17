@@ -38,3 +38,10 @@ next-env.d.ts
 
 # Local editor worktrees and settings
 .local/
+
+# demo video: recorded clips and renders stay on the owner's machine (scripts/demo-video)
+scripts/demo-video/clips/
+scripts/demo-video/out/
+*.mp4
+*.mov
+*.webm
