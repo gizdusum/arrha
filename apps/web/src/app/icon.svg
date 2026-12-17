@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="14" fill="#050b12" />
   <path
-    d="M27 12 L45 52 H36.5 L33 43.5 H21 L17.5 52 H9 Z M27 25 L23.6 35.8 H30.4 Z"
+    d="M28 12 L45.5 52 H37.2 L33.8 43.5 H22.2 L18.8 52 H10.5 Z M28 25 L24.7 35.8 H31.3 Z"
     fill="#e6edf2"
     fill-rule="evenodd"
   />
-  <circle cx="52" cy="47.5" r="4.5" fill="#f2a541" />
+  <circle cx="51.5" cy="48" r="4.5" fill="#f2a541" />
 </svg>

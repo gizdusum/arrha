@@ -119,12 +119,15 @@ export function River() {
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = canvas.clientWidth;
+      const nextWidth = canvas.clientWidth;
       height = canvas.clientHeight;
-      canvas.width = Math.round(width * dpr);
+      canvas.width = Math.round(nextWidth * dpr);
       canvas.height = Math.round(height * dpr);
       cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      lights = makeLights(width);
+      // Lights sit at fractions of the width, so only a new width needs new lights. iOS fires
+      // resize as its toolbar collapses; keeping them stops the shore lights jumping on scroll.
+      if (nextWidth !== width) lights = makeLights(nextWidth);
+      width = nextWidth;
     };
 
     const tick = (ms: number) => {

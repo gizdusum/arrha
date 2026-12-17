@@ -54,16 +54,18 @@ Controls need a 3:1 border (WCAG 1.4.11). `#2c3e52` reaches only 1.5 to 1.8:1, s
 
 ### States
 
-Each state is text in its colour, optionally on a 14% tint of the same colour.
+Each state is text in its colour, optionally on a tint of the same colour (14%, or 10% for Mock).
+Tints are composited over the surface they sit on: cards use `--surface`, hold rows and balance
+tiles use `--raised`.
 
-| State             | Text      | Tint          | Contrast (surface / tint) | Non-colour cue            |
-| ----------------- | --------- | ------------- | ------------------------- | ------------------------- |
-| Held              | `#f2a541` | amber 14%     | 8.9 / 7.0                 | Label "Held"              |
-| Success, verified | `#4fb3a9` | sea-glass 14% | 7.3 / 5.8                 | ✓ icon and label          |
-| Error             | `#f3a39a` | error 14%     | 9.1 / 7.1                 | ✕ icon, `role="alert"`    |
-| Waiting for guest | `#8fb8de` | blue 14%      | 8.8 / 6.8                 | Label "Waiting for guest" |
-| Mock              | `#e9a8f5` | orchid 10%    | 9.9 / 7.6                 | Dashed border, "Mock"     |
-| Focus             | `#f2a541` | none          | 8.9                       | 2px ring, 2px offset      |
+| State             | Text      | Tint          | On surface | On raised | Tint on surface | Tint on raised | Non-colour cue            |
+| ----------------- | --------- | ------------- | ---------- | --------- | --------------- | -------------- | ------------------------- |
+| Held              | `#f2a541` | amber 14%     | 8.9        | 8.0       | 7.0             | 6.2            | Label "Held"              |
+| Success, verified | `#4fb3a9` | sea-glass 14% | 7.3        | 6.6       | 5.8             | 5.1            | ✓ icon and label          |
+| Error             | `#f3a39a` | error 14%     | 9.1        | 8.3       | 7.1             | 6.4            | ✕ icon, `role="alert"`    |
+| Waiting for guest | `#8fb8de` | blue 14%      | 8.8        | 7.9       | 6.8             | 6.0            | Label "Waiting for guest" |
+| Mock              | `#e9a8f5` | orchid 10%    | 9.9        | 9.0       | 8.2             | 7.3            | Dashed border, "Mock"     |
+| Focus             | `#f2a541` | none          | 8.9        | 8.0       |                 |                | 2px ring, 2px offset      |
 
 **Held vs primary.** Both use amber, so they follow one rule: a **solid amber fill** with dark
 text means "act" (the primary button), and **amber text on a tint** means "state" (held funds).
@@ -90,8 +92,9 @@ Solid **Arrha** in `--text`, weight 800, -0.03em tracking, followed by a full st
 ## Favicon
 
 A bold "A" in `#e6edf2` with a small amber (`#f2a541`) dot at its bottom right, on a `#050b12`
-rounded square (64 x 64, corner radius 14). The canonical file is `apps/web/src/app/icon.svg`;
-the holding page uses the same spec.
+rounded square (64 x 64, corner radius 14). The "A" spans x 10.5 to 45.5 and y 12 to 52; the
+dot is centred at (51.5, 48) with radius 4.5. `apps/web/src/app/icon.svg` and
+`apps/holding/src/favicon.svg` must stay byte-identical.
 
 ## Background and motion
 
