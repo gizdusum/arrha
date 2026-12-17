@@ -10,6 +10,7 @@ test-results/
 contracts/target/
 contracts/**/test_snapshots/
 next-env.d.ts
+.local/
 *.wasm
 
 # ---------------------------------------------------------------------------

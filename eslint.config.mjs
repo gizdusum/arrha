@@ -37,6 +37,7 @@ export default tseslint
         "**/playwright-report/**",
         "**/test-results/**",
         "contracts/target/**",
+        ".local/**",
       ],
     },
     { linterOptions: { reportUnusedDisableDirectives: "error" } },

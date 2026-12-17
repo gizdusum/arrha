@@ -34,3 +34,6 @@ test-results/
 
 # next.js generated (recreated by next dev / next typegen)
 next-env.d.ts
+
+# Local editor worktrees and settings
+.local/
