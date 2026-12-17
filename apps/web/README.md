@@ -40,14 +40,14 @@ src/app/wallet/         guest wallet
 
 Pages never call the chain directly. The spike chose the non-custodial policy design (`docs/spike-results.md`); `HoldBackend` documents the real call behind each method:
 
-| Method | On chain |
-|---|---|
-| `approveHold` | payer passkey: `kit.rules.add(CallContract(token), name, [Delegated(merchant)], {policy: Hold{amount, merchant, token}}, valid_until)` |
-| `capture` | merchant signs `token.transfer(account → merchant, amount)` with `contextRuleIds: [ruleId]`; `final` then releases the rest |
-| `release` | merchant: `policy.release(account, ruleId)` |
-| `getBalances` | `token.balance(account)`; held = `policy.held_total(account)` |
-| `payerTransfer` | payer passkey: `kit.execute(token, "transfer", …)`, never a direct transfer; no `approve` |
-| `createHoldRequest`, `cancelRequest`, `declineHold` | off-chain |
+| Method                                              | On chain                                                                                                                               |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `approveHold`                                       | payer passkey: `kit.rules.add(CallContract(token), name, [Delegated(merchant)], {policy: Hold{amount, merchant, token}}, valid_until)` |
+| `capture`                                           | merchant signs `token.transfer(account → merchant, amount)` with `contextRuleIds: [ruleId]`; `final` then releases the rest            |
+| `release`                                           | merchant: `policy.release(account, ruleId)`                                                                                            |
+| `getBalances`                                       | `token.balance(account)`; held = `policy.held_total(account)`                                                                          |
+| `payerTransfer`                                     | payer passkey: `kit.execute(token, "transfer", …)`, never a direct transfer; no `approve`                                              |
+| `createHoldRequest`, `cancelRequest`, `declineHold` | off-chain                                                                                                                              |
 
 New wallets get the policy's guard role as a constructor policy on the default rule. `SmartAccountHoldBackend` will implement this and `getHoldBackend()` will return it; no page changes.
 

@@ -70,13 +70,7 @@ export interface HoldRecord {
 }
 
 export type HoldEventKind =
-  | "requested"
-  | "approved"
-  | "declined"
-  | "cancelled"
-  | "captured"
-  | "released"
-  | "expired";
+  "requested" | "approved" | "declined" | "cancelled" | "captured" | "released" | "expired";
 
 export interface HoldEvent {
   kind: HoldEventKind;

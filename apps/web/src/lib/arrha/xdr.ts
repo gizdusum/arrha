@@ -26,7 +26,7 @@ export interface ParsedAuthEntry {
 }
 
 export function parseAuthEntry(authEntryB64: string): ParsedAuthEntry {
-  const entry = xdr.SorobanAuthorizationEntry.fromXDR(authEntryB64, "base64");
+  const entry = xdr.SorobanAuthorizationEntry.fromXdr(authEntryB64, "base64");
   const creds = entry.credentials;
 
   let kind: AuthCredentialKind;

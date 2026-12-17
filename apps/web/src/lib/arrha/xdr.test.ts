@@ -33,7 +33,7 @@ test("parses V1 address credentials", () => {
     credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(addressCreds()),
     rootInvocation: invocation(),
   });
-  const parsed = parseAuthEntry(entry.toXDR("base64"));
+  const parsed = parseAuthEntry(entry.toXdr("base64"));
   assert.equal(parsed.kind, "address");
   assert.equal(parsed.address, payer);
   assert.equal(parsed.nonce, "1234567890123456789");
@@ -47,7 +47,7 @@ test("parses V2 address credentials (Protocol 30 simulation)", () => {
     credentials: xdr.SorobanCredentials.sorobanCredentialsAddressV2(addressCreds()),
     rootInvocation: invocation(),
   });
-  const parsed = parseAuthEntry(entry.toXDR("base64"));
+  const parsed = parseAuthEntry(entry.toXdr("base64"));
   assert.equal(parsed.kind, "addressV2");
   assert.equal(parsed.address, payer);
   assert.equal(parsed.signatureExpirationLedger, 500_000);
@@ -58,7 +58,7 @@ test("parses source-account credentials", () => {
     credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
     rootInvocation: invocation(),
   });
-  const parsed = parseAuthEntry(entry.toXDR("base64"));
+  const parsed = parseAuthEntry(entry.toXdr("base64"));
   assert.equal(parsed.kind, "sourceAccount");
   assert.equal(parsed.address, null);
 });
@@ -76,5 +76,5 @@ test("G addresses round-trip too", () => {
     ),
     rootInvocation: invocation(),
   });
-  assert.equal(parseAuthEntry(entry.toXDR("base64")).address, g);
+  assert.equal(parseAuthEntry(entry.toXdr("base64")).address, g);
 });

@@ -23,12 +23,14 @@ Violations per workstream on `main`:
 
 | Workstream                  | ESLint | Prettier files |                                        Clippy / fmt | Other                               |
 | --------------------------- | -----: | -------------: | --------------------------------------------------: | ----------------------------------- |
-| web (`apps/web`)            |     49 |             15 |                                                   — | —                                   |
+| web (`apps/web`)            |   49 ¹ |           15 ¹ |                                                   — | —                                   |
 | sdk (`packages/sdk`)        |      0 |              0 |                                                   — | no unit tests                       |
 | contracts (`contracts/`)    |      — |              — | 0 on `main`; see the advisory run of `arrha-policy` | —                                   |
 | relay (`packages/relay`)    |      — |              — |                                                   — | not on `main`; see the advisory run |
 | docs (manager, SCF)         |      — |              6 |                                                   — | —                                   |
 | spike-e2e (frozen, quality) |     12 |              0 |                                                   — | 3 type errors under strict flags    |
+
+¹ Fixed on `feat/web-quality`; see the web section.
 
 ## How the baseline works
 
@@ -62,6 +64,16 @@ The goal is an empty suppressions file and an empty baseline block before submis
 | Markdown is Prettier-formatted                                                            | Docs are part of what judges read; the 6 existing docs are baselined, not excluded.                                                          |
 
 ## Web (`apps/web`): 49 ESLint errors, 15 unformatted files
+
+**Status: resolved on branch `feat/web-quality`.** All 49 errors and 15 files are fixed, and
+the web entries are removed from `eslint-suppressions.json` and the `.prettierignore` baseline,
+so CI enforces them. Every user action (create, cancel, approve, decline, capture, release,
+send, copy, sign out) now runs through `runAction`/`useAction` and shows its failure in a
+`role="alert"` message; balance refresh failures are shown too. Covered by unit tests
+(`src/lib/arrha/action.test.ts`) and e2e tests for a failed approve and a failed capture. The
+flaky heading lookup and other substring locators now use `exact: true`. `require-await` is
+disabled in `mock-backend.ts` only, with the reason in the file. The table below is the
+original finding, kept for reference.
 
 Themes, in order of risk:
 

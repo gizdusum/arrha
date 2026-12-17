@@ -19,21 +19,6 @@ next-env.d.ts
 # the format check stays green while nobody rewrites someone else's open work.
 # Listed with owners in docs/quality-report.md. Do not add new entries.
 # ---------------------------------------------------------------------------
-/apps/web/e2e/smoke.spec.ts
-/apps/web/README.md
-/apps/web/src/app/globals.css
-/apps/web/src/app/layout.tsx
-/apps/web/src/app/merchant/merchant-console.tsx
-/apps/web/src/app/page.tsx
-/apps/web/src/app/wallet/guest-wallet.tsx
-/apps/web/src/components/ui.tsx
-/apps/web/src/lib/arrha/config.ts
-/apps/web/src/lib/arrha/mock-backend.test.ts
-/apps/web/src/lib/arrha/mock-backend.ts
-/apps/web/src/lib/arrha/types.ts
-/apps/web/src/lib/passkey/smart-account.ts
-/apps/web/src/lib/passkey/use-wallet.ts
-/apps/web/tsconfig.json
 /docs/HANDOFF.md
 /docs/scf/competitive-landscape.md
 /docs/scf/integration-targets.md

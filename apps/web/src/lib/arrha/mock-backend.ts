@@ -15,6 +15,11 @@
  * State is mirrored to localStorage so the merchant tab and the guest tab of
  * the same browser see the same holds. Another browser or device does not.
  */
+
+/* eslint-disable @typescript-eslint/require-await --
+ * HoldBackend is async because the real backend talks to the chain. The mock keeps `async` on
+ * every method so a validation failure arrives as a rejected promise, exactly as it will from
+ * the real backend, instead of a synchronous throw. */
 import {
   type Amount,
   type Balances,
@@ -74,7 +79,8 @@ export class MockHoldBackend implements HoldBackend {
   }
 
   async createHoldRequest(input: CreateHoldRequestInput): Promise<HoldRecord> {
-    if (input.amount <= 0n) throw new HoldError("INVALID_AMOUNT", "Amount must be greater than zero");
+    if (input.amount <= 0n)
+      throw new HoldError("INVALID_AMOUNT", "Amount must be greater than zero");
     if (input.expiresAt.getTime() <= this.now().getTime()) {
       throw new HoldError("EXPIRED", "Expiry must be in the future");
     }
@@ -146,12 +152,17 @@ export class MockHoldBackend implements HoldBackend {
     return clone(h);
   }
 
-  async capture({ holdId, amount, final = true }: CaptureInput, merchant: MerchantSigner): Promise<HoldRecord> {
+  async capture(
+    { holdId, amount, final = true }: CaptureInput,
+    merchant: MerchantSigner,
+  ): Promise<HoldRecord> {
     const h = this.mustGet(holdId);
     if (h.status !== "active") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
     // On chain: the rule's only signer is Delegated(merchant).
-    if (merchant.address !== h.merchant) throw new HoldError("WRONG_SIGNER", "Only the hold's merchant can capture");
-    if (amount <= 0n) throw new HoldError("INVALID_AMOUNT", "Capture amount must be greater than zero");
+    if (merchant.address !== h.merchant)
+      throw new HoldError("WRONG_SIGNER", "Only the hold's merchant can capture");
+    if (amount <= 0n)
+      throw new HoldError("INVALID_AMOUNT", "Capture amount must be greater than zero");
     const remaining = h.authorized - h.captured;
     if (amount > remaining) {
       throw new HoldError("OVER_CAPTURE", "Capture is larger than what the payer approved");
@@ -176,7 +187,8 @@ export class MockHoldBackend implements HoldBackend {
   async release(holdId: string, merchant: MerchantSigner): Promise<HoldRecord> {
     const h = this.mustGet(holdId);
     if (h.status !== "active") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
-    if (merchant.address !== h.merchant) throw new HoldError("WRONG_SIGNER", "Only the hold's merchant can release");
+    if (merchant.address !== h.merchant)
+      throw new HoldError("WRONG_SIGNER", "Only the hold's merchant can release");
     // MOCK: the real backend submits policy.release(account, ruleId) signed by the merchant.
     const rest = h.authorized - h.captured;
     h.status = "released";
@@ -202,12 +214,18 @@ export class MockHoldBackend implements HoldBackend {
     const total = MOCK_STARTING_BALANCE - (this.state.spent[spentKey(account, token)] ?? 0n);
     let held = 0n;
     for (const h of Object.values(this.state.holds)) {
-      if (h.payer === account && h.token === token && h.status === "active") held += h.authorized - h.captured;
+      if (h.payer === account && h.token === token && h.status === "active")
+        held += h.authorized - h.captured;
     }
     return { total, held, available: total - held };
   }
 
-  async payerTransfer(payer: PayerSigner, token: string, to: string, amount: Amount): Promise<TxResult> {
+  async payerTransfer(
+    payer: PayerSigner,
+    token: string,
+    to: string,
+    amount: Amount,
+  ): Promise<TxResult> {
     if (amount <= 0n) throw new HoldError("INVALID_AMOUNT", "Amount must be greater than zero");
     if (to === payer.address) throw new HoldError("INVALID_AMOUNT", "Cannot send to yourself");
     const bal = await this.getBalances(payer.address, token);
@@ -304,12 +322,14 @@ function clone(h: HoldRecord): HoldRecord {
 
 // bigint does not survive JSON; tag it.
 function serialize(state: State): string {
-  return JSON.stringify(state, (_k, v: unknown) => (typeof v === "bigint" ? { $big: v.toString() } : v));
+  return JSON.stringify(state, (_k, v: unknown) =>
+    typeof v === "bigint" ? { $big: v.toString() } : v,
+  );
 }
 
 function deserialize(raw: string): State {
   return JSON.parse(raw, (_k, v: unknown) =>
-    v && typeof v === "object" && "$big" in v && typeof (v as { $big: unknown }).$big === "string"
+    v && typeof v === "object" && "$big" in v && typeof v.$big === "string"
       ? BigInt((v as { $big: string }).$big)
       : v,
   ) as State;

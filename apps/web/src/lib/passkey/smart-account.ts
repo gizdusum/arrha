@@ -18,10 +18,11 @@
  * (`Hold { amount, merchant, token }`, `Guard { token }`) and must be checked
  * against contracts/arrha-policy when it ships.
  */
+import type { SmartAccountKit, TransactionResult } from "smart-account-kit";
 import { config } from "@/lib/arrha/config";
 import type { Amount, HoldRuleParams, PayerSigner, TxResult } from "@/lib/arrha/types";
 
-type Kit = import("smart-account-kit").SmartAccountKit;
+type Kit = SmartAccountKit;
 
 let kitPromise: Promise<Kit> | null = null;
 
@@ -65,11 +66,20 @@ function holdInstallParams(p: HoldRuleParams) {
 
 /** Create a passkey and deploy its smart account, with the guard on the default rule. */
 export async function createPasskeyWallet(userName: string): Promise<PasskeyWallet> {
-  if (!canCreatePasskeyWallet()) throw new Error(CANNOT_CREATE_MESSAGE);
+  const { policyId, usdcToken } = config;
+  if (!canCreatePasskeyWallet() || policyId === null || usdcToken === null) {
+    throw new Error(CANNOT_CREATE_MESSAGE);
+  }
   const kit = await getKit();
   const res = await kit.createWallet("Arrha", userName, {
     autoSubmit: true,
-    policies: [{ address: config.policyId!, type: "custom", installParams: guardInstallParams(config.usdcToken!) }],
+    policies: [
+      {
+        address: policyId,
+        type: "custom",
+        installParams: guardInstallParams(usdcToken),
+      },
+    ],
   });
   if (res.submitResult && !res.submitResult.success) {
     throw new Error(`Wallet deployment failed: ${res.submitResult.error.message}`);
@@ -89,7 +99,7 @@ export async function disconnectPasskeyWallet(): Promise<void> {
   await kit.disconnect();
 }
 
-function txOrThrow(res: import("smart-account-kit").TransactionResult, what: string): TxResult {
+function txOrThrow(res: TransactionResult, what: string): TxResult {
   if (!res.success) throw new Error(`${what} failed: ${res.error.message}`);
   return { txHash: res.hash };
 }
@@ -102,7 +112,8 @@ export function passkeySigner(contractId: string): PayerSigner {
     async addHoldRule(params: HoldRuleParams) {
       if (!config.policyId) throw new Error("Arrha policy contract is not configured");
       const kit = await getKit();
-      const { createCallContractContext, createDelegatedSigner } = await import("smart-account-kit");
+      const { createCallContractContext, createDelegatedSigner } =
+        await import("smart-account-kit");
       const tx = await kit.rules.add(
         createCallContractContext(params.token),
         params.name,
@@ -120,7 +131,10 @@ export function passkeySigner(contractId: string): PayerSigner {
     async executeTransfer(token: string, to: string, amount: Amount) {
       const kit = await getKit();
       // Never a direct token.transfer: the guard rejects it while holds exist.
-      return txOrThrow(await kit.executeAndSubmit(token, "transfer", [contractId, to, amount]), "Transfer");
+      return txOrThrow(
+        await kit.executeAndSubmit(token, "transfer", [contractId, to, amount]),
+        "Transfer",
+      );
     },
 
     async signAuthEntry(authEntryB64: string): Promise<string> {

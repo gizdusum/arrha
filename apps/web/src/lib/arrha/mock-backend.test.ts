@@ -1,6 +1,11 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { MOCK_STARTING_BALANCE, MockHoldBackend, mockMerchantSigner, type KeyValueStore } from "./mock-backend.ts";
+import {
+  MOCK_STARTING_BALANCE,
+  MockHoldBackend,
+  mockMerchantSigner,
+  type KeyValueStore,
+} from "./mock-backend.ts";
 import type { CreateHoldRequestInput, PayerSigner } from "./types.ts";
 
 const USDC = 10_000_000n;
@@ -9,12 +14,20 @@ const MERCHANT = "GMERCHANT";
 const merchant = mockMerchantSigner(MERCHANT);
 const otherMerchant = mockMerchantSigner("GOTHER");
 const unused = () => Promise.reject(new Error("mock must not call the signer"));
-const payer: PayerSigner = { address: "CPAYER", addHoldRule: unused, executeTransfer: unused, signAuthEntry: unused };
+const payer: PayerSigner = {
+  address: "CPAYER",
+  addHoldRule: unused,
+  executeTransfer: unused,
+  signAuthEntry: unused,
+};
 
 function setup(start = new Date("2026-12-20T10:00:00Z")) {
   let now = start;
   const mem = new Map<string, string>();
-  const store: KeyValueStore = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) };
+  const store: KeyValueStore = {
+    getItem: (k) => mem.get(k) ?? null,
+    setItem: (k, v) => void mem.set(k, v),
+  };
   const backend = new MockHoldBackend(store, () => now);
   return { backend, store, advance: (ms: number) => (now = new Date(now.getTime() + ms)) };
 }
@@ -59,15 +72,21 @@ test("final partial capture releases the remainder", async () => {
 test("over-capture is rejected, also across partial captures", async () => {
   const { backend } = setup();
   const h = await activeHold(backend);
-  await assert.rejects(backend.capture({ holdId: h.id, amount: 201n * USDC }, merchant), { code: "OVER_CAPTURE" });
+  await assert.rejects(backend.capture({ holdId: h.id, amount: 201n * USDC }, merchant), {
+    code: "OVER_CAPTURE",
+  });
   await backend.capture({ holdId: h.id, amount: 140n * USDC, final: false }, merchant);
-  await assert.rejects(backend.capture({ holdId: h.id, amount: 61n * USDC }, merchant), { code: "OVER_CAPTURE" });
+  await assert.rejects(backend.capture({ holdId: h.id, amount: 61n * USDC }, merchant), {
+    code: "OVER_CAPTURE",
+  });
 });
 
 test("only the hold's merchant can capture or release", async () => {
   const { backend } = setup();
   const h = await activeHold(backend);
-  await assert.rejects(backend.capture({ holdId: h.id, amount: 1n }, otherMerchant), { code: "WRONG_SIGNER" });
+  await assert.rejects(backend.capture({ holdId: h.id, amount: 1n }, otherMerchant), {
+    code: "WRONG_SIGNER",
+  });
   await assert.rejects(backend.release(h.id, otherMerchant), { code: "WRONG_SIGNER" });
 });
 
@@ -75,7 +94,9 @@ test("capture after expiry is rejected", async () => {
   const { backend, advance } = setup();
   const h = await activeHold(backend);
   advance(4 * 24 * 3600 * 1000);
-  await assert.rejects(backend.capture({ holdId: h.id, amount: 1n }, merchant), { code: "BAD_STATE" });
+  await assert.rejects(backend.capture({ holdId: h.id, amount: 1n }, merchant), {
+    code: "BAD_STATE",
+  });
   assert.equal((await backend.getHold(h.id))?.status, "expired");
   assert.equal((await backend.getBalances(payer.address, TOKEN)).held, 0n);
 });
@@ -90,7 +111,9 @@ test("approval beyond available balance is rejected", async () => {
 test("payer cannot spend held funds, can spend the rest", async () => {
   const { backend } = setup();
   await activeHold(backend);
-  await assert.rejects(backend.payerTransfer(payer, TOKEN, "GFRIEND", 301n * USDC), { code: "INSUFFICIENT_FUNDS" });
+  await assert.rejects(backend.payerTransfer(payer, TOKEN, "GFRIEND", 301n * USDC), {
+    code: "INSUFFICIENT_FUNDS",
+  });
   await backend.payerTransfer(payer, TOKEN, "GFRIEND", 300n * USDC);
   const bal = await backend.getBalances(payer.address, TOKEN);
   assert.equal(bal.available, 0n);
@@ -125,7 +148,8 @@ test("state survives a reload from storage (bigint round-trip)", async () => {
   const h = await activeHold(backend);
   const again = new MockHoldBackend(store, () => new Date("2026-12-20T11:00:00Z"));
   const got = await again.getHold(h.id);
-  assert.equal(got?.authorized, 200n * USDC);
-  assert.equal(got?.status, "active");
-  assert.equal(got?.ruleId, 1);
+  assert.ok(got);
+  assert.equal(got.authorized, 200n * USDC);
+  assert.equal(got.status, "active");
+  assert.equal(got.ruleId, 1);
 });
