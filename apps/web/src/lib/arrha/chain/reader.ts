@@ -1,0 +1,239 @@
+/**
+ * Read-only chain access for the smart-account backend: simulated contract reads, ledger
+ * entries and policy events. Nothing here signs or submits. Every contract return value is
+ * parsed with Zod before use.
+ */
+import {
+  Account,
+  Address,
+  Networks,
+  Operation,
+  StrKey,
+  TransactionBuilder,
+  rpc,
+  scValToNative,
+  xdr,
+} from "@stellar/stellar-sdk";
+import { z } from "zod";
+
+/**
+ * Source account for simulations. Simulation does not load it, so any valid address works;
+ * this one is all zeros and can never sign. Using it (not the signer) as the source makes
+ * simulation return address credentials, which the relay requires: the sponsor, not the
+ * signer, is the real source.
+ */
+export const READ_SOURCE = StrKey.encodeEd25519PublicKey(new Uint8Array(32));
+
+export interface ChainConfig {
+  rpcUrl: string;
+  networkPassphrase: string;
+  policyId: string;
+  token: string;
+}
+
+const strkey = z.string().regex(/^[GC][A-Z2-7]{55}$/);
+const i128 = z.bigint();
+
+/** A hold as stored by the policy (`Hold` in contracts/arrha-policy/src/storage.rs). */
+export const ChainHoldSchema = z.object({
+  rule_id: z.number().int().nonnegative(),
+  token: strkey,
+  merchant: strkey,
+  authorized: i128,
+  captured: i128,
+  valid_until: z.number().int().nonnegative(),
+  released: z.boolean(),
+});
+export type ChainHold = z.infer<typeof ChainHoldSchema>;
+
+export type ChainHoldStatus = "active" | "captured" | "released" | "expired";
+
+/** Same rule as `Hold::status` in the contract, at `ledger`. */
+export function chainHoldStatus(h: ChainHold, ledger: number): ChainHoldStatus {
+  if (h.released) return "released";
+  if (h.captured >= h.authorized) return "captured";
+  if (h.valid_until < ledger) return "expired";
+  return "active";
+}
+
+/** The parts of an account context rule the merchant check needs. */
+export const ContextRuleSchema = z.object({
+  id: z.number().int().nonnegative(),
+  name: z.string(),
+  context_type: z.union([
+    z.tuple([z.literal("Default")]),
+    z.tuple([z.literal("CallContract"), strkey]),
+    z.tuple([z.string()]).rest(z.unknown()),
+  ]),
+  signers: z.array(z.tuple([z.string()]).rest(z.unknown())),
+  policies: z.array(strkey),
+  valid_until: z.number().int().nonnegative().nullable().optional(),
+});
+export type ContextRule = z.infer<typeof ContextRuleSchema>;
+
+const HoldCreatedSchema = z.object({
+  rule_id: z.number().int().nonnegative(),
+  token: strkey,
+  amount: i128,
+  valid_until: z.number().int().nonnegative(),
+});
+
+/** A `hold_created` event: who opened which hold. */
+export interface HoldCreatedEvent {
+  account: string;
+  merchant: string;
+  ruleId: number;
+  token: string;
+  amount: bigint;
+  validUntil: number;
+  ledger: number;
+}
+
+export class ChainReadError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ChainReadError";
+  }
+}
+
+const sym = (s: string) => xdr.ScVal.scvSymbol(s);
+/** Same value as `Networks.TESTNET`, kept as a plain string for comparison. */
+const TESTNET_PASSPHRASE: string = Networks.TESTNET;
+
+const addr = (a: string) => Address.fromString(a).toScVal();
+
+export class ChainReader {
+  readonly cfg: ChainConfig;
+  readonly server: rpc.Server;
+
+  constructor(cfg: ChainConfig, server?: rpc.Server) {
+    if (cfg.networkPassphrase !== TESTNET_PASSPHRASE) {
+      throw new ChainReadError("Arrha runs on Stellar testnet only");
+    }
+    this.cfg = cfg;
+    this.server = server ?? new rpc.Server(cfg.rpcUrl);
+  }
+
+  async latestLedger(): Promise<number> {
+    return (await this.server.getLatestLedger()).sequence;
+  }
+
+  /** Simulates a read-only call and returns its native result. Throws on a contract error. */
+  async read(contract: string, fn: string, args: xdr.ScVal[]): Promise<unknown> {
+    const tx = new TransactionBuilder(new Account(READ_SOURCE, "0"), {
+      fee: "100",
+      networkPassphrase: this.cfg.networkPassphrase,
+    })
+      .addOperation(Operation.invokeContractFunction({ contract, function: fn, args }))
+      .setTimeout(30)
+      .build();
+    const sim = await this.server.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(sim)) {
+      throw new ChainReadError(`${fn} failed: ${sim.error.split("\n")[0] ?? sim.error}`);
+    }
+    const retval = sim.result?.retval;
+    if (!retval) throw new ChainReadError(`${fn} returned nothing`);
+    return scValToNative(retval);
+  }
+
+  async balance(account: string): Promise<bigint> {
+    return i128.parse(await this.read(this.cfg.token, "balance", [addr(account)]));
+  }
+
+  async heldTotal(account: string): Promise<bigint> {
+    return i128.parse(await this.read(this.cfg.policyId, "held_total", [addr(account)]));
+  }
+
+  async guardedToken(account: string): Promise<string | null> {
+    const v = await this.read(this.cfg.policyId, "guarded_token", [addr(account)]);
+    return strkey.nullable().parse(v ?? null);
+  }
+
+  async getHolds(account: string): Promise<ChainHold[]> {
+    return z
+      .array(ChainHoldSchema)
+      .parse(await this.read(this.cfg.policyId, "get_holds", [addr(account)]));
+  }
+
+  async getHold(account: string, ruleId: number): Promise<ChainHold | null> {
+    const v = await this.read(this.cfg.policyId, "get_hold", [
+      addr(account),
+      xdr.ScVal.scvU32(ruleId),
+    ]);
+    return ChainHoldSchema.nullable().parse(v ?? null);
+  }
+
+  async contextRule(account: string, ruleId: number): Promise<ContextRule> {
+    return ContextRuleSchema.parse(
+      await this.read(account, "get_context_rule", [xdr.ScVal.scvU32(ruleId)]),
+    );
+  }
+
+  /** Hex wasm hash of a contract instance, or null if it is not a wasm contract. */
+  async contractWasmHash(contract: string): Promise<string | null> {
+    const entry = await this.server.getContractData(
+      contract,
+      xdr.ScVal.scvLedgerKeyContractInstance(),
+      rpc.Durability.Persistent,
+    );
+    const data = entry.val.type === "contractData" ? entry.val.contractData : null;
+    const val = data?.val;
+    if (val?.type !== "scvContractInstance") return null;
+    const exe = val.instance.executable;
+    if (exe.type !== "contractExecutableWasm") return null;
+    return toHex(exe.wasmHash.value);
+  }
+
+  /**
+   * `hold_created` events from `startLedger` up to now, for one merchant or one account.
+   * RPC keeps about 7 days of events; pages through until it reaches the latest ledger.
+   */
+  async holdCreatedEvents(
+    filter: { merchant: string } | { account: string },
+    startLedger: number,
+  ): Promise<{ events: HoldCreatedEvent[]; latestLedger: number }> {
+    const topic = [
+      sym("arrha").toXdr("base64"),
+      sym("hold_created").toXdr("base64"),
+      "account" in filter ? addr(filter.account).toXdr("base64") : "*",
+      "merchant" in filter ? addr(filter.merchant).toXdr("base64") : "*",
+    ];
+    const filters: rpc.Api.EventFilter[] = [
+      { type: "contract", contractIds: [this.cfg.policyId], topics: [topic] },
+    ];
+    const events: HoldCreatedEvent[] = [];
+    let page = await this.server.getEvents({ startLedger, filters, limit: 100 });
+    // An empty page does not mean the end: RPC scans a bounded ledger range per request.
+    // Follow the cursor until it reaches the latest ledger.
+    for (let i = 0; i < 50; i++) {
+      for (const e of page.events) events.push(parseHoldCreated(e));
+      if (cursorLedger(page.cursor) >= page.latestLedger) break;
+      page = await this.server.getEvents({ cursor: page.cursor, filters, limit: 100 });
+    }
+    return { events, latestLedger: page.latestLedger };
+  }
+}
+
+/** The ledger an RPC event cursor points at (its TOID's upper 32 bits). */
+export function cursorLedger(cursor: string): number {
+  const toid = /^(\d+)-\d+$/.exec(cursor)?.[1];
+  return toid === undefined ? Number.MAX_SAFE_INTEGER : Number(BigInt(toid) >> 32n);
+}
+
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function parseHoldCreated(e: rpc.Api.EventResponse): HoldCreatedEvent {
+  const [, , account, merchant] = e.topic.map((t) => scValToNative(t) as unknown);
+  const body = HoldCreatedSchema.parse(scValToNative(e.value));
+  return {
+    account: strkey.parse(account),
+    merchant: strkey.parse(merchant),
+    ruleId: body.rule_id,
+    token: body.token,
+    amount: body.amount,
+    validUntil: body.valid_until,
+    ledger: e.ledger,
+  };
+}

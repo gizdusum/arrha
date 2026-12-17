@@ -65,9 +65,22 @@ export interface HoldRecord {
   createdAt: string;
   updatedAt: string;
   status: HoldStatus;
+  /**
+   * Merchant-side proof that the hold is real (docs/threat-model.md, four checks). The
+   * merchant console shows a hold as valid, and allows capture, only when "verified".
+   */
+  verification: HoldVerification;
   /** Chronological log, for history views. */
   events: HoldEvent[];
 }
+
+export type HoldVerification =
+  /** All four on-chain checks passed at `at`. */
+  | { state: "verified"; at: string }
+  /** A check failed; `reason` is for people. Never capture against it. */
+  | { state: "failed"; reason: string }
+  /** Not checked: not an active on-chain hold, or the mock backend (nothing on chain). */
+  | { state: "unchecked" };
 
 export type HoldEventKind =
   "requested" | "approved" | "declined" | "cancelled" | "captured" | "released" | "expired";
@@ -182,6 +195,10 @@ export interface HoldBackend {
 
   /** Off-chain: store the request so the payer can open it from a link. */
   createHoldRequest(input: CreateHoldRequestInput): Promise<HoldRecord>;
+  /** Query string (without "?") of the link the payer opens for a request. */
+  shareQuery(hold: HoldRecord): string;
+  /** The request a shared link points to (it may come from another device), or null. */
+  openSharedRequest(query: URLSearchParams): Promise<HoldRecord | null>;
   getHold(holdId: string): Promise<HoldRecord | null>;
   /** Off-chain: merchant withdraws a request the payer has not answered. */
   cancelRequest(holdId: string): Promise<HoldRecord>;

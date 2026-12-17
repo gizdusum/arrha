@@ -1,0 +1,369 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { HoldRuleParams, MerchantSigner, PayerSigner } from "../types.ts";
+import type { ChainHold } from "./reader.ts";
+import {
+  type BackendDeps,
+  type KeyValueStore,
+  SmartAccountHoldBackend,
+} from "./smart-account-backend.ts";
+import type { VerifyHoldInput, VerifyHoldResult } from "./verify.ts";
+
+const TOKEN = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+const POLICY = "CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY";
+const PAYER = "CAN236N4ZPHU4P34QZJ3S7UKEXTJJRQM4Z4V25OMV66U2FSLP322UMYU";
+const MERCHANT = "GD4BVKSEUKL2AINU6ENPUJZ3Q5DCMPABUF2WTSBZVC33CBWJZBWYCA2L";
+const OTHER = "GCBSONFTNYL32FU5OZBU4SAAPWKRD2IUV7ZPTPZWK3BUE3DXKIS3ZCWN";
+const USDC = 10_000_000n;
+const NOW = new Date("2026-12-20T10:00:00Z");
+
+/** A small fake chain: one account, holds keyed by rule id, a balance and a ledger. */
+class FakeChain {
+  ledger = 1000;
+  balance = 50n * USDC;
+  holds = new Map<number, ChainHold>();
+  nextRule = 1;
+  ruleNames = new Map<number, string>();
+  submitted: { func: string; auth: string[] }[] = [];
+  /** Failures to throw from the next relay submissions, in order. */
+  failNext: Error[] = [];
+  verifyResult: VerifyHoldResult | null = null;
+  verifyCalls: VerifyHoldInput[] = [];
+
+  held(): bigint {
+    let t = 0n;
+    for (const h of this.holds.values()) {
+      if (!h.released && h.captured < h.authorized && h.valid_until >= this.ledger)
+        t += h.authorized - h.captured;
+    }
+    return t;
+  }
+
+  deps(store: KeyValueStore | null = memoryStore()): BackendDeps {
+    return {
+      reads: {
+        cfg: { policyId: POLICY, token: TOKEN },
+        latestLedger: () => Promise.resolve(this.ledger),
+        balance: () => Promise.resolve(this.balance),
+        heldTotal: () => Promise.resolve(this.held()),
+        getHolds: () => Promise.resolve([...this.holds.values()].map((h) => ({ ...h }))),
+        getHold: (_a, id) => {
+          const h = this.holds.get(id);
+          return Promise.resolve(h ? { ...h } : null);
+        },
+        contextRule: (_a, id) => Promise.resolve({ name: this.ruleNames.get(id) ?? "unknown" }),
+        holdCreatedEvents: () => Promise.resolve({ events: [], latestLedger: this.ledger }),
+      },
+      verifier: {
+        verifyHold: (i) => {
+          this.verifyCalls.push(i);
+          const h = this.holds.get(i.ruleId);
+          return Promise.resolve(
+            this.verifyResult ??
+              (h ? { ok: true, hold: h } : { ok: false, reason: "NO_HOLD", detail: "none" }),
+          );
+        },
+      },
+      merchantCalls: {
+        capture: (_s, _a, ruleId, amount) =>
+          Promise.resolve({ func: `capture:${ruleId}:${amount}`, auth: [] }),
+        release: (_s, _a, ruleId) => Promise.resolve({ func: `release:${ruleId}`, auth: [] }),
+      },
+      relay: {
+        submit: (func, auth) => {
+          const fail = this.failNext.shift();
+          if (fail) return Promise.reject(fail);
+          this.submitted.push({ func, auth });
+          const [kind, rule, amount] = func.split(":");
+          const h = this.holds.get(Number(rule));
+          if (!h) return Promise.reject(new Error("no hold"));
+          if (kind === "capture") {
+            const a = BigInt(amount ?? "0");
+            if (h.captured + a > h.authorized) return Promise.reject(new Error("SIMULATION_ERROR"));
+            h.captured += a;
+            this.balance -= a;
+          } else h.released = true;
+          return Promise.resolve({ hash: `tx-${this.submitted.length}` });
+        },
+      },
+      store,
+      now: () => NOW,
+      waitForNextLedger: () => {
+        this.ledger++;
+        return Promise.resolve();
+      },
+    };
+  }
+
+  payer(log: HoldRuleParams[] = []): PayerSigner {
+    return {
+      address: PAYER,
+      addHoldRule: (p) => {
+        log.push(p);
+        const fail = this.failNext.shift();
+        if (fail) return Promise.reject(fail);
+        const id = this.nextRule++;
+        this.ruleNames.set(id, p.name);
+        this.holds.set(id, {
+          rule_id: id,
+          token: p.token,
+          merchant: p.merchant,
+          authorized: p.amount,
+          captured: 0n,
+          valid_until: p.validUntilLedger,
+          released: false,
+        });
+        return Promise.resolve({ txHash: `approve-${id}`, ruleId: id });
+      },
+      executeTransfer: (_t, _to, amount) => {
+        const fail = this.failNext.shift();
+        if (fail) return Promise.reject(fail);
+        this.balance -= amount;
+        return Promise.resolve({ txHash: "spend" });
+      },
+      signAuthEntry: () => Promise.reject(new Error("unused")),
+    };
+  }
+}
+
+function memoryStore(): KeyValueStore {
+  const m = new Map<string, string>();
+  return {
+    getItem: (k) => m.get(k) ?? null,
+    setItem: (k, v) => {
+      m.set(k, v);
+    },
+  };
+}
+
+const merchant: MerchantSigner = { address: MERCHANT, signAuthEntry: (b) => Promise.resolve(b) };
+
+async function requested(b: SmartAccountHoldBackend, amount = 20n * USDC) {
+  return b.createHoldRequest({
+    merchant: MERCHANT,
+    merchantName: "Hotel",
+    reference: "Room 1",
+    token: TOKEN,
+    amount,
+    expiresAt: new Date(NOW.getTime() + 3600_000),
+  });
+}
+
+test("approve installs exactly the requested hold rule", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  const log: HoldRuleParams[] = [];
+  const h = await b.approveHold(req.id, chain.payer(log));
+  assert.deepEqual(log, [
+    {
+      token: TOKEN,
+      merchant: MERCHANT,
+      amount: 20n * USDC,
+      validUntilLedger: 1000 + 720, // one hour of 5 s ledgers
+      name: `arrha ${req.id}`,
+    },
+  ]);
+  assert.equal(h.status, "active");
+  assert.equal(h.ruleId, 1);
+  assert.equal(h.payer, PAYER);
+  assert.equal(h.id, req.id);
+  assert.deepEqual(await b.getBalances(PAYER, TOKEN), {
+    total: 50n * USDC,
+    held: 20n * USDC,
+    available: 30n * USDC,
+  });
+});
+
+test("approve beyond the free balance is refused before the passkey is asked", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b, 60n * USDC);
+  const log: HoldRuleParams[] = [];
+  await assert.rejects(b.approveHold(req.id, chain.payer(log)), { code: "INSUFFICIENT_FUNDS" });
+  assert.equal(log.length, 0);
+  assert.equal((await b.getHold(req.id))?.status, "requested");
+});
+
+test("a same-ledger rejection on approve is retried once in the next ledger", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  chain.failNext = [new Error("HostError: Error(Contract, #16)")];
+  const log: HoldRuleParams[] = [];
+  const h = await b.approveHold(req.id, chain.payer(log));
+  assert.equal(log.length, 2);
+  assert.equal(chain.ledger, 1001);
+  assert.equal(h.status, "active");
+});
+
+test("capture verifies the hold first and never submits an unverified one", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  chain.verifyResult = { ok: false, reason: "NOT_KIT_ACCOUNT", detail: "wrong wallet code" };
+  await assert.rejects(
+    b.capture({ holdId: req.id, amount: 5n * USDC, final: false }, merchant),
+    /could not be verified/,
+  );
+  assert.equal(chain.submitted.length, 0);
+  assert.deepEqual(chain.verifyCalls[0], {
+    account: PAYER,
+    ruleId: 1,
+    merchant: MERCHANT,
+    token: TOKEN,
+    policyId: POLICY,
+    amount: 20n * USDC,
+  });
+});
+
+test("partial capture keeps the rest held; final capture releases it", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+
+  let h = await b.capture({ holdId: req.id, amount: 5n * USDC, final: false }, merchant);
+  assert.equal(h.status, "active");
+  assert.equal(h.captured, 5n * USDC);
+  assert.deepEqual(
+    chain.submitted.map((s) => s.func),
+    [`capture:1:${5n * USDC}`],
+  );
+
+  h = await b.capture({ holdId: req.id, amount: 3n * USDC, final: true }, merchant);
+  assert.equal(h.status, "released");
+  assert.equal(h.captured, 8n * USDC);
+  assert.deepEqual(chain.submitted.map((s) => s.func).slice(1), [
+    `capture:1:${3n * USDC}`,
+    "release:1",
+  ]);
+  assert.deepEqual(await b.getBalances(PAYER, TOKEN), {
+    total: 42n * USDC,
+    held: 0n,
+    available: 42n * USDC,
+  });
+  const kinds = h.events.map((e) => e.kind);
+  assert.deepEqual(kinds, ["requested", "approved", "captured", "captured", "released"]);
+  assert.equal(h.events.at(-1)?.amount, 12n * USDC);
+});
+
+test("an over-capture refused by the network says how much is left", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  await b.capture({ holdId: req.id, amount: 5n * USDC, final: false }, merchant);
+  await assert.rejects(
+    b.capture({ holdId: req.id, amount: 16n * USDC, final: false }, merchant),
+    (e: unknown) =>
+      e instanceof Error &&
+      "code" in e &&
+      e.code === "OVER_CAPTURE" &&
+      e.message.includes("15.00 USDC"),
+  );
+  assert.equal(chain.holds.get(1)?.captured, 5n * USDC);
+});
+
+test("only the hold's merchant can release", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  await assert.rejects(
+    b.release(req.id, { address: OTHER, signAuthEntry: (x) => Promise.resolve(x) }),
+    {
+      code: "WRONG_SIGNER",
+    },
+  );
+  const h = await b.release(req.id, merchant);
+  assert.equal(h.status, "released");
+});
+
+test("payer spends go through executeTransfer and never into held funds", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  await assert.rejects(b.payerTransfer(chain.payer(), TOKEN, MERCHANT, 31n * USDC), {
+    code: "INSUFFICIENT_FUNDS",
+  });
+  chain.failNext = [new Error("Error(Auth, InvalidAction)")];
+  await b.payerTransfer(chain.payer(), TOKEN, MERCHANT, 30n * USDC);
+  assert.equal(chain.balance, 20n * USDC);
+});
+
+test("a request travels in the link and opens on another device", async () => {
+  const chain = new FakeChain();
+  const merchantSide = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(merchantSide);
+  const query = new URLSearchParams(merchantSide.shareQuery(req));
+  assert.ok(query.get("req"));
+
+  const guestSide = new SmartAccountHoldBackend(chain.deps());
+  const opened = await guestSide.openSharedRequest(query);
+  assert.ok(opened);
+  assert.equal(opened.id, req.id);
+  assert.equal(opened.authorized, 20n * USDC);
+  assert.equal(opened.status, "requested");
+  assert.equal((await guestSide.listHolds({ status: ["requested"] })).length, 1);
+  assert.equal(await guestSide.openSharedRequest(new URLSearchParams("req=garbage")), null);
+});
+
+test("the merchant lists holds found by events, verified on chain", async () => {
+  const chain = new FakeChain();
+  const guest = new SmartAccountHoldBackend(chain.deps());
+  const merchantStore = memoryStore();
+  const deps = chain.deps(merchantStore);
+  const merchantSide = new SmartAccountHoldBackend({
+    ...deps,
+    reads: {
+      ...deps.reads,
+      holdCreatedEvents: () =>
+        Promise.resolve({ events: [{ account: PAYER, ruleId: 1 }], latestLedger: chain.ledger }),
+    },
+  });
+  const req = await requested(merchantSide);
+  await guest.openSharedRequest(new URLSearchParams(merchantSide.shareQuery(req)));
+  await guest.approveHold(req.id, chain.payer());
+
+  const list = await merchantSide.listHolds({ merchant: MERCHANT });
+  const [first, ...rest] = list;
+  assert.ok(first);
+  assert.equal(rest.length, 0);
+  assert.equal(first.status, "active");
+  assert.equal(first.verification.state, "verified");
+  assert.equal(first.payer, PAYER);
+  // Matched to the request through the rule name, so the merchant sees its own reference.
+  assert.equal(first.id, req.id);
+  assert.equal(first.reference, "Room 1");
+
+  chain.verifyResult = { ok: false, reason: "RULE_MISMATCH", detail: "bad rule" };
+  const fresh = new SmartAccountHoldBackend({
+    ...deps,
+    reads: {
+      ...deps.reads,
+      holdCreatedEvents: () => Promise.resolve({ events: [], latestLedger: chain.ledger }),
+    },
+  });
+  const again = await fresh.listHolds({ merchant: MERCHANT });
+  assert.deepEqual(again[0]?.verification, { state: "failed", reason: "bad rule" });
+});
+
+test("two tabs of one browser do not overwrite each other", async () => {
+  const chain = new FakeChain();
+  const store = memoryStore();
+  const merchantTab = new SmartAccountHoldBackend(chain.deps(store));
+  const guestTab = new SmartAccountHoldBackend(chain.deps(store));
+  const req = await requested(merchantTab);
+  guestTab.reload();
+  await guestTab.approveHold(req.id, chain.payer());
+  // The merchant tab has not reloaded; its next write must keep the approval.
+  await requested(merchantTab);
+  const third = new SmartAccountHoldBackend(chain.deps(store));
+  const h = await third.getHold(req.id);
+  assert.ok(h);
+  assert.equal(h.status, "active");
+  assert.equal(h.ruleId, 1);
+});

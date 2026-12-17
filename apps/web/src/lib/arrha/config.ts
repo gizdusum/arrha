@@ -5,6 +5,9 @@ import { z } from "zod";
  * (see apps/web/.env.example); defaults are the public testnet values.
  * Next.js inlines NEXT_PUBLIC_* only when accessed literally, hence the list.
  */
+/** An absolute URL, or a path on this site such as `/api/relay`. */
+const urlOrPath = z.union([z.url(), z.string().regex(/^\/[A-Za-z0-9/_-]*$/)]);
+
 const schema = z.object({
   network: z.literal("testnet"),
   rpcUrl: z.url(),
@@ -28,7 +31,22 @@ const schema = z.object({
    * private deployer key, which must never reach the browser). Unset until
    * the Arrha fee sponsor exists.
    */
-  relayerUrl: z.url().nullable(),
+  relayerUrl: urlOrPath.nullable(),
+  /** Test-USDC faucet for wallets the relay deployed. Defaults to `/api/faucet` with the relay. */
+  faucetUrl: urlOrPath.nullable(),
+  /**
+   * WebAuthn relying party id. Unset: the page's host name (localhost in dev). Set it to the
+   * public host name when testing on a phone through a tunnel; the page origin must be on it.
+   */
+  webauthnRpId: z
+    .string()
+    .regex(/^[a-z0-9.-]+$/)
+    .nullable(),
+  /** Issuer of the held token's classic asset (Circle testnet USDC); merchants trust it. */
+  usdcAsset: z.object({
+    code: z.string().min(1).max(12),
+    issuer: z.string().regex(/^G[A-Z2-7]{55}$/),
+  }),
 });
 
 export type ArrhaConfig = z.infer<typeof schema>;
@@ -53,6 +71,17 @@ export const config: ArrhaConfig = schema.parse({
   relayerUrl: unsetIfEmpty(process.env.NEXT_PUBLIC_RELAYER_URL),
   policyId: unsetIfEmpty(process.env.NEXT_PUBLIC_ARRHA_POLICY_ID),
   usdcToken: unsetIfEmpty(process.env.NEXT_PUBLIC_USDC_SAC_ID),
+  faucetUrl:
+    unsetIfEmpty(process.env.NEXT_PUBLIC_FAUCET_URL) ??
+    (unsetIfEmpty(process.env.NEXT_PUBLIC_RELAYER_URL) ? "/api/faucet" : null),
+  webauthnRpId: unsetIfEmpty(process.env.NEXT_PUBLIC_WEBAUTHN_RP_ID),
+  usdcAsset: {
+    code: process.env.NEXT_PUBLIC_USDC_ASSET_CODE ?? "USDC",
+    // Circle's testnet USDC issuer; its SAC is CBIELTK6…DAMA.
+    issuer:
+      process.env.NEXT_PUBLIC_USDC_ASSET_ISSUER ??
+      "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  },
 });
 
 /** Token id the app uses for holds. MOCK placeholder until USDC_SAC_ID is set. */

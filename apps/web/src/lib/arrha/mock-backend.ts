@@ -100,11 +100,23 @@ export class MockHoldBackend implements HoldBackend {
       createdAt: at,
       updatedAt: at,
       status: "requested",
+      // MOCK: nothing is on chain, so nothing can be verified.
+      verification: { state: "unchecked" },
       events: [{ kind: "requested", at, amount: input.amount }],
     };
     this.state.holds[hold.id] = hold;
     this.commit();
     return clone(hold);
+  }
+
+  /** The mock shares state through this browser's storage, so the id is enough. */
+  shareQuery(hold: HoldRecord): string {
+    return new URLSearchParams({ hold: hold.id }).toString();
+  }
+
+  async openSharedRequest(query: URLSearchParams): Promise<HoldRecord | null> {
+    const id = query.get("hold");
+    return id ? this.getHold(id) : null;
   }
 
   async getHold(holdId: string): Promise<HoldRecord | null> {
@@ -292,6 +304,10 @@ export class MockHoldBackend implements HoldBackend {
     if (!raw) return;
     try {
       this.state = { ...emptyState(), ...deserialize(raw) };
+      // Records saved before `verification` existed.
+      for (const h of Object.values(this.state.holds)) {
+        (h as Partial<HoldRecord>).verification ??= { state: "unchecked" };
+      }
     } catch {
       this.state = emptyState();
     }
