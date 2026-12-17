@@ -27,6 +27,7 @@ This is one run on testnet with a virtual passkey, not a product: see Limitation
 contracts/      Soroban contracts (arrha-hold, arrha-guard; fallback arrha-escrow)
 packages/sdk/   TypeScript merchant SDK: verifyHold, call builders, auth, errors
 apps/web/       Next.js app: merchant console + guest wallet (not scaffolded yet)
+apps/holding/   Static holding page for arrha.app until the demo is published
 docs/           Design hand-off, spike results, threat model, limitations
 docs/scf/       Stellar Community Fund 2027 preparation
 ```

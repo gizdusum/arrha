@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Arrha · Card-style holds for stablecoin payments</title>
+    <meta
+      name="description"
+      content="Arrha brings card-style holds to stablecoin payments: authorize, capture, release. Testnet demo coming soon. Built on Stellar."
+    />
+    <meta name="theme-color" content="#05070c" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Arrha" />
+    <meta property="og:title" content="Arrha" />
+    <meta
+      property="og:description"
+      content="Card-style holds for stablecoin payments: authorize, capture, release. Testnet demo coming soon."
+    />
+    <meta name="twitter:card" content="summary" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <style>
+      :root {
+        --bg: #05070c;
+        --text: #f5f7fb;
+        --muted: #9aa3b5;
+        --faint: #8089a0;
+        --blue-1: #8ec5ff;
+        --blue-2: #3b82f6;
+        --blue-3: #2563eb;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        grid-template-rows: 1fr auto;
+        overflow-x: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+          env(safe-area-inset-left);
+      }
+      /* A soft blue glow behind the wordmark. */
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(
+          ellipse 60% 45% at 50% 46%,
+          rgba(59, 130, 246, 0.16),
+          rgba(59, 130, 246, 0.05) 45%,
+          transparent 72%
+        );
+        animation: breathe 9s ease-in-out infinite;
+      }
+      @keyframes breathe {
+        50% {
+          opacity: 0.7;
+        }
+      }
+      main {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(0.75rem, min(2.4vw, 3vh), 1.4rem);
+        padding: 1.5rem;
+        text-align: center;
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(3.5rem, min(17vw, 24vh), 10rem);
+        font-weight: 800;
+        line-height: 0.95;
+        letter-spacing: -0.025em;
+      }
+      h1 .accent {
+        background: linear-gradient(
+          120deg,
+          var(--blue-1) 0%,
+          var(--blue-2) 55%,
+          var(--blue-3) 100%
+        );
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .tagline {
+        margin: 0;
+        max-width: 30ch;
+        font-size: clamp(1.05rem, 2.6vw, 1.35rem);
+        line-height: 1.45;
+        color: var(--muted);
+      }
+      .status {
+        margin: 0.4rem 0 0;
+        padding: 0.4rem 0.85rem;
+        border: 1px solid rgba(142, 197, 255, 0.18);
+        border-radius: 999px;
+        font-size: 0.8rem;
+        letter-spacing: 0.04em;
+        color: var(--blue-1);
+        background: rgba(59, 130, 246, 0.06);
+      }
+      footer {
+        position: relative;
+        padding: 1rem 1.5rem 1.25rem;
+        text-align: center;
+        font-size: 0.75rem;
+        color: var(--faint);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        body::before {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Ar<span class="accent">rha</span></h1>
+      <p class="tagline">
+        Card-style holds for stablecoin payments.<br />Authorize, capture, release.
+      </p>
+      <p class="status">Testnet demo coming soon</p>
+    </main>
+    <footer>© 2026 Arrha · Built on Stellar</footer>
+  </body>
+</html>

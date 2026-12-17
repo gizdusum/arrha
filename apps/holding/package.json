@@ -1,0 +1,11 @@
+{
+  "name": "@arrha/holding",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Static holding page for arrha.app until the testnet demo is published",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test check.test.mjs"
+  }
+}
