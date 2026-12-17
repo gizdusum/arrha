@@ -20,7 +20,8 @@
     "contracts:lint": "cargo clippy --manifest-path contracts/Cargo.toml --all-targets -- -D warnings",
     "contracts:test": "cargo test --manifest-path contracts/Cargo.toml",
     "contracts:build": "stellar contract build --manifest-path contracts/Cargo.toml",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm contracts:lint && pnpm contracts:test && pnpm contracts:build && pnpm build && pnpm test:e2e"
+    "check": "pnpm lint:dashes && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm contracts:lint && pnpm contracts:test && pnpm contracts:build && pnpm build && pnpm test:e2e",
+    "lint:dashes": "bash scripts/check-no-em-dash.sh"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

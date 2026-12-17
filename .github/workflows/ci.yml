@@ -64,6 +64,8 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
+      - name: No em dashes
+        run: pnpm lint:dashes
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Format (Prettier)

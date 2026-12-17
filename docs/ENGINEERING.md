@@ -57,6 +57,16 @@ A branch is merged into `main` only when all of these hold:
   never logged. `.env.example` holds names only.
 - Anything mocked or unfinished is visible in the UI and listed in `docs/LIMITATIONS.md`.
 
+## Wording
+
+- Say "Built on Stellar". No Stellar logo, nothing that implies SDF affiliation, and no
+  "earn", "yield" or "interest" framing.
+- No em dash (U+2014) anywhere in tracked files: code, UI text, docs and commit messages.
+  Use a comma, a colon, parentheses, a period or a new sentence instead, never "--" or an en
+  dash. `pnpm lint:dashes` (part of `pnpm check` and CI) enforces it for files; only the
+  owner-written `the project rules` and `docs/HANDOFF.md` and the generated `apps/web/AGENTS.md`
+  are exempt.
+
 ## What "done" looks like for a reviewer
 
 A stranger can clone the repo, run one command, see the demo work on testnet, open
