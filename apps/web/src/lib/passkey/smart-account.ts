@@ -1,28 +1,55 @@
 /**
- * Passkey smart account (OpenZeppelin stellar-accounts 0.8.0) through
- * smart-account-kit 0.11.1. Testnet only.
+ * Passkey smart account (OpenZeppelin stellar-accounts 0.8.0, Smart Account Kit 0.11.1 wasm),
+ * deployed by the Arrha wallet factory. Testnet only.
  *
- * Arrha wallet rules (docs/LIMITATIONS.md, contract section):
- * - Created through the relay with the Arrha guard as the constructor policy on rule 0. A
- *   wallet without the guard is not an Arrha wallet (the relay refuses any other shape).
- * - Holds are context rules the payer adds with `kit.rules.add`, signed by the passkey.
- * - Payer spends always go through `kit.executeAndSubmit(token, "transfer", …)`. The kit's own
- *   `transfer()` makes a direct `token.transfer`, which the relay refuses; never use it.
- * - No token `approve` is ever offered (the guard rejects it anyway).
+ * Arrha wallet rules (docs/LIMITATIONS.md):
+ * - Created only through `factory.deploy(salt, [External(verifier, passkey)])`, sent by the
+ *   relay with no auth entries. The factory installs the guard on rule 0 itself; merchants
+ *   trust a hold only on a wallet the factory vouches for (`@arrha/sdk` `verifyHold`).
+ *   salt = sha256(credential id), so the address follows from the passkey and the factory.
+ * - Holds are context rules the payer adds; payer spends always go through `execute`.
+ * - This module only signs: the backend sends signed calls through the relay.
+ *
+ * The kit cannot open a factory wallet by itself: its `connectWallet` accepts only wallets whose
+ * creation transaction is a top-level `createContractV2`, and the factory deploys from inside a
+ * contract call. So this module checks the wallet itself (the factory runs the arrha-factory
+ * wasm, `account_address(salt, signers)` is this wallet, and `is_arrha_account` vouches for
+ * it), keeps its own credential → wallet record on this device, and then points the kit at the
+ * wallet through the kit's internal `setConnectedState` (pinned kit version, see `KitInternals`).
+ * The kit still checks, before every signature, that the passkey is a live signer on rule 0.
  *
  * The kit touches WebAuthn, IndexedDB and stellar-sdk, so it is loaded with a dynamic import on
- * the client only. Policy params arrive as base64 XDR (encoding.ts) and are decoded here; only
- * plain values leave this module.
+ * the client only. XDR leaves this module as base64.
  */
-import { Address, xdr } from "@stellar/stellar-sdk";
-import type { SmartAccountKit, TransactionResult } from "smart-account-kit";
-import { guardInstallParams, holdInstallParams, transferArgs } from "@/lib/arrha/chain/encoding";
+import {
+  FACTORY_WASM_HASH,
+  type WalletParams,
+  buildWalletDeploy,
+  createRpcReader,
+  holdInstallParams,
+  walletStatus,
+} from "@arrha/sdk";
+import { Address, hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import type { AssembledTransaction, SmartAccountKit } from "smart-account-kit";
+import { z } from "zod";
 import { config } from "@/lib/arrha/config";
-import type { Amount, HoldRuleParams, PayerSigner, TxResult } from "@/lib/arrha/types";
+import type {
+  Amount,
+  ExpectedCall,
+  HoldRuleParams,
+  PayerSigner,
+  SignedCall,
+} from "@/lib/arrha/types";
 
 /** Why a passkey wallet action could not run. `message` is shown to the user. */
 export class PasskeyWalletError extends Error {
-  readonly code: "CLIENT_ONLY" | "NOT_CONFIGURED" | "NOT_CONNECTED" | "SUBMIT_FAILED";
+  readonly code:
+    | "CLIENT_ONLY"
+    | "NOT_CONFIGURED"
+    | "NOT_FOUND"
+    | "NOT_ARRHA_WALLET"
+    | "SUBMIT_FAILED"
+    | "CALL_MISMATCH";
   constructor(code: PasskeyWalletError["code"], message: string, options?: { cause?: unknown }) {
     super(message, options);
     this.name = "PasskeyWalletError";
@@ -30,15 +57,25 @@ export class PasskeyWalletError extends Error {
   }
 }
 
+/**
+ * Kit 0.11.1 internals this module relies on (plain methods on the instance):
+ * - `createPasskey` registers a passkey and returns its 65-byte public key, without deploying.
+ * - `setConnectedState` points the kit at a wallet, without the kit's birth check.
+ * Upgrading the kit means checking both again.
+ */
+interface KitInternals {
+  createPasskey(
+    appName: string,
+    userName: string,
+  ): Promise<{ credentialId: string; publicKey: Uint8Array }>;
+  setConnectedState(contractId: string, credentialId: string): void;
+}
+const internals = (kit: SmartAccountKit) => kit as unknown as KitInternals;
+
 let kitPromise: Promise<SmartAccountKit> | null = null;
 
 /** The payer's own rule: the Default rule 0, which carries the guard and the passkey. */
 const PAYER_RULE = [0];
-
-/** Absolute URL for a configured URL or site path. */
-function absolute(urlOrPath: string): string {
-  return new URL(urlOrPath, window.location.origin).toString();
-}
 
 async function getKit(): Promise<SmartAccountKit> {
   if (typeof window === "undefined")
@@ -53,11 +90,13 @@ async function getKit(): Promise<SmartAccountKit> {
       storage: new IndexedDBStorage(),
       rpName: "Arrha (testnet)",
       ...(config.webauthnRpId ? { rpId: config.webauthnRpId } : {}),
-      ...(config.relayerUrl ? { relayerUrl: absolute(config.relayerUrl) } : {}),
     });
   })();
   return kitPromise;
 }
+
+const sdkReader = () =>
+  createRpcReader({ rpcUrl: config.rpcUrl, networkPassphrase: config.networkPassphrase });
 
 export const CANNOT_CREATE_MESSAGE =
   "Creating a passkey wallet needs the testnet fee sponsor and the Arrha policy contract, which are not configured here. Use the demo wallet for now.";
@@ -72,35 +111,170 @@ export interface PasskeyWallet {
   credentialId: string;
 }
 
-/** Create a passkey and deploy its smart account through the relay, guard on rule 0. */
-export async function createPasskeyWallet(userName: string): Promise<PasskeyWallet> {
-  const { policyId, usdcToken } = config;
-  if (!canCreatePasskeyWallet() || policyId === null || usdcToken === null) {
-    throw new PasskeyWalletError("NOT_CONFIGURED", CANNOT_CREATE_MESSAGE);
+// ------------------------------------------------------------- wallet record
+
+/** This browser's factory wallets: credential id → wallet and passkey public key (hex). */
+const REGISTRY_KEY = "arrha.passkey-wallets.v1";
+const RegistrySchema = z.record(
+  z.string(),
+  z.object({ contractId: z.string(), publicKey: z.string().regex(/^([0-9a-f]{2}){65}$/) }),
+);
+type Registry = z.infer<typeof RegistrySchema>;
+
+function readRegistry(): Registry {
+  try {
+    const parsed = RegistrySchema.safeParse(
+      JSON.parse(window.localStorage.getItem(REGISTRY_KEY) ?? "{}"),
+    );
+    return parsed.success ? parsed.data : {};
+  } catch {
+    return {};
   }
-  const kit = await getKit();
-  const res = await kit.createWallet("Arrha", userName, {
-    autoSubmit: true,
-    forceMethod: "relayer",
-    policies: [
-      {
-        address: policyId,
-        type: "custom",
-        installParams: xdr.ScVal.fromXdr(guardInstallParams(usdcToken), "base64"),
-      },
-    ],
-  });
-  if (!res.submitResult)
-    throw new PasskeyWalletError("SUBMIT_FAILED", "Wallet deployment was not submitted");
-  txOrThrow(res.submitResult, "Wallet deployment");
-  return { contractId: res.contractId, credentialId: res.credentialId };
 }
 
-/** Reconnect a stored session, or prompt for a passkey when `prompt` is true. */
-export async function connectPasskeyWallet(prompt: boolean): Promise<PasskeyWallet | null> {
+function remember(credentialId: string, contractId: string, publicKey: string): void {
+  const all = readRegistry();
+  all[credentialId] = { contractId, publicKey };
+  window.localStorage.setItem(REGISTRY_KEY, JSON.stringify(all));
+}
+
+const toHex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+
+function base64UrlBytes(s: string): Uint8Array {
+  const b64 = s.replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4)), (c) =>
+    c.charCodeAt(0),
+  );
+}
+
+/**
+ * The factory parameters of a passkey's wallet: salt = sha256(credential id); one signer,
+ * `External(webauthn verifier, public key ‖ credential id)`, the kit's passkey encoding.
+ */
+function walletParams(credentialId: string, publicKeyHex: string): WalletParams {
+  const id = base64UrlBytes(credentialId);
+  return {
+    factory: config.factoryId,
+    salt: toHex(hash(Buffer.from(id))),
+    signers: [
+      { kind: "external", verifier: config.webauthnVerifier, keyData: publicKeyHex + toHex(id) },
+    ],
+  };
+}
+
+// -------------------------------------------------------- create and connect
+
+/**
+ * Create a passkey and have the relay deploy its wallet through the factory. A wallet the
+ * factory already deployed for this passkey (the relay's `EXISTS`, or a deploy that failed
+ * after someone else sent the same one) counts as created.
+ */
+export async function createPasskeyWallet(userName: string): Promise<PasskeyWallet> {
+  if (!canCreatePasskeyWallet())
+    throw new PasskeyWalletError("NOT_CONFIGURED", CANNOT_CREATE_MESSAGE);
   const kit = await getKit();
-  const res = await kit.connectWallet({ prompt });
-  return res ? { contractId: res.contractId, credentialId: res.credentialId } : null;
+  const passkey = await internals(kit).createPasskey("Arrha", userName);
+  const publicKey = toHex(passkey.publicKey);
+  if (publicKey.length !== 130)
+    throw new PasskeyWalletError(
+      "SUBMIT_FAILED",
+      "The passkey's public key has an unexpected size",
+    );
+  const params = walletParams(passkey.credentialId, publicKey);
+  const reader = sdkReader();
+  await assertTrustedFactory();
+  const { address } = await walletStatus(reader, params);
+
+  const { getRelayClient } = await import("@/lib/arrha");
+  try {
+    const sent = await getRelayClient().deployWallet(buildWalletDeploy(params).hostFunction);
+    if (sent.account !== address) {
+      throw new PasskeyWalletError(
+        "SUBMIT_FAILED",
+        "The fee sponsor reported a different wallet address than the factory gives",
+      );
+    }
+  } catch (e) {
+    const st = await walletStatus(reader, params).catch(() => null);
+    if (!st?.deployed) throw e;
+  }
+  await waitUntilDeployed(params);
+  // Recorded before connecting, so a failure below does not lose the wallet.
+  remember(passkey.credentialId, address, publicKey);
+  const wallet = { contractId: address, credentialId: passkey.credentialId };
+  await attach(kit, wallet);
+  return wallet;
+}
+
+/** Polls the factory until it vouches for the wallet (the relay may answer PENDING). */
+async function waitUntilDeployed(params: WalletParams, timeoutMs = 60_000): Promise<void> {
+  const reader = sdkReader();
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    if ((await walletStatus(reader, params)).deployed) return;
+    if (Date.now() > end)
+      throw new PasskeyWalletError(
+        "SUBMIT_FAILED",
+        "The wallet deployment is not confirmed yet. Try again in a minute.",
+      );
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
+/** The configured factory must run the arrha-factory wasm: a fake one could vouch for anything. */
+async function assertTrustedFactory(): Promise<void> {
+  const { value } = await sdkReader().contractWasmHash(config.factoryId);
+  if (value !== FACTORY_WASM_HASH)
+    throw new PasskeyWalletError("NOT_CONFIGURED", "The configured wallet factory is not Arrha's");
+}
+
+const verified = new Set<string>();
+
+/**
+ * Point the kit at `w` once this browser has checked it is this passkey's factory wallet:
+ * the factory's address for (salt, signers) is `w.contractId`, and the factory vouches for it.
+ */
+async function attach(kit: SmartAccountKit, w: PasskeyWallet): Promise<SmartAccountKit> {
+  if (kit.contractId === w.contractId && kit.credentialId === w.credentialId) return kit;
+  const known = readRegistry()[w.credentialId];
+  if (known?.contractId !== w.contractId) {
+    throw new PasskeyWalletError(
+      "NOT_FOUND",
+      "This wallet was not created in this browser. Create a new wallet here.",
+    );
+  }
+  if (!verified.has(w.contractId)) {
+    await assertTrustedFactory();
+    const st = await walletStatus(sdkReader(), walletParams(w.credentialId, known.publicKey));
+    if (st.address !== w.contractId || !st.deployed) {
+      throw new PasskeyWalletError(
+        "NOT_ARRHA_WALLET",
+        "The Arrha wallet factory does not vouch for this wallet",
+      );
+    }
+    verified.add(w.contractId);
+  }
+  internals(kit).setConnectedState(w.contractId, w.credentialId);
+  return kit;
+}
+
+/**
+ * Ask for a passkey and open its wallet. Only wallets created in this browser are known: the
+ * passkey alone does not give the wallet's address without its public key.
+ */
+export async function connectPasskeyWallet(): Promise<PasskeyWallet> {
+  const kit = await getKit();
+  const { credentialId } = await kit.authenticatePasskey();
+  const known = readRegistry()[credentialId];
+  if (!known) {
+    throw new PasskeyWalletError(
+      "NOT_FOUND",
+      "No Arrha wallet for this passkey in this browser. For now a wallet opens only in the browser that created it.",
+    );
+  }
+  const wallet = { contractId: known.contractId, credentialId };
+  await attach(kit, wallet);
+  return wallet;
 }
 
 export async function disconnectPasskeyWallet(): Promise<void> {
@@ -108,73 +282,75 @@ export async function disconnectPasskeyWallet(): Promise<void> {
   await kit.disconnect();
 }
 
-function txOrThrow(res: TransactionResult, what: string): TxResult {
-  if (!res.success)
-    throw new PasskeyWalletError("SUBMIT_FAILED", `${what} failed: ${res.error.message}`, {
-      cause: res.error,
-    });
-  return { txHash: res.hash };
+// -------------------------------------------------------------------- signing
+
+function invokeOp(tx: AssembledTransaction<unknown>) {
+  const [op, ...rest] = tx.built?.operations ?? [];
+  if (op?.type !== "invokeHostFunction" || rest.length > 0)
+    throw new PasskeyWalletError("CALL_MISMATCH", "The wallet built an unexpected transaction");
+  return op;
 }
 
 /**
- * Make sure the kit is connected to the wallet the page is signing for. After a page load the
- * kit starts disconnected: restore its stored session, or reconnect with the saved credential
- * (the kit checks the wallet's code and passkey signer on chain).
+ * Signs `tx` with the passkey on rule 0, after checking the kit built exactly `expected`.
+ * Returns the host function and signed auth entries; nothing is sent.
  */
-async function connectedKit(contractId: string, credentialId: string): Promise<SmartAccountKit> {
-  const kit = await getKit();
-  if (kit.contractId === contractId) return kit;
-  const restored = await kit.connectWallet();
-  if (restored?.contractId === contractId) return kit;
-  const res = await kit.connectWallet({ contractId, credentialId });
-  if (res?.contractId !== contractId)
-    throw new PasskeyWalletError("NOT_CONNECTED", "Open this wallet with its passkey first");
-  return kit;
+async function signExpected(
+  kit: SmartAccountKit,
+  tx: AssembledTransaction<unknown>,
+  expected: ExpectedCall,
+): Promise<SignedCall> {
+  if (invokeOp(tx).func.toXdr("base64") !== expected.hostFunction) {
+    throw new PasskeyWalletError(
+      "CALL_MISMATCH",
+      "The wallet built a different call than Arrha expected. Nothing was signed.",
+    );
+  }
+  const signed = invokeOp(await kit.signAdmin(tx, { resolveContextRuleIds: () => PAYER_RULE }));
+  return {
+    func: signed.func.toXdr("base64"),
+    auth: (signed.auth ?? []).map((a) => a.toXdr("base64")),
+  };
 }
 
 /** The payer's signer for a HoldBackend. Every call is signed with the passkey. */
 export function passkeySigner(contractId: string, credentialId: string): PayerSigner {
+  const connected = async () => attach(await getKit(), { contractId, credentialId });
   return {
     address: contractId,
 
-    async addHoldRule(params: HoldRuleParams) {
+    async signHoldRule(params: HoldRuleParams, expected: ExpectedCall) {
       const { policyId } = config;
       if (!policyId)
         throw new PasskeyWalletError("NOT_CONFIGURED", "Arrha policy contract is not configured");
-      const kit = await connectedKit(contractId, credentialId);
+      const kit = await connected();
       const { createCallContractContext, createDelegatedSigner } =
         await import("smart-account-kit");
+      const install = holdInstallParams({
+        token: params.token,
+        merchant: params.merchant,
+        amount: params.amount,
+      });
       const tx = await kit.rules.add(
         createCallContractContext(params.token),
         params.name,
         [createDelegatedSigner(params.merchant)],
-        new Map<string, unknown>([
-          [policyId, xdr.ScVal.fromXdr(holdInstallParams(params), "base64")],
-        ]),
+        new Map<string, unknown>([[policyId, xdr.ScVal.fromXdr(install, "base64")]]),
         params.validUntilLedger,
       );
-      // The simulated return value is the new rule, including its id; the backend checks the
-      // hold on chain afterwards.
-      const ruleId = tx.result.id;
-      // add_context_rule is a self-call on the account: administrative signing, payer's rule 0.
-      const sent = txOrThrow(
-        await kit.signAndSubmitAdmin(tx, { resolveContextRuleIds: () => PAYER_RULE }),
-        "Approving the hold",
-      );
-      return { ...sent, ruleId };
+      return signExpected(kit, tx, expected);
     },
 
-    async executeTransfer(token: string, to: string, amount: Amount) {
-      const kit = await connectedKit(contractId, credentialId);
-      // account.execute(token, "transfer", [account, to, amount]) with an i128 amount. Never the
-      // kit's transfer(): a direct token.transfer is refused by the guard and the relay.
-      const args = transferArgs(contractId, to, amount).map((b) => xdr.ScVal.fromXdr(b, "base64"));
-      return txOrThrow(
-        await kit.executeAndSubmit(Address.fromString(token).toString(), "transfer", args, {
-          resolveContextRuleIds: () => PAYER_RULE,
-        }),
-        "Sending",
-      );
+    async signSpend(token: string, to: string, amount: Amount, expected: ExpectedCall) {
+      const kit = await connected();
+      // account.execute(token, "transfer", [account, to, amount]). Never the kit's transfer():
+      // a direct token.transfer is refused by the guard and the relay.
+      const tx = await kit.execute(Address.fromString(token).toString(), "transfer", [
+        Address.fromString(contractId).toScVal(),
+        Address.fromString(to).toScVal(),
+        nativeToScVal(amount, { type: "i128" }),
+      ]);
+      return signExpected(kit, tx, expected);
     },
   };
 }

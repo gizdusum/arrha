@@ -1,46 +1,55 @@
 /**
  * Merchant-side calls: capture (`token.transfer(account → merchant)` under the hold rule) and
- * release (`policy.release(account, rule_id)`). The merchant is a G-address `Delegated`
- * signer; the relay pays the fee. Built from simulation, then signed by the merchant.
+ * release (`policy.release(account, rule_id)`), built with `@arrha/sdk` (`buildCapture`,
+ * `buildRelease`) and signed by the merchant, a G-address `Delegated` signer. The relay pays
+ * the fee. V1 and Protocol 30 V2 address credentials are both handled.
  *
- * Capture auth, as the kit account expects it (see `invokeAsAccount` in
- * scripts/testnet-e2e/testnet-e2e.ts, proven on testnet):
- * 1. The account's own entry from simulation, with `AuthPayload { context_rule_ids: [rule],
- *    signers: { Delegated(merchant): "" } }` as its signature.
- * 2. A merchant entry authorizing `account.__check_auth(AuthDigestPreimage)`, which the
- *    account requires from a Delegated signer (simulation cannot produce it).
- * Handles V1 and Protocol 30 V2 address credentials.
+ * Capture auth (`authorizeForRule`): the account's entry from simulation, with
+ * `AuthPayload { context_rule_ids: [rule], signers: { Delegated(merchant): "" } }`, plus the
+ * merchant's own entry for `account.__check_auth`, which simulation cannot produce. Both
+ * signers refuse anything but exactly the built call.
  */
 import {
-  Account,
+  type Invocation,
+  addressCredentials,
+  authorizeForRule,
+  buildCapture,
+  buildRelease,
+} from "@arrha/sdk";
+import type { Account } from "@stellar/stellar-sdk";
+import {
   Address,
   Asset,
   Keypair,
   Operation,
   TransactionBuilder,
   authorizeEntry,
-  buildAuthorizationEntryPreimage,
-  hash,
   rpc,
   xdr,
 } from "@stellar/stellar-sdk";
-import type { MerchantSigner } from "../types.ts";
-import { i128 } from "./encoding.ts";
+import type { CaptureAuthInput, MerchantSigner, SignedCall } from "../types.ts";
 import { ChainError } from "./errors.ts";
-import { READ_SOURCE, type ChainReader } from "./reader.ts";
+import type { ChainReader } from "./reader.ts";
 
-/** How long merchant signatures stay valid. The relay allows (latest + 5, latest + 1000]. */
-const AUTH_LEDGERS = 100;
-
-const sym = (s: string) => xdr.ScVal.scvSymbol(s);
-const addr = (a: string) => Address.fromString(a).toScVal();
-const map = (entries: [xdr.ScVal, xdr.ScVal][]) =>
-  xdr.ScVal.scvMap(entries.map(([key, val]) => new xdr.ScMapEntry({ key, val })));
+/** How long merchant signatures stay valid, in ledgers (about 5 minutes; the relay wants > 5). */
+const AUTH_LEDGERS = 60;
 
 /** A merchant signer backed by a local testnet key. */
 export function keypairMerchantSigner(kp: Keypair, networkPassphrase: string): MerchantSigner {
   return {
     address: kp.publicKey(),
+    authorizeCapture(input: CaptureAuthInput): Promise<string[]> {
+      return authorizeForRule({
+        entries: input.entries,
+        expected: input.expected,
+        account: input.account,
+        ruleId: input.ruleId,
+        signer: kp,
+        latestLedger: input.latestLedger,
+        ledgersValid: AUTH_LEDGERS,
+        networkPassphrase,
+      });
+    },
     async signAuthEntry(entryB64: string): Promise<string> {
       const entry = xdr.SorobanAuthorizationEntry.fromXdr(entryB64, "base64");
       const creds = addressCredentials(entry.credentials);
@@ -59,39 +68,17 @@ export function keypairMerchantSigner(kp: Keypair, networkPassphrase: string): M
   };
 }
 
-function addressCredentials(c: xdr.SorobanCredentials): xdr.SorobanAddressCredentials | null {
-  switch (c.type) {
-    case "sorobanCredentialsAddress":
-      return c.address;
-    case "sorobanCredentialsAddressV2":
-      return c.addressV2;
-    case "sorobanCredentialsAddressWithDelegates":
-      return c.addressWithDelegates.addressCredentials;
-    case "sorobanCredentialsSourceAccount":
-      return null;
-  }
-}
-
-function withCredentials(
-  original: xdr.SorobanCredentials,
-  creds: xdr.SorobanAddressCredentials,
-): xdr.SorobanCredentials {
-  return original.type === "sorobanCredentialsAddressV2"
-    ? xdr.SorobanCredentials.sorobanCredentialsAddressV2(creds)
-    : xdr.SorobanCredentials.sorobanCredentialsAddress(creds);
-}
-
-function randomNonce(): xdr.Int64 {
-  const b = crypto.getRandomValues(new Uint8Array(8));
-  let n = 0n;
-  for (const x of b) n = (n << 8n) | BigInt(x);
-  return xdr.Int64.fromString(BigInt.asIntN(64, n).toString());
-}
-
-/** A host function plus signed auth entries, base64, ready for the relay. */
-export interface SignedCall {
-  func: string;
-  auth: string[];
+/** True if `root` is exactly `call` (contract, function, arguments) with nothing nested. */
+function isExactly(root: xdr.SorobanAuthorizedInvocation, call: Invocation): boolean {
+  const fn = root.function;
+  return (
+    fn.type === "sorobanAuthorizedFunctionTypeContractFn" &&
+    Address.fromScAddress(fn.contractFn.contractAddress).toString() === call.contractId &&
+    fn.contractFn.functionName.toString() === call.functionName &&
+    fn.contractFn.args.length === call.args.length &&
+    fn.contractFn.args.every((a, i) => a.toXdr("base64") === call.args[i]) &&
+    root.subInvocations.length === 0
+  );
 }
 
 export class MerchantCalls {
@@ -101,142 +88,76 @@ export class MerchantCalls {
     this.reader = reader;
   }
 
-  private get passphrase() {
-    return this.reader.cfg.networkPassphrase;
-  }
-
-  /** Simulates `contract.fn(args)` in recording mode; returns the func and auth to sign. */
-  private async simulate(
-    contract: string,
-    fn: string,
-    args: xdr.ScVal[],
-  ): Promise<{ func: xdr.HostFunction; auth: xdr.SorobanAuthorizationEntry[] }> {
-    const op = Operation.invokeContractFunction({ contract, function: fn, args });
-    const tx = new TransactionBuilder(new Account(READ_SOURCE, "0"), {
-      fee: "100",
-      networkPassphrase: this.passphrase,
-    })
-      .addOperation(op)
-      .setTimeout(60)
-      .build();
-    const sim = await this.reader.server.simulateTransaction(tx);
-    if (rpc.Api.isSimulationError(sim))
-      throw new ChainError("SIMULATION_FAILED", sim.error.split("\n")[0] ?? sim.error);
-    const body = op.body;
-    if (body.type !== "invokeHostFunction")
-      throw new ChainError("UNEXPECTED_SHAPE", "Unexpected operation in the simulated call");
-    return { func: body.invokeHostFunctionOp.hostFunction, auth: sim.result?.auth ?? [] };
-  }
-
-  /** Merchant capture of `amount` from the hold on `ruleId` of `account`. */
+  /** Merchant capture of `amount` from the hold on `ruleId` of `account`, signed. */
   async capture(
     signer: MerchantSigner,
     account: string,
     ruleId: number,
     amount: bigint,
   ): Promise<SignedCall> {
-    const { token } = this.reader.cfg;
-    const { func, auth } = await this.simulate(token, "transfer", [
-      addr(account),
-      addr(signer.address),
-      i128(amount),
-    ]);
-    const validUntil = (await this.reader.latestLedger()) + AUTH_LEDGERS;
-    const out: string[] = [];
-    let accountSeen = false;
-    for (const entry of auth) {
-      const creds = addressCredentials(entry.credentials);
-      if (!creds || Address.fromScAddress(creds.address).toString() !== account) {
-        throw new ChainError(
-          "UNEXPECTED_SHAPE",
-          "Capture needs only the payer account's authorization",
-        );
-      }
-      accountSeen = true;
-      const payloadHash = hash(
-        buildAuthorizationEntryPreimage(entry, validUntil, this.passphrase).toXdr(),
-      );
-      const ruleIds = xdr.ScVal.scvVec([xdr.ScVal.scvU32(ruleId)]);
-      const delegated = xdr.ScVal.scvVec([sym("Delegated"), addr(signer.address)]);
-      const signed = new xdr.SorobanAddressCredentials({
-        address: creds.address,
-        nonce: creds.nonce,
-        signatureExpirationLedger: validUntil,
-        signature: map([
-          [sym("context_rule_ids"), ruleIds],
-          [sym("signers"), map([[delegated, xdr.ScVal.scvBytes(new Uint8Array())]])],
-        ]),
-      });
-      out.push(
-        new xdr.SorobanAuthorizationEntry({
-          credentials: withCredentials(entry.credentials, signed),
-          rootInvocation: entry.rootInvocation,
-        }).toXdr("base64"),
-      );
-      // The merchant's own entry for the account's __check_auth digest.
-      const digest = map([
-        [sym("account"), addr(account)],
-        [sym("context_rule_ids"), ruleIds],
-        [sym("signature_payload"), xdr.ScVal.scvBytes(payloadHash)],
-      ]);
-      const checkAuth = new xdr.SorobanAuthorizationEntry({
-        credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(
-          new xdr.SorobanAddressCredentials({
-            address: Address.fromString(signer.address).toScAddress(),
-            nonce: randomNonce(),
-            signatureExpirationLedger: validUntil,
-            signature: xdr.ScVal.scvVoid(),
-          }),
-        ),
-        rootInvocation: new xdr.SorobanAuthorizedInvocation({
-          function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
-            new xdr.InvokeContractArgs({
-              contractAddress: Address.fromString(account).toScAddress(),
-              functionName: "__check_auth",
-              args: [digest],
-            }),
-          ),
-          subInvocations: [],
-        }),
-      });
-      out.push(await signer.signAuthEntry(checkAuth.toXdr("base64")));
-    }
-    if (!accountSeen)
-      throw new ChainError(
-        "UNEXPECTED_SHAPE",
-        "Simulation did not ask for the payer's authorization",
-      );
-    return { func: func.toXdr("base64"), auth: out };
+    const call = buildCapture({
+      account,
+      token: this.reader.cfg.token,
+      to: signer.address,
+      amount,
+      ruleId,
+    });
+    const { auth } = await this.reader.simulate(call.hostFunction);
+    const signed = await signer.authorizeCapture({
+      entries: auth,
+      expected: call,
+      account,
+      ruleId,
+      latestLedger: await this.reader.latestLedger(),
+    });
+    return { func: call.hostFunction, auth: signed };
   }
 
-  /** Merchant release of what is left of the hold on `ruleId` of `account`. */
+  /** Merchant release of what is left of the hold on `ruleId` of `account`, signed. */
   async release(signer: MerchantSigner, account: string, ruleId: number): Promise<SignedCall> {
-    const { func, auth } = await this.simulate(this.reader.cfg.policyId, "release", [
-      addr(account),
-      xdr.ScVal.scvU32(ruleId),
-    ]);
+    const call = buildRelease({ policy: this.reader.cfg.policyId, account, ruleId });
+    const { auth } = await this.reader.simulate(call.hostFunction);
     const validUntil = (await this.reader.latestLedger()) + AUTH_LEDGERS;
     const out: string[] = [];
-    for (const entry of auth) {
+    for (const b64 of auth) {
+      const entry = xdr.SorobanAuthorizationEntry.fromXdr(b64, "base64");
       const creds = addressCredentials(entry.credentials);
-      if (!creds || Address.fromScAddress(creds.address).toString() !== signer.address) {
+      if (
+        !creds ||
+        Address.fromScAddress(creds.address).toString() !== signer.address ||
+        !isExactly(entry.rootInvocation, call)
+      ) {
         throw new ChainError("UNEXPECTED_SHAPE", "Release needs only the merchant's authorization");
       }
       const withExpiry = new xdr.SorobanAuthorizationEntry({
-        credentials: withCredentials(
-          entry.credentials,
-          new xdr.SorobanAddressCredentials({
-            address: creds.address,
-            nonce: creds.nonce,
-            signatureExpirationLedger: validUntil,
-            signature: creds.signature,
-          }),
-        ),
+        credentials:
+          entry.credentials.type === "sorobanCredentialsAddressV2"
+            ? xdr.SorobanCredentials.sorobanCredentialsAddressV2(
+                new xdr.SorobanAddressCredentials({
+                  address: creds.address,
+                  nonce: creds.nonce,
+                  signatureExpirationLedger: validUntil,
+                  signature: creds.signature,
+                }),
+              )
+            : xdr.SorobanCredentials.sorobanCredentialsAddress(
+                new xdr.SorobanAddressCredentials({
+                  address: creds.address,
+                  nonce: creds.nonce,
+                  signatureExpirationLedger: validUntil,
+                  signature: creds.signature,
+                }),
+              ),
         rootInvocation: entry.rootInvocation,
       });
       out.push(await signer.signAuthEntry(withExpiry.toXdr("base64")));
     }
-    return { func: func.toXdr("base64"), auth: out };
+    if (out.length !== 1)
+      throw new ChainError(
+        "UNEXPECTED_SHAPE",
+        "Release needs exactly the merchant's authorization",
+      );
+    return { func: call.hostFunction, auth: out };
   }
 }
 

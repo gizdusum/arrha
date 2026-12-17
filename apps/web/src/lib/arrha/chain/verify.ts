@@ -1,125 +1,122 @@
 /**
- * Merchant-side hold verification: before the console shows a hold as valid (or lets the
- * merchant capture), it checks chain state, because `get_hold`, `held_total` and
- * `hold_created` events are self-reported by the account and prove nothing on their own.
+ * Merchant-side hold verification through `@arrha/sdk` `verifyHold`: before the console shows
+ * a hold as valid, and before every capture, the chain must show a hold the merchant can rely
+ * on (docs/threat-model.md, "What a merchant must check before trusting a hold"). `get_hold`,
+ * `held_total` and `hold_created` events are reported by the account and prove nothing alone.
  *
- * SEAM: `packages/sdk` will ship `verifyHold`. Until it lands, {@link ChainHoldVerifier}
- * implements the same four checks (docs/threat-model.md, "What a merchant must check before
- * trusting a hold") behind the small {@link HoldVerifier} interface, so swapping it for the
- * SDK's is a one-line change in `smart-account-backend.ts`.
+ * The factory, policy and token come from this app's own configuration, never from a shared
+ * request link. On top of the SDK's checks, a hold made for a request this browser knows must
+ * be for exactly the requested amount.
  */
-import { type ChainHold, type ContextRule, chainHoldStatus } from "./reader.ts";
-
-/** Smart Account Kit 0.11.1 account wasm: the only account code Arrha trusts. */
-export const KIT_ACCOUNT_WASM_HASH =
-  "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
+import { type ChainReader, type VerifyReason, verifyHold } from "@arrha/sdk";
+import type { HoldErrorCode } from "../types.ts";
 
 export interface VerifyHoldInput {
   account: string;
   ruleId: number;
   merchant: string;
-  token: string;
-  policyId: string;
   /** If set, the hold must be for exactly this amount. */
   amount?: bigint;
 }
 
-export type VerifyFailure =
-  | "NOT_KIT_ACCOUNT"
-  | "NO_GUARD"
-  | "GUARD_TOKEN"
-  | "RULE_MISMATCH"
-  | "NO_HOLD"
-  | "HOLD_MISMATCH"
-  | "HOLD_NOT_ACTIVE"
-  | "READ_FAILED";
+/** The SDK's reasons, plus a hold for another amount than the request asked for. */
+export type VerifyFailure = VerifyReason | "AMOUNT_MISMATCH";
 
 export type VerifyHoldResult =
-  { ok: true; hold: ChainHold } | { ok: false; reason: VerifyFailure; detail: string };
+  | { ok: true; hold: { amount: bigint; captured: bigint; validUntilLedger: number } }
+  | { ok: false; reason: VerifyFailure; detail: string };
 
-/** What the merchant console needs. The SDK's `verifyHold` will implement it. */
+/** What the merchant console needs; tests fake it. */
 export interface HoldVerifier {
   verifyHold(input: VerifyHoldInput): Promise<VerifyHoldResult>;
 }
 
-/** The chain reads the checks use (a subset of `ChainReader`, so tests can fake it). */
-export interface VerifierReads {
-  latestLedger(): Promise<number>;
-  contractWasmHash(contract: string): Promise<string | null>;
-  contextRule(account: string, ruleId: number): Promise<ContextRule>;
-  guardedToken(account: string): Promise<string | null>;
-  getHold(account: string, ruleId: number): Promise<ChainHold | null>;
+/** The merchant's trusted setup: from this app's config only. */
+export interface TrustedSetup {
+  factory: string;
+  policy: string;
+  token: string;
 }
 
-const fail = (reason: VerifyFailure, detail: string): VerifyHoldResult => ({
-  ok: false,
-  reason,
-  detail,
-});
+/** {@link HoldVerifier} on `@arrha/sdk` `verifyHold`, with its default margins. */
+export class SdkHoldVerifier implements HoldVerifier {
+  private readonly reader: ChainReader;
+  private readonly setup: TrustedSetup;
 
-/** Interim implementation of the four merchant checks. Read-only; no signatures. */
-export class ChainHoldVerifier implements HoldVerifier {
-  private readonly reads: VerifierReads;
-
-  constructor(reads: VerifierReads) {
-    this.reads = reads;
+  constructor(reader: ChainReader, setup: TrustedSetup) {
+    this.reader = reader;
+    this.setup = setup;
   }
 
   async verifyHold(input: VerifyHoldInput): Promise<VerifyHoldResult> {
-    try {
-      return await this.check(input);
-    } catch (e) {
-      return fail("READ_FAILED", e instanceof Error ? e.message : "chain read failed");
+    const r = await verifyHold(this.reader, {
+      account: input.account,
+      ruleId: input.ruleId,
+      merchant: input.merchant,
+      token: this.setup.token,
+      policy: this.setup.policy,
+      factory: this.setup.factory,
+    });
+    if (!r.ok) return { ok: false, reason: r.reason, detail: r.detail };
+    if (input.amount !== undefined && r.hold.amount !== input.amount) {
+      return { ok: false, reason: "AMOUNT_MISMATCH", detail: "hold amount differs from request" };
     }
-  }
-
-  private async check(i: VerifyHoldInput): Promise<VerifyHoldResult> {
-    // 1. The account runs the kit's account wasm.
-    const wasm = await this.reads.contractWasmHash(i.account);
-    if (wasm !== KIT_ACCOUNT_WASM_HASH) {
-      return fail("NOT_KIT_ACCOUNT", "The payer's account does not run the expected wallet code.");
-    }
-
-    // 2. Rule 0 is the Default rule with the Arrha guard, on the held token.
-    const rule0 = await this.reads.contextRule(i.account, 0);
-    if (rule0.context_type[0] !== "Default" || !rule0.policies.includes(i.policyId)) {
-      return fail("NO_GUARD", "The payer's account is not protected by the Arrha guard.");
-    }
-    if ((await this.reads.guardedToken(i.account)) !== i.token) {
-      return fail("GUARD_TOKEN", "The Arrha guard protects a different token.");
-    }
-
-    // 4 (read first, 3 needs its valid_until). The policy's record of the hold.
-    const hold = await this.reads.getHold(i.account, i.ruleId);
-    if (!hold) return fail("NO_HOLD", "No hold is recorded for this rule.");
-    if (hold.token !== i.token || hold.merchant !== i.merchant) {
-      return fail("HOLD_MISMATCH", "The hold is for another token or merchant.");
-    }
-    if (i.amount !== undefined && hold.authorized !== i.amount) {
-      return fail("HOLD_MISMATCH", "The hold amount differs from the request.");
-    }
-
-    // 3. The hold rule: CallContract(token), only Delegated(merchant), only the policy,
-    //    expiring exactly when the hold does.
-    const rule = await this.reads.contextRule(i.account, i.ruleId);
-    const [kind, target] = rule.context_type;
-    const [signer, ...otherSigners] = rule.signers;
-    const [policy, ...otherPolicies] = rule.policies;
-    if (
-      kind !== "CallContract" ||
-      target !== i.token ||
-      signer?.[0] !== "Delegated" ||
-      signer[1] !== i.merchant ||
-      otherSigners.length > 0 ||
-      policy !== i.policyId ||
-      otherPolicies.length > 0 ||
-      rule.valid_until !== hold.valid_until
-    ) {
-      return fail("RULE_MISMATCH", "The hold rule does not match an Arrha hold for this merchant.");
-    }
-
-    const status = chainHoldStatus(hold, await this.reads.latestLedger());
-    if (status !== "active") return fail("HOLD_NOT_ACTIVE", `The hold is ${status}.`);
-    return { ok: true, hold };
+    const { amount, captured, validUntilLedger } = r.hold;
+    return { ok: true, hold: { amount, captured, validUntilLedger } };
   }
 }
+
+/** A failed check, for the merchant: what it means and what to do. */
+export function verifyMessage(reason: VerifyFailure): string {
+  switch (reason) {
+    case "INVALID_PARAMS":
+      return "This hold reference is not valid.";
+    case "READ_FAILED":
+    case "INCONSISTENT_READS":
+      return "The network could not be read reliably just now. Try again in a moment.";
+    case "FACTORY_NOT_ARRHA":
+    case "FACTORY_MISMATCH":
+      return "This app's wallet factory setting is not the Arrha factory. Check the configuration before trusting any hold.";
+    case "ACCOUNT_NOT_KIT":
+    case "NOT_FACTORY_ACCOUNT":
+      return "The payer's wallet was not created by the Arrha wallet factory, so its hold cannot be trusted.";
+    case "GUARD_MISSING":
+    case "GUARD_TOKEN_MISMATCH":
+      return "The payer's wallet is not protected by the Arrha guard for this token, so the held funds could be moved.";
+    case "UNEXPECTED_RULE":
+      return "The payer's wallet has a rule that is not an Arrha hold and could move the held funds. Do not ship against this hold.";
+    case "RULE_NOT_FOUND":
+    case "RULE_WRONG_TYPE":
+    case "RULE_SIGNERS_MISMATCH":
+    case "RULE_POLICIES_MISMATCH":
+    case "RULE_EXPIRY_MISMATCH":
+      return "The hold's rule in the payer's wallet is not an Arrha hold for you.";
+    case "HOLD_NOT_FOUND":
+      return "No hold is recorded for this rule.";
+    case "HOLD_MISMATCH":
+      return "This hold is for another merchant or token.";
+    case "AMOUNT_MISMATCH":
+      return "The hold is for a different amount than you requested.";
+    case "HOLD_RELEASED":
+      return "This hold has been released.";
+    case "HOLD_CAPTURED":
+      return "This hold has been captured in full.";
+    case "HOLD_EXPIRED":
+      return "This hold has expired.";
+    case "HOLD_EXPIRES_TOO_SOON":
+      return "This hold ends in less than about 10 minutes, too soon to rely on.";
+  }
+}
+
+/** The HoldError code for a failed check before a capture. */
+export function verifyErrorCode(reason: VerifyFailure): HoldErrorCode {
+  return ERROR_CODES[reason] ?? "BAD_STATE";
+}
+
+const ERROR_CODES: Partial<Record<VerifyFailure, HoldErrorCode>> = {
+  HOLD_MISMATCH: "WRONG_SIGNER",
+  RULE_SIGNERS_MISMATCH: "WRONG_SIGNER",
+  HOLD_EXPIRED: "EXPIRED",
+  HOLD_EXPIRES_TOO_SOON: "EXPIRED",
+  HOLD_NOT_FOUND: "NOT_FOUND",
+};

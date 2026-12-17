@@ -10,9 +10,10 @@ import { z } from "zod";
 const RelayOkSchema = z.object({
   success: z.literal(true),
   data: z.object({
-    hash: z.string(),
+    hash: z.string().optional(),
     // SUCCESS: confirmed by the relay. PENDING: sent, not confirmed yet; the caller must confirm.
-    status: z.enum(["SUCCESS", "PENDING"]),
+    // EXISTS (wallet creation only): the factory already deployed this wallet; nothing was sent.
+    status: z.enum(["SUCCESS", "PENDING", "EXISTS"]),
     action: z.string().optional(),
     account: z.string().optional(),
     registered: z.boolean().optional(),
@@ -51,6 +52,10 @@ export interface RelayResult {
   registered?: boolean;
 }
 
+export type WalletDeployResult =
+  | { status: "EXISTS"; account: string }
+  | { status: "SUCCESS" | "PENDING"; hash: string; account: string; registered: boolean };
+
 async function post(url: string, body: unknown): Promise<unknown> {
   let res: Response;
   try {
@@ -78,17 +83,43 @@ export class RelayClient {
     this.faucetUrl = faucetUrl;
   }
 
-  /** Submits a host function (base64) with its signed auth entries (base64 each). */
-  async submit(func: string, auth: string[]): Promise<RelayResult> {
+  private async send(func: string, auth: string[]) {
     const parsed = RelayResponseSchema.safeParse(await post(this.relayUrl, { func, auth }));
     if (!parsed.success)
       throw new RelayRefusal("Unexpected fee sponsor answer", "BAD_RESPONSE", "INTERNAL");
     const r = parsed.data;
     if (!r.success) throw new RelayRefusal(r.error, r.reason ?? "UNKNOWN", r.code ?? "UNKNOWN");
+    return r.data;
+  }
+
+  /** Submits a host function (base64) with its signed auth entries (base64 each). */
+  async submit(func: string, auth: string[]): Promise<RelayResult> {
+    const d = await this.send(func, auth);
+    if (d.status === "EXISTS" || d.hash === undefined)
+      throw new RelayRefusal("Unexpected fee sponsor answer", "BAD_RESPONSE", "INTERNAL");
     return {
-      hash: r.data.hash,
-      status: r.data.status,
-      ...(r.data.registered === undefined ? {} : { registered: r.data.registered }),
+      hash: d.hash,
+      status: d.status,
+      ...(d.registered === undefined ? {} : { registered: d.registered }),
+    };
+  }
+
+  /**
+   * Submits `factory.deploy(salt, signers)` (base64 host function, no auth entries). `EXISTS`
+   * means the factory already deployed this exact wallet and nothing was sent: as good as done.
+   */
+  async deployWallet(func: string): Promise<WalletDeployResult> {
+    const d = await this.send(func, []);
+    if (d.account === undefined)
+      throw new RelayRefusal("Unexpected fee sponsor answer", "BAD_RESPONSE", "INTERNAL");
+    if (d.status === "EXISTS") return { status: "EXISTS", account: d.account };
+    if (d.hash === undefined)
+      throw new RelayRefusal("Unexpected fee sponsor answer", "BAD_RESPONSE", "INTERNAL");
+    return {
+      status: d.status,
+      hash: d.hash,
+      account: d.account,
+      registered: d.registered ?? false,
     };
   }
 

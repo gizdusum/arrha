@@ -16,8 +16,8 @@ const otherMerchant = mockMerchantSigner("GOTHER");
 const unused = () => Promise.reject(new Error("mock must not call the signer"));
 const payer: PayerSigner = {
   address: "CPAYER",
-  addHoldRule: unused,
-  executeTransfer: unused,
+  signHoldRule: unused,
+  signSpend: unused,
 };
 
 function setup(start = new Date("2026-12-20T10:00:00Z")) {

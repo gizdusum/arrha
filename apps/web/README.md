@@ -46,18 +46,18 @@ src/lib/arrha/          The only door to holds
     records.ts                HoldRecords from requests and on-chain holds
     merchant-scan.ts          the merchant's holds from hold_created events
     errors.ts                 ChainError with stable codes
-    encoding.ts               policy install params, transfer args, rule names
+    encoding.ts               rule names (contract encodings come from @arrha/sdk)
     reader.ts                 read-only chain access (simulation, events, ledgers, tx status)
-    verify.ts                 merchant-side hold check (seam for packages/sdk verifyHold)
-    merchant.ts               merchant capture / release auth, testnet merchant setup
+    verify.ts                 @arrha/sdk verifyHold with the app's factory, merchant messages
+    merchant.ts               capture / release via SDK builders + authorizeForRule, merchant setup
     relay-client.ts           /api/relay and /api/faucet client
-    retry.ts                  retry once in the next ledger on same-ledger rejections
+    send.ts                   relay submission with the SDK's withNextLedgerRetry; explains refusals
     requests.ts               hold request <-> share link
   index.ts              getHoldBackend(): picks the backend from NEXT_PUBLIC_ARRHA_BACKEND
   react.ts              useHoldBackend / useHolds / useBalances
   xdr.ts                base64 auth-entry parser (handles V2 address credentials)
   amount.ts, config.ts  USDC 7-decimal helpers, zod-validated public config
-src/lib/passkey/        smart-account-kit 0.11.1, dynamic import, client only
+src/lib/passkey/        factory wallets (relay-sent factory.deploy), kit 0.11.1 passkey signing, client only
 src/lib/merchant/       merchant identity (mock placeholder, or testnet demo key)
 src/app/api/[endpoint]/ /api/relay and /api/faucet (packages/relay, Node runtime)
 src/app/merchant/       merchant console
@@ -68,11 +68,11 @@ Pages never call the chain directly. The spike chose the non-custodial policy de
 
 | Method                                              | On chain                                                                                                                                            |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `approveHold`                                       | payer passkey: `kit.rules.add(CallContract(token), name, [Delegated(merchant)], {policy: Hold{amount, merchant, token}}, valid_until)`              |
+| `approveHold`                                       | payer passkey signs `buildHoldRule`: `add_context_rule(CallContract(token), name, valid_until, [Delegated(merchant)], {policy: Hold{…}})`           |
 | `capture`                                           | merchant verifies the hold, then signs `token.transfer(account → merchant, amount)` with `contextRuleIds: [ruleId]`; `final` then releases the rest |
 | `release`                                           | merchant: `policy.release(account, ruleId)`                                                                                                         |
 | `getBalances`                                       | `token.balance(account)`; held = `policy.held_total(account)`                                                                                       |
-| `payerTransfer`                                     | payer passkey: `kit.execute(token, "transfer", …)`, never a direct transfer; no `approve`                                                           |
+| `payerTransfer`                                     | payer passkey signs `buildSpend`: `execute(token, "transfer", …)`, never a direct transfer; no `approve`                                            |
 | `createHoldRequest`, `cancelRequest`, `declineHold` | off-chain                                                                                                                                           |
 
 New wallets get the policy's guard role as a constructor policy on the default rule. `SmartAccountHoldBackend` implements this table; `getHoldBackend()` returns it when `NEXT_PUBLIC_ARRHA_BACKEND=smart-account`. Every submission goes through the relay, which pays the fee.

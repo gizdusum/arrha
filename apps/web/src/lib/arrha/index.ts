@@ -1,12 +1,13 @@
 /**
  * Entry point for hold operations in the browser. Pages import from here only.
  */
+import { createRpcReader } from "@arrha/sdk";
 import { MerchantCalls } from "./chain/merchant.ts";
 import { ChainReader } from "./chain/reader.ts";
 import { RelayClient } from "./chain/relay-client.ts";
-import { waitForNextLedger } from "./chain/retry.ts";
+import { RelaySender } from "./chain/send.ts";
 import { SmartAccountHoldBackend } from "./chain/smart-account-backend.ts";
-import { ChainHoldVerifier } from "./chain/verify.ts";
+import { SdkHoldVerifier } from "./chain/verify.ts";
 import { config } from "./config.ts";
 import { MockHoldBackend } from "./mock-backend.ts";
 import type { HoldBackend } from "./types.ts";
@@ -44,14 +45,27 @@ export function getHoldBackend(): HoldBackend {
         policyId,
         token: usdcToken,
       });
+      const sdkReader = createRpcReader({
+        rpcUrl: config.rpcUrl,
+        networkPassphrase: config.networkPassphrase,
+      });
       const backend = new SmartAccountHoldBackend({
         reads: reader,
-        // SEAM: replace with packages/sdk's verifyHold once it lands (chain/verify.ts).
-        verifier: new ChainHoldVerifier(reader),
+        // Factory, policy and token from this app's config, never from a request link.
+        verifier: new SdkHoldVerifier(sdkReader, {
+          factory: config.factoryId,
+          policy: policyId,
+          token: usdcToken,
+        }),
         merchantCalls: new MerchantCalls(reader),
-        relay: getRelayClient(),
+        sender: new RelaySender({
+          ledgers: sdkReader,
+          relay: getRelayClient(),
+          simulate: (func, auth) => reader.simulate(func, auth),
+          policy: policyId,
+          networkPassphrase: config.networkPassphrase,
+        }),
         store: window.localStorage,
-        waitForNextLedger: () => waitForNextLedger(() => reader.latestLedger()),
       });
       window.addEventListener("storage", (e) => {
         if (e.key?.startsWith("arrha.smart-account-backend")) backend.reload();

@@ -1,11 +1,10 @@
 /** What the smart-account backend needs from the outside; tests pass fakes. */
-import type { MerchantSigner } from "../types.ts";
+import type { MerchantSigner, SignedCall } from "../types.ts";
 import type { LedgerClock } from "./ledger-time.ts";
 import type { KeyValueStore } from "./local-store.ts";
-import type { SignedCall } from "./merchant.ts";
 import type { ScanReads } from "./merchant-scan.ts";
 import type { ChainHold } from "./reader.ts";
-import type { RelayResult } from "./relay-client.ts";
+import type { CallSender } from "./send.ts";
 import type { HoldVerifier } from "./verify.ts";
 
 /** The chain access the backend uses (`ChainReader` implements it). */
@@ -31,8 +30,8 @@ export interface BackendDeps {
     ): Promise<SignedCall>;
     release(signer: MerchantSigner, account: string, ruleId: number): Promise<SignedCall>;
   };
-  relay: { submit(func: string, auth: string[]): Promise<RelayResult> };
+  /** Sends signed calls through the relay, with the SDK's same-ledger retry. */
+  sender: CallSender;
   store: KeyValueStore | null;
   now?: () => Date;
-  waitForNextLedger: () => Promise<void>;
 }

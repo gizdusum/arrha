@@ -46,8 +46,6 @@ export default defineConfig({
       NEXT_PUBLIC_RELAYER_URL: "/api/relay",
       NEXT_PUBLIC_ARRHA_POLICY_ID: POLICY,
       NEXT_PUBLIC_USDC_SAC_ID: USDC,
-      // Approving a hold costs up to ~0.4 XLM, above the relay's 0.25 XLM default (docs/LIMITATIONS.md).
-      ARRHA_FEE_CEILING_STROOPS: process.env.ARRHA_FEE_CEILING_STROOPS ?? "5000000",
       // Separate build output so a running mock dev server is not disturbed.
       NEXT_DIST_DIR: ".next-testnet",
     },

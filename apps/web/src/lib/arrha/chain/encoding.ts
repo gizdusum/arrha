@@ -1,60 +1,12 @@
 /**
- * ScVal encodings for Arrha calls. Every function returns base64 XDR so values cross module
- * boundaries as strings (stellar-sdk can load twice in a Next.js bundle); the receiving module
- * decodes with its own copy.
- *
- * The install params follow the contract's `contracttype` layout, checked against the
- * deployed wasm's spec in `encoding.test.ts`:
- *   InstallParams::Hold(HoldParams{token, merchant, amount}) → Vec[Symbol("Hold"), Map{amount, merchant, token}]
- *   InstallParams::Guard(GuardParams{token})                 → Vec[Symbol("Guard"), Map{token}]
- * Struct fields are map entries keyed by symbol, sorted by name.
+ * Rule names that tie an on-chain hold to the merchant's request. Every contract encoding
+ * comes from `@arrha/sdk` (builders and install params); `encoding.test.ts` pins it to the
+ * deployed policy wasm's spec.
  */
-import { Address, nativeToScVal, xdr } from "@stellar/stellar-sdk";
-import { type Amount, HoldError } from "../types.ts";
+import { HoldError } from "../types.ts";
 
 /** Context rule names are at most 20 UTF-8 bytes (`MAX_NAME_SIZE` in the account). */
 export const MAX_RULE_NAME_BYTES = 20;
-
-const sym = (s: string) => xdr.ScVal.scvSymbol(s);
-const addr = (a: string) => Address.fromString(a).toScVal();
-const field = (key: string, val: xdr.ScVal) => new xdr.ScMapEntry({ key: sym(key), val });
-
-/** An i128 ScVal. Token amounts must be i128; a bare bigint would encode as u64. */
-export function i128(amount: Amount): xdr.ScVal {
-  return nativeToScVal(amount, { type: "i128" });
-}
-
-export function holdInstallParamsScVal(p: {
-  token: string;
-  merchant: string;
-  amount: Amount;
-}): xdr.ScVal {
-  return xdr.ScVal.scvVec([
-    sym("Hold"),
-    xdr.ScVal.scvMap([
-      field("amount", i128(p.amount)),
-      field("merchant", addr(p.merchant)),
-      field("token", addr(p.token)),
-    ]),
-  ]);
-}
-
-/** `InstallParams::Hold`, base64. */
-export function holdInstallParams(p: { token: string; merchant: string; amount: Amount }): string {
-  return holdInstallParamsScVal(p).toXdr("base64");
-}
-
-/** `InstallParams::Guard`, base64. Installed once, as the constructor policy on rule 0. */
-export function guardInstallParams(token: string): string {
-  return xdr.ScVal.scvVec([sym("Guard"), xdr.ScVal.scvMap([field("token", addr(token))])]).toXdr(
-    "base64",
-  );
-}
-
-/** Arguments of `token.transfer(from, to, amount)`, base64 each. */
-export function transferArgs(from: string, to: string, amount: Amount): string[] {
-  return [addr(from), addr(to), i128(amount)].map((v) => v.toXdr("base64"));
-}
 
 /**
  * Name of the context rule that carries a hold. It ties the on-chain rule to the merchant's

@@ -6,15 +6,21 @@
  * attempt whose answer may have been lost, the payer's holds are searched for the rule named
  * after the request, and an existing one is adopted.
  */
+import { buildHoldRule, buildSpend } from "@arrha/sdk";
 import { formatUsdc } from "../amount.ts";
-import { type Balances, HoldError, type PayerSigner, type TxResult } from "../types.ts";
+import {
+  type Balances,
+  HoldError,
+  type HoldRuleParams,
+  type PayerSigner,
+  type TxResult,
+} from "../types.ts";
 import type { BackendDeps } from "./backend-deps.ts";
 import type { ChainSession } from "./chain-session.ts";
 import { holdRuleName } from "./encoding.ts";
 import { holdWindow } from "./ledger-time.ts";
 import type { ChainHold } from "./reader.ts";
 import type { SharedRequest } from "./requests.ts";
-import { retryOnceNextLedger } from "./retry.ts";
 
 export class PayerOps {
   private readonly d: BackendDeps;
@@ -61,20 +67,24 @@ export class PayerOps {
       await this.session.clock(true),
     );
 
-    let res: TxResult & { ruleId: number };
+    const params: HoldRuleParams = {
+      token: request.token,
+      merchant: request.merchant,
+      amount,
+      validUntilLedger: window.validUntil,
+      name: holdRuleName(request.id),
+    };
+    // The exact call the passkey may sign; the wallet must build the same one.
+    const call = buildHoldRule({
+      account: payer.address,
+      policy: this.d.reads.cfg.policyId,
+      ...params,
+    });
+    let txHash: string;
     try {
-      res = await retryOnceNextLedger(
-        () =>
-          payer.addHoldRule({
-            token: request.token,
-            merchant: request.merchant,
-            amount,
-            validUntilLedger: window.validUntil,
-            name: holdRuleName(request.id),
-          }),
-        this.d.waitForNextLedger,
-      );
-      await this.session.confirm(res.txHash);
+      const res = await this.d.sender.send(() => payer.signHoldRule(params, call), "payer");
+      txHash = res.hash;
+      await this.session.confirm(res.hash, res.status);
     } catch (e) {
       // The answer may be lost while the rule landed: adopt it rather than invite a second one.
       const landed = await this.findHoldForRequest(payer.address, request).catch(() => null);
@@ -83,14 +93,14 @@ export class PayerOps {
     }
 
     // The chain, not the simulation, says which hold now exists.
-    const hold = await this.d.reads.getHold(payer.address, res.ruleId);
-    if (hold?.merchant !== request.merchant || hold.authorized !== amount) {
+    const hold = await this.findHoldForRequest(payer.address, request);
+    if (!hold) {
       throw new HoldError(
         "PENDING",
         "The approval was confirmed but the hold does not show yet. Refresh before trying again.",
       );
     }
-    return { hold, txHash: res.txHash };
+    return { hold, txHash };
   }
 
   /** Spends free funds through `account.execute`; the relay refuses direct transfers. */
@@ -104,12 +114,10 @@ export class PayerOps {
     if (amount > available) {
       throw new HoldError("INSUFFICIENT_FUNDS", "That would dip into funds held for a merchant");
     }
-    const res = await retryOnceNextLedger(
-      () => payer.executeTransfer(token, to, amount),
-      this.d.waitForNextLedger,
-    );
-    await this.session.confirm(res.txHash);
-    return res;
+    const call = buildSpend({ account: payer.address, token, to, amount });
+    const res = await this.d.sender.send(() => payer.signSpend(token, to, amount, call), "payer");
+    await this.session.confirm(res.hash, res.status);
+    return { txHash: res.hash };
   }
 
   /** The payer's live hold made for `request` (matched by rule name), if there is one. */

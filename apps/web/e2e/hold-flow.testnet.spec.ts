@@ -55,7 +55,8 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   const link = await page.getByTestId("share-link").inputValue();
   expect(link).toContain("/wallet?req=");
 
-  // --- Guest: opens the link, creates a passkey wallet (relay-deployed, guard on rule 0),
+  // --- Guest: opens the link, creates a passkey wallet (factory.deploy through the relay; the
+  // factory installs the guard on rule 0),
   // and gets 50 test USDC from the faucet.
   const guest = await context.newPage();
   const auth = await addVirtualAuthenticator(guest);

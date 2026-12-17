@@ -20,6 +20,11 @@ const schema = z.object({
     .string()
     .regex(/^C[A-Z2-7]{55}$/)
     .nullable(),
+  /**
+   * Arrha wallet factory: wallets are deployed through it, and the merchant side trusts only
+   * wallets it vouches for. Always this app's own setting, never a value from a shared link.
+   */
+  factoryId: z.string().regex(/^C[A-Z2-7]{55}$/),
   /** USDC Stellar Asset Contract on testnet. Unset: the mock uses a placeholder token id. */
   usdcToken: z
     .string()
@@ -71,6 +76,9 @@ export const config: ArrhaConfig = schema.parse({
   relayerUrl: unsetIfEmpty(process.env.NEXT_PUBLIC_RELAYER_URL),
   policyId: unsetIfEmpty(process.env.NEXT_PUBLIC_ARRHA_POLICY_ID),
   usdcToken: unsetIfEmpty(process.env.NEXT_PUBLIC_USDC_SAC_ID),
+  factoryId:
+    unsetIfEmpty(process.env.NEXT_PUBLIC_ARRHA_FACTORY_ID) ??
+    "CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B",
   faucetUrl:
     unsetIfEmpty(process.env.NEXT_PUBLIC_FAUCET_URL) ??
     (unsetIfEmpty(process.env.NEXT_PUBLIC_RELAYER_URL) ? "/api/faucet" : null),

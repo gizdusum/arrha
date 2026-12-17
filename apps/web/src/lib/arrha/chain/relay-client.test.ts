@@ -40,3 +40,27 @@ test("a refusal keeps its reason", async () => {
     (e: unknown) => e instanceof RelayRefusal && e.reason === "FEE_OVER_CEILING",
   );
 });
+
+test("wallet creation: EXISTS is success without a hash; other calls never accept it", async () => {
+  answer({
+    success: true,
+    data: { status: "EXISTS", action: "createWallet", account: "CW", registered: false },
+  });
+  assert.deepEqual(await client.deployWallet("f"), { status: "EXISTS", account: "CW" });
+  await assert.rejects(
+    client.submit("f", []),
+    (e: unknown) => e instanceof RelayRefusal && e.reason === "BAD_RESPONSE",
+  );
+  answer({
+    success: true,
+    data: { hash: "h", status: "SUCCESS", action: "createWallet", account: "CW", registered: true },
+  });
+  assert.deepEqual(await client.deployWallet("f"), {
+    status: "SUCCESS",
+    hash: "h",
+    account: "CW",
+    registered: true,
+  });
+  answer({ success: true, data: { hash: "h", status: "SUCCESS" } });
+  await assert.rejects(client.deployWallet("f"), RelayRefusal);
+});

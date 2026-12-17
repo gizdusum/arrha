@@ -141,8 +141,8 @@ export class MockHoldBackend implements HoldBackend {
     if (bal.available < h.authorized) {
       throw new HoldError("INSUFFICIENT_FUNDS", "Available balance is lower than the hold amount");
     }
-    // MOCK: the real backend calls payer.addHoldRule({token, merchant, amount,
-    // validUntilLedger, name}) here and stores the returned rule id and tx hash.
+    // MOCK: the real backend has the payer sign the hold rule (payer.signHoldRule), sends it
+    // through the relay and reads the new rule id back from the chain.
     // The mock assigns a rule id itself and asks for no signature.
     const ruleId = this.state.nextRuleId[payer.address] ?? 1;
     this.state.nextRuleId[payer.address] = ruleId + 1;
@@ -245,7 +245,7 @@ export class MockHoldBackend implements HoldBackend {
     if (amount > bal.available) {
       throw new HoldError("INSUFFICIENT_FUNDS", "That would dip into funds held for a merchant");
     }
-    // MOCK: the real backend calls payer.executeTransfer(token, to, amount).
+    // MOCK: the real backend calls payer.signSpend(token, to, amount).
     this.addSpent(payer.address, token, amount);
     this.commit();
     return { txHash: `mock-${newId()}` };
@@ -318,6 +318,7 @@ export class MockHoldBackend implements HoldBackend {
 export function mockMerchantSigner(address: string): MerchantSigner {
   return {
     address,
+    authorizeCapture: () => Promise.reject(new Error("Mock merchant cannot sign")),
     signAuthEntry: () => Promise.reject(new Error("Mock merchant cannot sign")),
   };
 }

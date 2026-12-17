@@ -134,8 +134,8 @@ export function useWallet() {
   const connect = useCallback(() => {
     run("connect", async () => {
       const { connectPasskeyWallet } = await import("./smart-account");
-      const w = await connectPasskeyWallet(true);
-      return w ? { mode: "passkey", address: w.contractId, credentialId: w.credentialId } : null;
+      const w = await connectPasskeyWallet();
+      return { mode: "passkey", address: w.contractId, credentialId: w.credentialId };
     });
   }, [run]);
 
@@ -170,8 +170,8 @@ export function useWallet() {
     const cannotSign = () => Promise.reject(new Error("Demo wallet cannot sign (mock)"));
     return {
       address: session.address,
-      addHoldRule: cannotSign,
-      executeTransfer: cannotSign,
+      signHoldRule: cannotSign,
+      signSpend: cannotSign,
     };
   }, [session]);
 

@@ -122,6 +122,35 @@ export interface TxResult {
 }
 
 /**
+ * An unsigned call as `@arrha/sdk`'s builders make it, base64 XDR. A signer must produce
+ * exactly this call (same host function) or sign nothing.
+ */
+export interface ExpectedCall {
+  readonly contractId: string;
+  readonly functionName: string;
+  readonly args: readonly string[];
+  readonly hostFunction: string;
+}
+
+/** A call ready for the relay: host function and signed auth entries, base64. */
+export interface SignedCall {
+  func: string;
+  auth: string[];
+}
+
+/** What a merchant signer needs to authorize a capture through the hold's rule. */
+export interface CaptureAuthInput {
+  /** Auth entries from simulation (recording mode), base64. */
+  entries: string[];
+  /** The capture, from `@arrha/sdk` `buildCapture`. */
+  expected: ExpectedCall;
+  account: string;
+  ruleId: number;
+  /** Latest ledger from a reader the merchant trusts; signatures expire shortly after. */
+  latestLedger: number;
+}
+
+/**
  * The payer's wallet, handed to the backend by the guest wallet page.
  * Every method is signed by the payer's passkey. Only plain values cross
  * this boundary (strings, bigint, numbers, base64 XDR).
@@ -133,25 +162,34 @@ export interface PayerSigner {
   /** Payer smart account (C...). */
   address: string;
   /**
-   * Install a hold:
-   * `kit.rules.add(CallContract(token), name, [Delegated(merchant)],
-   *   {policy: Hold{amount, merchant, token}}, valid_until)`.
+   * Sign the approval of a hold, without sending it:
+   * `add_context_rule(CallContract(token), name, Some(valid_until), [Delegated(merchant)],
+   *   {policy: Hold{amount, merchant, token}})`, on the payer's rule 0. The wallet builds the
+   * call itself and signs only if it equals `expected` (`@arrha/sdk` `buildHoldRule`).
+   * One passkey prompt per call, so a retry asks again.
    */
-  addHoldRule(params: HoldRuleParams): Promise<TxResult & { ruleId: number }>;
+  signHoldRule(params: HoldRuleParams, expected: ExpectedCall): Promise<SignedCall>;
   /**
-   * Payer spend. Always `kit.execute(token, "transfer", [account, to, amount])`,
-   * never a direct `token.transfer`: while holds exist the guard rejects direct
-   * outflows (it cannot read the balance while the token is on the call stack).
+   * Sign a spend, without sending it. Always `execute(token, "transfer", [account, to,
+   * amount])` (`@arrha/sdk` `buildSpend`), never a direct `token.transfer`: while holds
+   * exist the guard rejects direct outflows.
    */
-  executeTransfer(token: string, to: string, amount: Amount): Promise<TxResult>;
+  signSpend(token: string, to: string, amount: Amount, expected: ExpectedCall): Promise<SignedCall>;
 }
 
 /**
  * The merchant's signing capability (a `Delegated` G-address signer on the hold
- * rule). Signs the merchant's own auth entry for a capture or release.
+ * rule).
  */
 export interface MerchantSigner {
   address: string;
+  /**
+   * A capture's auth entries: the account's entry through hold rule `ruleId` plus the
+   * merchant's own entry for the account's `__check_auth` (`@arrha/sdk` `authorizeForRule`).
+   * Refuses anything but exactly `expected`.
+   */
+  authorizeCapture(input: CaptureAuthInput): Promise<string[]>;
+  /** Signs the merchant's own auth entry (a release), base64 in and out. */
   signAuthEntry(authEntryB64: string): Promise<string>;
 }
 
@@ -198,7 +236,7 @@ export interface HoldBackend {
   cancelRequest(holdId: string): Promise<HoldRecord>;
 
   /**
-   * Payer approves: installs the hold rule via `payer.addHoldRule`.
+   * Payer approves: installs the hold rule signed with `payer.signHoldRule`.
    * Fails if the available balance is lower than the amount (the guard would
    * also reject it on chain).
    */
@@ -218,7 +256,7 @@ export interface HoldBackend {
   listHolds(filter?: ListHoldsFilter): Promise<HoldRecord[]>;
   getBalances(account: string, token: string): Promise<Balances>;
   /**
-   * Payer spend through `payer.executeTransfer`. Fails if it would take the
+   * Payer spend signed with `payer.signSpend`. Fails if it would take the
    * balance below the held total.
    */
   payerTransfer(payer: PayerSigner, token: string, to: string, amount: Amount): Promise<TxResult>;

@@ -11,8 +11,8 @@ const USDC = 10_000_000n;
 
 const payer: PayerSigner = {
   address: PAYER,
-  addHoldRule: () => Promise.resolve({ txHash: "mock", ruleId: 0 }),
-  executeTransfer: () => Promise.resolve({ txHash: "mock" }),
+  signHoldRule: () => Promise.resolve({ func: "mock", auth: [] }),
+  signSpend: () => Promise.resolve({ func: "mock", auth: [] }),
 };
 
 test("runAction returns the value on success", async () => {

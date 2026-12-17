@@ -14,6 +14,7 @@ import {
   scValToNative,
   xdr,
 } from "@stellar/stellar-sdk";
+import { ChainCallError } from "@arrha/sdk";
 import { z } from "zod";
 import { ChainError } from "./errors.ts";
 import type { LedgerClock } from "./ledger-time.ts";
@@ -167,6 +168,35 @@ export class ChainReader {
     }
   }
 
+  /**
+   * Simulates one host function (base64) with `auth` entries (base64): recording mode with no
+   * entries, enforcing mode with signed ones. Returns the auth entries simulation asks for. A
+   * failure throws `@arrha/sdk` `ChainCallError` with the diagnostic events, so
+   * `decodeArrhaError` can tell which contract raised what.
+   */
+  async simulate(func: string, auth: readonly string[] = []): Promise<{ auth: string[] }> {
+    const tx = new TransactionBuilder(new Account(READ_SOURCE, "0"), {
+      fee: "100",
+      networkPassphrase: this.cfg.networkPassphrase,
+    })
+      .addOperation(
+        Operation.invokeHostFunction({
+          func: xdr.HostFunction.fromXdr(func, "base64"),
+          auth: auth.map((a) => xdr.SorobanAuthorizationEntry.fromXdr(a, "base64")),
+        }),
+      )
+      .setTimeout(30)
+      .build();
+    const sim = await this.server.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(sim)) {
+      throw new ChainCallError(
+        sim.error,
+        sim.events.map((e) => e.toXdr("base64")),
+      );
+    }
+    return { auth: (sim.result?.auth ?? []).map((a) => a.toXdr("base64")) };
+  }
+
   /** Simulates a read-only call and returns its native result. Throws on a contract error. */
   async read(contract: string, fn: string, args: xdr.ScVal[]): Promise<unknown> {
     const tx = new TransactionBuilder(new Account(READ_SOURCE, "0"), {
@@ -193,11 +223,6 @@ export class ChainReader {
     return i128.parse(await this.read(this.cfg.policyId, "held_total", [addr(account)]));
   }
 
-  async guardedToken(account: string): Promise<string | null> {
-    const v = await this.read(this.cfg.policyId, "guarded_token", [addr(account)]);
-    return strkey.nullable().parse(v ?? null);
-  }
-
   async getHolds(account: string): Promise<ChainHold[]> {
     return z
       .array(ChainHoldSchema)
@@ -216,21 +241,6 @@ export class ChainReader {
     return ContextRuleSchema.parse(
       await this.read(account, "get_context_rule", [xdr.ScVal.scvU32(ruleId)]),
     );
-  }
-
-  /** Hex wasm hash of a contract instance, or null if it is not a wasm contract. */
-  async contractWasmHash(contract: string): Promise<string | null> {
-    const entry = await this.server.getContractData(
-      contract,
-      xdr.ScVal.scvLedgerKeyContractInstance(),
-      rpc.Durability.Persistent,
-    );
-    const data = entry.val.type === "contractData" ? entry.val.contractData : null;
-    const val = data?.val;
-    if (val?.type !== "scvContractInstance") return null;
-    const exe = val.instance.executable;
-    if (exe.type !== "contractExecutableWasm") return null;
-    return toHex(exe.wasmHash.value);
   }
 
   /**
@@ -267,10 +277,6 @@ export class ChainReader {
 export function cursorLedger(cursor: string): number {
   const toid = /^(\d+)-\d+$/.exec(cursor)?.[1];
   return toid === undefined ? Number.MAX_SAFE_INTEGER : Number(BigInt(toid) >> 32n);
-}
-
-function toHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function parseHoldCreated(e: rpc.Api.EventResponse): HoldCreatedEvent {
