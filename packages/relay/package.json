@@ -1,0 +1,25 @@
+{
+  "name": "@arrha/relay",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Testnet fee sponsor and test-USDC faucet for Arrha wallets. Built on Stellar.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --experimental-strip-types --no-warnings --test 'test/**/*.test.ts'",
+    "test:testnet": "ARRHA_TESTNET=1 node --experimental-strip-types --no-warnings --test test/testnet.e2e.ts",
+    "sponsor:init": "node --experimental-strip-types --no-warnings scripts/init-sponsor.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "^5.9.3"
+  }
+}
