@@ -59,14 +59,28 @@ impl Drainer {
     }
 }
 
-/// Runs `f`, which must panic, and asserts that the policy raised `code` somewhere
-/// underneath. A policy panic inside `__check_auth` reaches the caller as
-/// `Error(Auth, InvalidAction)`; the original contract error is in the diagnostic event
-/// log the host attaches to the panic message.
-pub fn fails_with(code: crate::ArrhaError, f: impl FnOnce()) {
-    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
-    let payload = match r {
-        Ok(()) => panic!("expected a failure with {code:?}, but the call succeeded"),
+/// Result of a call made through the real host: `Ok(())`, or the contract error code
+/// that caused the failure (0 if the failure carries no contract error).
+pub type Outcome = Result<(), u32>;
+
+/// The outcome expected when the policy rejects with `code`.
+pub fn rejected(code: crate::ArrhaError) -> Outcome {
+    Err(code as u32)
+}
+
+/// OpenZeppelin `SmartAccountError::UnvalidatedContext`: rule expired or of the wrong type.
+pub const OZ_UNVALIDATED_CONTEXT: u32 = 3002;
+/// OpenZeppelin `SmartAccountError::UnauthorizedSigner`: a signer not on the chosen rule.
+pub const OZ_UNAUTHORIZED_SIGNER: u32 = 3016;
+
+/// Runs `f` (a non-`try_` client call that panics on failure) and reports the code of the
+/// first contract error in the host's diagnostic log. A policy panic inside
+/// `__check_auth` reaches the caller only as `Error(Auth, InvalidAction)`; the original
+/// contract error is the newest `Error(Contract, #N)` in the log attached to the panic.
+/// Set `ARRHA_DEBUG=1` to print that log.
+pub fn outcome(f: impl FnOnce()) -> Outcome {
+    let payload = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(()) => return Ok(()),
         Err(p) => p,
     };
     let msg = payload
@@ -78,12 +92,21 @@ pub fn fails_with(code: crate::ArrhaError, f: impl FnOnce()) {
                 .map(|s| std::string::String::from(*s))
         })
         .unwrap_or_default();
-    let needle = std::format!("Error(Contract, #{})", code as u32);
-    assert!(
-        msg.contains(&needle),
-        "expected {needle} ({code:?}) in:\n{}",
-        &msg[..msg.len().min(3000)]
-    );
+    if std::env::var("ARRHA_DEBUG").is_ok() {
+        std::eprintln!("{msg}");
+    }
+    let code = msg
+        .split("Error(Contract, #")
+        .nth(1)
+        .and_then(|rest| rest.split(')').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0);
+    Err(code)
+}
+
+/// Asserts that `f` fails because the policy raised `code`.
+pub fn fails_with(code: crate::ArrhaError, f: impl FnOnce()) {
+    assert_eq!(outcome(f), rejected(code), "expected {code:?}");
 }
 
 pub fn sv<T: IntoVal<Env, Val>>(e: &Env, v: T) -> ScVal {
@@ -296,22 +319,20 @@ impl T {
             .id
     }
 
-    pub fn capture(&self, signer: &Address, rule: u32, to: &Address, amount: i128) -> bool {
+    /// Merchant-signed capture through hold rule `rule`.
+    pub fn capture(&self, signer: &Address, rule: u32, to: &Address, amount: i128) -> Outcome {
         self.auth(signer, rule, self.transfer_inv(&self.account, to, amount));
-        self.token()
-            .try_transfer(&self.account, to, &amount)
-            .is_ok()
+        outcome(|| self.token().transfer(&self.account, to, &amount))
     }
 
-    pub fn payer_transfer(&self, to: &Address, amount: i128) -> std::string::String {
+    /// Payer-signed direct `token.transfer` from the account.
+    pub fn payer_transfer(&self, to: &Address, amount: i128) -> Outcome {
         self.auth(&self.payer, 0, self.transfer_inv(&self.account, to, amount));
-        match self.token().try_transfer(&self.account, to, &amount) {
-            Ok(_) => "ok".into(),
-            Err(err) => std::format!("{err:?}"),
-        }
+        outcome(|| self.token().transfer(&self.account, to, &amount))
     }
 
-    pub fn payer_execute(&self, target: &Address, f: &str, args: Vec<Val>) -> std::string::String {
+    /// Payer-signed `account.execute(target, f, args)`.
+    pub fn payer_execute(&self, target: &Address, f: &str, args: Vec<Val>) -> Outcome {
         let e = &self.e;
         let sym = Symbol::new(e, f);
         let root = inv(
@@ -324,10 +345,7 @@ impl T {
             ],
         );
         self.auth(&self.payer, 0, root);
-        match self.acct().try_execute(target, &sym, &args) {
-            Ok(_) => "ok".into(),
-            Err(err) => std::format!("{err:?}"),
-        }
+        outcome(|| self.acct().execute(target, &sym, &args))
     }
 }
 
@@ -386,13 +404,13 @@ impl T {
         &self,
         f: &str,
         args: std::vec::Vec<ScVal>,
-        call: impl FnOnce() -> bool,
-    ) -> bool {
+        call: impl FnOnce(),
+    ) -> Outcome {
         self.auth(&self.payer, 0, inv(&self.account, f, args));
-        call()
+        outcome(call)
     }
 
-    pub fn release(&self, rule: u32) -> bool {
+    pub fn release(&self, rule: u32) -> Outcome {
         let e = &self.e;
         let root = inv(
             &self.policy,
@@ -400,7 +418,7 @@ impl T {
             std::vec![sv(e, self.account.clone()), sv(e, rule)],
         );
         e.set_auths(&[entry(&self.merchant, self.next_nonce(), ScVal::Void, root)]);
-        self.pol().try_release(&self.account, &rule).is_ok()
+        outcome(|| self.pol().release(&self.account, &rule))
     }
 
     pub fn exec_transfer_args(&self, to: &Address, amount: i128) -> Vec<Val> {

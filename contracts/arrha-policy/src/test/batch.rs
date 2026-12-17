@@ -162,7 +162,7 @@ fn two_spends_in_one_entry_cannot_dip_into_held() {
         t.batch(&b, &[t.spend(&to, 400), t.spend(&to, 400)])
     });
     assert_eq!(t.balance(), 1_000);
-    assert!(t.capture(&t.merchant, rule, &t.merchant, 600));
+    assert_eq!(t.capture(&t.merchant, rule, &t.merchant, 600), Ok(()));
 }
 
 #[test]
