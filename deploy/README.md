@@ -76,10 +76,11 @@ rotation (`/etc/logrotate.d/nginx`, or a per-site `access_log`) matches, or chan
 
 ## 4. Static site
 
-The privacy contact address is a build-time setting; the build refuses to run without it.
+The privacy contact address is a build-time setting: `hello@arrha.app` unless
+`ARRHA_PRIVACY_CONTACT` overrides it.
 
 ```bash
-ARRHA_PRIVACY_CONTACT=<address> pnpm --filter @arrha/holding build:site
+pnpm --filter @arrha/holding build:site
 sudo rsync -a --delete apps/holding/dist/ <arrha.app web root>/
 ```
 

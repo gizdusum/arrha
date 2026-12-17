@@ -61,7 +61,7 @@ NEXT_PUBLIC_USDC_SAC_ID=CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA
 
 (or copy `apps/web/.env.example` to `apps/web/.env.local` and fill in the smart-account values its comments give). The whole flow on testnet, with a virtual passkey: `pnpm --filter @arrha/web test:e2e:testnet`. See Limitations for what is still mocked or weak.
 
-The arrha.app holding page and its early-access waitlist: `ARRHA_PRIVACY_CONTACT=<address> pnpm --filter @arrha/holding build:site` builds the static site into `apps/holding/dist/`; `ARRHA_WAITLIST_DB=./waitlist.db ARRHA_WAITLIST_PORT=8790 pnpm --filter @arrha/waitlist start` runs the service on `127.0.0.1`. Server setup is in `deploy/README.md`.
+The arrha.app holding page and its early-access waitlist: `pnpm --filter @arrha/holding build:site` builds the static site into `apps/holding/dist/` (privacy contact `hello@arrha.app`, overridable with `ARRHA_PRIVACY_CONTACT`); `ARRHA_WAITLIST_DB=./waitlist.db ARRHA_WAITLIST_PORT=8790 pnpm --filter @arrha/waitlist start` runs the service on `127.0.0.1`. Server setup is in `deploy/README.md`.
 
 ## Quality
 
