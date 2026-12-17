@@ -31,25 +31,49 @@ or `{success: false, error, code, reason}`:
 | Merchant capture | `USDC.transfer(account, merchant, amount)`                 | from is a C-address; amount > 0; the account's auth payload names one rule and one `Delegated` signer equal to the recipient                                                                                                   | `policy.get_hold(account, rule)` exists, is USDC, merchant matches    |
 | Payer spend      | `account.execute(USDC, "transfer", [account, to, amount])` | target USDC, function `transfer`, from = account, amount > 0                                                                                                                                                                   | Arrha wallet                                                          |
 | Void             | `policy.release(account, rule_id)`                         | merchant auth entry present                                                                                                                                                                                                    | hold exists, merchant is a signer                                     |
-| Clean up         | `account.remove_context_rule(id)`                          | —                                                                                                                                                                                                                              | Arrha wallet                                                          |
+| Clean up         | `account.remove_context_rule(id)`                          | id ≠ 0 (the default rule carries the guard)                                                                                                                                                                                    | Arrha wallet                                                          |
 
 Auth entries, for every action: address credentials only (V1 or Protocol 30 V2; never
-source-account auth), never for the sponsor, signature expiry in `(latest, latest + 1000]`
-(the kit signs for latest + 720), at most 4 entries, and each entry authorizes exactly the call
+source-account auth), never for the sponsor, signature expiry in `(latest + 5, latest + 1000]`
+(the kit signs for latest + 720; the 5-ledger margin keeps a call from expiring between
+simulation and inclusion, which would cost the fee for nothing), at most 4 entries, and each entry authorizes exactly the call
 (or is a signer's `__check_auth` entry for the wallet).
 
-Then: per-IP and per-wallet rate limits (in memory behind `RateLimitStore`), rebuild with the
-sponsor as source, simulate in **enforce** auth mode, refuse if the fee is over the ceiling
-(default 0.25 XLM), refuse if the assembled transaction differs from what was checked, sign, submit,
-poll. Submissions are serialized so the sponsor's sequence number never races.
+Then:
+
+1. **Limits**, all-or-none, global ones first so a flood of fresh IPs or wallets is stopped
+   before it creates per-client keys: sponsored calls per hour (default 120), wallet
+   deployments per hour (20), per IP per hour (60), per wallet per hour (30). If the on-chain
+   checks then refuse the wallet, the global slots are given back and the IP hit stays.
+2. **On-chain checks** (last column above).
+3. **Submit** in the sponsor lane: rebuild with the sponsor as source, simulate in **enforce**
+   auth mode, refuse a fee over the per-transaction ceiling (default 0.25 XLM), refuse if the
+   assembled transaction differs from what was checked, charge the daily fee budget (default
+   50 XLM), sign, submit, poll.
+
+The lane serializes submissions and remembers the sequence number of the last transaction it
+sent: RPC reports the sponsor's sequence only after inclusion, so the next transaction is
+built on top of the one still in flight rather than on the stale number (and trusts the network
+again after a rejection or once the in-flight one's time bound passes).
+
+**Client IP.** Clients can forge `X-Forwarded-For`, so it is read only when
+`ARRHA_TRUSTED_PROXY_HOPS` says how many of our own proxies sit in front (the client is that
+many entries from the right). With the default 0 every client shares one IP bucket. Refusal
+details (simulation errors, exception names) go to the server log (`HandlerOptions.log`,
+default `console.warn`), never to the client.
 
 ## Faucet
 
-`POST {address: C…}`: verifies the address is an Arrha wallet (kit wasm + USDC guard), gives it
-`ARRHA_FAUCET_AMOUNT` (default 50) testnet USDC once per wallet, with per-IP and global daily limits.
-No browser needed: when the sponsor runs low it buys Circle testnet USDC with friendbot XLM through
-a `pathPaymentStrictReceive` on the testnet DEX (`sendMax` capped), then sends it with a SAC
-`transfer` (a C-address cannot receive a classic payment).
+`POST {address: C…}`: counts the IP attempt (5 a day) before any network lookup, verifies the
+address is an Arrha wallet (kit wasm + USDC guard) **that this relay deployed**, then gives it
+`ARRHA_FAUCET_AMOUNT` (default 50) testnet USDC once per wallet, within a daily total (100 drips).
+
+No browser needed: when the sponsor runs low it buys Circle testnet USDC with friendbot XLM on
+the testnet DEX. It quotes the order book first (Horizon strict-receive paths, direct only),
+refuses above `ARRHA_FAUCET_MAX_XLM_PER_USDC` (default 2; the book quoted ~0.44 on 17 Dec),
+sets `sendMax` to the quote + 1 % (never above the cap), and charges the spend to a daily XLM
+budget (default 250 XLM). Then it sends the USDC with a SAC `transfer` (a C-address cannot
+receive a classic payment). A drip that fails on our side gives every allowance back.
 
 ## How it fails closed
 
@@ -68,32 +92,46 @@ a `pathPaymentStrictReceive` on the testnet DEX (`sendMax` capped), then sends i
 
 ## Invariants and the tests that prove them
 
-| Invariant                                                                    | Tests                                                                                                                                                      |
-| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Every deny reason is reachable and tested                                    | `test/deny-matrix.test.ts` (one case per `DenyReason`, enforced at compile time with `satisfies Record<DenyReason, Case>`; "covers the whole catalogue")   |
-| Only the six Arrha actions are sponsored                                     | `allowlist.test.ts` "allow paths" (a)–(f), "calls: more deny variants"; matrix `HOST_FUNCTION_NOT_SPONSORED`, `CONTRACT_UNKNOWN`, `FUNCTION_NOT_SPONSORED` |
-| A wallet is sponsored only with exactly the Arrha USDC guard                 | matrix `POLICY_COUNT`, `POLICY_NOT_ARRHA`, `GUARD_TOKEN`, `WALLET_*`; testnet "refuses a signed deployment tampered to add a policy"                       |
-| A hold rule installs only the Arrha `Hold` policy, ≤ 31 days, for its signer | matrix `RULE_*`, `HOLD_*`; allowlist "hold rule: more deny variants"                                                                                       |
-| A capture is by the hold's own merchant on a real Arrha hold                 | matrix `CAPTURE_SIGNATURE`, `CAPTURE_SIGNER_NOT_RECIPIENT`, `HOLD_NOT_FOUND`, `HOLD_WRONG_MERCHANT`; sponsor "capture and release when the hold belongs…"  |
-| The sponsor never authorizes anything itself                                 | matrix `AUTH_SOURCE_ACCOUNT`, `AUTH_FOR_SPONSOR`; sponsor "sponsor is source and only signer…"                                                             |
-| Auth entries cannot outlive the cap                                          | matrix `AUTH_EXPIRED`, `AUTH_TOO_LONG`; allowlist "auth expiry checked on every entry"; sponsor "auth expiry is judged against the live ledger"            |
-| Fees stay under the ceiling                                                  | matrix `FEE_OVER_CEILING`; sponsor "resource + inclusion fee over the ceiling", "a configured lower ceiling is honoured"                                   |
-| The signed call is the checked call                                          | matrix `ASSEMBLY_MISMATCH`; sponsor "the signed envelope round-trips through XDR"                                                                          |
-| Rate limits count all-or-none and fail closed                                | rate limit store "hitAll counts all limits or none", "fails closed when the key table is full"; sponsor "a refused rate limit does not consume…"           |
-| Refused or failed requests never reach the network or use up allowance       | sponsor "non-allowlisted calls never reach simulation…"; faucet "refuses unverified wallets…", "a failed drip uses up no allowance"                        |
-| Misconfiguration refuses everything; secrets are never echoed                | config "is fail-closed…", "never echoes a bad sponsor secret"; matrix `NOT_CONFIGURED`                                                                     |
+| Invariant                                                                         | Tests                                                                                                                                                                                                                                                     |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every deny reason is reachable and tested                                         | `test/deny-matrix.test.ts` (one case per `DenyReason`, enforced at compile time with `satisfies Record<DenyReason, Case>`; "covers the whole catalogue")                                                                                                  |
+| Only the six Arrha actions are sponsored                                          | `allowlist.test.ts` "allow paths" (a)–(f), "calls: more deny variants"; matrix `HOST_FUNCTION_NOT_SPONSORED`, `CONTRACT_UNKNOWN`, `FUNCTION_NOT_SPONSORED`                                                                                                |
+| A wallet is sponsored only with exactly the Arrha USDC guard                      | matrix `POLICY_COUNT`, `POLICY_NOT_ARRHA`, `GUARD_TOKEN`, `WALLET_*`; testnet "refuses a signed deployment tampered to add a policy"                                                                                                                      |
+| The guard rule can never be removed through the relay                             | matrix `RULE_PROTECTED`; allowlist "removing the default rule"                                                                                                                                                                                            |
+| A hold rule installs only the Arrha `Hold` policy, ≤ 31 days, for its signer      | matrix `RULE_*`, `HOLD_*`; allowlist "hold rule: more deny variants"                                                                                                                                                                                      |
+| A capture is by the hold's own merchant on a real Arrha hold                      | matrix `CAPTURE_SIGNATURE`, `CAPTURE_SIGNER_NOT_RECIPIENT`, `HOLD_NOT_FOUND`, `HOLD_WRONG_MERCHANT`; sponsor "capture and release when the hold belongs…"                                                                                                 |
+| The sponsor never authorizes anything itself, in any address form                 | matrix `AUTH_SOURCE_ACCOUNT`, `AUTH_FOR_SPONSOR`; allowlist "the sponsor in muxed (M…) form is refused"; sponsor "sponsor is source and only signer…"                                                                                                     |
+| Auth entries live long enough to land and no longer than the cap                  | matrix `AUTH_EXPIRED`, `AUTH_EXPIRES_TOO_SOON`, `AUTH_TOO_LONG`; allowlist "auth expiring just past the minimum margin is allowed", "auth expiry checked on every entry"                                                                                  |
+| Fees stay under the per-transaction ceiling and the daily budget                  | matrix `FEE_OVER_CEILING`, `FEE_BUDGET_EXHAUSTED`; sponsor "charges the sponsor's daily fee budget…", "a configured lower ceiling is honoured"                                                                                                            |
+| The signed call is the checked call                                               | matrix `ASSEMBLY_MISMATCH`; sponsor "the signed envelope round-trips through XDR"                                                                                                                                                                         |
+| Concurrent submissions never reuse a sequence number                              | sponsor "back-to-back submissions chain sequence numbers while earlier ones are still in flight", "after a rejected submission the lane trusts the network again" (the fake rejects stale sequences like stellar-core)                                    |
+| A forged `X-Forwarded-For` cannot dodge per-IP limits                             | handlers "a spoofed X-Forwarded-For does not dodge the per-IP limit" (no proxy, one proxy), "trusts only the X-Forwarded-For entries our own proxies appended"                                                                                            |
+| Global caps bound new keys, so a flood cannot lock out real users                 | matrix `RATE_LIMIT_GLOBAL`, `RATE_LIMIT_WALLET_CREATION`; sponsor "a flood of fresh wallets is stopped by the global limit before it creates keys", "refused wallets give back global slots…"; store "keeps serving existing keys when the table is full" |
+| The faucet pays a bounded price from a bounded budget, only to relay-made wallets | matrix `FAUCET_PRICE_TOO_HIGH`, `FAUCET_XLM_BUDGET`, `FAUCET_WALLET_NOT_SPONSORED`; faucet "sendMax never exceeds the price cap…", "refills count against the daily XLM budget", "refuses unverified wallets without sending, but counts the IP attempt"  |
+| Failed requests use up no allowance                                               | faucet "a failed drip uses up no allowance"; sponsor "a refused rate limit does not consume…"                                                                                                                                                             |
+| Bodies are capped while streaming; details stay server-side                       | handlers "stops reading a body without Content-Length…", "logs refusal details on the server and never sends them to the client"                                                                                                                          |
+| Misconfiguration refuses everything; secrets are never echoed                     | config "is fail-closed…", "never echoes a bad sponsor secret"; matrix `NOT_CONFIGURED`                                                                                                                                                                    |
 
-## Testnet evidence (opt-in test, production `arrha-policy` `CBSNMFRG…OC3Z`, 17 Dec 2026)
+## Testnet evidence (opt-in test, 17 Dec 2026)
 
-- Sponsored wallet deployment: wallet `CDT3VPUOUXRM7LA7TE4AVT4GP5TTLR5NXMSGGLPJH4S44M22HDJZWNCC`,
-  tx `9548569d59f8ed38216bb1166e42958ef712193324386e0378649be9c7fd8d18`, fee 1,433,434 stroops
-  (the measurement behind the 0.25 XLM default ceiling).
+Current `arrha-policy` `CAT7WEREW…BKHV`:
+
+- Sponsored wallet deployment: wallet `CB45SHNCM4YEZHTTX2NTVGOJUZQ6CGBSZCOCIIQ5IADXMR4Y5V7LJEU3`,
+  tx `1e1ae577a835b8ef403e864893e511a52986b15236c1f8ee3c8f9b932cd7f4b2`.
 - Same deployment tampered to add a second policy: refused with `POLICY_COUNT`.
-- Faucet drip to that wallet after on-chain verification (kit wasm + `guarded_token == USDC`):
-  tx `11a71a3c3234d3be4487dc4968d5a94f26cb7916f51bcf849e23275e18e8e9d3`; a second drip is refused
-  with `FAUCET_ALREADY_GIVEN`.
-- DEX refill (XLM → Circle testnet USDC, earlier run):
-  tx `1b57a11d17f661ffc0d8a587cbfd4aef52f7bffa979bb766836734ea8b8262fd`.
+- Quoted DEX refill (XLM → Circle testnet USDC, under the price cap):
+  tx `4f00e79f2b85bff786956b0375e91e98b760b9f6795baf063c987cb21b1fbc8c`.
+- Faucet drip after on-chain verification: tx
+  `3b3b4d4bdc07b19c5bdeb2e37c392f93dc5e4c5292dea7a566148092a1ad202a`; a second drip is refused with
+  `FAUCET_ALREADY_GIVEN`.
+
+Earlier `arrha-policy` `CDAH5MCI…ROAN` (same behaviour, superseded): wallet
+`CDNRD2YRNYO5BCV6EXSEDLYCUWRIPCXAIQLXU7GYXGUAKM7WBNOJRK2V`, deploy tx
+`57ef6459c63080e919becdf1475bfd3a3d0741084f7016d24e0f97df270388ee`, drip tx
+`46ddf20c46ebf8c498c59ff9ecad34b9eac9ba81fe6640ed1d6810eebfc02e59`.
+
+The 0.25 XLM ceiling comes from a deployment measured at 1,433,434 stroops (tx
+`9548569d59f8ed38216bb1166e42958ef712193324386e0378649be9c7fd8d18`, on a now-superseded policy).
 
 ## Config
 
@@ -105,5 +143,5 @@ rejected.
 ```bash
 pnpm --filter @arrha/relay sponsor:init   # fresh friendbot-funded sponsor → ~/.arrha/testnet.env
 pnpm --filter @arrha/relay test           # unit tests (no network)
-pnpm --filter @arrha/relay test:testnet   # opt-in, hits testnet (defaults to the production policy)
+pnpm --filter @arrha/relay test:testnet   # opt-in, hits testnet (defaults to the current policy)
 ```
