@@ -2,6 +2,14 @@
 
 Started 17 Dec 2026. **Go/no-go decision due 19 Dec 2026 evening (Istanbul).**
 
+> **Superseded (17 Dec 2026, later the same day).** The spike prototype and its testnet
+> deployments (`CAGMDNFE…6REW`, `CBDVO25C…ULKZ` and the accounts using them) have security
+> holes found in later review and must not be used: the guard did not check that the payer's
+> own rule was signed, a payer could drain funds held for one merchant by opening a hold to
+> itself, and several spends in one auth entry were checked against the same balance. The
+> design decision below still stands; the production contract is `contracts/arrha-policy`
+> (see `docs/testnet.md` and `docs/threat-model.md`).
+
 Goal: find out, with small experiments on testnet, whether Arrha can hold funds through OpenZeppelin smart-account policies (`arrha-hold` + `arrha-guard`) instead of moving them into an escrow contract. Design background: `docs/HANDOFF.md` §4.
 
 ## Decision rule
