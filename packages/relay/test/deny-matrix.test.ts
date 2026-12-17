@@ -352,9 +352,15 @@ const CASES = {
       net.hold(a, 3, gAddress());
       return capture(cfg, a, merchant);
     }),
+  HOLD_ACTIVE: () =>
+    pipeline((net) => {
+      const a = net.wallet();
+      net.hold(a, 3, gAddress());
+      return removeRule(a);
+    }),
   CHAIN_STATE_UNAVAILABLE: () =>
     pipeline(
-      (net) => removeRule(net.wallet()),
+      (net) => net.removal(),
       (net) => {
         net.readFails = true;
       },
@@ -364,7 +370,7 @@ const CASES = {
     const { net, deps } = world();
     let last: DenyReason | "ALLOWED" = "ALLOWED";
     for (let i = 0; i <= cfg.relayLimits.perIpPerHour; i++) {
-      const call = decodeRelayBody(toBody(removeRule(net.wallet())));
+      const call = decodeRelayBody(toBody(net.removal()));
       assert.ok(call.ok);
       last = reasonOf(await sponsorCall(call, { ip: IP }, deps));
     }
@@ -375,7 +381,7 @@ const CASES = {
     const a = net.wallet();
     let last: DenyReason | "ALLOWED" = "ALLOWED";
     for (let i = 0; i <= cfg.relayLimits.perWalletPerHour; i++) {
-      const call = decodeRelayBody(toBody(removeRule(a, i + 1)));
+      const call = decodeRelayBody(toBody(net.removal(a, i + 1)));
       assert.ok(call.ok);
       last = reasonOf(await sponsorCall(call, { ip: `10.0.0.${String(i)}` }, deps));
     }
@@ -395,7 +401,7 @@ const CASES = {
     const { net, deps } = world();
     let last: DenyReason | "ALLOWED" = "ALLOWED";
     for (let i = 0; i <= cfg.relayLimits.globalPerHour; i++) {
-      const call = decodeRelayBody(toBody(removeRule(net.wallet())));
+      const call = decodeRelayBody(toBody(net.removal()));
       assert.ok(call.ok);
       last = reasonOf(await sponsorCall(call, { ip: `10.1.${String(i)}.1` }, deps));
     }
@@ -421,7 +427,7 @@ const CASES = {
     net.minResourceFee = "900000";
     let last: DenyReason | "ALLOWED" = "ALLOWED";
     for (let i = 0; i < 6; i++) {
-      const call = decodeRelayBody(toBody(removeRule(net.wallet())));
+      const call = decodeRelayBody(toBody(net.removal()));
       assert.ok(call.ok);
       last = reasonOf(await sponsorCall(call, { ip: IP }, tight));
     }
@@ -515,7 +521,7 @@ const CASES = {
       { ...deps, limits: new BrokenRateLimitStore() },
       { log: () => undefined },
     );
-    return reasonFrom(await h(post(JSON.stringify(toBody(removeRule(net.wallet()))))));
+    return reasonFrom(await h(post(JSON.stringify(toBody(net.removal())))));
   },
   // faucet
   FAUCET_ALREADY_GIVEN: async () => {

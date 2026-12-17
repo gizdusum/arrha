@@ -96,7 +96,7 @@ describe("sponsorCall", () => {
     for (const c of [
       addHoldRule(cfg, account),
       executeTransfer(cfg, account, gAddress()),
-      removeRule(account),
+      net.removal(account),
     ]) {
       const r = await sponsorCall(dec(c), meta, deps);
       assert.ok(r.ok, r.ok ? "" : r.reason);
@@ -111,6 +111,59 @@ describe("sponsorCall", () => {
     assert.ok((await sponsorCall(dec(release(cfg, account, merchant)), meta, deps)).ok);
   });
 
+  describe("rule removal: only the rule of a closed hold", () => {
+    for (const state of ["captured", "released", "expired"] as const) {
+      it(`allowed for a ${state} hold`, async () => {
+        const account = net.wallet();
+        net.closedHold(account, 5, state);
+        const r = await sponsorCall(dec(removeRule(account, 5)), meta, deps);
+        assert.ok(r.ok, r.ok ? "" : r.reason);
+      });
+    }
+
+    const refused: [string, (account: string) => Call, string][] = [
+      [
+        "an active hold",
+        (a) => {
+          net.hold(a, 5, gAddress());
+          return removeRule(a, 5);
+        },
+        "HOLD_ACTIVE",
+      ],
+      [
+        "a hold in another token",
+        (a) => {
+          net.closedHold(a, 5, "released", contract());
+          return removeRule(a, 5);
+        },
+        "HOLD_TOKEN",
+      ],
+      ["a rule with no hold", (a) => removeRule(a, 6), "HOLD_NOT_FOUND"],
+      ["the guard's rule 0", (a) => removeRule(a, 0), "RULE_PROTECTED"],
+    ];
+    for (const [name, make, reason] of refused) {
+      it(`refused for ${name}, before anything is simulated or sent`, async () => {
+        const r = await sponsorCall(dec(make(net.wallet())), meta, deps);
+        assert.equal(r.ok ? "ALLOWED" : r.reason, reason);
+        assert.equal(net.simulated.length, 0);
+        assert.equal(net.sent.length, 0);
+      });
+    }
+
+    it("a hold becomes removable once it has expired", async () => {
+      const account = net.wallet();
+      net.hold(account, 5, gAddress()); // valid until latest + 100
+      assert.equal(
+        await sponsorCall(dec(removeRule(account, 5)), meta, deps).then((r) =>
+          r.ok ? "ALLOWED" : r.reason,
+        ),
+        "HOLD_ACTIVE",
+      );
+      net.closedHold(account, 5, "expired");
+      assert.ok((await sponsorCall(dec(removeRule(account, 5)), meta, deps)).ok);
+    });
+  });
+
   it("reports PENDING when the network has not confirmed yet", async () => {
     net.pollStatus = "NOT_FOUND";
     const r = await sponsorCall(dec(createWallet(cfg)), meta, deps);
@@ -120,7 +173,7 @@ describe("sponsorCall", () => {
   it("a wallet without the kit wasm is refused even if the factory vouches for it", async () => {
     const account = net.wallet();
     net.wasm.set(account, "00".repeat(32));
-    const r = await sponsorCall(dec(removeRule(account)), meta, deps);
+    const r = await sponsorCall(dec(net.removal(account)), meta, deps);
     assert.equal(r.ok ? "ALLOWED" : r.reason, "NOT_ARRHA_WALLET");
     assert.equal(net.sent.length, 0);
   });
@@ -143,7 +196,7 @@ describe("sponsorCall", () => {
   it("an unexpected contract return shape is a refusal, not a pass", async () => {
     const account = net.wallet();
     net.readOverride = u32(7);
-    const r = await sponsorCall(dec(removeRule(account)), meta, deps);
+    const r = await sponsorCall(dec(net.removal(account)), meta, deps);
     assert.equal(r.ok ? "ALLOWED" : r.reason, "CHAIN_STATE_UNAVAILABLE");
   });
 
@@ -168,7 +221,7 @@ describe("sponsorCall", () => {
       capture: (a) => capture(cfg, a, merchant),
       execute: (a) => executeTransfer(cfg, a, gAddress()),
       release: (a) => release(cfg, a, merchant),
-      removeRule: (a) => removeRule(a),
+      removeRule: (a) => removeRule(a, 4),
     };
     const actions: readonly Action[] = [
       "createWallet",
@@ -186,6 +239,7 @@ describe("sponsorCall", () => {
           const n = new FakeNetwork(cfg);
           const a = n.wallet();
           n.hold(a, 3, merchant);
+          n.closedHold(a, 4);
           n.minResourceFee = String(fee - 100); // + the 100-stroop inclusion fee
           const d = { ...deps, network: n, queue: new SponsorLane() };
           const r = await sponsorCall(dec(make(a)), meta, d);
@@ -242,7 +296,7 @@ describe("sponsorCall", () => {
     }
     assert.equal(net.simulated.length, 0);
     assert.ok(
-      (await sponsorCall(dec(removeRule(account)), meta, deps)).ok,
+      (await sponsorCall(dec(net.removal(account)), meta, deps)).ok,
       "budget untouched by denied calls",
     );
   });
@@ -250,10 +304,10 @@ describe("sponsorCall", () => {
   it("auth expiry is judged against the live ledger", async () => {
     const account = net.wallet();
     net.latest = LATEST + 800; // entry signed for LATEST + 720 is now expired
-    let r = await sponsorCall(dec(removeRule(account)), meta, deps);
+    let r = await sponsorCall(dec(net.removal(account)), meta, deps);
     assert.equal(r.ok ? "ALLOWED" : r.reason, "AUTH_EXPIRED");
     net.latest = LATEST - 500; // the same entry is now valid for 1220 ledgers
-    r = await sponsorCall(dec(removeRule(account)), meta, deps);
+    r = await sponsorCall(dec(net.removal(account)), meta, deps);
     assert.equal(r.ok ? "ALLOWED" : r.reason, "AUTH_TOO_LONG");
   });
 
@@ -261,15 +315,15 @@ describe("sponsorCall", () => {
     const a = net.wallet();
     for (let i = 0; i < cfg.relayLimits.perWalletPerHour; i++) {
       assert.ok(
-        (await sponsorCall(dec(removeRule(a, i + 1)), { ip: `10.0.0.${String(i)}` }, deps)).ok,
+        (await sponsorCall(dec(net.removal(a, i + 1)), { ip: `10.0.0.${String(i)}` }, deps)).ok,
       );
     }
     assert.ok(
-      (await sponsorCall(dec(removeRule(net.wallet())), { ip: "10.0.0.99" }, deps)).ok,
+      (await sponsorCall(dec(net.removal()), { ip: "10.0.0.99" }, deps)).ok,
       "other wallet fine",
     );
     assert.ok(
-      (await sponsorCall(dec(removeRule(net.wallet())), { ip: "198.51.100.1" }, deps)).ok,
+      (await sponsorCall(dec(net.removal()), { ip: "198.51.100.1" }, deps)).ok,
       "other IP fine",
     );
   });
@@ -277,13 +331,13 @@ describe("sponsorCall", () => {
   it("a refused rate limit does not consume the other limit", async () => {
     const a = net.wallet();
     for (let i = 0; i < cfg.relayLimits.perWalletPerHour; i++) {
-      await sponsorCall(dec(removeRule(a, i + 1)), { ip: `10.1.0.${String(i)}` }, deps);
+      await sponsorCall(dec(net.removal(a, i + 1)), { ip: `10.1.0.${String(i)}` }, deps);
     }
     for (let i = 0; i < cfg.relayLimits.perIpPerHour + 3; i++) {
-      const r = await sponsorCall(dec(removeRule(a)), { ip: "10.9.9.9" }, deps);
+      const r = await sponsorCall(dec(net.removal(a)), { ip: "10.9.9.9" }, deps);
       assert.equal(r.ok ? "ALLOWED" : r.reason, "RATE_LIMIT_WALLET");
     }
-    assert.ok((await sponsorCall(dec(removeRule(net.wallet())), { ip: "10.9.9.9" }, deps)).ok);
+    assert.ok((await sponsorCall(dec(net.removal()), { ip: "10.9.9.9" }, deps)).ok);
   });
 
   it("back-to-back submissions chain sequence numbers while earlier ones are still in flight", async () => {
@@ -294,7 +348,7 @@ describe("sponsorCall", () => {
       open = resolve;
     });
     const pending = Array.from({ length: 5 }, (_, i) =>
-      sponsorCall(dec(removeRule(net.wallet())), { ip: `ip${String(i)}` }, deps),
+      sponsorCall(dec(net.removal()), { ip: `ip${String(i)}` }, deps),
     );
     while (net.sent.length < 5) await new Promise((r) => setImmediate(r));
     open();
@@ -311,10 +365,10 @@ describe("sponsorCall", () => {
     const lane = new SponsorLane();
     const d = { ...deps, queue: lane };
     net.pollGate = new Promise(() => undefined); // first tx never lands
-    void sponsorCall(dec(removeRule(net.wallet())), meta, d);
+    void sponsorCall(dec(net.removal()), meta, d);
     while (net.sent.length < 1) await new Promise((r) => setImmediate(r));
     net.sendStatus = "ERROR";
-    const r = await sponsorCall(dec(removeRule(net.wallet())), { ip: "other" }, d);
+    const r = await sponsorCall(dec(net.removal()), { ip: "other" }, d);
     assert.equal(r.ok ? "ALLOWED" : r.reason, "SUBMIT_REJECTED");
     const acc = await lane.account(net, sponsor.publicKey(), 1);
     assert.equal(acc.sequenceNumber(), "100", "tracked sequence dropped after the rejection");
@@ -325,7 +379,7 @@ describe("sponsorCall", () => {
     const d = { ...deps, limits };
     const reasons = new Set<string>();
     for (let i = 0; i < 200; i++) {
-      const r = await sponsorCall(dec(removeRule(net.wallet())), { ip: `x${String(i)}` }, d);
+      const r = await sponsorCall(dec(net.removal()), { ip: `x${String(i)}` }, d);
       reasons.add(r.ok ? "ok" : r.reason);
     }
     assert.deepEqual([...reasons].sort(), ["RATE_LIMIT_GLOBAL", "ok"]);
@@ -357,7 +411,7 @@ describe("sponsorCall", () => {
     assert.equal(await limits.count("relay:global", t), 0, "no hourly quota spent");
     assert.equal(await limits.count("relay:ip:shared", t), 0);
     t += 60_001; // the failure window is one minute
-    const legit = await sponsorCall(dec(removeRule(net.wallet())), { ip: "shared" }, d);
+    const legit = await sponsorCall(dec(net.removal()), { ip: "shared" }, d);
     assert.ok(legit.ok, legit.ok ? "" : legit.reason);
   });
 
@@ -392,7 +446,7 @@ describe("sponsorCall", () => {
 
   it("charges the sponsor's daily fee budget with each submitted fee", async () => {
     const limits = new MemoryRateLimitStore();
-    const r = await sponsorCall(dec(removeRule(net.wallet())), meta, { ...deps, limits });
+    const r = await sponsorCall(dec(net.removal()), meta, { ...deps, limits });
     assert.ok(r.ok && "feeStroops" in r);
     assert.equal(await limits.count(FEE_BUDGET_KEY, 1), Number(r.feeStroops));
   });
@@ -433,7 +487,7 @@ describe("sponsorCall", () => {
     const d = { ...deps, config: fake, network: n, queue: new SponsorLane() };
     const create = await sponsorCall(dec(createWallet(fake)), meta, d);
     assert.equal(create.ok ? "ALLOWED" : create.reason, "FACTORY_UNTRUSTED");
-    const spend = await sponsorCall(dec(removeRule(n.wallet())), meta, d);
+    const spend = await sponsorCall(dec(n.removal()), meta, d);
     assert.equal(spend.ok ? "ALLOWED" : spend.reason, "FACTORY_UNTRUSTED");
     assert.equal(n.sent.length, 0);
     assert.equal(await d.limits.count("relay:fail:" + meta.ip, 1), 0, "not the client's fault");

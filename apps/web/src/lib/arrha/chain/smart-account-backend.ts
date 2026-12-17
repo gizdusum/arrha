@@ -10,6 +10,7 @@
  * | payerTransfer     | payer passkey: `account.execute(token, "transfer", …)`, never a direct one |
  * | getBalances       | `token.balance` and `policy.held_total`                                    |
  * | listHolds         | `policy.get_holds` (payer), `hold_created` events + `get_hold` (merchant)  |
+ * | removeClosedHold  | payer passkey: `account.remove_context_rule(rule_id)` of a closed hold     |
  *
  * The relay (`/api/relay`) pays every fee. Modules:
  * - `payer-ops.ts` approve (at most once per request) and spend, `merchant-ops.ts` verify,
@@ -45,7 +46,7 @@ import { type HoldTarget, type MerchantEvent, MerchantOps } from "./merchant-ops
 import { scanMerchantHolds } from "./merchant-scan.ts";
 import { PayerOps } from "./payer-ops.ts";
 import type { ChainHold } from "./reader.ts";
-import { chainRecord, parseChainId, requestRecord } from "./records.ts";
+import { chainRecord, parseChainId, removedHoldRecord, requestRecord } from "./records.ts";
 import {
   type SharedRequest,
   cleanText,
@@ -194,6 +195,21 @@ export class SmartAccountHoldBackend implements HoldBackend {
     return res;
   }
 
+  async removeClosedHold(holdId: string, payer: PayerSigner): Promise<TxResult> {
+    const stored = this.local.request(holdId) ?? null;
+    const where =
+      stored?.payer && stored.ruleId !== null
+        ? { account: stored.payer, ruleId: stored.ruleId }
+        : parseChainId(holdId);
+    if (!where) throw new HoldError("NOT_FOUND", "Hold not found");
+    if (where.account !== payer.address) {
+      throw new HoldError("WRONG_SIGNER", "Only the payer's own wallet can remove its holds");
+    }
+    const res = await this.payer.removeClosedRule(payer, where.ruleId);
+    this.emit();
+    return res;
+  }
+
   getBalances(account: string, token: string): Promise<Balances> {
     if (token !== this.token) return Promise.reject(new HoldError("BAD_STATE", "Unknown token"));
     return this.payer.balances(account);
@@ -233,7 +249,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
         : parseChainId(holdId);
     if (!where) return null;
     const hold = await this.d.reads.getHold(where.account, where.ruleId);
-    if (!hold) return null;
+    if (!hold) return stored?.status === "approved" ? removedHoldRecord(stored) : null;
     const s = stored ?? this.local.requestFor(where.account, where.ruleId);
     const { latest } = await this.session.clock();
     const verification = await this.merchant.verification(
@@ -283,10 +299,23 @@ export class SmartAccountHoldBackend implements HoldBackend {
     const seen = new Set<string>();
     for (const ref of refs) {
       const hold = await this.d.reads.getHold(ref.account, ref.ruleId);
-      if (hold?.merchant !== merchant) continue;
       const stored =
         (ref.requestId ? this.local.request(ref.requestId) : undefined) ??
         this.local.requestFor(ref.account, ref.ruleId);
+      if (!hold) {
+        // The payer removed the closed hold's rule; keep this merchant's own record of it.
+        const mine =
+          stored?.status === "approved" &&
+          stored.payer === ref.account &&
+          stored.ruleId === ref.ruleId &&
+          stored.request.merchant === merchant;
+        if (mine && !seen.has(stored.request.id)) {
+          seen.add(stored.request.id);
+          out.push(removedHoldRecord(stored));
+        }
+        continue;
+      }
+      if (hold.merchant !== merchant) continue;
       if (stored?.status === "requested") this.adopt(stored, ref.account, hold);
       if (stored) seen.add(stored.request.id);
       const verification = await this.merchant.verification(

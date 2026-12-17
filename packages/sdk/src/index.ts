@@ -3,7 +3,7 @@
  *
  * - {@link verifyHold}: the fail-closed check a merchant runs before trusting a hold.
  * - Builders ({@link buildHoldRule}, {@link buildCapture}, {@link buildRelease},
- *   {@link buildSpend}): unsigned invocations with the exact contract encoding.
+ *   {@link buildSpend}, {@link buildRemoveRule}): unsigned invocations with the exact contract encoding.
  * - {@link authorizeForRule}: auth entries for a `Delegated` signer (V1 and V2).
  * - {@link decodeArrhaError}, {@link withNextLedgerRetry}: errors and the same-ledger rule.
  *
@@ -55,10 +55,12 @@ export {
   CaptureParamsSchema,
   HoldRuleParamsSchema,
   ReleaseParamsSchema,
+  RemoveRuleParamsSchema,
   TransferParamsSchema,
   buildCapture,
   buildHoldRule,
   buildRelease,
+  buildRemoveRule,
   buildSpend,
   guardInstallParams,
   holdInstallParams,

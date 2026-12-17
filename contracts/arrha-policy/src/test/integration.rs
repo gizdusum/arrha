@@ -318,6 +318,18 @@ fn release_then_spend_and_cleanup() {
     assert_eq!(t.balance(), 0);
 }
 
+#[test]
+fn fully_captured_hold_rule_can_be_removed() {
+    let t = T::new();
+    let rule = t.create_hold(&t.merchant, 200, UNTIL);
+    assert_eq!(t.capture(&t.merchant, rule, &t.merchant, 150), Ok(()));
+    assert_eq!(t.remove_rule(rule), rejected(ArrhaError::BlockedWhileHeld));
+    assert_eq!(t.capture(&t.merchant, rule, &t.merchant, 50), Ok(()));
+    // Captured in full before its expiry: closed, so the payer may delete it.
+    assert_eq!(t.remove_rule(rule), Ok(()));
+    assert_eq!(t.pol().get_hold(&t.account, &rule), None);
+}
+
 // ---------------------------------------------------------------- expiry
 
 #[test]

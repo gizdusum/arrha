@@ -18,6 +18,7 @@ const payer: PayerSigner = {
   address: "CPAYER",
   signHoldRule: unused,
   signSpend: unused,
+  signRemoveRule: unused,
 };
 
 function setup(start = new Date("2026-12-20T10:00:00Z")) {
@@ -151,4 +152,23 @@ test("state survives a reload from storage (bigint round-trip)", async () => {
   assert.equal(got.authorized, 200n * USDC);
   assert.equal(got.status, "active");
   assert.equal(got.ruleId, 1);
+});
+
+test("the payer removes closed holds only; the merchant keeps its record", async () => {
+  const { backend } = setup();
+  const open = await activeHold(backend);
+  const done = await activeHold(backend, 50n * USDC);
+  await backend.release(done.id, merchant);
+  await assert.rejects(backend.removeClosedHold(open.id, payer), { code: "BAD_STATE" });
+  await backend.removeClosedHold(done.id, payer);
+  await assert.rejects(backend.removeClosedHold(done.id, payer), { code: "NOT_FOUND" });
+  const mine = await backend.listHolds({ payer: payer.address });
+  assert.deepEqual(
+    mine.map((h) => h.id),
+    [open.id],
+  );
+  const theirs = await backend.listHolds({ merchant: MERCHANT });
+  assert.equal(theirs.length, 2);
+  const req = await backend.createHoldRequest(request());
+  await assert.rejects(backend.removeClosedHold(req.id, payer), { code: "NOT_FOUND" });
 });

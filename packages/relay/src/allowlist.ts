@@ -11,10 +11,11 @@
  * | `capture`      | `usdc.transfer(account, m, amount)` signed by `Delegated(m)` on one rule             |
  * | `execute`      | `account.execute(usdc, "transfer", [account, to, amount])`                            |
  * | `release`      | `policy.release(account, rule_id)` signed by the merchant                             |
- * | `removeRule`   | `account.remove_context_rule(rule_id)`                                                |
+ * | `removeRule`   | `account.remove_context_rule(rule_id)` for a closed hold's rule (never rule 0)        |
  *
  * Checks that need chain state (did the Arrha factory deploy this wallet, does the hold
- * exist and belong to this merchant) are returned as `checks` for the pipeline to run.
+ * exist and belong to this merchant, is the hold whose rule is removed closed) are returned
+ * as `checks` for the pipeline to run.
  * Any other way to deploy a wallet (`createContractV2`, e.g. the kit's shared deployer) is
  * refused: only the factory installs the guard before any other rule can exist.
  */
@@ -56,7 +57,12 @@ export type ChainCheck =
       readonly account: string;
       readonly ruleId: number;
       readonly merchants: readonly string[];
-    };
+    }
+  /**
+   * `policy.get_hold(account, ruleId)` exists, is in USDC, and is closed: released, captured in
+   * full or past `valid_until`. Each of those is final, so it still holds when the call runs.
+   */
+  | { readonly kind: "closedHold"; readonly account: string; readonly ruleId: number };
 
 /** A host function and its auth entries, decoded from base64. */
 export interface DecodedCall {
@@ -399,10 +405,11 @@ function checkExecute(
  */
 const DEFAULT_RULE_ID = 0;
 
-function removeRuleArgs(args: readonly xdr.ScVal[]): Denied | null {
+/** The rule id of `remove_context_rule(rule_id)`, or why it is refused. */
+function removeRuleId(args: readonly xdr.ScVal[]): number | Denied {
   const id = args.length === 1 ? asU32(args[0]) : null;
   if (id === null) return deny("ARGS_INVALID");
-  return id === DEFAULT_RULE_ID ? deny("RULE_PROTECTED") : null;
+  return id === DEFAULT_RULE_ID ? deny("RULE_PROTECTED") : id;
 }
 
 function checkAccountCall(
@@ -414,7 +421,8 @@ function checkAccountCall(
 ): Match | Denied {
   const args = call.args;
   let action: Action;
-  let bad: Denied | null;
+  let bad: Denied | null = null;
+  const checks: ChainCheck[] = [{ kind: "arrhaWallet", account }];
   switch (call.functionName.toString()) {
     case "add_context_rule":
       action = "addHold";
@@ -424,19 +432,21 @@ function checkAccountCall(
       action = "execute";
       bad = checkExecute(account, args, cfg);
       break;
-    case "remove_context_rule":
+    case "remove_context_rule": {
       action = "removeRule";
-      bad = removeRuleArgs(args);
+      // Only a closed hold's rule: the guard refuses the rest on chain anyway, but the
+      // sponsor should not pay to find that out.
+      const id = removeRuleId(args);
+      if (typeof id === "number") checks.push({ kind: "closedHold", account, ruleId: id });
+      else bad = id;
       break;
+    }
     default:
       return deny("CONTRACT_UNKNOWN");
   }
   if (bad) return bad;
   if (!accountEntry(entries, account, call)) return deny("AUTH_ACCOUNT_MISSING");
-  return (
-    entriesOnlyFor(entries, call, [account]) ??
-    match(action, account, [{ kind: "arrhaWallet", account }])
-  );
+  return entriesOnlyFor(entries, call, [account]) ?? match(action, account, checks);
 }
 
 /** Smart-account `AuthPayload {context_rule_ids: [id], signers: {Delegated(m): sig}}` → `[id, m]`. */

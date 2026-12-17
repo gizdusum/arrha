@@ -353,5 +353,12 @@ export function passkeySigner(contractId: string, credentialId: string): PayerSi
       ]);
       return signExpected(kit, tx, expected);
     },
+
+    async signRemoveRule(ruleId: number, expected: ExpectedCall) {
+      const kit = await connected();
+      // account.remove_context_rule(ruleId); the policy refuses it for an active hold or rule 0.
+      const tx = await kit.rules.remove(ruleId);
+      return signExpected(kit, tx, expected);
+    },
   };
 }

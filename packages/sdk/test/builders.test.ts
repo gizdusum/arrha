@@ -5,6 +5,7 @@ import {
   buildCapture,
   buildHoldRule,
   buildRelease,
+  buildRemoveRule,
   buildSpend,
   guardInstallParams,
   holdInstallParams,
@@ -149,4 +150,29 @@ describe("buildSpend", () => {
 
   it("refuses a G-address account", () =>
     rejects(() => buildSpend({ account: gAddress(), token, to: merchant, amount: 1n })));
+});
+
+describe("buildRemoveRule", () => {
+  it("is account.remove_context_rule(ruleId) on rule 0", () => {
+    const call = buildRemoveRule({ account, ruleId: 3 });
+    assert.equal(call.contractId, account);
+    assert.equal(call.functionName, "remove_context_rule");
+    assert.deepEqual(natives(call.args), [3]);
+    assert.deepEqual(call.auth, { ruleId: 0, signer: "payer" });
+    // The kit's `remove_context_rule({ context_rule_id })` encodes the id as a u32.
+    const args = invokeArgs(call.hostFunction);
+    assert.equal(args.functionName.toString(), "remove_context_rule");
+    assert.deepEqual(
+      args.args.map((a) => a.toXdr("base64")),
+      [xdr.ScVal.scvU32(3).toXdr("base64")],
+    );
+  });
+
+  it("refuses the guard's rule 0", () => rejects(() => buildRemoveRule({ account, ruleId: 0 })));
+
+  it("refuses a G-address account and a bad id", () => {
+    rejects(() => buildRemoveRule({ account: gAddress(), ruleId: 1 }));
+    rejects(() => buildRemoveRule({ account, ruleId: -1 }));
+    rejects(() => buildRemoveRule({ account, ruleId: 2 ** 32 }));
+  });
 });

@@ -13,6 +13,7 @@ const payer: PayerSigner = {
   address: PAYER,
   signHoldRule: () => Promise.resolve({ func: "mock", auth: [] }),
   signSpend: () => Promise.resolve({ func: "mock", auth: [] }),
+  signRemoveRule: () => Promise.resolve({ func: "mock", auth: [] }),
 };
 
 test("runAction returns the value on success", async () => {

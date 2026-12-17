@@ -47,6 +47,25 @@ export function requestRecord(s: StoredRequest): HoldRecord {
 }
 
 /**
+ * An approved request whose hold is gone from the chain: the payer removed its rule once it
+ * was closed, and the policy deleted the hold with it. What is left is this browser's own log,
+ * so a capture made from another device is not counted.
+ */
+export function removedHoldRecord(s: StoredRequest): HoldRecord {
+  const base = requestRecord(s);
+  const has = (k: HoldEvent["kind"]) => s.events.some((e) => e.kind === k);
+  const captured = s.events
+    .filter((e) => e.kind === "captured")
+    .reduce((sum, e) => sum + BigInt(e.amount ?? "0"), 0n);
+  const status: HoldStatus = has("released")
+    ? "released"
+    : captured >= base.authorized
+      ? "captured"
+      : "expired";
+  return { ...base, captured, status };
+}
+
+/**
  * A record from the chain's view of a hold, with names and tx hashes from a local request.
  *
  * `expiresAt` comes from the hold's `valid_until` ledger (when that ledger will have closed at

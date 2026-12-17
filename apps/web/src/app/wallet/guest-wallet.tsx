@@ -12,7 +12,14 @@ import {
   formatDate,
 } from "@/components/ui";
 import { requireBackend, useAction } from "@/components/use-action";
-import { HOLD_TOKEN, formatUsdc, parseUsdc, type HoldEvent, type HoldRecord } from "@/lib/arrha";
+import {
+  HOLD_TOKEN,
+  MAX_HOLDS_PER_ACCOUNT,
+  formatUsdc,
+  parseUsdc,
+  type HoldEvent,
+  type HoldRecord,
+} from "@/lib/arrha";
 import { useBalances, useHoldBackend, useHolds } from "@/lib/arrha/react";
 import { config } from "@/lib/arrha/config";
 import { useWallet, type WalletSession } from "@/lib/passkey/use-wallet";
@@ -135,6 +142,7 @@ function SignedIn({
 
   const ordered = [...requests].sort((a, b) => (a.id === focusId ? -1 : b.id === focusId ? 1 : 0));
   const active = mine.filter((h) => h.status === "active");
+  const closed = mine.filter((h) => h.ruleId !== null && CLOSED.has(h.status));
 
   return (
     <>
@@ -233,6 +241,8 @@ function SignedIn({
         )}
       </Card>
 
+      <ClosedHoldsCard closed={closed} used={active.length + closed.length} wallet={wallet} />
+
       <SendCard wallet={wallet} available={balances?.available ?? null} />
 
       <History holds={mine} />
@@ -302,6 +312,150 @@ function RequestRow({
       </div>
       <ActionError message={error} />
     </li>
+  );
+}
+
+/** Holds whose rule may be removed: the policy refuses it while a hold is active. */
+const CLOSED: ReadonlySet<HoldRecord["status"]> = new Set(["captured", "released", "expired"]);
+
+type Removal =
+  | { step: "idle" }
+  | { step: "confirm" }
+  | { step: "removing"; done: number; total: number }
+  | { step: "finished"; removed: number }
+  | { step: "failed"; removed: number; total: number; error: string };
+
+/**
+ * Closed holds keep their rule on the wallet, and a wallet stores at most 14 holds. Removing
+ * them is one `remove_context_rule` per hold: a Stellar transaction carries one contract call,
+ * and the relay checks and pays for one call at a time, so each removal is its own passkey
+ * signature. A failure stops the run and says how many were removed.
+ */
+function ClosedHoldsCard({
+  closed,
+  used,
+  wallet,
+}: {
+  closed: HoldRecord[];
+  used: number;
+  wallet: Wallet;
+}) {
+  const backend = useHoldBackend();
+  const [state, setState] = useState<Removal>({ step: "idle" });
+  const count = closed.length;
+  const busy = state.step === "removing";
+
+  const remove = async () => {
+    // A snapshot: the list refreshes while the removals land.
+    const queue = closed.map((h) => h.id);
+    let removed = 0;
+    setState({ step: "removing", done: 0, total: queue.length });
+    try {
+      const b = requireBackend(backend);
+      const signer = await wallet.signer();
+      if (!signer) throw new Error("Open your wallet first");
+      for (const id of queue) {
+        await b.removeClosedHold(id, signer);
+        removed++;
+        setState({ step: "removing", done: removed, total: queue.length });
+      }
+      setState({ step: "finished", removed });
+    } catch (e) {
+      setState({ step: "failed", removed, total: queue.length, error: errorText(e) });
+    }
+  };
+
+  const plural = (n: number) => (n === 1 ? "hold" : "holds");
+
+  return (
+    <Card
+      title={`Closed holds (${count})`}
+      aside={
+        backend?.isMock ? (
+          <MockBadge title="Mock: removal is recorded without a passkey" />
+        ) : undefined
+      }
+    >
+      <p className="muted small" data-testid="hold-slots">
+        {used} of {MAX_HOLDS_PER_ACCOUNT} hold slots in use on this wallet
+      </p>
+      {count === 0 ? (
+        <p className="empty">No closed holds to remove.</p>
+      ) : (
+        <ul className="hold-list">
+          {closed.map((h) => (
+            <li key={h.id} className="hold" data-testid="closed-hold">
+              <div className="hold-main">
+                <div>
+                  <p className="hold-ref">{h.merchantName}</p>
+                  <p className="muted small">
+                    {h.reference}
+                    {h.ruleId !== null && <> · rule #{h.ruleId}</>}
+                  </p>
+                </div>
+                <div className="hold-figs">
+                  <p className="amount">{formatUsdc(h.captured)} USDC taken</p>
+                  <StatusPill status={h.status} />
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {count > 0 && state.step !== "confirm" && (
+        <div className="hold-actions removal">
+          <button className="btn" disabled={busy} onClick={() => setState({ step: "confirm" })}>
+            Remove {count} closed {plural(count)}
+          </button>
+        </div>
+      )}
+
+      {state.step === "confirm" && count > 0 && (
+        <div className="confirm" role="group" aria-labelledby="remove-confirm-title">
+          <p id="remove-confirm-title" className="confirm-title">
+            Remove {count} closed {plural(count)}?
+          </p>
+          <p className="fineprint">
+            Each one frees a hold slot. Nothing is paid or moved: these holds are already captured,
+            released or expired.{" "}
+            {backend?.isMock
+              ? "In the mock nothing is signed."
+              : `Your passkey asks ${count === 1 ? "once" : `${String(count)} times, once per hold`}; Arrha pays the network fees.`}{" "}
+            They leave your lists and history here; the merchant keeps its own record.
+          </p>
+          <div className="hold-actions">
+            <button className="btn btn-primary" onClick={() => void remove()}>
+              Remove {count} {plural(count)}
+            </button>
+            <button className="btn btn-ghost" onClick={() => setState({ step: "idle" })}>
+              Keep them
+            </button>
+          </div>
+        </div>
+      )}
+
+      {state.step === "removing" && (
+        <p className="muted small" role="status" aria-live="polite">
+          Removing {state.done + 1 > state.total ? state.total : state.done + 1} of {state.total}…
+          {backend?.isMock ? "" : " Confirm with your passkey."}
+        </p>
+      )}
+      {state.step === "finished" && (
+        <p className="success" role="status">
+          Removed {state.removed} closed {plural(state.removed)}.
+        </p>
+      )}
+      {state.step === "failed" && (
+        <ActionError
+          message={`Removed ${String(state.removed)} of ${String(state.total)}. ${state.error}`}
+        />
+      )}
+      <p className="fineprint closed-note">
+        Closed holds keep a rule on your wallet until removed, and a wallet holds at most{" "}
+        {MAX_HOLDS_PER_ACCOUNT}. Active holds cannot be removed.
+      </p>
+    </Card>
   );
 }
 

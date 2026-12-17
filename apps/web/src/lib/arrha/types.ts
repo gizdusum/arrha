@@ -175,6 +175,11 @@ export interface PayerSigner {
    * exist the guard rejects direct outflows.
    */
   signSpend(token: string, to: string, amount: Amount, expected: ExpectedCall): Promise<SignedCall>;
+  /**
+   * Sign the removal of a closed hold's rule, without sending it:
+   * `remove_context_rule(ruleId)` on the payer's rule 0 (`@arrha/sdk` `buildRemoveRule`).
+   */
+  signRemoveRule(ruleId: number, expected: ExpectedCall): Promise<SignedCall>;
 }
 
 /**
@@ -260,6 +265,12 @@ export interface HoldBackend {
    * balance below the held total.
    */
   payerTransfer(payer: PayerSigner, token: string, to: string, amount: Amount): Promise<TxResult>;
+  /**
+   * Payer clean-up: removes the rule of a hold that is captured in full, released or expired
+   * (`remove_context_rule`, signed with `payer.signRemoveRule`), so it stops counting toward
+   * the account's hold limit. Refuses an active hold; the policy refuses it on chain too.
+   */
+  removeClosedHold(holdId: string, payer: PayerSigner): Promise<TxResult>;
 
   /** Notifies when any hold changes (other tab, other persona). Returns unsubscribe. */
   subscribe(listener: () => void): () => void;

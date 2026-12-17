@@ -315,7 +315,7 @@ describe("handlers", () => {
     });
 
   it("relay answers in smart-account-kit's RelayerClient shape", async () => {
-    const res = await createRelayHandler(deps)(post(toBody(removeRule(net.wallet()))));
+    const res = await createRelayHandler(deps)(post(toBody(net.removal())));
     assert.equal(res.status, 200);
     SuccessBody.parse(await res.json());
     assert.equal(res.headers.get("cache-control"), "no-store");
@@ -340,7 +340,7 @@ describe("handlers", () => {
 
   it("an allowed origin passes", async () => {
     const h = createRelayHandler(deps, { allowedOrigins: ["https://arrha.app"] });
-    const res = await h(post(toBody(removeRule(net.wallet())), { origin: "https://arrha.app" }));
+    const res = await h(post(toBody(net.removal()), { origin: "https://arrha.app" }));
     assert.equal(res.status, 200);
   });
 
@@ -382,7 +382,7 @@ describe("handlers", () => {
     const statuses: number[] = [];
     for (let i = 0; i < 20; i++) {
       const res = await h(
-        post(toBody(removeRule(net.wallet())), { "x-forwarded-for": `198.51.100.${String(i)}` }),
+        post(toBody(net.removal()), { "x-forwarded-for": `198.51.100.${String(i)}` }),
       );
       statuses.push(res.status);
     }
@@ -395,9 +395,7 @@ describe("handlers", () => {
     for (let i = 0; i < 20; i++) {
       // The client forges the left part; our proxy appends the real address last.
       const xff = `198.51.100.${String(i)}, 203.0.113.50`;
-      statuses.push(
-        (await h(post(toBody(removeRule(net.wallet())), { "x-forwarded-for": xff }))).status,
-      );
+      statuses.push((await h(post(toBody(net.removal()), { "x-forwarded-for": xff }))).status);
     }
     assert.equal(statuses.filter((s) => s === 200).length, cfg.relayLimits.perIpPerHour);
   });
@@ -423,7 +421,7 @@ describe("handlers", () => {
     const logged: RelayLog[] = [];
     net.simError = "HostError: Error(Contract, #16)\nsecret-ish backtrace";
     const h = createRelayHandler(deps, { log: (e) => logged.push(e) });
-    const res = await h(post(toBody(removeRule(net.wallet()))));
+    const res = await h(post(toBody(net.removal())));
     const text = await res.text();
     assert.equal(ErrorBody.parse(JSON.parse(text)).reason, "SIMULATION_ERROR");
     assert.ok(!text.includes("HostError") && !text.includes("backtrace"));

@@ -141,3 +141,47 @@ test("virtual WebAuthn authenticator is available for passkey tests", async ({ p
   expect(await auth.credentials()).toHaveLength(0);
   await auth.remove();
 });
+
+test("closed holds can be removed after a confirmation; active ones cannot", async ({
+  page,
+  context,
+}) => {
+  const guest = await requestAndOpen(page, context, "50");
+  await guest
+    .getByTestId("wallet-request")
+    .first()
+    .getByRole("button", { name: "Approve hold", exact: true })
+    .click();
+  await expect(guest.getByTestId("hold-slots")).toHaveText(
+    "1 of 14 hold slots in use on this wallet",
+  );
+  // Active: nothing to remove.
+  await expect(guest.getByText("No closed holds to remove.")).toBeVisible();
+  await expect(guest.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+
+  // The merchant captures it in full, which closes it.
+  await page.reload();
+  const hold = page.getByTestId("merchant-hold").first();
+  await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("50");
+  await hold.getByRole("button", { name: "Capture", exact: true }).click();
+  await expect(page.getByText("Captured", { exact: true })).toBeVisible();
+
+  await guest.reload();
+  await expect(guest.getByTestId("closed-hold")).toHaveCount(1);
+  await guest.getByRole("button", { name: "Remove 1 closed hold", exact: true }).click();
+  // A confirmation step comes first, and can be backed out of.
+  await guest.getByRole("button", { name: "Keep them", exact: true }).click();
+  await expect(guest.getByTestId("closed-hold")).toHaveCount(1);
+  await guest.getByRole("button", { name: "Remove 1 closed hold", exact: true }).click();
+  await expect(guest.getByText("Remove 1 closed hold?", { exact: true })).toBeVisible();
+  await guest.getByRole("button", { name: "Remove 1 hold", exact: true }).click();
+  await expect(guest.getByText("Removed 1 closed hold.", { exact: true })).toBeVisible();
+  await expect(guest.getByTestId("closed-hold")).toHaveCount(0);
+  await expect(guest.getByTestId("hold-slots")).toHaveText(
+    "0 of 14 hold slots in use on this wallet",
+  );
+
+  // The merchant still sees the hold it captured.
+  await page.reload();
+  await expect(page.getByTestId("merchant-hold").first()).toContainText("Captured");
+});

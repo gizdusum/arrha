@@ -143,6 +143,10 @@ export const DENY_REASONS = {
   },
   HOLD_NOT_FOUND: { code: "UNAUTHORIZED", message: "No such hold." },
   HOLD_WRONG_MERCHANT: { code: "UNAUTHORIZED", message: "The signer is not this hold's merchant." },
+  HOLD_ACTIVE: {
+    code: "UNAUTHORIZED",
+    message: "Only the rule of a captured, released or expired hold can be removed.",
+  },
   CHAIN_STATE_UNAVAILABLE: {
     code: "UNAVAILABLE",
     message: "Could not verify chain state. Try again.",

@@ -51,11 +51,13 @@ interface State {
   spent: Record<string, Amount>;
   /** Next context rule id per account. Rule 0 is the account's default rule. */
   nextRuleId: Record<string, number>;
+  /** Holds whose rule the payer removed: gone from the payer's list, kept for the merchant. */
+  removed: Record<string, true>;
 }
 
 type Clock = () => Date;
 
-const emptyState = (): State => ({ holds: {}, spent: {}, nextRuleId: {} });
+const emptyState = (): State => ({ holds: {}, spent: {}, nextRuleId: {}, removed: {} });
 
 export class MockHoldBackend implements HoldBackend {
   readonly kind = "mock" as const;
@@ -212,7 +214,7 @@ export class MockHoldBackend implements HoldBackend {
   async listHolds(filter: ListHoldsFilter = {}): Promise<HoldRecord[]> {
     this.sweepExpired();
     return Object.values(this.state.holds)
-      .filter((h) => (filter.payer ? h.payer === filter.payer : true))
+      .filter((h) => (filter.payer ? h.payer === filter.payer && !this.state.removed[h.id] : true))
       .filter((h) => (filter.merchant ? h.merchant === filter.merchant : true))
       .filter((h) => (filter.status ? filter.status.includes(h.status) : true))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -247,6 +249,19 @@ export class MockHoldBackend implements HoldBackend {
     }
     // MOCK: the real backend calls payer.signSpend(token, to, amount).
     this.addSpent(payer.address, token, amount);
+    this.commit();
+    return { txHash: `mock-${newId()}` };
+  }
+
+  async removeClosedHold(holdId: string, payer: PayerSigner): Promise<TxResult> {
+    const h = this.mustGet(holdId);
+    if (h.payer !== payer.address || h.ruleId === null || this.state.removed[h.id]) {
+      throw new HoldError("NOT_FOUND", "No hold rule of this wallet for that hold");
+    }
+    // On chain the guard refuses to remove an active hold's rule (BlockedWhileHeld).
+    if (h.status === "active") throw new HoldError("BAD_STATE", "An active hold cannot be removed");
+    // MOCK: the real backend has the payer sign account.remove_context_rule(ruleId).
+    this.state.removed[h.id] = true;
     this.commit();
     return { txHash: `mock-${newId()}` };
   }

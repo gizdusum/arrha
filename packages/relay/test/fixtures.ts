@@ -339,6 +339,8 @@ export const toBody = (c: Call): { func: string; auth: string[] } => ({
 export interface FakeHold {
   readonly merchant: string;
   readonly token: string;
+  /** Default: active (200 authorized, nothing captured, 100 ledgers left). */
+  readonly state?: "active" | "captured" | "released" | "expired";
 }
 
 /** A scriptable {@link StellarNetwork}: set a field, then exercise the code under test. */
@@ -390,6 +392,22 @@ export class FakeNetwork implements StellarNetwork {
 
   hold(account: string, ruleId: number, merchant: string, token = this.cfg.usdcSacId): void {
     this.holds.set(`${account}:${String(ruleId)}`, { merchant, token });
+  }
+
+  /** `remove_context_rule` the relay allows: a closed hold's rule on an Arrha wallet. */
+  removal(account: string = this.wallet(), ruleId = 3): Call {
+    this.closedHold(account, ruleId);
+    return removeRule(account, ruleId);
+  }
+
+  /** A hold that is over, so its rule may be removed (`removeRule`). */
+  closedHold(
+    account: string,
+    ruleId = 3,
+    state: "captured" | "released" | "expired" = "released",
+    token = this.cfg.usdcSacId,
+  ): void {
+    this.holds.set(`${account}:${String(ruleId)}`, { merchant: gAddress(), token, state });
   }
 
   latestLedger(): Promise<number> {
@@ -492,12 +510,12 @@ export class FakeNetwork implements StellarNetwork {
       return Promise.resolve(
         map([
           [sym("authorized"), i128(200n)],
-          [sym("captured"), i128(0n)],
+          [sym("captured"), i128(h.state === "captured" ? 200n : 0n)],
           [sym("merchant"), addr(h.merchant)],
-          [sym("released"), xdr.ScVal.scvBool(false)],
+          [sym("released"), xdr.ScVal.scvBool(h.state === "released")],
           [sym("rule_id"), u32(id)],
           [sym("token"), addr(h.token)],
-          [sym("valid_until"), u32(this.latest + 100)],
+          [sym("valid_until"), u32(h.state === "expired" ? this.latest - 1 : this.latest + 100)],
         ]),
       );
     }

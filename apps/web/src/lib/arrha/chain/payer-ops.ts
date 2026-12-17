@@ -6,7 +6,7 @@
  * attempt whose answer may have been lost, the payer's holds are searched for the rule named
  * after the request, and an existing one is adopted.
  */
-import { buildHoldRule, buildSpend } from "@arrha/sdk";
+import { buildHoldRule, buildRemoveRule, buildSpend } from "@arrha/sdk";
 import { formatUsdc } from "../amount.ts";
 import {
   type Balances,
@@ -19,7 +19,7 @@ import type { BackendDeps } from "./backend-deps.ts";
 import type { ChainSession } from "./chain-session.ts";
 import { holdRuleName } from "./encoding.ts";
 import { holdWindow } from "./ledger-time.ts";
-import type { ChainHold } from "./reader.ts";
+import { type ChainHold, chainHoldStatus } from "./reader.ts";
 import type { SharedRequest } from "./requests.ts";
 
 export class PayerOps {
@@ -117,6 +117,30 @@ export class PayerOps {
     const call = buildSpend({ account: payer.address, token, to, amount });
     const res = await this.d.sender.send(() => payer.signSpend(token, to, amount, call), "payer");
     await this.session.confirm(res.hash, res.status);
+    return { txHash: res.hash };
+  }
+
+  /**
+   * Removes the rule of a closed hold. The chain is read first: the hold must be the payer's
+   * and no longer active, and it must be gone from the chain once the removal is confirmed.
+   */
+  async removeClosedRule(payer: PayerSigner, ruleId: number): Promise<TxResult> {
+    const hold = await this.d.reads.getHold(payer.address, ruleId);
+    if (!hold) throw new HoldError("NOT_FOUND", "This hold is not on the chain any more");
+    const { latest } = await this.session.clock(true);
+    const status = chainHoldStatus(hold, latest);
+    if (status === "active") {
+      throw new HoldError("BAD_STATE", "An active hold cannot be removed");
+    }
+    const call = buildRemoveRule({ account: payer.address, ruleId });
+    const res = await this.d.sender.send(() => payer.signRemoveRule(ruleId, call), "payer");
+    await this.session.confirm(res.hash, res.status);
+    if (await this.d.reads.getHold(payer.address, ruleId)) {
+      throw new HoldError(
+        "PENDING",
+        `The removal (${res.hash}) is confirmed but the hold still shows. Refresh before trying again.`,
+      );
+    }
     return { txHash: res.hash };
   }
 

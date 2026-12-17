@@ -177,6 +177,7 @@ export function useWallet() {
       address: session.address,
       signHoldRule: cannotSign,
       signSpend: cannotSign,
+      signRemoveRule: cannotSign,
     };
   }, [session]);
 

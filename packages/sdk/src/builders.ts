@@ -220,3 +220,27 @@ export function buildSpend(params: z.input<typeof TransferParamsSchema>): ArrhaC
     auth: { ruleId: GUARD_RULE_ID, signer: "payer" },
   };
 }
+
+/** Parameters of {@link buildRemoveRule}. */
+export const RemoveRuleParamsSchema = z.object({
+  account: ContractSchema,
+  ruleId: U32Schema.refine((n) => n !== GUARD_RULE_ID, { error: "rule 0 is the guard" }),
+});
+
+/**
+ * The payer deletes a closed hold's rule: `account.remove_context_rule(ruleId)`, signed by the
+ * payer on rule 0. The policy refuses it for an active hold and for the guard's rule, so only
+ * fully captured, released or expired holds can go; the hold's record goes with the rule.
+ *
+ * @example
+ * ```ts
+ * const call = buildRemoveRule({ account, ruleId: 3 });
+ * ```
+ */
+export function buildRemoveRule(params: z.input<typeof RemoveRuleParamsSchema>): ArrhaCall {
+  const p = parse(RemoveRuleParamsSchema, params);
+  return {
+    ...invocation(p.account, "remove_context_rule", [u32(p.ruleId)]),
+    auth: { ruleId: GUARD_RULE_ID, signer: "payer" },
+  };
+}

@@ -138,6 +138,17 @@ class FakeChain {
       }
       return Promise.resolve({ hash: `approve-${id}`, status: "SUCCESS" });
     }
+    if (kind === "remove") {
+      const id = Number(rest[0]);
+      // As the guard: only a closed hold's rule may go, and the hold record goes with it.
+      const h = this.holds.get(id);
+      if (!h || (!h.released && h.captured < h.authorized && h.valid_until >= this.ledger)) {
+        return Promise.reject(new Error("BlockedWhileHeld"));
+      }
+      this.holds.delete(id);
+      this.ruleNames.delete(id);
+      return Promise.resolve({ hash: `remove-${id}`, status: "SUCCESS" });
+    }
     if (kind === "spend") {
       this.balance -= BigInt(rest[0] ?? "0");
       return Promise.resolve({ hash: "spend", status: "SUCCESS" });
@@ -179,6 +190,10 @@ class FakeChain {
       signSpend: (_t, _to, amount, expected) => {
         calls.push(expected);
         return Promise.resolve({ func: `spend:${amount}`, auth: [] });
+      },
+      signRemoveRule: (ruleId, expected) => {
+        calls.push(expected);
+        return Promise.resolve({ func: `remove:${ruleId}`, auth: [] });
       },
     };
   }
@@ -759,4 +774,61 @@ test("a request approved elsewhere cannot be cancelled; one cancelled first can 
   await merchantSide.release(late.id, merchant);
   assert.equal(chain.holds.get(2)?.released, true);
   assert.equal(chain.holds.get(2)?.captured, 0n);
+});
+
+test("the payer removes a closed hold's rule with exactly the SDK's call", async () => {
+  const chain = new FakeChain();
+  const { merchantSide, guest } = twoDevices(chain);
+  const req = await requested(merchantSide);
+  await guest.openSharedRequest(new URLSearchParams(merchantSide.shareQuery(req)));
+  await guest.approveHold(req.id, chain.payer());
+  await merchantSide.capture({ holdId: req.id, amount: 5n * USDC }, merchant);
+
+  const calls: ExpectedCall[] = [];
+  const res = await guest.removeClosedHold(req.id, chain.payer([], calls));
+  assert.equal(res.txHash, "remove-1");
+  const [call] = calls;
+  assert.equal(call?.contractId, PAYER);
+  assert.equal(call.functionName, "remove_context_rule");
+  assert.equal(chain.holds.size, 0);
+  assert.deepEqual(await guest.listHolds({ payer: PAYER }), []);
+
+  // The merchant keeps its own record of the hold, from its log.
+  const [kept] = await merchantSide.listHolds({ merchant: MERCHANT });
+  assert.equal(kept?.id, req.id);
+  assert.equal(kept.status, "released");
+  assert.equal(kept.captured, 5n * USDC);
+  assert.equal((await merchantSide.getHold(req.id))?.status, "released");
+});
+
+test("an active hold is never offered to the passkey for removal", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  const calls: ExpectedCall[] = [];
+  await assert.rejects(b.removeClosedHold(req.id, chain.payer([], calls)), { code: "BAD_STATE" });
+  assert.equal(calls.length, 0);
+  assert.equal(chain.holds.size, 1);
+  // Someone else's wallet cannot remove it either.
+  const other = {
+    ...chain.payer(),
+    address: "CB64D3G7SM2RTH6JSGG34DDTFTQ5CFDKVDZJZSODMCX4NJ2HV2KN7OHT",
+  };
+  await assert.rejects(b.removeClosedHold(req.id, other), { code: "WRONG_SIGNER" });
+});
+
+test("expired and fully captured holds can be removed", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const a = await requested(b);
+  const c = await requested(b);
+  await b.approveHold(a.id, chain.payer());
+  await b.approveHold(c.id, chain.payer());
+  await b.capture({ holdId: c.id, amount: 20n * USDC, final: false }, merchant);
+  await b.removeClosedHold(c.id, chain.payer()); // captured in full, still within its time
+  await assert.rejects(b.removeClosedHold(a.id, chain.payer()), { code: "BAD_STATE" });
+  chain.ledger += 10_000; // past valid_until
+  await b.removeClosedHold(a.id, chain.payer());
+  assert.equal(chain.holds.size, 0);
 });

@@ -1231,6 +1231,30 @@ select:focus-visible,
   color: var(--muted);
 }
 
+/* A step that asks before an action that cannot be undone (removing closed holds). */
+.removal {
+  margin-top: 1rem;
+}
+
+.confirm {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--control);
+  border-radius: 12px;
+  background: var(--raised);
+}
+
+.closed-note {
+  margin-top: 1rem;
+}
+
+.confirm-title {
+  margin: 0;
+  font-weight: 600;
+}
+
 /* wallet */
 .account {
   display: flex;

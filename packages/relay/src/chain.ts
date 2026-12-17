@@ -1,6 +1,6 @@
 /**
  * Chain-state checks the allowlist cannot do offline: did the Arrha factory deploy this wallet,
- * does this hold exist and belong to this merchant. Contract return values are
+ * does this hold exist and belong to this merchant, is the hold whose rule is removed closed. Contract return values are
  * decoded with `scValToNative` and validated with Zod before use.
  */
 import { Address, StrKey, scValToNative, xdr } from "@stellar/stellar-sdk";
@@ -162,6 +162,20 @@ async function checkOne(c: ChainCheck, deps: ChainDeps): Promise<Denied | null> 
       if (hold.value === null) return deny("HOLD_NOT_FOUND");
       if (hold.value.token !== cfg.usdcSacId) return deny("HOLD_TOKEN");
       return c.merchants.includes(hold.value.merchant) ? null : deny("HOLD_WRONG_MERCHANT");
+    }
+    case "closedHold": {
+      const raw = await net.read(reader, cfg.policyId, "get_hold", [
+        Address.fromString(c.account).toScVal(),
+        xdr.ScVal.scvU32(c.ruleId),
+      ]);
+      const hold = decodeReturn(HoldSchema, raw);
+      if (!hold.ok) return deny("CHAIN_STATE_UNAVAILABLE");
+      if (hold.value === null) return deny("HOLD_NOT_FOUND");
+      if (hold.value.token !== cfg.usdcSacId) return deny("HOLD_TOKEN");
+      const h = hold.value;
+      if (h.released || h.captured >= h.authorized) return null;
+      // As the policy decides: expired once `valid_until` is below the current ledger.
+      return h.valid_until < (await net.latestLedger()) ? null : deny("HOLD_ACTIVE");
     }
   }
 }
