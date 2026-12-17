@@ -339,8 +339,11 @@ export const toBody = (c: Call): { func: string; auth: string[] } => ({
 export interface FakeHold {
   readonly merchant: string;
   readonly token: string;
-  /** Default: active (200 authorized, nothing captured, 100 ledgers left). */
-  readonly state?: "active" | "captured" | "released" | "expired";
+  /**
+   * Default `active`: 200 authorized, nothing captured, 100 ledgers left. `partial`: 50
+   * captured, still active. `lastLedger`: `valid_until` is the latest ledger (still active).
+   */
+  readonly state?: "active" | "partial" | "lastLedger" | "captured" | "released" | "expired";
 }
 
 /** A scriptable {@link StellarNetwork}: set a field, then exercise the code under test. */
@@ -353,6 +356,8 @@ export class FakeNetwork implements StellarNetwork {
   /** Wallets the factory vouches for (`is_arrha_account`). */
   arrha = new Set<string>();
   holds = new Map<string, FakeHold>();
+  /** Every contract function read, in order. */
+  readonly reads: string[] = [];
   /** Raw return value for every `read`, overriding the policy model. */
   readOverride: xdr.ScVal | null = null;
   minResourceFee = "50000";
@@ -404,7 +409,7 @@ export class FakeNetwork implements StellarNetwork {
   closedHold(
     account: string,
     ruleId = 3,
-    state: "captured" | "released" | "expired" = "released",
+    state: NonNullable<FakeHold["state"]> = "released",
     token = this.cfg.usdcSacId,
   ): void {
     this.holds.set(`${account}:${String(ruleId)}`, { merchant: gAddress(), token, state });
@@ -485,6 +490,7 @@ export class FakeNetwork implements StellarNetwork {
   }
 
   read(_source: string, target: string, fn: string, args: xdr.ScVal[]): Promise<xdr.ScVal> {
+    this.reads.push(fn);
     if (this.readFails) return Promise.reject(new Error("rpc down"));
     if (this.readOverride !== null) return Promise.resolve(this.readOverride);
     if (fn === "config" && target === this.cfg.factoryId) {
@@ -504,18 +510,28 @@ export class FakeNetwork implements StellarNetwork {
       return Promise.resolve(xdr.ScVal.scvBool(this.arrha.has(account)));
     }
     if (fn === "get_hold") {
+      if (target !== this.cfg.policyId) return Promise.reject(new Error("not the policy"));
       const id = ruleArg?.type === "scvU32" ? ruleArg.u32 : -1;
       const h = this.holds.get(`${account}:${String(id)}`);
       if (h === undefined) return Promise.resolve(xdr.ScVal.scvVoid());
       return Promise.resolve(
         map([
           [sym("authorized"), i128(200n)],
-          [sym("captured"), i128(h.state === "captured" ? 200n : 0n)],
+          [sym("captured"), i128(h.state === "captured" ? 200n : h.state === "partial" ? 50n : 0n)],
           [sym("merchant"), addr(h.merchant)],
           [sym("released"), xdr.ScVal.scvBool(h.state === "released")],
           [sym("rule_id"), u32(id)],
           [sym("token"), addr(h.token)],
-          [sym("valid_until"), u32(h.state === "expired" ? this.latest - 1 : this.latest + 100)],
+          [
+            sym("valid_until"),
+            u32(
+              h.state === "expired"
+                ? this.latest - 1
+                : h.state === "lastLedger"
+                  ? this.latest
+                  : this.latest + 100,
+            ),
+          ],
         ]),
       );
     }

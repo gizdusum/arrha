@@ -21,6 +21,7 @@ import {
   type HoldRecord,
 } from "@/lib/arrha";
 import { useBalances, useHoldBackend, useHolds } from "@/lib/arrha/react";
+import { RemoveRunError, removeEach } from "@/lib/arrha/remove-closed";
 import { config } from "@/lib/arrha/config";
 import { useWallet, type WalletSession } from "@/lib/passkey/use-wallet";
 
@@ -348,20 +349,21 @@ function ClosedHoldsCard({
   const remove = async () => {
     // A snapshot: the list refreshes while the removals land.
     const queue = closed.map((h) => h.id);
-    let removed = 0;
-    setState({ step: "removing", done: 0, total: queue.length });
+    const total = queue.length;
+    setState({ step: "removing", done: 0, total });
     try {
       const b = requireBackend(backend);
       const signer = await wallet.signer();
       if (!signer) throw new Error("Open your wallet first");
-      for (const id of queue) {
-        await b.removeClosedHold(id, signer);
-        removed++;
-        setState({ step: "removing", done: removed, total: queue.length });
-      }
+      const removed = await removeEach(
+        queue,
+        (id) => b.removeClosedHold(id, signer),
+        (done) => setState({ step: "removing", done, total }),
+      );
       setState({ step: "finished", removed });
     } catch (e) {
-      setState({ step: "failed", removed, total: queue.length, error: errorText(e) });
+      const removed = e instanceof RemoveRunError ? e.removed : 0;
+      setState({ step: "failed", removed, total, error: errorText(e) });
     }
   };
 

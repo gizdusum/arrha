@@ -11,7 +11,13 @@ import {
   type Keypair,
   type Transaction,
 } from "@stellar/stellar-sdk";
-import { checkRelayCall, type Action, type Allowed, type DecodedCall } from "./allowlist.ts";
+import {
+  checkRelayCall,
+  type Action,
+  type Allowed,
+  type ChainCheck,
+  type DecodedCall,
+} from "./allowlist.ts";
 import { isArrhaAccount, runChainChecks } from "./chain.ts";
 import type { RelayConfig } from "./config.ts";
 import { deny, isDenied, type Denied, type DenyReason } from "./errors.ts";
@@ -404,9 +410,27 @@ export async function sponsorCall(
     return d;
   };
 
-  const chain = { config: cfg, network: net, reader: sponsor.publicKey() };
+  const chain = { config: cfg, network: net, reader: sponsor.publicKey(), latestLedger };
   const bad = await runChainChecks(allowed.checks, chain);
   if (bad) return refuse(bad);
+
+  // One removal per rule in flight: a second one (a retry after a timeout, another tab)
+  // would fail on chain and still cost the sponsor its fee. A sponsored transaction lands
+  // within TX_TIMEOUT_S or never, so the claim lasts that long; after it, a landed removal
+  // fails the chain check (`HOLD_NOT_FOUND`) and a lost one may be sent again.
+  const removal = allowed.checks.find(
+    (c): c is Extract<ChainCheck, { kind: "closedHold" }> => c.kind === "closedHold",
+  );
+  let removalClaim: HitReceipt | null = null;
+  if (removal) {
+    const key = `relay:removal:${removal.account}:${String(removal.ruleId)}`;
+    const claim = await deps.limits.hit(key, 1, TX_TIMEOUT_S * 1000, now);
+    if (!claim.allowed) return refuse(deny("REMOVAL_IN_FLIGHT"));
+    removalClaim = claim.receipt;
+  }
+  const unclaim = async (): Promise<void> => {
+    if (removalClaim) await deps.limits.undo(removalClaim);
+  };
 
   const deploying = allowed.action === "createWallet";
   const { registry } = deps;
@@ -443,6 +467,7 @@ export async function sponsorCall(
   const submitted = await lane.run(() => prepareAndSend(allowed, deps, lane, now));
   if (!submitted.ok) {
     if (deploying) await registry.release(allowed.account);
+    await unclaim();
     return refuse(submitted);
   }
   if (deploying) {
@@ -455,6 +480,7 @@ export async function sponsorCall(
     .catch(() => ({ status: "NOT_FOUND" as const }));
   if (polled.status === "FAILED") {
     if (deploying) await registry.release(allowed.account);
+    await unclaim();
     return deny("TX_FAILED", submitted.sent.hash);
   }
   const confirmed = polled.status === "SUCCESS";

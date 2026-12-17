@@ -156,6 +156,10 @@ export const DENY_REASONS = {
     code: "RATE_LIMITED",
     message: "Too many requests from this network. Try again later.",
   },
+  REMOVAL_IN_FLIGHT: {
+    code: "RATE_LIMITED",
+    message: "This hold's removal was just sent. Wait a minute for it to land before trying again.",
+  },
   RATE_LIMIT_WALLET: {
     code: "RATE_LIMITED",
     message: "Too many requests for this wallet. Try again later.",

@@ -59,6 +59,8 @@ export interface ChainDeps {
   readonly network: StellarNetwork;
   /** Source account for read-only simulations. */
   readonly reader: string;
+  /** The latest ledger, if the caller already read it (saves an RPC call). */
+  readonly latestLedger?: number;
 }
 
 /** Factories already seen running the expected wasm (a contract's code never changes here). */
@@ -173,9 +175,11 @@ async function checkOne(c: ChainCheck, deps: ChainDeps): Promise<Denied | null> 
       if (hold.value === null) return deny("HOLD_NOT_FOUND");
       if (hold.value.token !== cfg.usdcSacId) return deny("HOLD_TOKEN");
       const h = hold.value;
+      if (h.rule_id !== c.ruleId) return deny("CHAIN_STATE_UNAVAILABLE");
       if (h.released || h.captured >= h.authorized) return null;
       // As the policy decides: expired once `valid_until` is below the current ledger.
-      return h.valid_until < (await net.latestLedger()) ? null : deny("HOLD_ACTIVE");
+      const latest = deps.latestLedger ?? (await net.latestLedger());
+      return h.valid_until < latest ? null : deny("HOLD_ACTIVE");
     }
   }
 }

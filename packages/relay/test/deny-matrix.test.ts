@@ -352,6 +352,18 @@ const CASES = {
       net.hold(a, 3, gAddress());
       return capture(cfg, a, merchant);
     }),
+  REMOVAL_IN_FLIGHT: async () => {
+    const { net, deps } = world();
+    net.pollStatus = "NOT_FOUND"; // the first removal is still pending
+    const a = net.wallet();
+    for (const ip of ["10.2.0.1", "10.2.0.2"]) {
+      const call = decodeRelayBody(toBody(net.removal(a)));
+      assert.ok(call.ok);
+      const r = await sponsorCall(call, { ip }, deps);
+      if (!r.ok) return r.reason;
+    }
+    return "ALLOWED";
+  },
   HOLD_ACTIVE: () =>
     pipeline((net) => {
       const a = net.wallet();

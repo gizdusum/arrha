@@ -35,12 +35,19 @@ class FakeChain {
   pace = 5;
   /** The next relay submission is only sent (PENDING) and then fails on chain. */
   pendingThenFail = false;
+  removals = 0;
   /** Hashes that failed on chain. */
   failedTxs = new Set<string>();
   /** The next approval lands on chain but its answer is lost (throws). */
   loseNextAnswer = false;
   /** Release submissions fail. */
   refuseReleases = false;
+  /** Hashes whose fate the network does not know yet. */
+  unconfirmed = new Set<string>();
+  /** The next removal is only sent (PENDING); `removalLands` says if it lands. */
+  pendingRemoval: { lands: boolean } | null = null;
+  /** `get_hold` answers None for these rule ids, like a lagging RPC node. */
+  hideHolds = new Set<number>();
 
   held(): bigint {
     let t = 0n;
@@ -59,12 +66,14 @@ class FakeChain {
         confirmTransaction: (hash) =>
           this.failedTxs.has(hash)
             ? Promise.reject(new ChainError("TX_FAILED", `Transaction ${hash} failed`))
-            : Promise.resolve(),
+            : this.unconfirmed.has(hash)
+              ? Promise.reject(new ChainError("NOT_CONFIRMED", `Transaction ${hash} not found yet`))
+              : Promise.resolve(),
         balance: () => Promise.resolve(this.balance),
         heldTotal: () => Promise.resolve(this.held()),
         getHolds: () => Promise.resolve([...this.holds.values()].map((h) => ({ ...h }))),
         getHold: (_a, id) => {
-          const h = this.holds.get(id);
+          const h = this.hideHolds.has(id) ? undefined : this.holds.get(id);
           return Promise.resolve(h ? { ...h } : null);
         },
         contextRule: (_a, id) => Promise.resolve({ name: this.ruleNames.get(id) ?? "unknown" }),
@@ -140,6 +149,17 @@ class FakeChain {
     }
     if (kind === "remove") {
       const id = Number(rest[0]);
+      const pending = this.pendingRemoval;
+      this.pendingRemoval = null;
+      const hash = `remove-${id}-${String(++this.removals)}`;
+      if (pending) {
+        this.unconfirmed.add(hash);
+        if (!pending.lands) {
+          this.failedTxs.add(hash);
+          this.unconfirmed.delete(hash);
+          return Promise.resolve({ hash, status: "PENDING" });
+        }
+      }
       // As the guard: only a closed hold's rule may go, and the hold record goes with it.
       const h = this.holds.get(id);
       if (!h || (!h.released && h.captured < h.authorized && h.valid_until >= this.ledger)) {
@@ -147,7 +167,7 @@ class FakeChain {
       }
       this.holds.delete(id);
       this.ruleNames.delete(id);
-      return Promise.resolve({ hash: `remove-${id}`, status: "SUCCESS" });
+      return Promise.resolve({ hash, status: pending ? "PENDING" : "SUCCESS" });
     }
     if (kind === "spend") {
       this.balance -= BigInt(rest[0] ?? "0");
@@ -642,8 +662,8 @@ test("an over-capture the policy itself raised is named, with what is left", asy
 });
 
 /** Merchant and guest on two devices: separate local stores, one chain. */
-function twoDevices(chain: FakeChain) {
-  const deps = chain.deps(memoryStore());
+function twoDevices(chain: FakeChain, merchantStore: KeyValueStore = memoryStore()) {
+  const deps = chain.deps(merchantStore);
   const merchantSide = new SmartAccountHoldBackend({
     ...deps,
     reads: {
@@ -786,7 +806,7 @@ test("the payer removes a closed hold's rule with exactly the SDK's call", async
 
   const calls: ExpectedCall[] = [];
   const res = await guest.removeClosedHold(req.id, chain.payer([], calls));
-  assert.equal(res.txHash, "remove-1");
+  assert.equal(res.txHash, "remove-1-1");
   const [call] = calls;
   assert.equal(call?.contractId, PAYER);
   assert.equal(call.functionName, "remove_context_rule");
@@ -830,5 +850,84 @@ test("expired and fully captured holds can be removed", async () => {
   await assert.rejects(b.removeClosedHold(a.id, chain.payer()), { code: "BAD_STATE" });
   chain.ledger += 10_000; // past valid_until
   await b.removeClosedHold(a.id, chain.payer());
+  assert.equal(chain.holds.size, 0);
+});
+
+test("a hold the RPC does not return right after approval is never shown as removed", async () => {
+  const chain = new FakeChain();
+  const merchantStore = memoryStore();
+  const { merchantSide, guest } = twoDevices(chain, merchantStore);
+  const req = await requested(merchantSide);
+  await guest.openSharedRequest(new URLSearchParams(merchantSide.shareQuery(req)));
+  await guest.approveHold(req.id, chain.payer());
+  await merchantSide.listHolds({ merchant: MERCHANT });
+
+  chain.hideHolds.add(1); // a lagging node: get_hold says None, the hold is active
+  for (const h of [
+    (await merchantSide.listHolds({ merchant: MERCHANT }))[0],
+    await merchantSide.getHold(req.id),
+  ]) {
+    assert.equal(h?.id, req.id);
+    assert.equal(h.status, "active");
+    assert.equal(h.verification.state, "failed"); // so the console offers no capture
+  }
+  // Even past the request's time, a hold the account still lists is not taken as removed.
+  const later = new SmartAccountHoldBackend({
+    ...chain.deps(merchantStore),
+    now: () => new Date(NOW.getTime() + 2 * 3600_000),
+  });
+  const stillListed = await later.getHold(req.id);
+  assert.equal(stillListed?.status, "active");
+  assert.equal(stillListed.verification.state, "failed");
+
+  chain.hideHolds.clear();
+  assert.equal((await merchantSide.getHold(req.id))?.verification.state, "verified");
+});
+
+test("a removed hold whose time has not passed stays unverified until it has", async () => {
+  const chain = new FakeChain();
+  const { merchantSide, guest } = twoDevices(chain);
+  const req = await requested(merchantSide);
+  await guest.openSharedRequest(new URLSearchParams(merchantSide.shareQuery(req)));
+  await guest.approveHold(req.id, chain.payer());
+  await merchantSide.listHolds({ merchant: MERCHANT });
+  chain.ledger += 10_000; // the hold's ledgers ran out before the request's time
+  await guest.removeClosedHold(req.id, chain.payer());
+  const h = await merchantSide.getHold(req.id);
+  assert.equal(h?.status, "active");
+  assert.equal(h.verification.state, "failed");
+});
+
+test("a removal of unknown fate is polled, never sent twice", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  await b.release(req.id, merchant);
+
+  const calls: ExpectedCall[] = [];
+  chain.pendingRemoval = { lands: true };
+  await assert.rejects(b.removeClosedHold(req.id, chain.payer([], calls)), { code: "PENDING" });
+  await assert.rejects(b.removeClosedHold(req.id, chain.payer([], calls)), { code: "PENDING" });
+  assert.equal(calls.length, 1, "no second signature while the first may land");
+  chain.unconfirmed.clear(); // it landed
+  const res = await b.removeClosedHold(req.id, chain.payer([], calls));
+  assert.equal(res.txHash, "remove-1-1");
+  assert.equal(calls.length, 1);
+});
+
+test("a removal that failed on chain is sent again", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  await b.release(req.id, merchant);
+
+  const calls: ExpectedCall[] = [];
+  chain.pendingRemoval = { lands: false };
+  await assert.rejects(b.removeClosedHold(req.id, chain.payer([], calls)), { code: "TX_FAILED" });
+  const res = await b.removeClosedHold(req.id, chain.payer([], calls));
+  assert.equal(res.txHash, "remove-1-2");
+  assert.equal(calls.length, 2);
   assert.equal(chain.holds.size, 0);
 });

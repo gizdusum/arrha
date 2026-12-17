@@ -23,7 +23,13 @@ import {
 import { dripUsdc } from "../src/faucet.ts";
 import { MemoryRateLimitStore } from "../src/rate-limit.ts";
 import { MemoryWalletRegistry } from "../src/registry.ts";
-import { FEE_BUDGET_KEY, SponsorLane, sponsorCall, type SponsorDeps } from "../src/sponsor.ts";
+import {
+  FEE_BUDGET_KEY,
+  SponsorLane,
+  TX_TIMEOUT_S,
+  sponsorCall,
+  type SponsorDeps,
+} from "../src/sponsor.ts";
 import {
   FakeNetwork,
   LATEST,
@@ -138,6 +144,30 @@ describe("sponsorCall", () => {
         },
         "HOLD_TOKEN",
       ],
+      [
+        "a hold whose valid_until is the latest ledger",
+        (a) => {
+          net.closedHold(a, 5, "lastLedger");
+          return removeRule(a, 5);
+        },
+        "HOLD_ACTIVE",
+      ],
+      [
+        "a partly captured, unexpired, unreleased hold",
+        (a) => {
+          net.closedHold(a, 5, "partial");
+          return removeRule(a, 5);
+        },
+        "HOLD_ACTIVE",
+      ],
+      [
+        "a closed hold that exists only on another account",
+        (a) => {
+          net.closedHold(net.wallet(), 5);
+          return removeRule(a, 5);
+        },
+        "HOLD_NOT_FOUND",
+      ],
       ["a rule with no hold", (a) => removeRule(a, 6), "HOLD_NOT_FOUND"],
       ["the guard's rule 0", (a) => removeRule(a, 0), "RULE_PROTECTED"],
     ];
@@ -149,6 +179,44 @@ describe("sponsorCall", () => {
         assert.equal(net.sent.length, 0);
       });
     }
+
+    it("a wallet the factory did not make is refused before any hold is read", async () => {
+      const account = contract();
+      net.closedHold(account, 5);
+      const r = await sponsorCall(dec(removeRule(account, 5)), meta, deps);
+      assert.equal(r.ok ? "ALLOWED" : r.reason, "NOT_ARRHA_WALLET");
+      assert.ok(!net.reads.includes("get_hold"), net.reads.join(","));
+    });
+
+    it("a second removal of the same rule is refused while the first may still land", async () => {
+      let t = 1_000;
+      const d = { ...deps, now: () => t };
+      const account = net.wallet();
+      net.closedHold(account, 5);
+      net.pollStatus = "NOT_FOUND"; // sent, not confirmed yet
+      const first = await sponsorCall(dec(removeRule(account, 5)), meta, d);
+      assert.ok(first.ok && first.status === "PENDING");
+      const again = await sponsorCall(dec(removeRule(account, 5)), { ip: "198.51.100.9" }, d);
+      assert.equal(again.ok ? "ALLOWED" : again.reason, "REMOVAL_IN_FLIGHT");
+      assert.equal(net.sent.length, 1, "nothing more was sent or paid for");
+      // Another rule of the same wallet is not held up.
+      net.closedHold(account, 6);
+      assert.ok((await sponsorCall(dec(removeRule(account, 6)), meta, d)).ok);
+      // Past the transaction's time bound the first one has landed or never will.
+      t += TX_TIMEOUT_S * 1000;
+      net.settleInFlight(false);
+      assert.ok((await sponsorCall(dec(removeRule(account, 5)), meta, d)).ok);
+    });
+
+    it("a removal that failed on chain can be sent again at once", async () => {
+      const account = net.wallet();
+      net.closedHold(account, 5);
+      net.pollStatus = "FAILED";
+      const failed = await sponsorCall(dec(removeRule(account, 5)), meta, deps);
+      assert.equal(failed.ok ? "ALLOWED" : failed.reason, "TX_FAILED");
+      net.pollStatus = "SUCCESS";
+      assert.ok((await sponsorCall(dec(removeRule(account, 5)), meta, deps)).ok);
+    });
 
     it("a hold becomes removable once it has expired", async () => {
       const account = net.wallet();
@@ -383,8 +451,9 @@ describe("sponsorCall", () => {
       reasons.add(r.ok ? "ok" : r.reason);
     }
     assert.deepEqual([...reasons].sort(), ["RATE_LIMIT_GLOBAL", "ok"]);
-    // global + fee budget + (ip, wallet) per accepted call; refused calls add nothing.
-    assert.ok(limits.size <= 2 + 2 * cfg.relayLimits.globalPerHour, `size ${String(limits.size)}`);
+    // global + fee budget + (ip, wallet, the removal's in-flight claim) per accepted call;
+    // refused calls add nothing.
+    assert.ok(limits.size <= 2 + 3 * cfg.relayLimits.globalPerHour, `size ${String(limits.size)}`);
   });
 
   it("a refused lookup gives back every quota and counts only as a failure", async () => {

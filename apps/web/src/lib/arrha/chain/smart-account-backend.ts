@@ -46,7 +46,14 @@ import { type HoldTarget, type MerchantEvent, MerchantOps } from "./merchant-ops
 import { scanMerchantHolds } from "./merchant-scan.ts";
 import { PayerOps } from "./payer-ops.ts";
 import type { ChainHold } from "./reader.ts";
-import { chainRecord, parseChainId, removedHoldRecord, requestRecord } from "./records.ts";
+import {
+  chainRecord,
+  holdIsOver,
+  parseChainId,
+  removedHoldRecord,
+  requestRecord,
+  unseenHoldRecord,
+} from "./records.ts";
 import {
   type SharedRequest,
   cleanText,
@@ -249,7 +256,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
         : parseChainId(holdId);
     if (!where) return null;
     const hold = await this.d.reads.getHold(where.account, where.ruleId);
-    if (!hold) return stored?.status === "approved" ? removedHoldRecord(stored) : null;
+    if (!hold) return stored?.status === "approved" ? this.missingHold(stored) : null;
     const s = stored ?? this.local.requestFor(where.account, where.ruleId);
     const { latest } = await this.session.clock();
     const verification = await this.merchant.verification(
@@ -311,7 +318,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
           stored.request.merchant === merchant;
         if (mine && !seen.has(stored.request.id)) {
           seen.add(stored.request.id);
-          out.push(removedHoldRecord(stored));
+          out.push(await this.missingHold(stored));
         }
         continue;
       }
@@ -332,6 +339,26 @@ export class SmartAccountHoldBackend implements HoldBackend {
       out.push(requestRecord(s));
     }
     return out;
+  }
+
+  /**
+   * The record of an approved request whose hold `get_hold` did not return. It counts as
+   * removed only with evidence: the hold is over by this browser's log or the request's
+   * time, and the account's hold list, read now, does not have the rule either. Anything
+   * else may be a lagging RPC, so the hold stays shown as held but unverified.
+   */
+  private async missingHold(stored: StoredRequest): Promise<HoldRecord> {
+    const { payer, ruleId } = stored;
+    if (payer === null || ruleId === null || !holdIsOver(stored, this.now())) {
+      return unseenHoldRecord(stored);
+    }
+    let listed: boolean;
+    try {
+      listed = (await this.d.reads.getHolds(payer)).some((h) => h.rule_id === ruleId);
+    } catch {
+      return unseenHoldRecord(stored);
+    }
+    return listed ? unseenHoldRecord(stored) : removedHoldRecord(stored);
   }
 
   // ----------------------------------------------------------- reconciling

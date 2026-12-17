@@ -46,23 +46,51 @@ export function requestRecord(s: StoredRequest): HoldRecord {
   };
 }
 
-/**
- * An approved request whose hold is gone from the chain: the payer removed its rule once it
- * was closed, and the policy deleted the hold with it. What is left is this browser's own log,
- * so a capture made from another device is not counted.
- */
-export function removedHoldRecord(s: StoredRequest): HoldRecord {
-  const base = requestRecord(s);
-  const has = (k: HoldEvent["kind"]) => s.events.some((e) => e.kind === k);
+/** What this browser's own log says was captured, and whether the hold is over by it. */
+function loggedOutcome(s: StoredRequest): {
+  captured: bigint;
+  closed: "released" | "captured" | null;
+} {
   const captured = s.events
     .filter((e) => e.kind === "captured")
     .reduce((sum, e) => sum + BigInt(e.amount ?? "0"), 0n);
-  const status: HoldStatus = has("released")
-    ? "released"
-    : captured >= base.authorized
-      ? "captured"
-      : "expired";
-  return { ...base, captured, status };
+  if (s.events.some((e) => e.kind === "released")) return { captured, closed: "released" };
+  return { captured, closed: captured >= BigInt(s.request.amount) ? "captured" : null };
+}
+
+/**
+ * Whether an approved request's hold must be over: this browser logged its release or full
+ * capture, or the request's time has passed (the hold's ledger window ends before it).
+ */
+export function holdIsOver(s: StoredRequest, now: Date): boolean {
+  return loggedOutcome(s).closed !== null || new Date(s.request.expiresAt) <= now;
+}
+
+/**
+ * An approved request whose hold is gone from the chain: the payer removed its rule once it
+ * was closed, and the policy deleted the hold with it. Only for a hold that `holdIsOver`.
+ * What is left is this browser's own log, so a capture made from another device is not
+ * counted.
+ */
+export function removedHoldRecord(s: StoredRequest): HoldRecord {
+  const { captured, closed } = loggedOutcome(s);
+  const status: HoldStatus = closed ?? "expired";
+  return { ...requestRecord(s), captured, status };
+}
+
+/**
+ * An approved request whose hold the chain did not return, without proof that it was
+ * removed (a lagging RPC can miss a new hold). Shown as still held but unverified, so no
+ * capture is offered until a refresh finds it.
+ */
+export function unseenHoldRecord(s: StoredRequest): HoldRecord {
+  return {
+    ...requestRecord(s),
+    verification: {
+      state: "failed",
+      reason: "The network did not return this hold just now. Refresh in a moment.",
+    },
+  };
 }
 
 /**

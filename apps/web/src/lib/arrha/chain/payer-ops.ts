@@ -26,6 +26,8 @@ export class PayerOps {
   private readonly d: BackendDeps;
   private readonly session: ChainSession;
   private readonly now: () => Date;
+  /** Removals sent from this tab whose fate is not known yet: `account:ruleId` to hash. */
+  private readonly sentRemovals = new Map<string, string>();
 
   constructor(d: BackendDeps, session: ChainSession, now: () => Date) {
     this.d = d;
@@ -123,9 +125,26 @@ export class PayerOps {
   /**
    * Removes the rule of a closed hold. The chain is read first: the hold must be the payer's
    * and no longer active, and it must be gone from the chain once the removal is confirmed.
+   * A removal sent earlier from this tab is polled first and never sent twice while it may
+   * still land (the relay also refuses a second one for a minute).
    */
   async removeClosedRule(payer: PayerSigner, ruleId: number): Promise<TxResult> {
+    const key = `${payer.address}:${String(ruleId)}`;
+    const earlier = this.sentRemovals.get(key);
+    let landed: string | null = null;
+    if (earlier) {
+      try {
+        await this.session.confirm(earlier);
+        landed = earlier;
+      } catch (e) {
+        // Still unknown: wait for it rather than pay for a second one.
+        if (e instanceof HoldError && e.code === "PENDING") throw e;
+        // It failed on chain: nothing landed, so it may be sent again below.
+      }
+      this.sentRemovals.delete(key);
+    }
     const hold = await this.d.reads.getHold(payer.address, ruleId);
+    if (!hold && landed) return { txHash: landed };
     if (!hold) throw new HoldError("NOT_FOUND", "This hold is not on the chain any more");
     const { latest } = await this.session.clock(true);
     const status = chainHoldStatus(hold, latest);
@@ -134,7 +153,9 @@ export class PayerOps {
     }
     const call = buildRemoveRule({ account: payer.address, ruleId });
     const res = await this.d.sender.send(() => payer.signRemoveRule(ruleId, call), "payer");
+    this.sentRemovals.set(key, res.hash);
     await this.session.confirm(res.hash, res.status);
+    this.sentRemovals.delete(key);
     if (await this.d.reads.getHold(payer.address, ruleId)) {
       throw new HoldError(
         "PENDING",
