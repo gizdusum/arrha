@@ -259,6 +259,20 @@ const positive = (n: bigint | null): boolean => n !== null && n > 0n;
 
 // ------------------------------------------------------------------ actions
 
+/** Uncompressed P-256 public key: `0x04 || x || y`. */
+export const PASSKEY_PUBLIC_KEY_BYTES = 65;
+/** WebAuthn caps credential ids at 1023 bytes. */
+export const MAX_CREDENTIAL_ID_BYTES = 1023;
+
+/** The kit's WebAuthn key data: a 65-byte uncompressed P-256 key, then the credential id. */
+function isPasskeyKeyData(b: Uint8Array | null): boolean {
+  return (
+    b?.[0] === 0x04 &&
+    b.length > PASSKEY_PUBLIC_KEY_BYTES &&
+    b.length <= PASSKEY_PUBLIC_KEY_BYTES + MAX_CREDENTIAL_ID_BYTES
+  );
+}
+
 function checkCreateWallet(
   call: xdr.InvokeContractArgs,
   entries: readonly EntryInfo[],
@@ -277,7 +291,7 @@ function checkCreateWallet(
     passkey?.[0] !== "External" ||
     more.length > 0 ||
     asAddress(verifier) !== cfg.webauthnVerifier ||
-    asBytes(keyData) === null
+    !isPasskeyKeyData(asBytes(keyData))
   ) {
     return deny("WALLET_SIGNER");
   }

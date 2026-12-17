@@ -209,7 +209,19 @@ export interface AlreadyDeployed {
   readonly registered: boolean;
 }
 
-export type SponsorResult = Sponsored | AlreadyDeployed | Denied;
+/**
+ * A wallet deployment the relay already submitted and that may still land: nothing new is
+ * submitted. `hash` is the earlier transaction (null while it is being submitted).
+ */
+export interface DeployInFlight {
+  readonly ok: true;
+  readonly action: "createWallet";
+  readonly account: string;
+  readonly status: "IN_FLIGHT";
+  readonly hash: string | null;
+}
+
+export type SponsorResult = Sponsored | AlreadyDeployed | DeployInFlight | Denied;
 
 /** Per-request facts from the transport layer. */
 export interface RequestMeta {
@@ -396,30 +408,55 @@ export async function sponsorCall(
   const bad = await runChainChecks(allowed.checks, chain);
   if (bad) return refuse(bad);
 
-  if (allowed.action === "createWallet") {
+  const deploying = allowed.action === "createWallet";
+  const { registry } = deps;
+  if (deploying) {
+    // Answered from records, with no transaction: give back the shared slots but keep the
+    // client's own IP hit, so repeated lookups stay bounded by the per-IP limit.
+    const ipKey = `relay:ip:${meta.ip}`;
+    const answered = (): Promise<void> =>
+      undoAll(
+        deps.limits,
+        counted.receipts.filter((r) => r.key !== ipKey),
+      );
+    const account = allowed.account;
     // A repeated deploy fails on chain; the wallet is already there with these signers.
-    const exists = await isArrhaAccount(allowed.account, chain);
+    const exists = await isArrhaAccount(account, chain);
     if (!exists.ok) return refuse(exists);
     if (exists.value) {
-      await undoAll(deps.limits, counted.receipts);
-      return {
-        ok: true,
-        action: "createWallet",
-        account: allowed.account,
-        status: "EXISTS",
-        registered: await deps.registry.has(allowed.account),
-      };
+      await answered();
+      // Our own deployment whose confirmation we missed: record it now.
+      const registered =
+        (await registry.has(account)) ||
+        ((await registry.sentByRelay(account)) && (await registry.add(account)));
+      return { ok: true, action: "createWallet", account, status: "EXISTS", registered };
+    }
+    const claim = await registry.claim(account, now, now + TX_TIMEOUT_S * 1000);
+    if (claim.kind === "full") return refuse(deny("INTERNAL"));
+    if (claim.kind === "inFlight") {
+      await answered();
+      return { ok: true, action: "createWallet", account, status: "IN_FLIGHT", hash: claim.hash };
     }
   }
 
   const lane = deps.queue ?? sponsorQueue;
   const submitted = await lane.run(() => prepareAndSend(allowed, deps, lane, now));
-  if (!submitted.ok) return refuse(submitted);
+  if (!submitted.ok) {
+    if (deploying) await registry.release(allowed.account);
+    return refuse(submitted);
+  }
+  if (deploying) {
+    const sentAt = deps.now?.() ?? Date.now();
+    await registry.submitted(allowed.account, submitted.sent.hash, sentAt + TX_TIMEOUT_S * 1000);
+  }
 
   const polled = await net
     .poll(submitted.sent.hash)
     .catch(() => ({ status: "NOT_FOUND" as const }));
-  if (polled.status === "FAILED") return deny("TX_FAILED", submitted.sent.hash);
+  if (polled.status === "FAILED") {
+    if (deploying) await registry.release(allowed.account);
+    return deny("TX_FAILED", submitted.sent.hash);
+  }
   const confirmed = polled.status === "SUCCESS";
   const base = {
     ok: true,
@@ -430,5 +467,5 @@ export async function sponsorCall(
     feeStroops: submitted.fee,
   } as const;
   if (allowed.action !== "createWallet") return base;
-  return { ...base, registered: confirmed && (await deps.registry.add(allowed.account)) };
+  return { ...base, registered: confirmed && (await registry.add(allowed.account)) };
 }

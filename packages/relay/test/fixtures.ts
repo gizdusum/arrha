@@ -83,8 +83,11 @@ export const vec = (v: xdr.ScVal[]): xdr.ScVal => xdr.ScVal.scvVec(v);
 export const map = (entries: [xdr.ScVal, xdr.ScVal][]): xdr.ScVal =>
   xdr.ScVal.scvMap(entries.map(([key, val]) => new xdr.ScMapEntry({ key, val })));
 export const delegated = (a: string): xdr.ScVal => vec([sym("Delegated"), addr(a)]);
-export const external = (verifier: string): xdr.ScVal =>
-  vec([sym("External"), addr(verifier), xdr.ScVal.scvBytes(randomBytes(65))]);
+/** Kit WebAuthn key data: `0x04 || x || y` (65 bytes) then the credential id. */
+export const passkeyKeyData = (credentialIdBytes = 16): Buffer =>
+  Buffer.concat([Buffer.from([4]), randomBytes(64), randomBytes(credentialIdBytes)]);
+export const external = (verifier: string, keyData: Buffer = passkeyKeyData()): xdr.ScVal =>
+  vec([sym("External"), addr(verifier), xdr.ScVal.scvBytes(keyData)]);
 export const guardParams = (token: string): xdr.ScVal =>
   vec([sym("Guard"), map([[sym("token"), addr(token)]])]);
 export const holdParams = (amount: bigint, merchant: string, token: string): xdr.ScVal =>
@@ -343,6 +346,8 @@ export class FakeNetwork implements StellarNetwork {
   latest = LATEST;
   latestFails = false;
   wasm = new Map<string, string>();
+  /** What the factory's `config()` returns. */
+  factoryPins: { wasm: string; policy: string; token: string };
   /** Wallets the factory vouches for (`is_arrha_account`). */
   arrha = new Set<string>();
   holds = new Map<string, FakeHold>();
@@ -373,6 +378,7 @@ export class FakeNetwork implements StellarNetwork {
   constructor(cfg: RelayConfig) {
     this.cfg = cfg;
     this.wasm.set(cfg.factoryId, cfg.factoryWasmHash);
+    this.factoryPins = { wasm: cfg.accountWasmHash, policy: cfg.policyId, token: cfg.usdcSacId };
   }
 
   /** Register an Arrha wallet: kit wasm, deployed by the factory. */
@@ -438,6 +444,16 @@ export class FakeNetwork implements StellarNetwork {
     return Promise.resolve({ hash, status: "PENDING" });
   }
 
+  /**
+   * Settle every transaction still in flight after its time bound: `landed` ones consume
+   * their sequence numbers, dropped ones leave the mempool (the next one reuses the number).
+   */
+  settleInFlight(landed: boolean): void {
+    for (const seq of this.inFlight.values()) if (landed && seq > this.seq) this.seq = seq;
+    if (!landed) this.accepted = this.seq;
+    this.inFlight.clear();
+  }
+
   /** Inclusion (success or failure) consumes the sequence number. */
   async poll(hash: string): Promise<PollResult> {
     if (this.pollGate) await this.pollGate;
@@ -453,6 +469,15 @@ export class FakeNetwork implements StellarNetwork {
   read(_source: string, target: string, fn: string, args: xdr.ScVal[]): Promise<xdr.ScVal> {
     if (this.readFails) return Promise.reject(new Error("rpc down"));
     if (this.readOverride !== null) return Promise.resolve(this.readOverride);
+    if (fn === "config" && target === this.cfg.factoryId) {
+      return Promise.resolve(
+        map([
+          [sym("account_wasm_hash"), xdr.ScVal.scvBytes(Buffer.from(this.factoryPins.wasm, "hex"))],
+          [sym("policy"), addr(this.factoryPins.policy)],
+          [sym("token"), addr(this.factoryPins.token)],
+        ]),
+      );
+    }
     const [accountArg, ruleArg] = args;
     if (accountArg === undefined) return Promise.reject(new Error("no account"));
     const account = Address.fromScVal(accountArg).toString();

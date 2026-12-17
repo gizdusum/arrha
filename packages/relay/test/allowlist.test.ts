@@ -31,6 +31,7 @@ import {
   invoke,
   invokeArgs,
   kitCreateWallet,
+  passkeyKeyData,
   map,
   release,
   removeRule,
@@ -193,6 +194,17 @@ describe("wallet creation: more deny variants", () => {
       { func: xdr.HostFunction.hostFunctionTypeInvokeContract(bad), auth: [] },
       "WALLET_SIGNER",
     );
+  });
+  it("passkey key data: 65-byte uncompressed key, then a 1–1023 byte credential id", () => {
+    const k = (b: Buffer): Call =>
+      createWallet(cfg, { signers: [external(cfg.webauthnVerifier, b)] });
+    allowed(k(passkeyKeyData(1)), "createWallet");
+    allowed(k(passkeyKeyData(1023)), "createWallet");
+    denied(k(passkeyKeyData(0)), "WALLET_SIGNER");
+    denied(k(passkeyKeyData(1024)), "WALLET_SIGNER");
+    const compressed = passkeyKeyData(16);
+    compressed[0] = 0x02;
+    denied(k(compressed), "WALLET_SIGNER");
   });
   it("a salt that is not 32 bytes", () => {
     denied(createWallet(cfg, { salt: xdr.ScVal.scvBytes(Buffer.alloc(31)) }), "WALLET_SALT");

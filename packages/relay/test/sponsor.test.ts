@@ -20,6 +20,7 @@ import {
   DEFAULT_FEE_CEILING_STROOPS,
   feeCeilings,
 } from "../src/config.ts";
+import { dripUsdc } from "../src/faucet.ts";
 import { MemoryRateLimitStore } from "../src/rate-limit.ts";
 import { MemoryWalletRegistry } from "../src/registry.ts";
 import { FEE_BUDGET_KEY, SponsorLane, sponsorCall, type SponsorDeps } from "../src/sponsor.ts";
@@ -392,7 +393,7 @@ describe("sponsorCall", () => {
   it("charges the sponsor's daily fee budget with each submitted fee", async () => {
     const limits = new MemoryRateLimitStore();
     const r = await sponsorCall(dec(removeRule(net.wallet())), meta, { ...deps, limits });
-    assert.ok(r.ok && r.status !== "EXISTS");
+    assert.ok(r.ok && "feeStroops" in r);
     assert.equal(await limits.count(FEE_BUDGET_KEY, 1), Number(r.feeStroops));
   });
 
@@ -441,7 +442,7 @@ describe("sponsorCall", () => {
   it("records wallets it deploys only once the deployment is confirmed", async () => {
     const registry = new MemoryWalletRegistry();
     const r = await sponsorCall(dec(createWallet(cfg)), meta, { ...deps, registry });
-    assert.ok(r.ok && r.registered === true);
+    assert.ok(r.ok && r.status === "SUCCESS" && r.registered === true);
     assert.ok(await registry.has(r.account));
 
     net.pollStatus = "NOT_FOUND"; // poll timed out: the deployment may or may not land
@@ -451,9 +452,20 @@ describe("sponsorCall", () => {
   });
 
   it("reports a wallet the registry could not record instead of dropping it silently", async () => {
+    class NoRoom extends MemoryWalletRegistry {
+      override add(): Promise<boolean> {
+        return Promise.resolve(false);
+      }
+    }
+    const r = await sponsorCall(dec(createWallet(cfg)), meta, { ...deps, registry: new NoRoom() });
+    assert.ok(r.ok && r.status === "SUCCESS" && r.registered === false);
+  });
+
+  it("refuses to deploy when it has no room to remember the deployment", async () => {
     const registry = new MemoryWalletRegistry(0);
     const r = await sponsorCall(dec(createWallet(cfg)), meta, { ...deps, registry });
-    assert.ok(r.ok && r.status === "SUCCESS" && r.registered === false);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "INTERNAL");
+    assert.equal(net.sent.length, 0);
   });
 
   it("the signed envelope round-trips through XDR", async () => {
@@ -483,5 +495,108 @@ describe("SponsorLane", () => {
     await assert.rejects(failing);
     await fast;
     assert.deepEqual(order, [1, 3]);
+  });
+});
+
+describe("wallet deployments the relay already knows about", () => {
+  it("a flood of EXISTS answers is stopped by the per-IP limit", async () => {
+    const call = dec(createWallet(cfg));
+    const first = await sponsorCall(call, meta, deps);
+    assert.ok(first.ok);
+    net.arrha.add(first.account);
+    const reasons = new Set<string>();
+    for (let i = 0; i < cfg.relayLimits.perIpPerHour + 5; i++) {
+      const r = await sponsorCall(call, meta, deps);
+      reasons.add(r.ok ? r.status : r.reason);
+    }
+    assert.deepEqual([...reasons].sort(), ["EXISTS", "RATE_LIMIT_IP"]);
+    assert.equal(net.sent.length, 1, "no transaction for the repeats");
+    assert.equal(await deps.limits.count("relay:global", 1), 1, "shared slots given back");
+    assert.equal(await deps.limits.count("relay:creations", 1), 1);
+  });
+
+  it("PENDING → EXISTS → the faucet serves the wallet", async () => {
+    net.pollStatus = "NOT_FOUND";
+    const call = dec(createWallet(cfg));
+    const pending = await sponsorCall(call, meta, deps);
+    assert.ok(pending.ok && pending.status === "PENDING" && pending.registered === false);
+    // It lands after the poll window; the user retries once the time bound has passed.
+    net.pollStatus = "SUCCESS";
+    net.settleInFlight(true);
+    net.arrha.add(pending.account);
+    net.wasm.set(pending.account, cfg.accountWasmHash);
+    const later = { ...deps, now: () => 1 + 61_000 };
+    const exists = await sponsorCall(call, meta, later);
+    assert.ok(exists.ok && exists.status === "EXISTS" && exists.registered);
+    assert.ok(await deps.registry.has(pending.account));
+    net.usdcBalance = "1000";
+    const drip = await dripUsdc(pending.account, meta, later);
+    assert.ok(drip.ok, drip.ok ? "" : drip.reason);
+  });
+
+  it("the faucet also serves a PENDING deployment once the chain shows it, without a retry", async () => {
+    net.pollStatus = "NOT_FOUND";
+    const pending = await sponsorCall(dec(createWallet(cfg)), meta, deps);
+    assert.ok(pending.ok && pending.status === "PENDING");
+    net.pollStatus = "SUCCESS";
+    net.wallet(pending.account);
+    net.usdcBalance = "1000";
+    const drip = await dripUsdc(pending.account, meta, deps);
+    assert.ok(drip.ok, drip.ok ? "" : drip.reason);
+    assert.ok(await deps.registry.has(pending.account));
+  });
+
+  it("a deployment the relay never sent stays unserved by the faucet", async () => {
+    const outsider = net.wallet();
+    const r = await dripUsdc(outsider, meta, deps);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "FAUCET_WALLET_NOT_SPONSORED");
+  });
+
+  it("a second identical deployment in flight is answered IN_FLIGHT, not sent", async () => {
+    let open = (): void => undefined;
+    net.pollGate = new Promise((r) => (open = r));
+    const call = dec(createWallet(cfg));
+    const first = sponsorCall(call, meta, deps);
+    await new Promise((r) => setTimeout(r, 10));
+    const second = await sponsorCall(call, { ip: "198.51.100.9" }, deps);
+    assert.ok(second.ok && second.status === "IN_FLIGHT");
+    assert.equal(net.sent.length, 1);
+    const [tx] = net.sent;
+    assert.equal(second.hash, Buffer.from(tx?.hash() ?? []).toString("hex"));
+    open();
+    const r = await first;
+    assert.ok(r.ok && r.status === "SUCCESS");
+  });
+
+  it("after a timed-out deployment's time bound passes, a retry of a missing wallet is sent again", async () => {
+    net.pollStatus = "NOT_FOUND";
+    const call = dec(createWallet(cfg));
+    assert.ok((await sponsorCall(call, meta, deps)).ok);
+    const soon = await sponsorCall(call, meta, deps);
+    assert.ok(soon.ok && soon.status === "IN_FLIGHT");
+    net.pollStatus = "SUCCESS";
+    net.settleInFlight(false); // it never landed
+    const later = await sponsorCall(call, meta, { ...deps, now: () => 1 + 61_000 });
+    assert.ok(later.ok && later.status === "SUCCESS", JSON.stringify(later));
+    assert.equal(net.sent.length, 2);
+  });
+
+  it("a rejected deployment is forgotten, so a retry is sent", async () => {
+    net.sendStatus = "ERROR";
+    const call = dec(createWallet(cfg));
+    assert.ok(!(await sponsorCall(call, meta, deps)).ok);
+    net.sendStatus = "PENDING";
+    const r = await sponsorCall(call, meta, deps);
+    assert.ok(r.ok && r.status === "SUCCESS");
+  });
+
+  it("a factory whose config() pins another policy is not trusted", async () => {
+    const c = testConfig({ ...cfg, factoryId: contract() });
+    const n = new FakeNetwork(c);
+    n.factoryPins = { ...n.factoryPins, policy: contract() };
+    const d = { ...deps, config: c, network: n, queue: new SponsorLane() };
+    const r = await sponsorCall(dec(createWallet(c)), meta, d);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "FACTORY_UNTRUSTED");
+    assert.equal(n.sent.length, 0);
   });
 });

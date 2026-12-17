@@ -356,13 +356,18 @@ export async function dripUsdc(
     return d;
   };
 
-  if (!(await deps.registry.has(address))) return refuse(deny("FAUCET_WALLET_NOT_SPONSORED"));
+  // A deployment the relay sent but never saw confirmed still counts once the chain shows it.
+  const recorded = await deps.registry.has(address);
+  if (!recorded && !(await deps.registry.sentByRelay(address)))
+    return refuse(deny("FAUCET_WALLET_NOT_SPONSORED"));
   const notWallet = await runChainChecks([{ kind: "arrhaWallet", account: address }], {
     config: deps.config,
     network: deps.network,
     reader: deps.sponsor.publicKey(),
   });
   if (notWallet) return refuse(notWallet);
+  if (!recorded && !(await deps.registry.add(address)))
+    return refuse(deny("FAUCET_WALLET_NOT_SPONSORED"));
 
   const counted = await hitAll(deps.limits, faucetRules(deps.config, address, meta.ip), now);
   if (!counted.ok) return deny(counted.rule.reason);

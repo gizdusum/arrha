@@ -217,6 +217,10 @@ export function createRelayHandler(deps: SponsorDeps, opts: HandlerOptions = {})
       const { action, account, status, registered } = r;
       return json(200, { success: true, data: { status, action, account, registered } });
     }
+    if (r.status === "IN_FLIGHT") {
+      const { action, account, status, hash } = r;
+      return json(200, { success: true, data: { status, action, account, hash } });
+    }
     if (r.status === "SUCCESS" && r.registered === false) {
       (opts.log ?? defaultLog)({ event: "WALLET_NOT_RECORDED", account: r.account });
     }

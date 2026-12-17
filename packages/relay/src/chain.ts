@@ -64,12 +64,48 @@ export interface ChainDeps {
 /** Factories already seen running the expected wasm (a contract's code never changes here). */
 const genuineFactories = new Set<string>();
 
-async function factoryIsGenuine(cfg: RelayConfig, net: StellarNetwork): Promise<boolean> {
-  const key = `${cfg.rpcUrl} ${cfg.factoryId} ${cfg.factoryWasmHash}`;
-  if (genuineFactories.has(key)) return true;
-  const genuine = (await net.contractWasmHash(cfg.factoryId)) === cfg.factoryWasmHash;
-  if (genuine) genuineFactories.add(key);
-  return genuine;
+/** `ArrhaFactory.config` → `{account_wasm_hash, policy, token}`. */
+export const FactoryConfigSchema = z.object({
+  account_wasm_hash: z.instanceof(Uint8Array).refine((b) => b.length === 32),
+  policy: strkey,
+  token: strkey,
+});
+
+/**
+ * The factory runs the `arrha-factory` wasm and pins the relay's kit wasm, policy and token:
+ * otherwise its wallets would not carry the guard this relay checks holds against.
+ */
+async function factoryCheck(
+  cfg: RelayConfig,
+  net: StellarNetwork,
+  reader: string,
+): Promise<Denied | null> {
+  const key = [
+    cfg.rpcUrl,
+    cfg.factoryId,
+    cfg.factoryWasmHash,
+    cfg.accountWasmHash,
+    cfg.policyId,
+    cfg.usdcSacId,
+  ].join(" ");
+  if (genuineFactories.has(key)) return null;
+  if ((await net.contractWasmHash(cfg.factoryId)) !== cfg.factoryWasmHash)
+    return deny("FACTORY_UNTRUSTED");
+  const pinned = decodeReturn(
+    FactoryConfigSchema,
+    await net.read(reader, cfg.factoryId, "config", []),
+  );
+  if (!pinned.ok) return deny("CHAIN_STATE_UNAVAILABLE");
+  const { account_wasm_hash, policy, token } = pinned.value;
+  if (
+    Buffer.from(account_wasm_hash).toString("hex") !== cfg.accountWasmHash ||
+    policy !== cfg.policyId ||
+    token !== cfg.usdcSacId
+  ) {
+    return deny("FACTORY_UNTRUSTED");
+  }
+  genuineFactories.add(key);
+  return null;
 }
 
 /**
@@ -89,7 +125,8 @@ export async function isArrhaAccount(
 ): Promise<{ readonly ok: true; readonly value: boolean } | Denied> {
   const { config: cfg, network: net, reader } = deps;
   try {
-    if (!(await factoryIsGenuine(cfg, net))) return deny("FACTORY_UNTRUSTED");
+    const untrusted = await factoryCheck(cfg, net, reader);
+    if (untrusted) return untrusted;
     const vouched = decodeReturn(
       IsArrhaAccountSchema,
       await net.read(reader, cfg.factoryId, "is_arrha_account", [
@@ -106,7 +143,7 @@ async function checkOne(c: ChainCheck, deps: ChainDeps): Promise<Denied | null> 
   const { config: cfg, network: net, reader } = deps;
   switch (c.kind) {
     case "factory":
-      return (await factoryIsGenuine(cfg, net)) ? null : deny("FACTORY_UNTRUSTED");
+      return factoryCheck(cfg, net, reader);
     case "arrhaWallet": {
       if ((await net.contractWasmHash(c.account)) !== cfg.accountWasmHash)
         return deny("NOT_ARRHA_WALLET");
