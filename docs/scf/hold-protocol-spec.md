@@ -6,11 +6,11 @@ The keywords MUST and MUST NOT are used in the RFC 2119 sense.
 
 ## 1. Roles
 
-| Role | Who | What it does |
-|---|---|---|
-| **Payer** | Owner of a guarded smart account (OpenZeppelin `stellar-accounts` 0.8.0, Smart Account Kit 0.11.1 wasm) | Approves a hold by signing `add_context_rule` on rule 0. Spends only free funds. |
-| **Merchant** | A `G` or `C` address named in the hold | The only party that can capture or release that hold. Signs as a `Delegated` signer of the hold rule. |
-| **Relay** (optional) | A fee sponsor | Pays network fees. It holds no funds and has no authority over a hold. See section 7. |
+| Role                 | Who                                                                                                     | What it does                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Payer**            | Owner of a guarded smart account (OpenZeppelin `stellar-accounts` 0.8.0, Smart Account Kit 0.11.1 wasm) | Approves a hold by signing `add_context_rule` on rule 0. Spends only free funds.                      |
+| **Merchant**         | A `G` or `C` address named in the hold                                                                  | The only party that can capture or release that hold. Signs as a `Delegated` signer of the hold rule. |
+| **Relay** (optional) | A fee sponsor                                                                                           | Pays network fees. It holds no funds and has no authority over a hold. See section 7.                 |
 
 The policy contract (`ArrhaPolicy`) is one deployment shared by all wallets. The factory (`ArrhaFactory`) deploys wallets with the guard already installed.
 
@@ -25,12 +25,12 @@ The policy contract (`ArrhaPolicy`) is one deployment shared by all wallets. The
 
 `HoldStatus` is derived at read time from the stored record; it is not a stored field.
 
-| Status | Condition (checked in this order) |
-|---|---|
-| `Released` | `released == true` |
-| `Captured` | `captured >= authorized` |
-| `Expired` | `valid_until < current ledger` |
-| `Active` | none of the above |
+| Status     | Condition (checked in this order) |
+| ---------- | --------------------------------- |
+| `Released` | `released == true`                |
+| `Captured` | `captured >= authorized`          |
+| `Expired`  | `valid_until < current ledger`    |
+| `Active`   | none of the above                 |
 
 ```
 authorize ──> Active ──capture(partial)──> Active
@@ -120,12 +120,12 @@ fn config(e) -> Config
 
 The SDK (`packages/sdk/src/builders.ts`) builds these unsigned calls:
 
-| Action | Call | Authorized by |
-|---|---|---|
-| Authorize | `account.add_context_rule(CallContract(token), name, Some(valid_until), [Delegated(merchant)], { policy: Hold{amount, merchant, token} })` | Payer, rule 0 |
-| Capture | `token.transfer(account, merchant, amount)` | Merchant, hold rule id |
-| Release | `policy.release(account, rule_id)` | Merchant |
-| Payer spend | `account.execute(token, "transfer", [account, to, amount])` | Payer, rule 0 |
+| Action      | Call                                                                                                                                       | Authorized by          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- |
+| Authorize   | `account.add_context_rule(CallContract(token), name, Some(valid_until), [Delegated(merchant)], { policy: Hold{amount, merchant, token} })` | Payer, rule 0          |
+| Capture     | `token.transfer(account, merchant, amount)`                                                                                                | Merchant, hold rule id |
+| Release     | `policy.release(account, rule_id)`                                                                                                         | Merchant               |
+| Payer spend | `account.execute(token, "transfer", [account, to, amount])`                                                                                | Payer, rule 0          |
 
 The rule name is at most 20 bytes (OZ 0.8). Amounts are in the token's smallest unit.
 
@@ -133,14 +133,14 @@ The rule name is at most 20 bytes (OZ 0.8). Amounts are in the token's smallest 
 
 Topics are `["arrha", <name>, <indexed addresses>]`; the other fields are in the event data. Indexers can follow every hold without reading storage, but see section 6: events are self-reported.
 
-| Name | Emitted by | Indexed topics | Data |
-|---|---|---|---|
-| `hold_created` | policy `install` | `account`, `merchant` | `rule_id: u32`, `token`, `amount: i128`, `valid_until: u32` |
-| `hold_captured` | policy `enforce` | `account`, `merchant` | `rule_id`, `amount`, `captured_total`, `remaining` |
-| `hold_released` | policy `release` | `account`, `merchant` | `rule_id`, `released: i128` |
-| `guard_installed` | policy `install` | `account` | `rule_id`, `token` |
-| `guard_removed` | policy `uninstall` | `account` | `rule_id` |
-| `account_deployed` | factory `deploy` | `account` | `signers: u32` |
+| Name               | Emitted by         | Indexed topics        | Data                                                        |
+| ------------------ | ------------------ | --------------------- | ----------------------------------------------------------- |
+| `hold_created`     | policy `install`   | `account`, `merchant` | `rule_id: u32`, `token`, `amount: i128`, `valid_until: u32` |
+| `hold_captured`    | policy `enforce`   | `account`, `merchant` | `rule_id`, `amount`, `captured_total`, `remaining`          |
+| `hold_released`    | policy `release`   | `account`, `merchant` | `rule_id`, `released: i128`                                 |
+| `guard_installed`  | policy `install`   | `account`             | `rule_id`, `token`                                          |
+| `guard_removed`    | policy `uninstall` | `account`             | `rule_id`                                                   |
+| `account_deployed` | factory `deploy`   | `account`             | `signers: u32`                                              |
 
 There is no `hold_expired` event: expiry is the passage of a ledger, not a transaction. `guard_removed` fires only if the account bypasses its own policies, since the guard rejects its own removal.
 
