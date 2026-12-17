@@ -1,6 +1,8 @@
 use soroban_sdk::{
     auth::{Context, ContractContext},
-    panic_with_error, symbol_short, token::TokenClient, Address, Env, Map, Symbol, Val, Vec,
+    panic_with_error, symbol_short,
+    token::TokenClient,
+    Address, Env, Map, Symbol, Val, Vec,
 };
 use stellar_accounts::smart_account::{ContextRule, ContextRuleType, Signer};
 
@@ -11,6 +13,7 @@ use crate::{
     storage::{self, Guard, GuardParams, HoldStatus},
 };
 
+/// Records the guard on the payer's `Default` rule (one per account).
 pub fn install(e: &Env, p: GuardParams, rule: &ContextRule, account: &Address) {
     if rule.context_type != ContextRuleType::Default {
         panic_with_error!(e, ArrhaError::InvalidInstall);
@@ -18,8 +21,20 @@ pub fn install(e: &Env, p: GuardParams, rule: &ContextRule, account: &Address) {
     if storage::get_guard(e, account).is_some() {
         panic_with_error!(e, ArrhaError::GuardExists);
     }
-    storage::set_guard(e, account, &Guard { token: p.token.clone(), rule_id: rule.id });
-    GuardInstalled { account: account.clone(), rule_id: rule.id, token: p.token }.publish(e);
+    storage::set_guard(
+        e,
+        account,
+        &Guard {
+            token: p.token.clone(),
+            rule_id: rule.id,
+        },
+    );
+    GuardInstalled {
+        account: account.clone(),
+        rule_id: rule.id,
+        token: p.token,
+    }
+    .publish(e);
 }
 
 /// Called with `try_uninstall` by the account, so this cannot veto removal: the veto
@@ -28,7 +43,11 @@ pub fn uninstall(e: &Env, rule_id: u32, account: &Address) {
     if let Some(g) = storage::get_guard(e, account) {
         if g.rule_id == rule_id {
             storage::remove_guard(e, account);
-            GuardRemoved { account: account.clone(), rule_id }.publish(e);
+            GuardRemoved {
+                account: account.clone(),
+                rule_id,
+            }
+            .publish(e);
         }
     }
 }
@@ -53,7 +72,12 @@ pub fn enforce(
             panic_with_error!(e, ArrhaError::Unauthorized);
         }
     }
-    let Context::Contract(ContractContext { contract, fn_name, args }) = context else {
+    let Context::Contract(ContractContext {
+        contract,
+        fn_name,
+        args,
+    }) = context
+    else {
         // Contract creation by the payer cannot move the held token.
         return;
     };
@@ -88,7 +112,14 @@ fn check_call(
     // back here as a token context.
 }
 
-fn token_call(e: &Env, guard: &Guard, account: &Address, fn_name: &Symbol, args: &Vec<Val>, via_execute: bool) {
+fn token_call(
+    e: &Env,
+    guard: &Guard,
+    account: &Address,
+    fn_name: &Symbol,
+    args: &Vec<Val>,
+    via_execute: bool,
+) {
     // An allowance granted at any time could later be spent with `transfer_from`,
     // which needs only the spender's auth.
     if *fn_name == symbol_short!("approve") {
@@ -121,13 +152,22 @@ fn token_call(e: &Env, guard: &Guard, account: &Address, fn_name: &Symbol, args:
         panic_with_error!(e, ArrhaError::InvalidAmount);
     }
     let balance = TokenClient::new(e, &guard.token).balance(account);
-    let after = balance.checked_sub(amount).unwrap_or_else(|| panic_with_error!(e, ArrhaError::BelowHeld));
+    let after = balance
+        .checked_sub(amount)
+        .unwrap_or_else(|| panic_with_error!(e, ArrhaError::BelowHeld));
     if after < held {
         panic_with_error!(e, ArrhaError::BelowHeld);
     }
 }
 
-fn self_call(e: &Env, guard: &Guard, rule: &ContextRule, account: &Address, fn_name: &Symbol, args: &Vec<Val>) {
+fn self_call(
+    e: &Env,
+    guard: &Guard,
+    rule: &ContextRule,
+    account: &Address,
+    fn_name: &Symbol,
+    args: &Vec<Val>,
+) {
     let name = fn_name.clone();
     let is = |s: &str| name == Symbol::new(e, s);
 
@@ -148,7 +188,16 @@ fn self_call(e: &Env, guard: &Guard, rule: &ContextRule, account: &Address, fn_n
         let target: Address = arg(e, args, 0);
         let target_fn: Symbol = arg(e, args, 1);
         let target_args: Vec<Val> = arg(e, args, 2);
-        check_call(e, guard, rule, account, &target, &target_fn, &target_args, true);
+        check_call(
+            e,
+            guard,
+            rule,
+            account,
+            &target,
+            &target_fn,
+            &target_args,
+            true,
+        );
         return;
     }
     let targets_rule = is("remove_context_rule")
@@ -200,7 +249,6 @@ fn self_call(e: &Env, guard: &Guard, rule: &ContextRule, account: &Address, fn_n
         }
         // add_signer / batch_add_signer / add_policy on the payer's rule only make it
         // stricter.
-        return;
     }
     // Any other rule id: none exists on an Arrha wallet except holds and the guard
     // rule (every new rule must carry this policy), so the account will reject it.
@@ -212,7 +260,8 @@ fn policy_id_is_self(e: &Env, rule: &ContextRule, policy_id: u32) -> bool {
     let me = e.current_contract_address();
     for (i, id) in rule.policy_ids.iter().enumerate() {
         if id == policy_id {
-            return rule.policies.get(i as u32).map(|p| p == me).unwrap_or(true);
+            // A policy id with no matching address is malformed: treat it as the guard.
+            return rule.policies.get(i as u32).is_none_or(|p| p == me);
         }
     }
     false

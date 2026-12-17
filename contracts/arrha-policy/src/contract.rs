@@ -10,6 +10,8 @@ use crate::{
     storage::{self, Hold, InstallParams},
 };
 
+/// The Arrha smart-account policy: holds on merchant rules, the guard on the payer's
+/// default rule. One deployment serves every Arrha wallet.
 #[contract]
 pub struct ArrhaPolicy;
 
@@ -17,6 +19,11 @@ pub struct ArrhaPolicy;
 impl Policy for ArrhaPolicy {
     type AccountParams = InstallParams;
 
+    /// Called by the account inside `__check_auth` for every context authorized through a
+    /// rule carrying this policy. On a hold rule it accepts only a merchant capture within
+    /// the hold; on the guard rule it accepts only payer actions that keep every active
+    /// hold intact. Panics with a named `ArrhaError` to reject. Requires the account's
+    /// own authorization, so nobody else can drive it.
     fn enforce(
         e: &Env,
         context: Context,
@@ -31,13 +38,21 @@ impl Policy for ArrhaPolicy {
             return;
         }
         match storage::get_guard(e, &smart_account) {
-            Some(g) if g.rule_id == context_rule.id => {
-                guard::enforce(e, &g, context, &authenticated_signers, &context_rule, &smart_account)
-            }
+            Some(g) if g.rule_id == context_rule.id => guard::enforce(
+                e,
+                &g,
+                context,
+                &authenticated_signers,
+                &context_rule,
+                &smart_account,
+            ),
             _ => panic_with_error!(e, ArrhaError::NotInstalled),
         }
     }
 
+    /// Called by the account when this policy is added to a rule. Validates the rule
+    /// against the parameters (see `ArrhaError::InvalidInstall` and friends) and records
+    /// the hold or guard. Emits `hold_created` or `guard_installed`.
     fn install(e: &Env, params: InstallParams, context_rule: ContextRule, smart_account: Address) {
         smart_account.require_auth();
         match params {
@@ -46,6 +61,8 @@ impl Policy for ArrhaPolicy {
         }
     }
 
+    /// Called by the account (with `try_uninstall`, so it cannot veto) when the policy
+    /// leaves a rule. Deletes the hold or guard record of that rule.
     fn uninstall(e: &Env, context_rule: ContextRule, smart_account: Address) {
         smart_account.require_auth();
         guard::uninstall(e, context_rule.id, &smart_account);
@@ -57,11 +74,16 @@ impl Policy for ArrhaPolicy {
 
 #[contractimpl]
 impl ArrhaPolicy {
-    /// Merchant voids the remaining amount of a hold. Signed by the merchant.
+    /// Voids the remaining amount of an active hold, so the payer can spend it at once.
+    ///
+    /// Requires the hold merchant's authorization. Fails with `NotInstalled` for an
+    /// unknown hold and `HoldClosed` if it is already released, captured or expired.
+    /// Emits `hold_released`.
     pub fn release(e: &Env, smart_account: Address, rule_id: u32) {
         hold::release(e, &smart_account, rule_id);
     }
 
+    /// The stored hold on `rule_id` of `smart_account`, if any (any status).
     pub fn get_hold(e: &Env, smart_account: Address, rule_id: u32) -> Option<Hold> {
         storage::get_hold(e, &smart_account, rule_id)
     }

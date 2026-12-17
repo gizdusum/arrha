@@ -1,5 +1,8 @@
 use soroban_sdk::contracterror;
 
+/// Every way the policy rejects a call. Codes are stable: clients match on them.
+/// Inside `__check_auth` the host reports them as `Error(Auth, InvalidAction)`; the code
+/// is in the diagnostic events.
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]

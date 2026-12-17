@@ -31,7 +31,7 @@ mod storage;
 pub use contract::{ArrhaPolicy, ArrhaPolicyClient};
 pub use error::ArrhaError;
 pub use events::*;
-pub use storage::{GuardParams, Hold, HoldParams, InstallParams, HoldStatus, MAX_HOLD_LEDGERS};
+pub use storage::{GuardParams, Hold, HoldParams, HoldStatus, InstallParams, MAX_HOLD_LEDGERS};
 
 #[cfg(test)]
 mod test;

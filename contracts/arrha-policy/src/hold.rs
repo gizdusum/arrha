@@ -1,6 +1,8 @@
 use soroban_sdk::{
     auth::{Context, ContractContext},
-    panic_with_error, symbol_short, token::TokenClient, Address, Env, TryFromVal, Val, Vec,
+    panic_with_error, symbol_short,
+    token::TokenClient,
+    Address, Env, TryFromVal, Val, Vec,
 };
 use stellar_accounts::smart_account::{ContextRule, ContextRuleType, Signer};
 
@@ -10,20 +12,26 @@ use crate::{
     storage::{self, Hold, HoldParams, HoldStatus, MAX_HOLD_LEDGERS},
 };
 
+/// Decodes argument `i` of a call, or fails with `BadArgs`.
 pub(crate) fn arg<T: TryFromVal<Env, Val>>(e: &Env, args: &Vec<Val>, i: u32) -> T {
-    let v = args.get(i).unwrap_or_else(|| panic_with_error!(e, ArrhaError::BadArgs));
+    let v = args
+        .get(i)
+        .unwrap_or_else(|| panic_with_error!(e, ArrhaError::BadArgs));
     T::try_from_val(e, &v).unwrap_or_else(|_| panic_with_error!(e, ArrhaError::BadArgs))
 }
 
+/// Validates and records a new hold. See `ArrhaPolicy::install`.
 pub fn install(e: &Env, p: HoldParams, rule: &ContextRule, account: &Address) {
     // A hold without the guard gives the merchant no guarantee.
-    let guard = storage::get_guard(e, account).unwrap_or_else(|| panic_with_error!(e, ArrhaError::GuardMissing));
+    let guard = storage::get_guard(e, account)
+        .unwrap_or_else(|| panic_with_error!(e, ArrhaError::GuardMissing));
     // The guard only watches its own token; a hold in another token would be unprotected.
-    if p.token != guard.token || rule.context_type != ContextRuleType::CallContract(p.token.clone()) {
+    if p.token != guard.token || rule.context_type != ContextRuleType::CallContract(p.token.clone())
+    {
         panic_with_error!(e, ArrhaError::InvalidInstall);
     }
-    let only_merchant =
-        rule.signers.len() == 1 && rule.signers.get_unchecked(0) == Signer::Delegated(p.merchant.clone());
+    let only_merchant = rule.signers.len() == 1
+        && rule.signers.get(0) == Some(Signer::Delegated(p.merchant.clone()));
     if !only_merchant || p.merchant == *account || p.token == *account {
         panic_with_error!(e, ArrhaError::InvalidInstall);
     }
@@ -35,8 +43,11 @@ pub fn install(e: &Env, p: HoldParams, rule: &ContextRule, account: &Address) {
         panic_with_error!(e, ArrhaError::InvalidAmount);
     }
     let now = e.ledger().sequence();
-    let valid_until = rule.valid_until.unwrap_or_else(|| panic_with_error!(e, ArrhaError::InvalidDuration));
-    if valid_until <= now || valid_until - now > MAX_HOLD_LEDGERS {
+    let valid_until = rule
+        .valid_until
+        .unwrap_or_else(|| panic_with_error!(e, ArrhaError::InvalidDuration));
+    let max_until = now.saturating_add(MAX_HOLD_LEDGERS);
+    if valid_until <= now || valid_until > max_until {
         panic_with_error!(e, ArrhaError::InvalidDuration);
     }
     if storage::get_hold(e, account, rule.id).is_some() {
@@ -47,7 +58,9 @@ pub fn install(e: &Env, p: HoldParams, rule: &ContextRule, account: &Address) {
     // another merchant: each hold only limits its own captures.
     let held = storage::held_total(e, account);
     let balance = TokenClient::new(e, &p.token).balance(account);
-    let needed = held.checked_add(p.amount).unwrap_or_else(|| panic_with_error!(e, ArrhaError::InvalidAmount));
+    let needed = held
+        .checked_add(p.amount)
+        .unwrap_or_else(|| panic_with_error!(e, ArrhaError::InvalidAmount));
     if balance < needed {
         panic_with_error!(e, ArrhaError::InsufficientFunds);
     }
@@ -88,7 +101,12 @@ pub fn enforce(
     if hold.status(e) != HoldStatus::Active {
         panic_with_error!(e, ArrhaError::HoldClosed);
     }
-    let Context::Contract(ContractContext { contract, fn_name, args }) = context else {
+    let Context::Contract(ContractContext {
+        contract,
+        fn_name,
+        args,
+    }) = context
+    else {
         panic_with_error!(e, ArrhaError::WrongCall)
     };
     if contract != hold.token || fn_name != symbol_short!("transfer") || args.len() != 3 {
@@ -106,7 +124,10 @@ pub fn enforce(
     if amount > hold.remaining() {
         panic_with_error!(e, ArrhaError::OverCapture);
     }
-    hold.captured += amount;
+    hold.captured = hold
+        .captured
+        .checked_add(amount)
+        .unwrap_or_else(|| panic_with_error!(e, ArrhaError::OverCapture));
     storage::set_hold(e, account, &hold);
     HoldCaptured {
         account: account.clone(),
@@ -119,9 +140,10 @@ pub fn enforce(
     .publish(e);
 }
 
+/// See `ArrhaPolicy::release`.
 pub fn release(e: &Env, account: &Address, rule_id: u32) {
-    let mut hold =
-        storage::get_hold(e, account, rule_id).unwrap_or_else(|| panic_with_error!(e, ArrhaError::NotInstalled));
+    let mut hold = storage::get_hold(e, account, rule_id)
+        .unwrap_or_else(|| panic_with_error!(e, ArrhaError::NotInstalled));
     hold.merchant.require_auth();
     if hold.status(e) != HoldStatus::Active {
         panic_with_error!(e, ArrhaError::HoldClosed);
@@ -129,5 +151,11 @@ pub fn release(e: &Env, account: &Address, rule_id: u32) {
     let released = hold.remaining();
     hold.released = true;
     storage::set_hold(e, account, &hold);
-    HoldReleased { account: account.clone(), merchant: hold.merchant.clone(), rule_id, released }.publish(e);
+    HoldReleased {
+        account: account.clone(),
+        merchant: hold.merchant.clone(),
+        rule_id,
+        released,
+    }
+    .publish(e);
 }

@@ -2,24 +2,31 @@ use soroban_sdk::{contracttype, panic_with_error, Address, Env, Vec};
 
 use crate::error::ArrhaError;
 
+/// Ledgers per day at the ~5 s target close time.
 pub const DAY_IN_LEDGERS: u32 = 17_280;
 /// Longest hold a payer can approve: 31 days (card networks allow ~30 days for lodging).
 pub const MAX_HOLD_LEDGERS: u32 = 31 * DAY_IN_LEDGERS;
-/// Hold entries must outlive the longest hold; guard entries live as long as the account.
+/// TTL every entry is extended to on read or write: longer than the longest hold, so a
+/// hold entry cannot be archived while the hold can still be captured.
 pub const EXTEND_TO: u32 = MAX_HOLD_LEDGERS + 2 * DAY_IN_LEDGERS;
+/// Extend only when the remaining TTL falls below this, so most reads write nothing.
 pub const EXTEND_THRESHOLD: u32 = EXTEND_TO - DAY_IN_LEDGERS;
+const _: () = assert!(EXTEND_THRESHOLD > MAX_HOLD_LEDGERS);
 /// Upper bound on stored holds per account (active or closed, until the payer removes
 /// the rule). Keeps the guard's held-total loop inside the transaction budget.
 pub const MAX_HOLDS_PER_ACCOUNT: u32 = 14;
 
-/// Install parameters, passed by the account to `install`.
+/// Install parameters the account passes to `install`; the variant picks the role.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum InstallParams {
+    /// Install a hold on a `CallContract(token)` rule signed only by the merchant.
     Hold(HoldParams),
+    /// Install the guard on the payer's `Default` rule (once per account).
     Guard(GuardParams),
 }
 
+/// What the payer approves when creating a hold.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HoldParams {
@@ -31,34 +38,50 @@ pub struct HoldParams {
     pub amount: i128,
 }
 
+/// Guard configuration.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GuardParams {
+    /// The token whose held balance the guard protects; every hold must use it.
     pub token: Address,
 }
 
+/// Lifecycle state of a hold. Only `Active` holds count toward the held total.
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum HoldStatus {
+    /// The merchant can still capture the remaining amount.
     Active,
+    /// The full approved amount has been captured.
     Captured,
+    /// The merchant voided the remaining amount.
     Released,
+    /// The expiry ledger has passed; nothing more can be captured.
     Expired,
 }
 
+/// A hold as stored by the policy. Invariant: `0 <= captured <= authorized`.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Hold {
+    /// Id of the account's context rule that carries this hold.
     pub rule_id: u32,
+    /// Token the hold is in.
     pub token: Address,
+    /// The only address that can capture or release.
     pub merchant: Address,
+    /// Amount the payer approved, in the token's smallest unit (> 0).
     pub authorized: i128,
+    /// Sum of all captures so far; never exceeds `authorized`.
     pub captured: i128,
+    /// Last ledger (inclusive) at which the merchant can capture.
     pub valid_until: u32,
+    /// Set once the merchant voids the remaining amount.
     pub released: bool,
 }
 
 impl Hold {
+    /// Current state at the env's ledger.
     pub fn status(&self, e: &Env) -> HoldStatus {
         if self.released {
             HoldStatus::Released
@@ -71,18 +94,25 @@ impl Hold {
         }
     }
 
+    /// Amount the merchant can still capture (0 once fully captured). Cannot underflow:
+    /// `captured <= authorized` is kept by capture, and both are non-negative.
     pub fn remaining(&self) -> i128 {
-        self.authorized - self.captured
+        self.authorized.saturating_sub(self.captured)
     }
 }
 
+/// The guard as stored for an account.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Guard {
+    /// Token the guard protects.
     pub token: Address,
+    /// Id of the payer's `Default` rule the guard is installed on.
     pub rule_id: u32,
 }
 
+/// Persistent storage keys. Every entry is per account, so one deployment serves all
+/// wallets.
 #[contracttype]
 pub(crate) enum Key {
     Hold(Address, u32),
@@ -90,23 +120,32 @@ pub(crate) enum Key {
     Guard(Address),
 }
 
+/// Reads a hold and extends its TTL.
 pub fn get_hold(e: &Env, account: &Address, rule_id: u32) -> Option<Hold> {
     let key = Key::Hold(account.clone(), rule_id);
     let h = e.storage().persistent().get(&key);
     if h.is_some() {
-        e.storage().persistent().extend_ttl(&key, EXTEND_THRESHOLD, EXTEND_TO);
+        e.storage()
+            .persistent()
+            .extend_ttl(&key, EXTEND_THRESHOLD, EXTEND_TO);
     }
     h
 }
 
+/// Writes a hold and extends its TTL.
 pub fn set_hold(e: &Env, account: &Address, hold: &Hold) {
     let key = Key::Hold(account.clone(), hold.rule_id);
     e.storage().persistent().set(&key, hold);
-    e.storage().persistent().extend_ttl(&key, EXTEND_THRESHOLD, EXTEND_TO);
+    e.storage()
+        .persistent()
+        .extend_ttl(&key, EXTEND_THRESHOLD, EXTEND_TO);
 }
 
+/// Deletes a hold and its id from the account's list.
 pub fn remove_hold(e: &Env, account: &Address, rule_id: u32) {
-    e.storage().persistent().remove(&Key::Hold(account.clone(), rule_id));
+    e.storage()
+        .persistent()
+        .remove(&Key::Hold(account.clone(), rule_id));
     let ids = hold_ids(e, account);
     let mut kept = Vec::new(e);
     for id in ids.iter() {
@@ -117,11 +156,14 @@ pub fn remove_hold(e: &Env, account: &Address, rule_id: u32) {
     set_hold_ids(e, account, &kept);
 }
 
+/// Rule ids of the account's stored holds, in creation order; extends the list's TTL.
 pub fn hold_ids(e: &Env, account: &Address) -> Vec<u32> {
     let key = Key::HoldIds(account.clone());
     match e.storage().persistent().get(&key) {
         Some(ids) => {
-            e.storage().persistent().extend_ttl(&key, EXTEND_THRESHOLD, EXTEND_TO);
+            e.storage()
+                .persistent()
+                .extend_ttl(&key, EXTEND_THRESHOLD, EXTEND_TO);
             ids
         }
         None => Vec::new(e),
@@ -134,10 +176,13 @@ fn set_hold_ids(e: &Env, account: &Address, ids: &Vec<u32>) {
         e.storage().persistent().remove(&key);
     } else {
         e.storage().persistent().set(&key, ids);
-        e.storage().persistent().extend_ttl(&key, EXTEND_THRESHOLD, EXTEND_TO);
+        e.storage()
+            .persistent()
+            .extend_ttl(&key, EXTEND_THRESHOLD, EXTEND_TO);
     }
 }
 
+/// Appends a hold id; fails with `TooManyHolds` past `MAX_HOLDS_PER_ACCOUNT`.
 pub fn add_hold_id(e: &Env, account: &Address, rule_id: u32) {
     let mut ids = hold_ids(e, account);
     if ids.len() >= MAX_HOLDS_PER_ACCOUNT {
@@ -171,21 +216,30 @@ pub fn held_total(e: &Env, account: &Address) -> i128 {
     total
 }
 
+/// Reads the account's guard and extends its TTL.
 pub fn get_guard(e: &Env, account: &Address) -> Option<Guard> {
     let key = Key::Guard(account.clone());
     let g = e.storage().persistent().get(&key);
     if g.is_some() {
-        e.storage().persistent().extend_ttl(&key, EXTEND_THRESHOLD, EXTEND_TO);
+        e.storage()
+            .persistent()
+            .extend_ttl(&key, EXTEND_THRESHOLD, EXTEND_TO);
     }
     g
 }
 
+/// Writes the account's guard and extends its TTL.
 pub fn set_guard(e: &Env, account: &Address, guard: &Guard) {
     let key = Key::Guard(account.clone());
     e.storage().persistent().set(&key, guard);
-    e.storage().persistent().extend_ttl(&key, EXTEND_THRESHOLD, EXTEND_TO);
+    e.storage()
+        .persistent()
+        .extend_ttl(&key, EXTEND_THRESHOLD, EXTEND_TO);
 }
 
+/// Deletes the account's guard record.
 pub fn remove_guard(e: &Env, account: &Address) {
-    e.storage().persistent().remove(&Key::Guard(account.clone()));
+    e.storage()
+        .persistent()
+        .remove(&Key::Guard(account.clone()));
 }
