@@ -111,9 +111,19 @@ function Connect({ wallet, hasRequest }: { wallet: Wallet; hasRequest: boolean }
             Until then, use the demo wallet.
           </p>
         )}
-        <button className="btn" onClick={wallet.connect} disabled={!!wallet.busy}>
-          {wallet.busy === "connect" ? "Waiting for passkey…" : "I already have a wallet"}
+        <button
+          className="btn"
+          onClick={wallet.connect}
+          disabled={!!wallet.busy}
+          aria-describedby="open-anywhere"
+        >
+          {wallet.busy === "connect" ? "Looking for your wallet…" : "I already have a wallet"}
         </button>
+        <p className="fineprint" id="open-anywhere">
+          Opens on any device that has your passkey, for example one synced through iCloud Keychain
+          or Google Password Manager. Arrha checks on chain that the wallet is yours before opening
+          it.
+        </p>
         {config.backend === "mock" && (
           <button className="btn btn-ghost" onClick={wallet.startDemo} disabled={!!wallet.busy}>
             Try with a demo wallet <MockBadge title="Demo wallet: made-up address, cannot sign" />

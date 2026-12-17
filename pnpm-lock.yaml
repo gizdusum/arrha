@@ -62,6 +62,9 @@ importers:
       '@arrha/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+      '@noble/curves':
+        specifier: ^2.5.0
+        version: 2.5.0
       '@stellar/stellar-sdk':
         specifier: ^17.5.0
         version: 17.5.0
@@ -605,6 +608,10 @@ packages:
     engines: {node: '>= 10'}
     cpu: [x64]
     os: [win32]
+
+  '@noble/curves@2.5.0':
+    resolution: {integrity: sha512-5PmvPl+TYtKIANX9oGbLxmwjRI2LDwO4jtu5KdHZxm+jVKpRcs8BGlBj3kZjIPkYnVMyEzEzdSXHtsuhcMuidQ==}
+    engines: {node: '>= 20.19.0'}
 
   '@noble/ed25519@3.3.0':
     resolution: {integrity: sha512-cnL66ozGwxl0KJqFXpcJ4xqsdl0wlYhqRFqcBlq4rqc/OTJKA6iTW/X9zk1gw1k2OBS+n2ItflVn7+MoiKRYjA==}
@@ -2789,6 +2796,10 @@ snapshots:
 
   '@next/swc-win32-x64-msvc@16.5.3':
     optional: true
+
+  '@noble/curves@2.5.0':
+    dependencies:
+      '@noble/hashes': 2.5.0
 
   '@noble/ed25519@3.3.0': {}
 

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import type { VirtualAuthenticator } from "./helpers/webauthn";
 import { addVirtualAuthenticator } from "./helpers/webauthn";
 
 /**
@@ -36,9 +37,35 @@ async function balances(page: Page) {
   };
 }
 
+/**
+ * A second browser context (no localStorage, no IndexedDB from the first) whose authenticator
+ * holds a copy of the guest's passkey, as a synced passkey would be on another device. "I
+ * already have a wallet" must find and open the same wallet from the passkey alone.
+ */
+async function openOnSecondDevice(browser: Browser, auth: VirtualAuthenticator, wallet: string) {
+  const [credential] = await auth.exportCredentials();
+  if (!credential?.isResidentCredential) throw new Error("expected one discoverable passkey");
+  const other = await browser.newContext();
+  try {
+    const page = await other.newPage();
+    const otherAuth = await addVirtualAuthenticator(page, other);
+    await otherAuth.importCredential(credential);
+    await page.goto("/wallet");
+    await page.getByRole("button", { name: "I already have a wallet", exact: true }).click();
+    await expect(page.getByText("Passkey · testnet", { exact: true })).toBeVisible(CHAIN_STEP);
+    expect(await page.locator(".account .address").first().getAttribute("title")).toBe(wallet);
+    note("opened on a second device", wallet);
+    return page;
+  } catch (e) {
+    await other.close();
+    throw e;
+  }
+}
+
 test("hold flow on testnet: approve, partial capture, over-capture refused, release", async ({
   page,
   context,
+  browser,
 }) => {
   // --- Merchant: a fresh demo key, funded by friendbot, with a USDC trustline.
   await page.goto("/merchant");
@@ -132,4 +159,9 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
       intervals: [3_000],
     })
     .toEqual({ available: "44.00", held: "0.00", total: "44.00" });
+
+  // --- The same passkey on a second device opens the same wallet and sees the same funds.
+  const second = await openOnSecondDevice(browser, auth, wallet ?? "");
+  expect(await balances(second)).toEqual({ available: "44.00", held: "0.00", total: "44.00" });
+  await second.context().close();
 });

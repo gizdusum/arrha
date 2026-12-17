@@ -16,6 +16,12 @@ export interface VirtualAuthenticator {
   readonly id: string;
   readonly session: CDPSession;
   credentials(): Promise<VirtualCredential[]>;
+  /**
+   * The full credentials, private keys included, to copy into another authenticator with
+   * `importCredential`: a stand-in for a passkey synced to a second device. Test keys only.
+   */
+  exportCredentials(): Promise<ExportedCredential[]>;
+  importCredential(credential: ExportedCredential): Promise<void>;
   /** Make the next ceremonies fail user verification (e.g. "Face ID declined"). */
   setUserVerified(verified: boolean): Promise<void>;
   remove(): Promise<void>;
@@ -25,6 +31,16 @@ export interface VirtualCredential {
   credentialId: string;
   isResidentCredential: boolean;
   rpId?: string;
+  userHandle?: string;
+  signCount: number;
+}
+
+/** A virtual credential as CDP gives it (`WebAuthn.Credential`), private key included. */
+export interface ExportedCredential {
+  credentialId: string;
+  isResidentCredential: boolean;
+  rpId?: string;
+  privateKey: string;
   userHandle?: string;
   signCount: number;
 }
@@ -58,6 +74,20 @@ export async function addVirtualAuthenticator(
         ...(c.userHandle !== undefined ? { userHandle: c.userHandle } : {}),
         signCount: c.signCount,
       }));
+    },
+    async exportCredentials() {
+      const res = await session.send("WebAuthn.getCredentials", { authenticatorId });
+      return res.credentials.map((c) => ({
+        credentialId: c.credentialId,
+        isResidentCredential: c.isResidentCredential,
+        ...(c.rpId !== undefined ? { rpId: c.rpId } : {}),
+        privateKey: c.privateKey,
+        ...(c.userHandle !== undefined ? { userHandle: c.userHandle } : {}),
+        signCount: c.signCount,
+      }));
+    },
+    async importCredential(credential: ExportedCredential) {
+      await session.send("WebAuthn.addCredential", { authenticatorId, credential });
     },
     async setUserVerified(verified: boolean) {
       await session.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: verified });
