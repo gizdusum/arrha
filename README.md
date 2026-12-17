@@ -22,14 +22,22 @@ docs/scf/       Stellar Community Fund 2027 preparation
 
 ## How to run
 
-Not available yet. Planned: one command that starts the demo from a clean clone.
-
-Prerequisites (current skeleton): Node.js ≥ 22, pnpm 10, Rust with the `wasm32v1-none` target, Stellar CLI 30.
+Prerequisites: Node.js ≥ 22, pnpm 10. For contracts: Rust with the `wasm32v1-none` target, Stellar CLI 30.
 
 ```bash
 pnpm install
-pnpm typecheck
+pnpm dev        # web app on http://localhost:3100 (merchant console + guest wallet, mock backend for now)
 ```
+
+Checks:
+
+```bash
+pnpm typecheck
+pnpm test
+pnpm test:e2e   # first run: pnpm --filter @arrha/web exec playwright install chromium
+```
+
+The web app currently runs on a mock hold backend; see Limitations.
 
 ## Testnet deployments
 

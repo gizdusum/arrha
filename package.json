@@ -8,10 +8,12 @@
     "node": ">=22"
   },
   "scripts": {
+    "dev": "pnpm --filter @arrha/web dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "contracts:test": "cargo test --manifest-path contracts/Cargo.toml"
+    "contracts:test": "cargo test --manifest-path contracts/Cargo.toml",
+    "test:e2e": "pnpm --filter @arrha/web test:e2e"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

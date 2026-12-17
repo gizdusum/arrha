@@ -31,3 +31,6 @@ pglite-data/
 .DS_Store
 playwright-report/
 test-results/
+
+# next.js generated (recreated by next dev / next typegen)
+next-env.d.ts
