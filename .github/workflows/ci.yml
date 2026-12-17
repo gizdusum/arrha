@@ -31,6 +31,9 @@ jobs:
         with:
           workspaces: contracts
       - uses: stellar/stellar-cli@f2a7b74175c34585f3b30a1abf42a2d41cbcc390 # v30.0.1
+        with:
+          # The action reads the version from its ref, which is a SHA when pinned; say it here.
+          version: "30.0.1"
       - name: Format
         run: cargo fmt --manifest-path contracts/Cargo.toml --check
       - name: Clippy
