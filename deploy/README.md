@@ -14,7 +14,7 @@ The web app with the relay (staging.arrha.app, port 8791) has its own guide: `de
 | systemd unit      | `/etc/systemd/system/arrha-waitlist.service`         | `root`                    |
 | nginx             | `conf.d/arrha-limits.conf` + the arrha.app site file | `root`                    |
 
-Requirements on the server: Node.js 24 at `/usr/bin/node` (else change `ExecStart`), pnpm 10, and
+Requirements on the server: Node.js 22.18 or later (the server has 22.23; CI tests the waitlist on Node 22) at `/usr/bin/node` (else change `ExecStart`), pnpm 10, and
 a checkout of this repository at the release commit (any directory, for example in the deploy
 user's home). Port 8790 is not used by anything in this repository; check it is free on the server:
 

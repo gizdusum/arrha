@@ -24,7 +24,8 @@ Files in this folder:
 
 - `arrha-app.service`: the systemd unit (hardened like the waitlist's, but with internet access:
   the relay calls the Stellar testnet RPC and Horizon).
-- `nginx-arrha-app.conf`: rate limits, log format and the `staging.arrha.app` site.
+- `nginx-arrha-app.conf`: rate limits, log format and the `staging.arrha.app` site. Written for
+  nginx 1.24.0, the server's version (`listen ... ssl http2`; `http2 on;` needs 1.25.1).
 - `app.env.example`: every run-time setting, no values that matter.
 - `build.env`: the public build-time settings (`NEXT_PUBLIC_*`), in git on purpose.
 - `build.sh`: builds one release folder. `smoke.sh`: checks a running service; spends nothing.
@@ -132,6 +133,9 @@ if the relay is not configured (bad key, policy id missing, database not writabl
 4. Check from outside: `https://staging.arrha.app` asks for the password, then shows the app.
    Create a wallet with a passkey and request the test USDC: that proves the relay reaches the
    Stellar testnet from inside its sandbox.
+
+Rate limits: nginx limits each full client address; the relay behind it counts each IPv4
+address and each IPv6 /64 as one client, so a host rotating through its /64 is held by the relay.
 
 Logs: nginx writes `/var/log/nginx/arrha-staging.access.log` without request bodies or query
 strings (hold links carry the hold in the query). The service logs to journald:

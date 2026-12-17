@@ -122,8 +122,9 @@ jobs:
           retention-days: 7
 
   deploy-node22:
-    # The Arrha server runs Node 22 (deploy/app/README.md). Build the release exactly as the
-    # server does and start it, with a throwaway sponsor key and a fresh SQLite database.
+    # The Arrha server runs Node 22 (deploy/app/README.md, deploy/README.md). Install with engines
+    # enforced, test the relay and the waitlist, build the app release exactly as the server does
+    # and start it, with a throwaway sponsor key and a fresh SQLite database.
     name: Deploy build (Node 22, standalone + SQLite)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -134,10 +135,14 @@ jobs:
         with:
           node-version: "22"
           cache: pnpm
+      - name: Install (engines checked against Node 22)
+        run: pnpm install --frozen-lockfile --engine-strict
       - name: Build the release (deploy/app/build.sh)
         run: deploy/app/build.sh "$RUNNER_TEMP/release"
-      - name: Relay tests on Node 22 (SQLite included)
-        run: pnpm --filter @arrha/relay test
+      - name: Relay and waitlist tests on Node 22 (SQLite included)
+        run: |
+          pnpm --filter @arrha/relay test
+          pnpm --filter @arrha/waitlist test
       - name: Start the release and smoke test it
         run: |
           key="$(cd packages/relay && node --input-type=module -e 'import { Keypair } from "@stellar/stellar-sdk"; process.stdout.write(Keypair.random().secret())')"
