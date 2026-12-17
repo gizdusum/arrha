@@ -11,6 +11,7 @@
  * - `200 {success: true, data: {...}}`
  * - `4xx/5xx {success: false, error: <user message>, code: <category>, reason: <stable code>}`
  */
+import { isIP } from "node:net";
 import { decodeRelayBody } from "./allowlist.ts";
 import { allowedOrigins, loadConfig, loadSponsor, readEnv, type RelayEnv } from "./config.ts";
 import { deny, isDenied, type Denied, type DenyCode } from "./errors.ts";
@@ -83,6 +84,7 @@ export const SHARED_IP = "shared";
  * const req = new Request("http://x", { headers: { "x-forwarded-for": "6.6.6.6, 1.2.3.4" } });
  * clientIp(req, 1); // "1.2.3.4" (appended by our proxy; "6.6.6.6" was sent by the client)
  * clientIp(req, 0); // "shared"
+ * // IPv6 clients are bucketed by /64: see {@link ipBucket}.
  * ```
  */
 export function clientIp(req: Request, trustedHops: number): string {
@@ -91,7 +93,56 @@ export function clientIp(req: Request, trustedHops: number): string {
     .split(",")
     .map((s) => s.trim())
     .filter((s) => s !== "");
-  return hops[hops.length - trustedHops] ?? "unknown";
+  const ip = hops[hops.length - trustedHops];
+  return ip === undefined ? "unknown" : ipBucket(ip);
+}
+
+/** The 8 groups of an IPv6 address (an embedded dotted IPv4 tail becomes 2), or null. */
+function ipv6Groups(ip: string): number[] | null {
+  let text = ip;
+  const dotted = /^(.*:)(\d+\.\d+\.\d+\.\d+)$/.exec(text);
+  if (dotted?.[1] !== undefined && dotted[2] !== undefined) {
+    const b = dotted[2].split(".").map(Number);
+    text = `${dotted[1]}${(((b[0] ?? 0) << 8) | (b[1] ?? 0)).toString(16)}:${(((b[2] ?? 0) << 8) | (b[3] ?? 0)).toString(16)}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const part = (h: string | undefined): string[] =>
+    h === undefined || h === "" ? [] : h.split(":");
+  const head = part(halves[0]);
+  const tail = part(halves[1]);
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (fill < 0) return null;
+  const groups = [...head, ...Array<string>(fill).fill("0"), ...tail].map((g) => parseInt(g, 16));
+  return groups.length === 8 && groups.every((g) => g >= 0 && g <= 0xffff) ? groups : null;
+}
+
+/**
+ * The rate-limit bucket for a client address. IPv4 is its own bucket. An IPv6 client usually
+ * holds a whole /64 and can rotate through it, so all addresses in one /64 share a bucket;
+ * IPv4-mapped IPv6 (`::ffff:a.b.c.d`) counts as the IPv4 address. Anything else is kept as is.
+ *
+ * @example
+ * ```ts
+ * ipBucket("1.2.3.4"); // "1.2.3.4"
+ * ipBucket("::ffff:1.2.3.4"); // "1.2.3.4"
+ * ipBucket("2001:db8:1:2:aaaa::1"); // "2001:db8:1:2::/64"
+ * ```
+ */
+export function ipBucket(ip: string): string {
+  const bare = ip.replace(/%.*$/, "");
+  if (isIP(bare) === 4) return bare;
+  if (isIP(bare) !== 6) return ip;
+  const g = ipv6Groups(bare.toLowerCase());
+  if (g === null) return ip;
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) {
+    const [hi = 0, lo = 0] = g.slice(6);
+    return `${String(hi >> 8)}.${String(hi & 0xff)}.${String(lo >> 8)}.${String(lo & 0xff)}`;
+  }
+  return `${g
+    .slice(0, 4)
+    .map((x) => x.toString(16))
+    .join(":")}::/64`;
 }
 
 function json(status: number, body: unknown): Response {

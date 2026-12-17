@@ -170,6 +170,11 @@ Fee ceilings per action (defaults, each ~25 % over its measurement):
 From process env, falling back to `~/.arrha/testnet.env` (outside the repo, chmod 600). Required:
 `ARRHA_SPONSOR_SECRET`, `ARRHA_POLICY_ID`. Optional overrides are listed in `/.env.example`.
 
+Client IP: with `ARRHA_TRUSTED_PROXY_HOPS` set, per-IP limits key on the address our proxy saw,
+with IPv6 bucketed by /64 and IPv4-mapped IPv6 counted as IPv4 (`ipBucket`). The nginx zone in
+`deploy/app` keys on the full address. "Per day" and "per hour" limits are fixed windows that
+start at the first hit, not calendar days or clock hours.
+
 State: with `ARRHA_RELAY_DB=<file>` the rate limits, daily budgets, faucet wallet record and pending
 deployments are kept in that SQLite file (`src/sqlite.ts`; WAL, immediate transactions, schema
 created on first run). Unset, they are in memory. A file that cannot be opened refuses every request

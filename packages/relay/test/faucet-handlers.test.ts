@@ -24,6 +24,7 @@ import {
   createFaucetHandler,
   createRelayHandler,
   clientIp,
+  ipBucket,
   SHARED_IP,
   MAX_BODY_BYTES,
   type RelayLog,
@@ -352,6 +353,27 @@ describe("handlers", () => {
     assert.equal(clientIp(req, 2), "7.7.7.7");
     assert.equal(clientIp(req, 4), "unknown");
     assert.equal(clientIp(new Request("http://x"), 1), "unknown");
+  });
+
+  it("buckets IPv6 clients by /64; IPv4 and IPv4-mapped IPv6 per address", () => {
+    assert.equal(ipBucket("1.2.3.4"), "1.2.3.4", "IPv4 unchanged");
+    assert.equal(ipBucket("::ffff:1.2.3.4"), "1.2.3.4", "IPv4-mapped is the IPv4 address");
+    assert.equal(ipBucket("::FFFF:0102:0304"), "1.2.3.4", "hex form too");
+    assert.equal(ipBucket("2001:db8:1:2::1"), "2001:db8:1:2::/64");
+    assert.equal(
+      ipBucket("2001:0db8:0001:0002:ffff:eeee:dddd:cccc"),
+      ipBucket("2001:db8:1:2:aaaa::7"),
+      "one /64, one bucket",
+    );
+    assert.notEqual(ipBucket("2001:db8:1:2::1"), ipBucket("2001:db8:1:3::1"), "next /64 differs");
+    assert.equal(ipBucket("::1"), "0:0:0:0::/64");
+    assert.equal(ipBucket("fe80::1%eth0"), "fe80:0:0:0::/64");
+    assert.equal(ipBucket("64:ff9b::1.2.3.4"), "64:ff9b:0:0::/64");
+    assert.equal(ipBucket("not-an-ip"), "not-an-ip");
+    const two = (ip: string): Request =>
+      new Request("http://x", { headers: { "x-forwarded-for": `6.6.6.6, ${ip}` } });
+    assert.equal(clientIp(two("2001:db8:1:2::a"), 1), clientIp(two("2001:db8:1:2::b"), 1));
+    assert.equal(clientIp(two("::ffff:9.9.9.9"), 1), "9.9.9.9");
   });
 
   it("a spoofed X-Forwarded-For does not dodge the per-IP limit (no trusted proxy)", async () => {
