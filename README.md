@@ -24,10 +24,12 @@ This is one run on testnet with a virtual passkey, not a product: see Limitation
 ## Repository layout
 
 ```
-contracts/      Soroban contracts (arrha-hold, arrha-guard; fallback arrha-escrow)
+contracts/      Soroban contracts: arrha-policy (holds and guard), arrha-factory (wallets), spike (frozen)
 packages/sdk/   TypeScript merchant SDK: verifyHold, call builders, auth, errors
-apps/web/       Next.js app: merchant console + guest wallet (not scaffolded yet)
-apps/holding/   Static holding page for arrha.app: early-access form and privacy notice, no JS
+packages/relay/ Fee sponsor and test faucet, mounted in the web app at /api/relay and /api/faucet
+apps/web/       Next.js app: merchant console + guest wallet (mock backend by default, testnet opt-in)
+apps/holding/   Static holding page for arrha.app: early-access form, privacy notice, one small script
+scripts/        Testnet end-to-end scripts and the em dash check
 apps/waitlist/  Early-access waitlist service (Node 24, SQLite) behind nginx on arrha.app
 deploy/         systemd unit, nginx snippet and steps for the waitlist on the server
 docs/           Design hand-off, spike results, threat model, limitations
@@ -36,14 +38,23 @@ docs/scf/       Stellar Community Fund 2027 preparation
 
 ## How to run
 
-Prerequisites: Node.js ≥ 22, pnpm 10. For contracts: Rust with the `wasm32v1-none` target, Stellar CLI 30.
+Prerequisites: Node.js 24 (`.nvmrc`) and pnpm 10 (`corepack enable`, or `npm install -g pnpm@10`
+where Node ships without corepack). Nothing else for the demo: no keys, no accounts, no network
+beyond the npm registry.
+
+From a clean clone, one command installs and starts the demo:
 
 ```bash
-pnpm install
-pnpm dev        # web app on http://localhost:3100 (merchant console + guest wallet, mock backend)
+pnpm demo       # = pnpm install --frozen-lockfile && pnpm dev; then open http://localhost:3100
 ```
 
-Checks:
+This runs the merchant console (`/merchant`) and the guest wallet (`/wallet`) on the **mock hold
+backend**: holds, balances and signatures are simulated in the browser, nothing touches a chain,
+and every mocked element carries a **Mock** badge. Measured on 17 Dec 2026 (macOS, Apple silicon,
+empty pnpm store): clone 4 s, install 33 s, dev server answering 4 s later, so under a minute
+from `git clone` to a working page. With a warm pnpm store the install takes about 3 s.
+
+Checks (the full set CI runs is `pnpm check`, see Quality):
 
 ```bash
 pnpm typecheck
@@ -51,15 +62,35 @@ pnpm test
 pnpm test:e2e   # first run: pnpm --filter @arrha/web exec playwright install chromium
 ```
 
-`pnpm dev` runs the web app on a mock hold backend (nothing on chain). To run it on Stellar testnet with real passkey wallets, the deployed Arrha policy and Circle testnet USDC, put the fee sponsor key in `~/.arrha/testnet.env` (`pnpm --filter @arrha/relay sponsor:init`, see `packages/relay/README.md`) and start:
+### Opt-in: the same app on Stellar testnet
 
-```bash
-NEXT_PUBLIC_ARRHA_BACKEND=smart-account NEXT_PUBLIC_RELAYER_URL=/api/relay \
-NEXT_PUBLIC_ARRHA_POLICY_ID=CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY \
-NEXT_PUBLIC_USDC_SAC_ID=CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA pnpm dev
-```
+Real passkey wallets, the deployed Arrha policy and factory, and Circle testnet USDC, with fees
+paid by a testnet sponsor key. This is the only path that needs a secret, and the secret never
+enters the repository.
 
-(or copy `apps/web/.env.example` to `apps/web/.env.local` and fill in the smart-account values its comments give). The whole flow on testnet, with a virtual passkey: `pnpm --filter @arrha/web test:e2e:testnet`. See Limitations for what is still mocked or weak.
+1. Create the sponsor key once: `pnpm --filter @arrha/relay sponsor:init`. It makes a fresh
+   testnet key, funds it with friendbot and writes `ARRHA_SPONSOR_SECRET` (and
+   `ARRHA_SPONSOR_PUBLIC`) to `~/.arrha/testnet.env` with mode 600. The relay reads that file on
+   the server; nothing secret reaches the browser.
+2. Start the app: `pnpm dev:testnet`. It sets four public values:
+
+   | Variable                      | Value                                                      |
+   | ----------------------------- | ---------------------------------------------------------- |
+   | `NEXT_PUBLIC_ARRHA_BACKEND`   | `smart-account`                                            |
+   | `NEXT_PUBLIC_RELAYER_URL`     | `/api/relay`                                               |
+   | `NEXT_PUBLIC_ARRHA_POLICY_ID` | `CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY` |
+   | `NEXT_PUBLIC_USDC_SAC_ID`     | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
+
+   The same values can go in `apps/web/.env.local` (copy `apps/web/.env.example`; git-ignored).
+   The factory defaults to `CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B`. Optional relay limits and fee ceilings are listed, names only,
+   in `.env.example`; set them in `~/.arrha/testnet.env` or the server environment.
+
+3. The whole flow with a virtual passkey: `pnpm --filter @arrha/web test:e2e:testnet` (spends
+   testnet fees from the sponsor).
+
+See Limitations for what is still mocked or weak on this path.
+
+### Holding page and waitlist
 
 The arrha.app holding page and its early-access waitlist: `pnpm --filter @arrha/holding build:site` builds the static site into `apps/holding/dist/` (privacy contact `hello@arrha.app`, overridable with `ARRHA_PRIVACY_CONTACT`); `ARRHA_WAITLIST_DB=./waitlist.db ARRHA_WAITLIST_PORT=8790 pnpm --filter @arrha/waitlist start` runs the service on `127.0.0.1`. Server setup is in `deploy/README.md`.
 
@@ -81,7 +112,21 @@ pnpm check   # Prettier + rustfmt, ESLint, clippy -D warnings, typecheck, unit t
 
 ## Testnet deployments
 
-None yet. Contract IDs and sample transaction hashes will be listed here.
+Built from this repository's `main`; the deployed wasm matches a fresh `pnpm contracts:build`
+byte for byte (checked 17 Dec 2026). Details, older deployments and every transaction:
+[`docs/testnet.md`](docs/testnet.md).
+
+| Contract      | ID                                                         | Wasm hash (sha256)                                                 |
+| ------------- | ---------------------------------------------------------- | ------------------------------------------------------------------ |
+| arrha-policy  | `CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY` | `48bd842781e83b6dc3432f0023dbbaf02b4b8ec8f0167de95c9aac441ad08cda` |
+| arrha-factory | `CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B` | `1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8` |
+
+Circle testnet USDC (SAC): `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`. Sample transactions from the web app run are linked under
+"What works today".
+
+Tests on `main`: 151 contract tests (arrha-policy 110, arrha-factory 11, spike 30), 443
+TypeScript unit tests (relay 209, sdk 128, web 74, waitlist 21, holding 11) and 7 Playwright
+e2e tests on the mock backend, plus opt-in testnet runs.
 
 ## Limitations
 

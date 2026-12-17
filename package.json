@@ -5,9 +5,10 @@
   "license": "Apache-2.0",
   "packageManager": "pnpm@10.22.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
+    "demo": "pnpm install --frozen-lockfile && pnpm dev",
     "dev": "pnpm --filter @arrha/web dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
@@ -21,7 +22,8 @@
     "contracts:test": "cargo test --manifest-path contracts/Cargo.toml",
     "contracts:build": "stellar contract build --manifest-path contracts/Cargo.toml",
     "check": "pnpm lint:dashes && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm contracts:lint && pnpm contracts:test && pnpm contracts:build && pnpm build && pnpm test:e2e",
-    "lint:dashes": "bash scripts/check-no-em-dash.sh"
+    "lint:dashes": "bash scripts/check-no-em-dash.sh",
+    "dev:testnet": "NEXT_PUBLIC_ARRHA_BACKEND=smart-account NEXT_PUBLIC_RELAYER_URL=/api/relay NEXT_PUBLIC_ARRHA_POLICY_ID=CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY NEXT_PUBLIC_USDC_SAC_ID=CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA pnpm --filter @arrha/web dev"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
