@@ -11,7 +11,7 @@
  * can match. The wallet is then trusted only if its rule 0 still has this exact passkey signer.
  */
 import { p256 } from "@noble/curves/nist.js";
-import { hash } from "@stellar/stellar-sdk";
+import { sha256 } from "@noble/hashes/sha2.js";
 
 /** One WebAuthn assertion, as the browser returned it (base64url fields decoded). */
 export interface Assertion {
@@ -23,7 +23,7 @@ export interface Assertion {
 }
 
 export class WalletLookupError extends Error {
-  readonly code: "NOT_FOUND" | "NOT_ARRHA_WALLET";
+  readonly code: "NOT_FOUND" | "NOT_ARRHA_WALLET" | "BAD_ASSERTION";
   constructor(code: WalletLookupError["code"], message: string) {
     super(message);
     this.name = "WalletLookupError";
@@ -43,8 +43,42 @@ export function base64UrlBytes(s: string): Uint8Array {
 
 /** What the authenticator signed: sha256(authenticatorData ‖ sha256(clientDataJSON)). */
 export function signedDigest(a: Assertion): Uint8Array {
-  const clientHash = hash(Buffer.from(a.clientDataJSON));
-  return new Uint8Array(hash(Buffer.concat([Buffer.from(a.authenticatorData), clientHash])));
+  const clientHash = sha256(a.clientDataJSON);
+  const signed = new Uint8Array(a.authenticatorData.length + clientHash.length);
+  signed.set(a.authenticatorData);
+  signed.set(clientHash, a.authenticatorData.length);
+  return sha256(signed);
+}
+
+export function base64UrlEncode(b: Uint8Array): string {
+  return btoa(String.fromCharCode(...b))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+/**
+ * Refuses an assertion that is not a sign-in for this request on this page: `type` must be
+ * `webauthn.get`, `challenge` the one this page asked with, and `origin` this page's origin.
+ */
+export function checkClientData(a: Assertion, challenge: Uint8Array, origin: string): void {
+  let data: unknown;
+  try {
+    data = JSON.parse(new TextDecoder().decode(a.clientDataJSON));
+  } catch {
+    data = null;
+  }
+  const d = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>;
+  if (
+    d.type !== "webauthn.get" ||
+    d.challenge !== base64UrlEncode(challenge) ||
+    d.origin !== origin
+  ) {
+    throw new WalletLookupError(
+      "BAD_ASSERTION",
+      "The passkey's answer was not for this sign-in on this page. Try again.",
+    );
+  }
 }
 
 /**

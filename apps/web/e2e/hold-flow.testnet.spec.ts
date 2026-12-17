@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import type { VirtualAuthenticator } from "./helpers/webauthn";
 import { addVirtualAuthenticator } from "./helpers/webauthn";
 
@@ -42,24 +42,22 @@ async function balances(page: Page) {
  * holds a copy of the guest's passkey, as a synced passkey would be on another device. "I
  * already have a wallet" must find and open the same wallet from the passkey alone.
  */
-async function openOnSecondDevice(browser: Browser, auth: VirtualAuthenticator, wallet: string) {
+async function openOnSecondDevice(
+  other: BrowserContext,
+  auth: VirtualAuthenticator,
+  wallet: string,
+): Promise<Page> {
   const [credential] = await auth.exportCredentials();
   if (!credential?.isResidentCredential) throw new Error("expected one discoverable passkey");
-  const other = await browser.newContext();
-  try {
-    const page = await other.newPage();
-    const otherAuth = await addVirtualAuthenticator(page, other);
-    await otherAuth.importCredential(credential);
-    await page.goto("/wallet");
-    await page.getByRole("button", { name: "I already have a wallet", exact: true }).click();
-    await expect(page.getByText("Passkey · testnet", { exact: true })).toBeVisible(CHAIN_STEP);
-    expect(await page.locator(".account .address").first().getAttribute("title")).toBe(wallet);
-    note("opened on a second device", wallet);
-    return page;
-  } catch (e) {
-    await other.close();
-    throw e;
-  }
+  const page = await other.newPage();
+  const otherAuth = await addVirtualAuthenticator(page, other);
+  await otherAuth.importCredential(credential);
+  await page.goto("/wallet");
+  await page.getByRole("button", { name: "I already have a wallet", exact: true }).click();
+  await expect(page.getByText("Passkey · testnet", { exact: true })).toBeVisible(CHAIN_STEP);
+  expect(await page.locator(".account .address").first().getAttribute("title")).toBe(wallet);
+  note("opened on a second device", wallet);
+  return page;
 }
 
 test("hold flow on testnet: approve, partial capture, over-capture refused, release", async ({
@@ -161,7 +159,11 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
     .toEqual({ available: "44.00", held: "0.00", total: "44.00" });
 
   // --- The same passkey on a second device opens the same wallet and sees the same funds.
-  const second = await openOnSecondDevice(browser, auth, wallet ?? "");
-  expect(await balances(second)).toEqual({ available: "44.00", held: "0.00", total: "44.00" });
-  await second.context().close();
+  const other = await browser.newContext();
+  try {
+    const second = await openOnSecondDevice(other, auth, wallet ?? "");
+    expect(await balances(second)).toEqual({ available: "44.00", held: "0.00", total: "44.00" });
+  } finally {
+    await other.close();
+  }
 });

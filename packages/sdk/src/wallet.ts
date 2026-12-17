@@ -3,7 +3,7 @@
  * trust (`verifyHold` checks `factory.is_arrha_account`). The factory fixes the account
  * wasm, the policy and the guarded token; the caller chooses only a salt and the signers.
  */
-import { Address, xdr } from "@stellar/stellar-sdk";
+import { Address, Networks, StrKey, hash, xdr } from "@stellar/stellar-sdk";
 import { z } from "zod";
 import type { Invocation } from "./builders.ts";
 import { TESTNET_FACTORY_ID } from "./constants.ts";
@@ -38,6 +38,11 @@ export const WalletParamsSchema = z.object({
   salt: HashHexSchema,
   /** Signers of rule 0; at least one. */
   signers: z.array(WalletSignerSchema).min(1),
+  /**
+   * The factory's network, for {@link walletAddress}. Default `Networks.TESTNET`. A wrong
+   * value only makes {@link walletStatus} refuse the factory's answer.
+   */
+  networkPassphrase: z.string().min(1).default(Networks.TESTNET),
 });
 
 /** Parameters of {@link buildWalletDeploy}, {@link buildWalletAddress} and {@link walletStatus}. */
@@ -103,6 +108,38 @@ export function buildWalletAddress(params: WalletParams): Invocation {
   return factoryCall(parseWallet(params), "account_address");
 }
 
+/**
+ * The wallet address `factory.deploy(salt, signers)` gives, computed here without asking the
+ * network: the factory deploys with salt `sha256(xdr(salt) || xdr(signers))`, so the address is
+ * the contract id of (network, factory, that salt). Use it to check an RPC's answer.
+ *
+ * @example
+ * ```ts
+ * const address = walletAddress({ factory, salt, signers, networkPassphrase: Networks.TESTNET });
+ * ```
+ */
+export function walletAddress(params: WalletParams): string {
+  const p = parseWallet(params);
+  const derived = hash(
+    Buffer.concat([
+      xdr.ScVal.scvBytes(Buffer.from(p.salt, "hex")).toXdr(),
+      xdr.ScVal.scvVec(p.signers.map(signerVal)).toXdr(),
+    ]),
+  );
+  const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
+    new xdr.HashIdPreimageContractId({
+      networkId: hash(Buffer.from(p.networkPassphrase)),
+      contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+        new xdr.ContractIdPreimageFromAddress({
+          address: Address.fromString(p.factory).toScAddress(),
+          salt: derived,
+        }),
+      ),
+    }),
+  );
+  return StrKey.encodeContract(hash(preimage.toXdr()));
+}
+
 /** What {@link walletStatus} found. */
 export interface WalletStatus {
   /** The wallet's address for these salt and signers. */
@@ -132,6 +169,12 @@ export async function walletStatus(
   const res = await reader.call(p.factory, "account_address", [...where.args]);
   const address = decodeReturn(ContractSchema, res.value);
   if (address === null) throw new ArrhaSdkError("INVALID_XDR", "account_address: not a contract");
+  // The address is where the payer's money goes: never take it from the RPC alone.
+  if (address.value !== walletAddress(p))
+    throw new ArrhaSdkError(
+      "ADDRESS_MISMATCH",
+      "account_address: the RPC's answer is not the address these salt and signers give",
+    );
   const known = await reader.call(p.factory, "is_arrha_account", [toB64(addr(address.value))]);
   const deployed = decodeReturn(z.boolean(), known.value);
   if (deployed === null) throw new ArrhaSdkError("INVALID_XDR", "is_arrha_account: not a bool");

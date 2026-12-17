@@ -5,7 +5,9 @@ import {
   type Assertion,
   type FindDeps,
   WalletLookupError,
+  base64UrlEncode,
   candidateKeys,
+  checkClientData,
   findPasskeyWallet,
   passkeyKeyData,
   signedDigest,
@@ -16,17 +18,25 @@ const WALLET = "CAN236N4ZPHU4P34QZJ3S7UKEXTJJRQM4Z4V25OMV66U2FSLP322UMYU";
 const OTHER = "CB64D3G7SM2RTH6JSGG34DDTFTQ5CFDKVDZJZSODMCX4NJ2HV2KN7OHT";
 const CRED = "q83vEjRWeJA"; // base64url of ab cd ef 12 34 56 78 90
 
+const CHALLENGE = new Uint8Array(32).fill(7);
+const ORIGIN = "https://arrha.app";
+const clientData = (over: object = {}) => ({
+  type: "webauthn.get",
+  challenge: base64UrlEncode(CHALLENGE),
+  origin: ORIGIN,
+  crossOrigin: false,
+  ...over,
+});
+
 /** A passkey: a P-256 key that signs WebAuthn assertions as an authenticator does. */
 function passkey() {
   const { secretKey, publicKey } = p256.keygen();
   const pub = toHex(p256.getPublicKey(secretKey, false));
-  const sign = (credentialId = CRED, highS = false): Assertion => {
+  const sign = (credentialId = CRED, highS = false, client: object = clientData()): Assertion => {
     const a = {
       credentialId,
       authenticatorData: crypto.getRandomValues(new Uint8Array(37)),
-      clientDataJSON: new TextEncoder().encode(
-        JSON.stringify({ type: "webauthn.get", challenge: "abc", origin: "https://arrha.app" }),
-      ),
+      clientDataJSON: new TextEncoder().encode(JSON.stringify(client)),
       signature: new Uint8Array(),
     };
     let sig = p256.Signature.fromBytes(
@@ -112,7 +122,8 @@ test("two candidates the factory both vouches for are refused, not guessed", asy
     passkeySignersOnRule0: () => Promise.resolve([passkeyKeyData(CRED, p.pub)]),
   };
   const a = p.sign();
-  if (candidateKeys(a).length < 2) return; // a single candidate cannot be ambiguous
+  // ECDSA recovery gives two keys for all but a negligible share of signatures.
+  assert.ok(candidateKeys(a).length >= 2);
   await assert.rejects(
     findPasskeyWallet(a, deps),
     (e) => e instanceof WalletLookupError && e.code === "NOT_ARRHA_WALLET",
@@ -126,4 +137,29 @@ test("a read error is not taken as 'no wallet'", async () => {
     passkeySignersOnRule0: () => Promise.resolve([]),
   };
   await assert.rejects(findPasskeyWallet(p.sign(), deps), /rpc down/);
+});
+
+test("only a sign-in for this challenge on this page is accepted", () => {
+  const p = passkey();
+  checkClientData(p.sign(), CHALLENGE, ORIGIN);
+  for (const bad of [
+    clientData({ type: "webauthn.create" }),
+    clientData({ challenge: base64UrlEncode(new Uint8Array(32).fill(8)) }),
+    clientData({ origin: "https://arrha.app.evil.example" }),
+    clientData({ origin: undefined }),
+  ])
+    assert.throws(
+      () => checkClientData(p.sign(CRED, false, bad), CHALLENGE, ORIGIN),
+      (e) => e instanceof WalletLookupError && e.code === "BAD_ASSERTION",
+    );
+  assert.throws(
+    () =>
+      checkClientData({ ...p.sign(), clientDataJSON: new Uint8Array([1, 2]) }, CHALLENGE, ORIGIN),
+    (e) => e instanceof WalletLookupError && e.code === "BAD_ASSERTION",
+  );
+});
+
+test("base64url encoding matches the browser's challenge encoding", () => {
+  assert.equal(base64UrlEncode(new Uint8Array([0xfb, 0xff, 0xfe])), "-__-");
+  assert.equal(base64UrlEncode(new Uint8Array([1])), "AQ");
 });

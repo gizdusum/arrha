@@ -81,6 +81,7 @@ export {
   FactoryConfigSchema,
   HoldListSchema,
   HoldRecordSchema,
+  decodeReturn,
   type ContextRule,
   type HoldRecord,
 } from "./schemas.ts";
@@ -89,6 +90,7 @@ export {
   WalletSignerSchema,
   buildWalletAddress,
   buildWalletDeploy,
+  walletAddress,
   walletStatus,
   type WalletParams,
   type WalletSigner,

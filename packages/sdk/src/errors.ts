@@ -177,6 +177,7 @@ export function decodeArrhaError(e: unknown, ctx: DecodeContext = {}): DecodedEr
 export type SdkErrorCode =
   | "INVALID_PARAMS"
   | "INVALID_XDR"
+  | "ADDRESS_MISMATCH"
   | "UNEXPECTED_AUTH"
   | "NOT_ONE_INVOCATION"
   | "RETRY_NOT_REBUILT"

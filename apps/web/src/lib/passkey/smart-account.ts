@@ -28,15 +28,17 @@
  * the client only. XDR leaves this module as base64.
  */
 import {
+  ArrhaSdkError,
   ContextRuleSchema,
   FACTORY_WASM_HASH,
   type WalletParams,
   buildWalletDeploy,
   createRpcReader,
+  decodeReturn,
   holdInstallParams,
   walletStatus,
 } from "@arrha/sdk";
-import { Address, hash, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Address, hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import type { AssembledTransaction, SmartAccountKit } from "smart-account-kit";
 import { z } from "zod";
 import { config } from "@/lib/arrha/config";
@@ -45,6 +47,8 @@ import {
   type Assertion,
   WalletLookupError,
   base64UrlBytes,
+  base64UrlEncode,
+  checkClientData,
   findPasskeyWallet,
   passkeyKeyData,
   toHex,
@@ -64,6 +68,7 @@ export class PasskeyWalletError extends Error {
     | "NOT_CONFIGURED"
     | "NOT_FOUND"
     | "NOT_ARRHA_WALLET"
+    | "BAD_ASSERTION"
     | "SUBMIT_FAILED"
     | "CALL_MISMATCH";
   constructor(code: PasskeyWalletError["code"], message: string, options?: { cause?: unknown }) {
@@ -162,6 +167,7 @@ function walletParams(credentialId: string, publicKeyHex: string): WalletParams 
   const id = base64UrlBytes(credentialId);
   return {
     factory: config.factoryId,
+    networkPassphrase: config.networkPassphrase,
     salt: toHex(hash(Buffer.from(id))),
     signers: [
       {
@@ -194,15 +200,14 @@ export async function createPasskeyWallet(
       "The passkey's public key has an unexpected size",
     );
   const params = walletParams(passkey.credentialId, publicKey);
-  const reader = sdkReader();
   await assertTrustedFactory();
-  const { address } = await walletStatus(reader, params);
+  const { address } = await checkedStatus(params);
 
   const { getRelayClient } = await import("@/lib/arrha");
   const { registered } = await deployThroughRelay({
     address,
     send: () => getRelayClient().deployWallet(buildWalletDeploy(params).hostFunction),
-    deployed: async () => (await walletStatus(reader, params)).deployed,
+    deployed: async () => (await checkedStatus(params)).deployed,
     waitUntilDeployed: () => waitUntilDeployed(params),
   }).catch((e: unknown) => {
     if (e instanceof DeployAddressMismatch)
@@ -210,19 +215,36 @@ export async function createPasskeyWallet(
     throw e;
   });
   await waitUntilDeployed(params);
-  // Recorded before connecting, so a failure below does not lose the wallet.
+  // Recorded before connecting, so a failure below does not lose the wallet in this browser
+  // (the passkey may not be discoverable, so the sign-in recovery may not find it). The record
+  // is derived here and checked again by `attach`.
   remember(passkey.credentialId, address, publicKey);
   const wallet = { contractId: address, credentialId: passkey.credentialId };
   await attach(kit, wallet);
   return { ...wallet, registered };
 }
 
+/**
+ * `walletStatus` with its refusals as wallet errors: an RPC whose `account_address` is not the
+ * locally derived address (`ADDRESS_MISMATCH`) is never trusted.
+ */
+async function checkedStatus(params: WalletParams) {
+  return walletStatus(sdkReader(), params).catch((e: unknown) => {
+    if (e instanceof ArrhaSdkError && e.code === "ADDRESS_MISMATCH")
+      throw new PasskeyWalletError(
+        "NOT_ARRHA_WALLET",
+        "The network gave a wallet address that does not match this passkey, so nothing is opened. Try again later.",
+        { cause: e },
+      );
+    throw e;
+  });
+}
+
 /** Polls the factory until it vouches for the wallet (the relay may answer PENDING). */
 async function waitUntilDeployed(params: WalletParams, timeoutMs = 60_000): Promise<void> {
-  const reader = sdkReader();
   const end = Date.now() + timeoutMs;
   for (;;) {
-    if ((await walletStatus(reader, params)).deployed) return;
+    if ((await checkedStatus(params)).deployed) return;
     if (Date.now() > end)
       throw new PasskeyWalletError(
         "SUBMIT_FAILED",
@@ -243,11 +265,16 @@ const verified = new Set<string>();
 
 /**
  * Point the kit at `w` once this browser has checked it is this passkey's factory wallet:
- * the factory's address for (salt, signers) is `w.contractId`, and the factory vouches for it.
+ * the factory's address for (salt, signers) is `w.contractId` (derived locally and matched by
+ * the RPC), the factory vouches for it, and its rule 0 has this passkey. `known` is the record
+ * to check, this browser's own by default; it is saved only once every check passed.
  */
-async function attach(kit: SmartAccountKit, w: PasskeyWallet): Promise<SmartAccountKit> {
+async function attach(
+  kit: SmartAccountKit,
+  w: PasskeyWallet,
+  known: { contractId: string; publicKey: string } | undefined = readRegistry()[w.credentialId],
+): Promise<SmartAccountKit> {
   if (kit.contractId === w.contractId && kit.credentialId === w.credentialId) return kit;
-  const known = readRegistry()[w.credentialId];
   if (known?.contractId !== w.contractId) {
     throw new PasskeyWalletError(
       "NOT_FOUND",
@@ -256,7 +283,7 @@ async function attach(kit: SmartAccountKit, w: PasskeyWallet): Promise<SmartAcco
   }
   if (!verified.has(w.contractId)) {
     await assertTrustedFactory();
-    const st = await walletStatus(sdkReader(), walletParams(w.credentialId, known.publicKey));
+    const st = await checkedStatus(walletParams(w.credentialId, known.publicKey));
     if (st.address !== w.contractId || !st.deployed) {
       throw new PasskeyWalletError(
         "NOT_ARRHA_WALLET",
@@ -272,6 +299,7 @@ async function attach(kit: SmartAccountKit, w: PasskeyWallet): Promise<SmartAcco
     }
     verified.add(w.contractId);
   }
+  remember(w.credentialId, w.contractId, known.publicKey);
   internals(kit).setConnectedState(w.contractId, w.credentialId);
   return kit;
 }
@@ -281,45 +309,82 @@ async function passkeySignersOnRule0(account: string): Promise<string[]> {
   const res = await sdkReader().call(account, "get_context_rule", [
     xdr.ScVal.scvU32(0).toXdr("base64"),
   ]);
-  const rule = ContextRuleSchema.parse(scValToNative(xdr.ScVal.fromXdr(res.value, "base64")));
+  const rule = decodeReturn(ContextRuleSchema, res.value)?.value;
+  if (rule?.id !== 0 || rule.context_type[0] !== "Default") {
+    throw new PasskeyWalletError(
+      "NOT_ARRHA_WALLET",
+      "This wallet's main rule is not what an Arrha wallet has, so it is not opened.",
+    );
+  }
   return rule.signers.flatMap((s) =>
     s[0] === "External" && s[1] === config.webauthnVerifier ? [toHex(s[2])] : [],
   );
 }
 
 /**
- * Ask for a passkey (any of this site's, so a passkey synced from another device works too)
- * and open its wallet. A wallet this browser has not seen is found on chain from the
- * assertion (`recover.ts`) and opened only once the factory vouches for it and its rule 0 has
- * this passkey.
+ * One sign-in with any of this site's passkeys (no allowCredentials, so a passkey synced from
+ * another device works too), checked to be an answer to this page's own challenge.
+ */
+async function signIn(): Promise<Assertion> {
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  const cred = await navigator.credentials.get({
+    publicKey: {
+      challenge,
+      userVerification: "required",
+      timeout: 60_000,
+      ...(config.webauthnRpId ? { rpId: config.webauthnRpId } : {}),
+    },
+  });
+  if (!(cred instanceof PublicKeyCredential)) {
+    throw new PasskeyWalletError("NOT_FOUND", "No passkey was chosen.");
+  }
+  const res = cred.response as AuthenticatorAssertionResponse;
+  const assertion: Assertion = {
+    credentialId: base64UrlEncode(new Uint8Array(cred.rawId)),
+    authenticatorData: new Uint8Array(res.authenticatorData),
+    clientDataJSON: new Uint8Array(res.clientDataJSON),
+    signature: new Uint8Array(res.signature),
+  };
+  try {
+    checkClientData(assertion, challenge, window.location.origin);
+  } catch (e) {
+    if (e instanceof WalletLookupError) throw new PasskeyWalletError(e.code, e.message);
+    throw e;
+  }
+  return assertion;
+}
+
+/**
+ * Ask for a passkey and open its wallet. This browser's record is tried first; a wallet this
+ * browser has not seen, or whose record no longer checks out, is found on chain from the same
+ * sign-in (`recover.ts`) and opened only once the factory vouches for it and its rule 0 has
+ * this passkey. A record is saved only after those checks.
  */
 export async function connectPasskeyWallet(): Promise<PasskeyWallet> {
   const kit = await getKit();
-  const { credentialId, rawResponse } = await kit.authenticatePasskey();
-  if (!readRegistry()[credentialId]) {
-    await assertTrustedFactory();
-    const reader = sdkReader();
-    const assertion: Assertion = {
-      credentialId,
-      authenticatorData: base64UrlBytes(rawResponse.response.authenticatorData),
-      clientDataJSON: base64UrlBytes(rawResponse.response.clientDataJSON),
-      signature: base64UrlBytes(rawResponse.response.signature),
-    };
-    const found = await findPasskeyWallet(assertion, {
-      walletFor: (id, publicKey) => walletStatus(reader, walletParams(id, publicKey)),
-      passkeySignersOnRule0,
-    }).catch((e: unknown) => {
-      if (e instanceof WalletLookupError) throw new PasskeyWalletError(e.code, e.message);
-      throw e;
-    });
-    remember(credentialId, found.contractId, found.publicKey);
-  }
+  const assertion = await signIn();
+  const { credentialId } = assertion;
   const known = readRegistry()[credentialId];
-  if (!known) {
-    throw new PasskeyWalletError("NOT_FOUND", "This browser could not save the wallet's record.");
+  if (known) {
+    const wallet = { contractId: known.contractId, credentialId };
+    try {
+      await attach(kit, wallet, known);
+      return wallet;
+    } catch (e) {
+      // A stale record falls through to the lookup below; anything else (a read error) stops.
+      if (!(e instanceof PasskeyWalletError && e.code === "NOT_ARRHA_WALLET")) throw e;
+    }
   }
-  const wallet = { contractId: known.contractId, credentialId };
-  await attach(kit, wallet);
+  await assertTrustedFactory();
+  const found = await findPasskeyWallet(assertion, {
+    walletFor: (id, publicKey) => checkedStatus(walletParams(id, publicKey)),
+    passkeySignersOnRule0,
+  }).catch((e: unknown) => {
+    if (e instanceof WalletLookupError) throw new PasskeyWalletError(e.code, e.message);
+    throw e;
+  });
+  const wallet = { contractId: found.contractId, credentialId };
+  await attach(kit, wallet, found);
   return wallet;
 }
 

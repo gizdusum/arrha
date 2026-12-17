@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Address, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Address, Networks, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { TESTNET_FACTORY_ID } from "../src/constants.ts";
 import { ArrhaSdkError } from "../src/errors.ts";
 import type { ChainReader } from "../src/reader.ts";
 import { fromB64, toB64 } from "../src/scval.ts";
-import { buildWalletAddress, buildWalletDeploy, walletStatus } from "../src/wallet.ts";
+import {
+  buildWalletAddress,
+  buildWalletDeploy,
+  walletAddress,
+  walletStatus,
+} from "../src/wallet.ts";
 import { contract, gAddress } from "./fixtures.ts";
 
 const salt = "ab".repeat(32);
@@ -58,8 +63,56 @@ describe("buildWalletDeploy", () => {
   });
 });
 
+/**
+ * A passkey wallet the testnet factory deployed on 18 Dec 2026, read back from the chain: its
+ * rule 0 signer gives the key data, and salt = sha256(credential id), the last bytes of it.
+ */
+const TESTNET_WALLET = {
+  address: "CDZ4ANDQ2QQVPTSS2KDMSFA7DZNALSHK4XCEKYJOMW7WFT5QIEQKUCSZ",
+  params: {
+    factory: TESTNET_FACTORY_ID,
+    salt: "6b6fee2f25d71d2f400ee187d76eb1454fc420214bfcef05e64642e6e78c4079",
+    signers: [
+      {
+        kind: "external" as const,
+        verifier: "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F",
+        keyData:
+          "0478707308688bb03fb4f5a6a8a7eee3158a45b80f47b1058f27318da8d7738d5c923d99e34700a718df6fe9dc30a81d344f5fae0f2f5c6c4356cd962a2a415a670021ace70b7f0681fee8fa47956ef51f1ab1a9760d577c2c610aa960940437b7",
+      },
+    ],
+  },
+};
+
+describe("walletAddress", () => {
+  it("gives the address the testnet factory deployed a real wallet at", () => {
+    assert.equal(walletAddress(TESTNET_WALLET.params), TESTNET_WALLET.address);
+    assert.equal(
+      walletAddress({ ...TESTNET_WALLET.params, networkPassphrase: Networks.TESTNET }),
+      TESTNET_WALLET.address,
+    );
+  });
+
+  it("changes with the network, the factory, the salt and every signer byte", () => {
+    const p = TESTNET_WALLET.params;
+    const [signer] = p.signers;
+    assert.ok(signer);
+    const flipped = signer.keyData.slice(0, -1) + (signer.keyData.endsWith("7") ? "8" : "7");
+    for (const other of [
+      { ...p, networkPassphrase: Networks.PUBLIC },
+      { ...p, factory: contract() },
+      { ...p, salt: "00".repeat(32) },
+      { ...p, signers: [{ ...signer, keyData: flipped }] },
+      { ...p, signers: [...p.signers, { kind: "delegated" as const, address: payer }] },
+    ])
+      assert.notEqual(walletAddress(other), TESTNET_WALLET.address);
+  });
+});
+
 describe("walletStatus", () => {
-  function reader(recorded: boolean, address = contract()): ChainReader & { calls: string[] } {
+  function reader(
+    recorded: boolean,
+    address = walletAddress({ salt, signers }),
+  ): ChainReader & { calls: string[] } {
     const calls: string[] = [];
     return {
       calls,
@@ -81,7 +134,7 @@ describe("walletStatus", () => {
   }
 
   it("reports a wallet the factory recorded as deployed (a front-run deploy is success)", async () => {
-    const address = contract();
+    const address = walletAddress({ salt, signers });
     const r = reader(true, address);
     assert.deepEqual(await walletStatus(r, { salt, signers }), { address, deployed: true });
     assert.deepEqual(r.calls, ["account_address", "is_arrha_account"]);
@@ -89,6 +142,23 @@ describe("walletStatus", () => {
 
   it("reports a wallet not yet deployed", async () => {
     assert.equal((await walletStatus(reader(false), { salt, signers })).deployed, false);
+  });
+
+  it("refuses an RPC that answers another address than the parameters give", async () => {
+    const r = reader(true, contract());
+    await assert.rejects(
+      walletStatus(r, { salt, signers }),
+      (e: unknown) => e instanceof ArrhaSdkError && e.code === "ADDRESS_MISMATCH",
+    );
+    // Refused before asking whether the factory vouches for it.
+    assert.deepEqual(r.calls, ["account_address"]);
+  });
+
+  it("refuses the right address on the wrong network passphrase", async () => {
+    await assert.rejects(
+      walletStatus(reader(true), { salt, signers, networkPassphrase: Networks.PUBLIC }),
+      (e: unknown) => e instanceof ArrhaSdkError && e.code === "ADDRESS_MISMATCH",
+    );
   });
 
   it("throws on an unexpected return value", async () => {
