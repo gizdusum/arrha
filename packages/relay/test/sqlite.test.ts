@@ -248,4 +248,3 @@ for (const [name, make] of stores) {
     });
   });
 }
-
