@@ -1,9 +1,63 @@
 # Submission readiness: first pass (17 Dec 2026)
 
 An early check of what a judge meets: a clean clone, the docs, and the repository's history.
-Run against `main` at `6196161`. Re-run before submission.
+Run against `main` at `6196161`. Re-run before submission. The testnet clean-clone run below is
+from 18 Dec.
 
-## Clean-clone run
+## Clean-clone run on Stellar testnet (18 Dec 2026)
+
+`pnpm demo` now starts the app on Stellar testnet; the mock is `pnpm demo:offline`. Proof that
+the README's "How to run" works as written, from nothing:
+
+- `git clone -b feat/testnet-default` (commit `d030908`) into an empty temp directory. Every
+  later step ran with `HOME` pointed at another empty directory, so there was no
+  `~/.arrha/testnet.env` and no pnpm store, as on a judge's machine (the clone itself used the
+  normal `HOME`, because the repository is still private). macOS (Apple silicon), Node 25.6.1,
+  pnpm 10.22; Playwright used the machine's cached Chromium.
+- `pnpm demo`: install 30 s (455 packages, empty store). The script found the testnet RPC
+  healthy, had no sponsor key, ran `sponsor:init` (new key
+  `GBSIIOL62NJKVKOQ3XSMCG4NW77SDE7OAXYH3DVJXBFQASPDJN5VIOO5`, funded by friendbot, written to
+  `$HOME/.arrha/testnet.env` with mode 600) and started the app. The log printed the public
+  key only: the secret appears 0 times in it. `git status` in the clone stayed clean.
+- The app opened in testnet mode: `/merchant` shows "Set up testnet merchant account" and no
+  Mock badge, and `/api/relay` answers a bad body with `INVALID_PARAMS`, not
+  `503 NOT_CONFIGURED`.
+- The README's testnet test, pointed at that running server:
+  `E2E_BASE_URL=http://localhost:3100 pnpm --filter @arrha/web test:e2e:testnet`. One test,
+  passed in 1.3 min: a guest wallet created with a passkey (Playwright virtual authenticator),
+  faucet, a 20 USDC hold, a 1 USDC send, a 5 USDC capture, a 16 USDC over-capture refused by
+  the network, and release of the rest.
+- A second `pnpm demo` reused the key ("Using testnet fee sponsor GBSIIOL6…"), still one
+  secret line in the file. `pnpm demo:offline` in the same clone showed the Mock badge, and the
+  next `pnpm demo` was back on testnet. With `STELLAR_RPC_URL` pointed at a closed port,
+  `pnpm demo` stopped with "Stellar testnet RPC … is unreachable" and pointed to
+  `pnpm demo:offline` (exit 1).
+
+Transactions of that run. Each was checked on stellar.expert and decoded from the network's
+own record (contract call and events):
+
+| Step                       | Transaction                                                                                                                    | What the chain shows                                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| Sponsor funded (friendbot) | [`8dc254f9…d596`](https://stellar.expert/explorer/testnet/tx/8dc254f9cca8901d059bfd91d83038911d0f52bf051bbd2ebcd8e8e48551d596) | `create_account` for the new sponsor.                                                                                            |
+| Guest wallet created       | [`5c1a8822…3fc7`](https://stellar.expert/explorer/testnet/tx/5c1a8822c93665bc5f2a4507df167d2aed7a949d0b3a6014a6f0ce9deb6d3fc7) | `factory.deploy` (`CCDOAQUI…RH5B`) made wallet `CD5IXV4L…US3X` with one passkey signer; `guard_installed` (rule 0, Circle USDC). |
+| Faucet refill              | [`55a45331…787f`](https://stellar.expert/explorer/testnet/tx/55a453318e9b25bd5fd6af6ec2ebbe4e6771106ba66f9d4f5ed087b703ba787f) | The new sponsor's USDC trustline and a path payment from testnet XLM.                                                            |
+| Faucet drip                | [`d90562aa…e908`](https://stellar.expert/explorer/testnet/tx/d90562aa49794cb6dbebb3a99cf97a015dc2afac320351a94fe497c354f3e908) | USDC `transfer` of 50 to the wallet.                                                                                             |
+| Merchant set up            | [`c8e35839…7795`](https://stellar.expert/explorer/testnet/tx/c8e3583946c509633e9249756943bee4f19f3bdcba829523bf1a1366b49b7795) | Merchant `GAXPT6AH…U5DJ` (friendbot-funded) adds its USDC trustline.                                                             |
+| Hold approved (passkey)    | [`666e265d…69d6`](https://stellar.expert/explorer/testnet/tx/666e265d9c76499a22f93933f2103436be2dbca8760d63513f5562e088cd69d6) | `add_context_rule` signed by the passkey; `hold_created`: 20 USDC, rule 1, valid until ledger 6304794.                           |
+| Send while held            | [`08681d09…5187`](https://stellar.expert/explorer/testnet/tx/08681d09052ec22bfc4bdbfb7a2cbedb4841df3aa587bc62124384e5d09a5187) | Wallet `execute` of a 1 USDC `transfer` from the free balance.                                                                   |
+| Capture                    | [`e391ee6a…4780`](https://stellar.expert/explorer/testnet/tx/e391ee6a617490d14eb1721911f3c8fde8b507b1b86bfbd4e43b94a52b704780) | `hold_captured`: 5 USDC, 15 left; a 5 USDC `transfer` to the merchant.                                                           |
+| Release                    | [`53b13f05…bbb5`](https://stellar.expert/explorer/testnet/tx/53b13f058291a5b8be2397450ad0e5761cd125d18e3e8d480e0c5ba9ba84bbb5) | `policy.release`; `hold_released`: 15 USDC free again.                                                                           |
+
+The merchant account ends with 6 USDC (the 1 USDC send and the 5 USDC capture). The sponsor
+paid the fees of every transaction except the merchant's own trustline.
+
+What runs where: CI runs the contract tests in the Soroban test environment, the TypeScript
+unit tests against fakes and the Playwright e2e on the mock backend; it has no sponsor key, so
+it never touches testnet. The testnet runs are manual: `e2e/hold-flow.testnet.spec.ts` above,
+`scripts/testnet-e2e` (the deployed arrha-policy, or a fresh deploy of the built wasm) and
+`packages/relay/test/testnet.e2e.ts` (README, "Tests").
+
+## Clean-clone run (mock, 17 Dec 2026)
 
 `git clone` of `gizdusum/arrha` into an empty temp directory, then the README's "How to run"
 as written, on macOS (Apple silicon), Node 25.6.1, pnpm 10.22. Not re-timed on Node 24 (not installed on
@@ -32,7 +86,8 @@ Friction found, and what changed:
    pins 24 for development.
 3. **pnpm itself.** Node 25 no longer ships corepack, so `corepack enable` does not exist
    there. The README now gives `npm install -g pnpm@10` as the fallback.
-4. **The testnet path was one long command.** Added `pnpm dev:testnet` with the four public
+4. **The testnet path was one long command.** (Superseded on 18 Dec: testnet is now the default
+   of `pnpm demo`, and `pnpm dev:testnet` is gone.) Added `pnpm dev:testnet` with the four public
    values, and a separate README section that says which variables it sets, where the one
    secret lives (`~/.arrha/testnet.env`, written by `sponsor:init`) and that it never enters
    git.
