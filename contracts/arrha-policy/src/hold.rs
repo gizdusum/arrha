@@ -1,6 +1,6 @@
 use soroban_sdk::{
     auth::{Context, ContractContext},
-    panic_with_error, symbol_short, Address, Env, TryFromVal, Val, Vec,
+    panic_with_error, symbol_short, token::TokenClient, Address, Env, TryFromVal, Val, Vec,
 };
 use stellar_accounts::smart_account::{ContextRule, ContextRuleType, Signer};
 
@@ -17,10 +17,9 @@ pub(crate) fn arg<T: TryFromVal<Env, Val>>(e: &Env, args: &Vec<Val>, i: u32) -> 
 
 pub fn install(e: &Env, p: HoldParams, rule: &ContextRule, account: &Address) {
     // A hold without the guard gives the merchant no guarantee.
-    if storage::get_guard(e, account).is_none() {
-        panic_with_error!(e, ArrhaError::GuardMissing);
-    }
-    if rule.context_type != ContextRuleType::CallContract(p.token.clone()) {
+    let guard = storage::get_guard(e, account).unwrap_or_else(|| panic_with_error!(e, ArrhaError::GuardMissing));
+    // The guard only watches its own token; a hold in another token would be unprotected.
+    if p.token != guard.token || rule.context_type != ContextRuleType::CallContract(p.token.clone()) {
         panic_with_error!(e, ArrhaError::InvalidInstall);
     }
     let only_merchant =
@@ -42,6 +41,15 @@ pub fn install(e: &Env, p: HoldParams, rule: &ContextRule, account: &Address) {
     }
     if storage::get_hold(e, account, rule.id).is_some() {
         panic_with_error!(e, ArrhaError::InvalidInstall);
+    }
+    // A hold may only reserve funds that are not held already. Without this a payer
+    // could open a hold to an address they control and capture funds held for
+    // another merchant: each hold only limits its own captures.
+    let held = storage::held_total(e, account);
+    let balance = TokenClient::new(e, &p.token).balance(account);
+    let needed = held.checked_add(p.amount).unwrap_or_else(|| panic_with_error!(e, ArrhaError::InvalidAmount));
+    if balance < needed {
+        panic_with_error!(e, ArrhaError::InsufficientFunds);
     }
     let hold = Hold {
         rule_id: rule.id,

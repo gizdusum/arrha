@@ -31,7 +31,9 @@ impl Policy for ArrhaPolicy {
             return;
         }
         match storage::get_guard(e, &smart_account) {
-            Some(g) if g.rule_id == context_rule.id => guard::enforce(e, &g, context, &smart_account),
+            Some(g) if g.rule_id == context_rule.id => {
+                guard::enforce(e, &g, context, &authenticated_signers, &context_rule, &smart_account)
+            }
             _ => panic_with_error!(e, ArrhaError::NotInstalled),
         }
     }

@@ -2,7 +2,7 @@ use soroban_sdk::{
     auth::{Context, ContractContext},
     panic_with_error, symbol_short, token::TokenClient, Address, Env, Map, Symbol, Val, Vec,
 };
-use stellar_accounts::smart_account::{ContextRule, ContextRuleType};
+use stellar_accounts::smart_account::{ContextRule, ContextRuleType, Signer};
 
 use crate::{
     error::ArrhaError,
@@ -34,17 +34,37 @@ pub fn uninstall(e: &Env, rule_id: u32, account: &Address) {
 }
 
 /// Payer's own action, authorized through the guarded default rule.
-pub fn enforce(e: &Env, guard: &Guard, context: Context, account: &Address) {
+pub fn enforce(
+    e: &Env,
+    guard: &Guard,
+    context: Context,
+    authenticated_signers: &Vec<Signer>,
+    rule: &ContextRule,
+    account: &Address,
+) {
+    // The OZ account skips its own signer check on rules that carry a policy and leaves
+    // it to the policies. Keep the account's normal meaning: every signer of the rule
+    // must have authenticated. An empty signer list would authorize anyone.
+    if rule.signers.is_empty() || authenticated_signers.len() != rule.signers.len() {
+        panic_with_error!(e, ArrhaError::Unauthorized);
+    }
+    for s in rule.signers.iter() {
+        if !authenticated_signers.contains(s) {
+            panic_with_error!(e, ArrhaError::Unauthorized);
+        }
+    }
     let Context::Contract(ContractContext { contract, fn_name, args }) = context else {
         // Contract creation by the payer cannot move the held token.
         return;
     };
-    check_call(e, guard, account, &contract, &fn_name, &args, false);
+    check_call(e, guard, rule, account, &contract, &fn_name, &args, false);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn check_call(
     e: &Env,
     guard: &Guard,
+    rule: &ContextRule,
     account: &Address,
     contract: &Address,
     fn_name: &Symbol,
@@ -59,7 +79,9 @@ fn check_call(
     if *contract == guard.token {
         token_call(e, guard, account, fn_name, args, via_execute);
     } else if *contract == *account {
-        self_call(e, guard, account, fn_name, args);
+        // Through `execute` this would be contract re-entry and fail anyway; checking
+        // it the same way keeps the guard fail-closed if that ever changes.
+        self_call(e, guard, rule, account, fn_name, args);
     }
     // Any other contract: it can only move this account's tokens through a nested
     // `token.transfer(from = account)`, which needs the account's auth again and comes
@@ -105,11 +127,7 @@ fn token_call(e: &Env, guard: &Guard, account: &Address, fn_name: &Symbol, args:
     }
 }
 
-fn active_hold(e: &Env, account: &Address, rule_id: u32) -> bool {
-    storage::get_hold(e, account, rule_id).map(|h| h.status(e) == HoldStatus::Active).unwrap_or(false)
-}
-
-fn self_call(e: &Env, guard: &Guard, account: &Address, fn_name: &Symbol, args: &Vec<Val>) {
+fn self_call(e: &Env, guard: &Guard, rule: &ContextRule, account: &Address, fn_name: &Symbol, args: &Vec<Val>) {
     let name = fn_name.clone();
     let is = |s: &str| name == Symbol::new(e, s);
 
@@ -118,7 +136,8 @@ fn self_call(e: &Env, guard: &Guard, account: &Address, fn_name: &Symbol, args: 
         panic_with_error!(e, ArrhaError::Forbidden);
     }
     if is("add_context_rule") {
-        // An extra rule without this policy would be a way around the guard.
+        // An extra rule without this policy would be a way around the guard. With it,
+        // `install` accepts only a well-formed hold (a second guard is rejected).
         let policies: Map<Address, Val> = arg(e, args, 4);
         if !(policies.len() == 1 && policies.contains_key(e.current_contract_address())) {
             panic_with_error!(e, ArrhaError::Forbidden);
@@ -129,7 +148,7 @@ fn self_call(e: &Env, guard: &Guard, account: &Address, fn_name: &Symbol, args: 
         let target: Address = arg(e, args, 0);
         let target_fn: Symbol = arg(e, args, 1);
         let target_args: Vec<Val> = arg(e, args, 2);
-        check_call(e, guard, account, &target, &target_fn, &target_args, true);
+        check_call(e, guard, rule, account, &target, &target_fn, &target_args, true);
         return;
     }
     let targets_rule = is("remove_context_rule")
@@ -139,19 +158,62 @@ fn self_call(e: &Env, guard: &Guard, account: &Address, fn_name: &Symbol, args: 
         || is("remove_signer")
         || is("add_signer")
         || is("batch_add_signer");
-    if targets_rule {
-        let rule_id: u32 = arg(e, args, 0);
-        if active_hold(e, account, rule_id) {
+    if !targets_rule {
+        // Rule names and read-only getters cannot weaken a hold.
+        return;
+    }
+    let rule_id: u32 = arg(e, args, 0);
+
+    if let Some(h) = storage::get_hold(e, account, rule_id) {
+        if h.status(e) == HoldStatus::Active {
             // No changes at all to an active hold rule: an added policy could block
             // capture, a removed signer could lock the merchant out.
             panic_with_error!(e, ArrhaError::BlockedWhileHeld);
         }
-        let weakens_guard = rule_id == guard.rule_id
-            && (is("remove_context_rule") || is("remove_policy") || is("update_context_rule_valid_until"));
-        if weakens_guard && storage::held_total(e, account) > 0 {
+        // A closed hold rule may only be deleted. Removing its policy and adding the
+        // payer as signer would leave an unguarded `CallContract(token)` rule.
+        if !is("remove_context_rule") {
+            panic_with_error!(e, ArrhaError::Forbidden);
+        }
+        return;
+    }
+
+    if rule_id == guard.rule_id {
+        // The guard is permanent: if it could be removed while nothing is held, the
+        // payer could add unguarded rules, reinstall the guard and later open holds
+        // that a merchant would wrongly trust.
+        if is("remove_context_rule") {
+            panic_with_error!(e, ArrhaError::Forbidden);
+        }
+        if is("remove_policy") {
+            let policy_id: u32 = arg(e, args, 1);
+            if policy_id_is_self(e, rule, policy_id) {
+                panic_with_error!(e, ArrhaError::Forbidden);
+            }
+        }
+        if is("remove_signer") && rule.signers.len() <= 1 {
+            // Without a signer, the guard would lock the account for good.
+            panic_with_error!(e, ArrhaError::Forbidden);
+        }
+        if is("update_context_rule_valid_until") && storage::held_total(e, account) > 0 {
             panic_with_error!(e, ArrhaError::BlockedWhileHeld);
         }
+        // add_signer / batch_add_signer / add_policy on the payer's rule only make it
+        // stricter.
+        return;
     }
-    // Everything else (rule names, read-only getters, signers on the guarded default
-    // rule) cannot weaken a hold.
+    // Any other rule id: none exists on an Arrha wallet except holds and the guard
+    // rule (every new rule must carry this policy), so the account will reject it.
+}
+
+/// Whether `policy_id` on the guard rule refers to this contract. `rule` is the rule
+/// being enforced, i.e. the guard rule itself.
+fn policy_id_is_self(e: &Env, rule: &ContextRule, policy_id: u32) -> bool {
+    let me = e.current_contract_address();
+    for (i, id) in rule.policy_ids.iter().enumerate() {
+        if id == policy_id {
+            return rule.policies.get(i as u32).map(|p| p == me).unwrap_or(true);
+        }
+    }
+    false
 }

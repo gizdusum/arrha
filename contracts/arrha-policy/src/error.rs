@@ -32,4 +32,10 @@ pub enum ArrhaError {
     BadArgs = 13,
     /// The guard is already installed on another rule.
     GuardExists = 14,
+    /// Not every signer of the payer's rule authenticated.
+    Unauthorized = 15,
+    /// The account's free (unheld) balance is smaller than the new hold.
+    InsufficientFunds = 16,
+    /// The account already has `MAX_HOLDS_PER_ACCOUNT` holds stored.
+    TooManyHolds = 17,
 }
