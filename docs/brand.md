@@ -221,7 +221,7 @@ The five states of an on-chain action. Put it directly under the button that sta
 | `error`     | `string`                                                                        |                     | `failed`: what happened                              |
 | `moved`     | `string`                                                                        | "Nothing moved."    | `failed`: whether money moved                        |
 | `cancelled` | `boolean`                                                                       | false               | Passkey prompt dismissed: muted, not red             |
-| `mock`      | `boolean`                                                                       | false               | Mock chip instead of a tx link                       |
+| `mock`      | `boolean`                                                                       | `signer === "mock"` | Mock copy (below), a Mock chip, never a tx link      |
 
 | State      | Button label (`chainButtonLabel`)             | Status line                                                  |
 | ---------- | --------------------------------------------- | ------------------------------------------------------------ |
@@ -234,6 +234,18 @@ The five states of an on-chain action. Put it directly under the button that sta
 
 Every state change is announced once through the live region. Disable the button and any
 conflicting action while `chainBusy(step)` is true. No percentages: the rails show stages only.
+
+**Focus** moves to the status line only when the step changes into `failed`. A progress rendered
+already failed (a page load, the examples on `/design-system`) never takes focus, so render
+`ChainProgress` from `idle` and let it change.
+
+**Mock backend.** With `mock` (or the signer `"mock"`) nothing may claim Stellar, a ledger or the
+chain. The stages read "Prepare" (or "Approve with passkey" for a demo passkey wallet), "Save in
+this browser" and "Update the demo". The button reads "Preparing…", "Saving…" and "Updating…".
+The status lines read "Saving in this browser (offline demo).", "Updating the demo." and, without
+an `outcome`, "Done in the offline demo." Pass the same `mock` to `chainButtonLabel(step, label,
+signer, mock)`; its default also follows the signer. A unit test fails if any mock string names
+Stellar, testnet, a ledger or the chain.
 
 ### Receipt
 
@@ -309,6 +321,12 @@ the confirm button, so a repeated Enter cannot confirm. The way back is never la
 - **MockBanner**: once per page under the page head on the mock backend. Default text "Offline
   demo: nothing here is on chain. Holds and balances live in this browser." Keep `MockBadge`
   only next to behaviour that differs from the real app.
+- **Address** `{ value, full?, label? }`: the address as selectable text (short, or every
+  character with `full`) and a 44 px copy icon button named "Copy {label} {value}" (`label`
+  defaults to "address", e.g. "merchant address"). On copy the icon turns into a check and the
+  live region says "Merchant address copied."; if the browser refuses, a cross and "Could not
+  copy the merchant address. Select it and copy it by hand." It returns to idle after 1.5 s.
+  `CopyButton { text, what? }` announces the same way.
 - **TxLink** `{ hash, pending? }`: "View tx" (or "Pending tx") plus the short hash, opens
   stellar.expert in a new tab; the accessible name carries the full hash.
 - **StatusPill** `{ status }`: one look per hold status, as in the States table.

@@ -20,7 +20,7 @@ export interface ChainProgressProps {
   moved?: string;
   /** For `failed`: the passkey prompt was dismissed (muted, not an error). */
   cancelled?: boolean;
-  /** Mock backend: shows a Mock chip and never a tx link. */
+  /** Mock backend: mock copy (never "Stellar testnet" or "on chain"), a Mock chip, no tx link. */
   mock?: boolean;
 }
 
@@ -38,19 +38,26 @@ export function ChainProgress({
   error,
   moved,
   cancelled = false,
-  mock = false,
+  mock = signer === "mock",
 }: ChainProgressProps) {
   const announce = useAnnounce();
   const statusRef = useRef<HTMLParagraphElement>(null);
-  const status = chainStatus({ step, signer, outcome, error, moved, cancelled });
+  const status = chainStatus({ step, signer, outcome, error, moved, cancelled, mock });
+
+  // The step at the previous render. Focus moves only when the action turns into a failure, so a
+  // progress that is rendered already failed (a page load, a list of examples) never takes focus.
+  const previous = useRef(step);
 
   useEffect(() => {
     announce(status);
-    if (step === "failed" && !cancelled) statusRef.current?.focus();
+    if (step === "failed" && previous.current !== "failed" && !cancelled) {
+      statusRef.current?.focus();
+    }
+    previous.current = step;
   }, [announce, status, step, cancelled]);
 
   if (step === "idle") return null;
-  const stages = chainStages(step, signer, failedAt ?? (txHash ? 2 : 0));
+  const stages = chainStages(step, signer, failedAt ?? (txHash ? 2 : 0), mock);
   const tone = step === "failed" ? (cancelled ? "cancelled" : "failed") : step;
 
   return (

@@ -52,6 +52,28 @@ describe("chain progress", () => {
     assert.equal(chainButtonLabel("confirmed", "Capture", "merchant-key"), "Capture");
   });
 
+  it("never claims Stellar or the chain on the mock backend", () => {
+    const words = (signer: "passkey" | "mock", mock: boolean) =>
+      STEPS.flatMap((step) => [
+        ...chainStages(step, signer, undefined, mock).map((s) => s.label),
+        chainButtonLabel(step, "Approve hold", signer, mock),
+        chainStatus({ step, signer, mock }),
+      ]).join(" ");
+    for (const signer of ["passkey", "mock"] as const) {
+      assert.doesNotMatch(words(signer, true), /Stellar|testnet|on chain|ledger|Submit/i);
+    }
+    // The signer "mock" implies the mock backend.
+    assert.equal(chainStages("submitted", "mock")[1]?.label, "Save in this browser");
+    assert.equal(chainButtonLabel("submitted", "Send", "mock"), "Saving…");
+    // A demo passkey wallet on the mock backend still approves with its passkey.
+    assert.equal(
+      chainStages("signing", "passkey", undefined, true)[0]?.label,
+      "Approve with passkey",
+    );
+    // The real backend keeps its chain words.
+    assert.match(words("passkey", false), /Submit to Stellar testnet/);
+  });
+
   it("is busy only while the action runs", () => {
     assert.deepEqual(
       STEPS.filter((s) => chainBusy(s)),

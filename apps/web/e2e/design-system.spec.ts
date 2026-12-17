@@ -1,4 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * Opens /design-system and waits until React has hydrated it. On a cold dev server the HTML
+ * arrives long before the handlers, and a click or key press sent in between is lost.
+ */
+async function openDesignSystem(page: Page) {
+  await page.goto("/design-system");
+  await expect(page.getByTestId("ds-root")).toHaveAttribute("data-ready", "true", {
+    timeout: 30_000,
+  });
+}
 
 test("skip link is first in tab order and moves focus to the main content", async ({ page }) => {
   await page.goto("/wallet");
@@ -32,6 +43,7 @@ test("design system page renders every component", async ({ page }) => {
   for (const id of [
     "mock-banner",
     "buttons",
+    "address",
     "pills",
     "hold-bar",
     "chain-progress",
@@ -45,7 +57,7 @@ test("design system page renders every component", async ({ page }) => {
 });
 
 test("chain progress announces each state through the one live region", async ({ page }) => {
-  await page.goto("/design-system");
+  await openDesignSystem(page);
   await expect(page.getByRole("status")).toHaveCount(1);
   await page.getByTestId("ds-run").click();
   const live = page.getByTestId("live-region");
@@ -57,21 +69,72 @@ test("chain progress announces each state through the one live region", async ({
 });
 
 test("a failed action moves focus to the message and says nothing moved", async ({ page }) => {
-  await page.goto("/design-system");
-  await page.getByRole("button", { name: "Fail it" }).click();
-  const status = page
-    .getByTestId("ds-chain-progress")
-    .locator(".chain-failed .chain-status")
-    .first();
+  await openDesignSystem(page);
+  const demo = page.getByTestId("ds-chain-demo");
+  await demo.getByRole("button", { name: "Fail it" }).click();
+  const status = demo.locator(".chain-failed .chain-status");
+  await expect(status).toBeVisible();
   await expect(status).toBeFocused();
   await expect(status).toContainText("Nothing moved.");
 });
 
 test("confirm action asks with the amounts and Escape goes back", async ({ page }) => {
-  await page.goto("/design-system");
+  await openDesignSystem(page);
   const confirm = page.getByTestId("confirm-action");
-  await expect(confirm).toContainText("Capture 140.00 USDC and release 60.00 to the guest?");
+  const question = confirm.getByText("Capture 140.00 USDC and release 60.00 to the guest?");
   await expect(confirm.getByRole("button", { name: "Capture 140.00" })).toBeEnabled();
-  await page.keyboard.press("Escape");
+  // Escape is handled inside the panel, so wait until focus has really landed on the question.
+  await expect(question).toBeFocused();
+  await question.press("Escape");
   await expect(confirm).toHaveCount(0);
+  await expect(
+    page.getByTestId("ds-confirm").getByRole("button", { name: "Capture 140.00" }),
+  ).toBeVisible();
+});
+
+test("a progress rendered already failed does not take focus", async ({ page }) => {
+  await openDesignSystem(page);
+  // The confirm panel's question has focus on load, not the static failed examples.
+  await expect(
+    page.getByTestId("confirm-action").locator(".confirm-action-question"),
+  ).toBeFocused();
+});
+
+test("buttons, inputs and nav links show the focus ring", async ({ page }) => {
+  await page.goto("/merchant");
+  const input = page.getByLabel("Amount (USDC)", { exact: true });
+  await input.focus();
+  await expect(input).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Tab");
+  const focused = page.locator(":focus");
+  await expect(focused).toHaveCSS("outline-style", "solid");
+});
+
+test("the address copy button is a 44px control that announces the copy", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await openDesignSystem(page);
+  const button = page
+    .getByTestId("ds-address")
+    .getByRole("button", { name: /^Copy merchant address G/ });
+  const box = await button.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(44);
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+  await button.click();
+  await expect(page.getByTestId("live-region")).toHaveText("Merchant address copied.");
+  await expect(
+    page.getByTestId("ds-address").getByRole("button", { name: "merchant address copied" }),
+  ).toBeVisible();
+});
+
+test("on the mock backend chain progress never mentions Stellar", async ({ page }) => {
+  await openDesignSystem(page);
+  const mock = page
+    .getByTestId("ds-chain-progress")
+    .locator(".chain")
+    .filter({ hasText: "offline demo" });
+  await expect(mock.first()).toBeVisible();
+  for (const el of await mock.all()) await expect(el).not.toContainText(/Stellar|on chain/);
 });

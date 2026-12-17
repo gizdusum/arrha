@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  Address,
   ChainProgress,
   ConfirmAction,
   HoldBar,
@@ -40,7 +41,7 @@ function ChainDemo() {
   const [step, setStep] = useState<ChainStep>("idle");
   const busy = step === "signing" || step === "submitted" || step === "confirming";
   return (
-    <div className="ds-stack">
+    <div className="ds-stack" data-testid="ds-chain-demo">
       <div className="ds-row">
         <button
           type="button"
@@ -109,8 +110,13 @@ function ConfirmDemo() {
 }
 
 export function DesignSystem() {
+  // Marks the page as hydrated, so e2e waits for React instead of for time.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (root.current) root.current.dataset.ready = "true";
+  }, []);
   return (
-    <div className="ds">
+    <div className="ds" ref={root} data-testid="ds-root">
       <header className="page-head">
         <h1>Design system</h1>
         <p className="muted">Every shared component in every state. Not served in production.</p>
@@ -134,6 +140,15 @@ export function DesignSystem() {
           <button type="button" className="btn btn-primary" disabled>
             Disabled
           </button>
+        </div>
+      </Section>
+
+      <Section id="address" title="Address">
+        <div className="ds-row">
+          <Address
+            value="GAI2MVH2XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX5L34"
+            label="merchant address"
+          />
         </div>
       </Section>
 
@@ -186,6 +201,7 @@ export function DesignSystem() {
             />
           ))}
           <ChainProgress step="failed" signer="passkey" cancelled />
+          <ChainProgress step="submitted" signer="mock" mock />
           <ChainProgress step="confirmed" signer="mock" mock outcome="Held 200.00 USDC (mock)." />
         </div>
       </Section>

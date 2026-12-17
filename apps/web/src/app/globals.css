@@ -1013,7 +1013,12 @@ select:disabled {
 input:focus-visible,
 select:focus-visible,
 .btn:focus-visible,
-.address:focus-visible,
+.wordmark:focus-visible,
+.site-nav a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .btn {
   font: inherit;
   font-weight: 600;
@@ -1203,15 +1208,22 @@ select:focus-visible,
 .address {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
-  font: inherit;
-  background: none;
-  border: none;
-  border-radius: var(--r-chip);
-  padding: 0;
+  gap: var(--sp-1);
   min-height: var(--tap);
-  cursor: pointer;
   color: inherit;
+}
+
+/* The copy control: a 44px icon button; a check when copied, a cross when the browser refuses. */
+.copy-btn {
+  transition: color var(--dur-state) ease;
+}
+
+.address .icon-btn.copy-btn-copied {
+  color: var(--ok);
+}
+
+.address .icon-btn.copy-btn-failed {
+  color: var(--danger);
 }
 
 .address code {
@@ -1223,14 +1235,12 @@ select:focus-visible,
   text-align: left;
 }
 
-.address-full code {
-  overflow-wrap: anywhere;
+.address-full .copy-btn {
+  margin-top: calc(-1 * var(--sp-3));
 }
 
-.address-hint {
-  font-size: var(--fs-xs);
-  color: var(--amber);
-  text-decoration: underline;
+.address-full code {
+  overflow-wrap: anywhere;
 }
 
 /* share */
