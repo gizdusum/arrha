@@ -113,6 +113,12 @@ sudo systemd-analyze security arrha-app --no-pager | tail -1
 `smoke.sh` talks to `127.0.0.1:8791` directly (no basic auth needed). It fails with a pointer
 if the relay is not configured (bad key, policy id missing, database not writable).
 
+Next's standalone server exits with code 143 on SIGTERM, so the unit sets
+`SuccessExitStatus=143`: a restart then logs a clean stop rather than "Failed with result
+'exit-code'". The waitlist unit does not need it, because the waitlist catches SIGTERM and exits
+0. If an older copy of the unit is installed, reinstall it with the `install` line above and run
+`daemon-reload`.
+
 ## 4. nginx (once)
 
 1. Certificate, the way the other Arrha certificates are issued (certbot edits no nginx file):

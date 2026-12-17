@@ -21,6 +21,9 @@ Environment=NEXT_TELEMETRY_DISABLED=1
 ExecStart=/usr/bin/env HOSTNAME=127.0.0.1 PORT=8791 ARRHA_RELAY_DB=/srv/arrha/app-data/relay.db /usr/bin/node server.js
 Restart=on-failure
 RestartSec=5s
+# Next's standalone server exits with 143 (128 + SIGTERM) when systemd stops it. Count that
+# as a clean stop, so a restart is not logged as "Failed with result 'exit-code'".
+SuccessExitStatus=143
 
 # Files: new files readable by arrha only; everything read-only except the data directory.
 # ProtectHome also hides any ~/.arrha/testnet.env, so the relay reads only the env file above.
