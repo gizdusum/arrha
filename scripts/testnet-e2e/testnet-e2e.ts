@@ -31,12 +31,44 @@ import { fileURLToPath } from "node:url";
 const RPC_URL = process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 const KIT_ACCOUNT_WASM_HASH = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
-const DEPLOYED_POLICY = "CDAH5MCI4JF4QAQT7VYX46DYXFZKZ7DQQKWKD2XSVJ3EPLPMVLUMROAN";
+const DEPLOYED_POLICY = "CBSNMFRG5GG7GSEWITY3FWRXXHTCZFZU5JP364QLEVWMVLIRFJAYOC3Z";
 const POLICY_WASM = fileURLToPath(
   new URL("../../contracts/target/wasm32v1-none/release/arrha_policy.wasm", import.meta.url),
 );
 
-const server = new rpc.Server(RPC_URL);
+const rawServer = new rpc.Server(RPC_URL);
+
+// The public testnet RPC sometimes sheds load ("preflight queue full; retry later").
+// Retry only those transport errors; a contract rejection is never retried (it comes
+// back as a simulation error or a failed transaction, not as a thrown RPC error).
+const TRANSIENT = /retry later|queue full|fetch failed|ECONNRESET|ETIMEDOUT|\b(429|502|503|504)\b/i;
+async function retry<T>(what: string, f: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await f();
+    } catch (e) {
+      const msg = String((e as Error).message ?? e);
+      if (attempt >= 6 || !TRANSIENT.test(msg)) throw e;
+      console.log(`  ${what}: transient RPC error, retry ${attempt}: ${msg.slice(0, 80)}`);
+      await new Promise((r) => setTimeout(r, 2000 * attempt));
+    }
+  }
+}
+const server = {
+  getAccount: (a: string) => retry("getAccount", () => rawServer.getAccount(a)),
+  getLatestLedger: () => retry("getLatestLedger", () => rawServer.getLatestLedger()),
+  simulateTransaction: (tx: Parameters<rpc.Server["simulateTransaction"]>[0]) =>
+    retry("simulate", () => rawServer.simulateTransaction(tx)),
+  prepareTransaction: (tx: Parameters<rpc.Server["prepareTransaction"]>[0]) =>
+    retry("prepare", () => rawServer.prepareTransaction(tx)),
+  sendTransaction: async (tx: Parameters<rpc.Server["sendTransaction"]>[0]) => {
+    const r = await retry("send", () => rawServer.sendTransaction(tx));
+    if (r.status === "TRY_AGAIN_LATER") throw new Error("send: TRY_AGAIN_LATER (retry later)");
+    return r;
+  },
+  pollTransaction: (h: string, o: Parameters<rpc.Server["pollTransaction"]>[1]) =>
+    retry("poll", () => rawServer.pollTransaction(h, o)),
+};
 
 // Address credentials for V1 (ADDRESS) and Protocol 30 V2 (ADDRESS_V2) entries.
 function getAddressCredentials(c: xdr.SorobanCredentials): xdr.SorobanAddressCredentials | null {
