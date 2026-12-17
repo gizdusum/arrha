@@ -96,6 +96,10 @@ importers:
       '@stellar/stellar-sdk':
         specifier: 17.5.0
         version: 17.5.0
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
 
 packages:
 

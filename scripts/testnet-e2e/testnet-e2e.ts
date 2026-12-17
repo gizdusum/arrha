@@ -31,7 +31,7 @@ import { fileURLToPath } from "node:url";
 const RPC_URL = process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 const KIT_ACCOUNT_WASM_HASH = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
-const DEPLOYED_POLICY = "CAT7WEREWP7OL25FVLIK45AGGTQ4BAZ6PGDAXAQI5JQOVCP4KWDQBKHV";
+const DEPLOYED_POLICY = "CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY";
 const POLICY_WASM = fileURLToPath(
   new URL("../../contracts/target/wasm32v1-none/release/arrha_policy.wasm", import.meta.url),
 );
@@ -42,12 +42,23 @@ const rawServer = new rpc.Server(RPC_URL);
 // Retry only those transport errors; a contract rejection is never retried (it comes
 // back as a simulation error or a failed transaction, not as a thrown RPC error).
 const TRANSIENT = /retry later|queue full|fetch failed|ECONNRESET|ETIMEDOUT|\b(429|502|503|504)\b/i;
+/** Readable text for anything thrown: the RPC client sometimes throws plain objects. */
+function errorText(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === "string") return e;
+  try {
+    return JSON.stringify(e);
+  } catch {
+    return String(e);
+  }
+}
+
 async function retry<T>(what: string, f: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await f();
     } catch (e) {
-      const msg = String((e as Error).message ?? e);
+      const msg = errorText(e);
       if (attempt >= 6 || !TRANSIENT.test(msg)) throw e;
       console.log(`  ${what}: transient RPC error, retry ${attempt}: ${msg.slice(0, 80)}`);
       await new Promise((r) => setTimeout(r, 2000 * attempt));
@@ -76,7 +87,7 @@ function getAddressCredentials(c: xdr.SorobanCredentials): xdr.SorobanAddressCre
   if (c.type === "sorobanCredentialsAddressV2") return c.addressV2;
   return null;
 }
-const log: { step: string; hash?: string; result: string }[] = [];
+const log: { step: string; hash?: string | undefined; result: string }[] = [];
 
 // ------------------------------------------------------------------ helpers
 
@@ -85,7 +96,11 @@ async function fund(kp: Keypair) {
   if (!r.ok) throw new Error(`friendbot ${r.status}`);
 }
 
-async function submit(source: Keypair, op: xdr.Operation, label: string): Promise<{ hash: string; ret?: xdr.ScVal }> {
+async function submit(
+  source: Keypair,
+  op: xdr.Operation,
+  label: string,
+): Promise<{ hash: string; ret?: xdr.ScVal | undefined }> {
   const acc = await server.getAccount(source.publicKey());
   const tx = new TransactionBuilder(acc, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(op)
@@ -94,10 +109,26 @@ async function submit(source: Keypair, op: xdr.Operation, label: string): Promis
   const prepared = await server.prepareTransaction(tx);
   prepared.sign(source);
   const sent = await server.sendTransaction(prepared);
-  if (sent.status === "ERROR") throw new Error(`${label}: send error ${JSON.stringify(sent.errorResult)}`);
+  if (sent.status === "ERROR")
+    throw new Error(`${label}: send error ${JSON.stringify(sent.errorResult)}`);
   const res = await server.pollTransaction(sent.hash, { attempts: 30 });
-  if (res.status !== "SUCCESS") throw new Error(`${label}: ${res.status} ${sent.hash}`);
-  return { hash: sent.hash, ret: (res as rpc.Api.GetSuccessfulTransactionResponse).returnValue };
+  if (res.status !== rpc.Api.GetTransactionStatus.SUCCESS)
+    throw new Error(`${label}: ${res.status} ${sent.hash}`);
+  return { hash: sent.hash, ret: res.returnValue };
+}
+
+/** The return value of a submitted call, which must have one. */
+function retOf(r: { hash: string; ret?: xdr.ScVal | undefined }): xdr.ScVal {
+  if (!r.ret) throw new Error(`no return value in ${r.hash}`);
+  return r.ret;
+}
+
+/** The id of the context rule an `add_context_rule` call returned. */
+function ruleIdOf(r: { hash: string; ret?: xdr.ScVal | undefined }): number {
+  const rule: unknown = scValToNative(retOf(r));
+  if (typeof rule === "object" && rule !== null && "id" in rule && typeof rule.id === "number")
+    return rule.id;
+  throw new Error(`no rule id in ${r.hash}`);
 }
 
 async function classic(source: Keypair, op: xdr.Operation) {
@@ -111,7 +142,12 @@ async function classic(source: Keypair, op: xdr.Operation) {
   await server.pollTransaction(sent.hash, { attempts: 30 });
 }
 
-function invokeOp(contract: string, fn: string, args: xdr.ScVal[], auth: xdr.SorobanAuthorizationEntry[] = []) {
+function invokeOp(
+  contract: string,
+  fn: string,
+  args: xdr.ScVal[],
+  auth: xdr.SorobanAuthorizationEntry[] = [],
+) {
   return Operation.invokeHostFunction({
     func: xdr.HostFunction.hostFunctionTypeInvokeContract(
       new xdr.InvokeContractArgs({
@@ -170,9 +206,18 @@ async function invokeAsAccount(
       out.push(entry);
       continue;
     }
-    const payloadHash = hash(buildAuthorizationEntryPreimage(entry, validUntil, PASSPHRASE).toXDR());
+    const payloadHash = hash(
+      buildAuthorizationEntryPreimage(entry, validUntil, PASSPHRASE).toXdr(),
+    );
     const ruleIds = xdr.ScVal.scvVec([u32(ruleId)]);
-    const signers = signer ? [[delegated(signer.publicKey()), xdr.ScVal.scvBytes(Buffer.alloc(0))] as [xdr.ScVal, xdr.ScVal]] : [];
+    const signers = signer
+      ? [
+          [delegated(signer.publicKey()), xdr.ScVal.scvBytes(Buffer.alloc(0))] as [
+            xdr.ScVal,
+            xdr.ScVal,
+          ],
+        ]
+      : [];
     const signed = new xdr.SorobanAddressCredentials({
       address: ac.address,
       nonce: ac.nonce,
@@ -186,7 +231,12 @@ async function invokeAsAccount(
       creds.type === "sorobanCredentialsAddressV2"
         ? xdr.SorobanCredentials.sorobanCredentialsAddressV2(signed)
         : xdr.SorobanCredentials.sorobanCredentialsAddress(signed);
-    out.push(new xdr.SorobanAuthorizationEntry({ credentials: signedCreds, rootInvocation: entry.rootInvocation }));
+    out.push(
+      new xdr.SorobanAuthorizationEntry({
+        credentials: signedCreds,
+        rootInvocation: entry.rootInvocation,
+      }),
+    );
     if (!signer) continue;
     const digestPreimage = map([
       [sym("account"), addr(account)],
@@ -223,11 +273,17 @@ async function readCall(source: Keypair, contract: string, fn: string, args: xdr
     .build();
   const sim = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(sim)) throw new Error(`${fn}: ${sim.error}`);
-  return scValToNative(sim.result!.retval);
+  if (!sim.result) throw new Error(`${fn}: no result`);
+  const value: unknown = scValToNative(sim.result.retval);
+  return value;
 }
 
 let failures = 0;
-async function step(name: string, fn: () => Promise<{ hash: string } | void>, expectFail = false) {
+async function step(
+  name: string,
+  fn: () => Promise<{ hash: string } | undefined>,
+  expectFail = false,
+) {
   try {
     const r = await fn();
     if (expectFail) {
@@ -237,7 +293,7 @@ async function step(name: string, fn: () => Promise<{ hash: string } | void>, ex
       log.push({ step: name, hash: r ? r.hash : undefined, result: "ok" });
     }
   } catch (e) {
-    const msg = String((e as Error).message);
+    const msg = errorText(e);
     if (!expectFail) {
       failures++;
       log.push({ step: name, result: `UNEXPECTED FAILURE: ${msg.slice(0, 200)}` });
@@ -249,9 +305,11 @@ async function step(name: string, fn: () => Promise<{ hash: string } | void>, ex
 }
 
 function expectEq(name: string, got: unknown, want: unknown) {
-  const ok = String(got) === String(want);
+  const g = String(got);
+  const w = String(want);
+  const ok = g === w;
   if (!ok) failures++;
-  log.push({ step: name, result: ok ? `ok (${got})` : `MISMATCH: got ${got}, want ${want}` });
+  log.push({ step: name, result: ok ? `ok (${g})` : `MISMATCH: got ${g}, want ${w}` });
   console.log(log[log.length - 1]);
 }
 
@@ -270,7 +328,9 @@ console.log("funded keys");
 
 // Test asset + its Stellar Asset Contract
 const asset = new Asset("ARRT", issuer.publicKey());
-await submit(ops, Operation.createStellarAssetContract({ asset }), "deploy SAC").catch(() => undefined);
+await submit(ops, Operation.createStellarAssetContract({ asset }), "deploy SAC").catch(
+  () => undefined,
+);
 const token = asset.contractId(PASSPHRASE);
 for (const kp of [merchant, shop, attacker]) await classic(kp, Operation.changeTrust({ asset }));
 
@@ -281,10 +341,13 @@ if (policy === "deploy") {
   await submit(ops, Operation.uploadContractWasm({ wasm }), "upload policy").catch(() => undefined);
   const d = await submit(
     ops,
-    Operation.createCustomContract({ address: Address.fromString(ops.publicKey()), wasmHash: hash(wasm) }),
+    Operation.createCustomContract({
+      address: Address.fromString(ops.publicKey()),
+      wasmHash: hash(wasm),
+    }),
     "deploy policy",
   );
-  policy = Address.fromScVal(d.ret!).toString();
+  policy = Address.fromScVal(retOf(d)).toString();
   log.push({ step: "deploy policy", hash: d.hash, result: policy });
 }
 
@@ -295,17 +358,25 @@ const accountDeploy = await submit(
   Operation.createCustomContract({
     address: Address.fromString(ops.publicKey()),
     wasmHash: Buffer.from(KIT_ACCOUNT_WASM_HASH, "hex"),
-    constructorArgs: [xdr.ScVal.scvVec([delegated(payer.publicKey())]), map([[addr(policy), guardParams]])],
+    constructorArgs: [
+      xdr.ScVal.scvVec([delegated(payer.publicKey())]),
+      map([[addr(policy), guardParams]]),
+    ],
   }),
   "deploy account",
 );
-const account = Address.fromScVal(accountDeploy.ret!).toString();
+const account = Address.fromScVal(retOf(accountDeploy)).toString();
 log.push({ step: "deploy smart account with guard", hash: accountDeploy.hash, result: account });
 console.log({ token, policy, account });
 
 const U = 10_000_000n; // 7 decimals
-const balance = async () => BigInt(await readCall(ops, token, "balance", [addr(account)])) / U;
-const heldTotal = async () => BigInt(await readCall(ops, policy, "held_total", [addr(account)])) / U;
+async function readI128(contract: string, fn: string, args: xdr.ScVal[]): Promise<bigint> {
+  const v = await readCall(ops, contract, fn, args);
+  if (typeof v !== "bigint") throw new Error(`${fn}: expected an i128`);
+  return v;
+}
+const balance = async () => (await readI128(token, "balance", [addr(account)])) / U;
+const heldTotal = async () => (await readI128(policy, "held_total", [addr(account)])) / U;
 
 await step("mint 1000 ARRT to account", () =>
   submit(issuer, invokeOp(token, "mint", [addr(account), i128(1000n * U)]), "mint"),
@@ -318,8 +389,21 @@ const execArgs = (to: string, amount: bigint) => [
 ];
 
 // 0. Nobody can use the payer's rule without the payer's signature.
-await step("unsigned execute through payer rule", () =>
-  invokeAsAccount(attacker, account, null, 0, account, "execute", execArgs(attacker.publicKey(), 1n * U), "unsigned"), true);
+await step(
+  "unsigned execute through payer rule",
+  () =>
+    invokeAsAccount(
+      attacker,
+      account,
+      null,
+      0,
+      account,
+      "execute",
+      execArgs(attacker.publicKey(), 1n * U),
+      "unsigned",
+    ),
+  true,
+);
 
 // 1. Payer approves a 200 ARRT hold for the merchant (new context rule)
 const holdParams = (m: string, amount: bigint) =>
@@ -341,75 +425,254 @@ const addRuleArgs = (name: string, m: string, amount: bigint, until: number) => 
 let latest = (await server.getLatestLedger()).sequence;
 let holdRule = -1;
 await step("payer approves 200 ARRT hold (add_context_rule)", async () => {
-  const r = await invokeAsAccount(ops, account, payer, 0, account, "add_context_rule",
-    addRuleArgs("hotel hold", merchant.publicKey(), 200n, latest + 2000), "hold");
-  holdRule = scValToNative(r.ret!).id;
+  const r = await invokeAsAccount(
+    ops,
+    account,
+    payer,
+    0,
+    account,
+    "add_context_rule",
+    addRuleArgs("hotel hold", merchant.publicKey(), 200n, latest + 2000),
+    "hold",
+  );
+  holdRule = ruleIdOf(r);
   return r;
 });
 expectEq("held_total after hold", await heldTotal(), 200n);
 
 // 2. Merchant captures 140 of 200; 61 more is over the rest.
 await step("merchant captures 140 ARRT", () =>
-  invokeAsAccount(ops, account, merchant, holdRule, token, "transfer",
-    [addr(account), addr(merchant.publicKey()), i128(140n * U)], "capture"));
-await step("merchant over-capture 61 ARRT", () =>
-  invokeAsAccount(ops, account, merchant, holdRule, token, "transfer",
-    [addr(account), addr(merchant.publicKey()), i128(61n * U)], "overcapture"), true);
+  invokeAsAccount(
+    ops,
+    account,
+    merchant,
+    holdRule,
+    token,
+    "transfer",
+    [addr(account), addr(merchant.publicKey()), i128(140n * U)],
+    "capture",
+  ),
+);
+await step(
+  "merchant over-capture 61 ARRT",
+  () =>
+    invokeAsAccount(
+      ops,
+      account,
+      merchant,
+      holdRule,
+      token,
+      "transfer",
+      [addr(account), addr(merchant.publicKey()), i128(61n * U)],
+      "overcapture",
+    ),
+  true,
+);
 
 // 3. Payer spends: free balance through execute only.
 await step("payer execute transfer 800 ARRT (free balance)", () =>
-  invokeAsAccount(ops, account, payer, 0, account, "execute", execArgs(shop.publicKey(), 800n * U), "spend ok"));
-await step("payer execute transfer 1 ARRT below held", () =>
-  invokeAsAccount(ops, account, payer, 0, account, "execute", execArgs(shop.publicKey(), 1n * U), "spend held"), true);
-await step("payer direct transfer while held", () =>
-  invokeAsAccount(ops, account, payer, 0, token, "transfer",
-    [addr(account), addr(shop.publicKey()), i128(1n * U)], "direct"), true);
-await step("payer removes active hold rule", () =>
-  invokeAsAccount(ops, account, payer, 0, account, "remove_context_rule", [u32(holdRule)], "remove"), true);
-await step("payer opens a self-hold over held funds", () =>
-  invokeAsAccount(ops, account, payer, 0, account, "add_context_rule",
-    addRuleArgs("self", shop.publicKey(), 1n, latest + 2000), "self hold"), true);
-await step("payer removes the guard rule", () =>
-  invokeAsAccount(ops, account, payer, 0, account, "remove_context_rule", [u32(0)], "remove guard"), true);
+  invokeAsAccount(
+    ops,
+    account,
+    payer,
+    0,
+    account,
+    "execute",
+    execArgs(shop.publicKey(), 800n * U),
+    "spend ok",
+  ),
+);
+await step(
+  "payer execute transfer 1 ARRT below held",
+  () =>
+    invokeAsAccount(
+      ops,
+      account,
+      payer,
+      0,
+      account,
+      "execute",
+      execArgs(shop.publicKey(), 1n * U),
+      "spend held",
+    ),
+  true,
+);
+await step(
+  "payer direct transfer while held",
+  () =>
+    invokeAsAccount(
+      ops,
+      account,
+      payer,
+      0,
+      token,
+      "transfer",
+      [addr(account), addr(shop.publicKey()), i128(1n * U)],
+      "direct",
+    ),
+  true,
+);
+await step(
+  "payer removes active hold rule",
+  () =>
+    invokeAsAccount(
+      ops,
+      account,
+      payer,
+      0,
+      account,
+      "remove_context_rule",
+      [u32(holdRule)],
+      "remove",
+    ),
+  true,
+);
+await step(
+  "payer opens a self-hold over held funds",
+  () =>
+    invokeAsAccount(
+      ops,
+      account,
+      payer,
+      0,
+      account,
+      "add_context_rule",
+      addRuleArgs("self", shop.publicKey(), 1n, latest + 2000),
+      "self hold",
+    ),
+  true,
+);
+await step(
+  "payer removes the guard rule",
+  () =>
+    invokeAsAccount(
+      ops,
+      account,
+      payer,
+      0,
+      account,
+      "remove_context_rule",
+      [u32(0)],
+      "remove guard",
+    ),
+  true,
+);
 
 // 4. Merchant releases the rest; payer spends it and cleans up.
 await step("merchant releases remaining 60 ARRT", () =>
-  submit(merchant, invokeOp(policy, "release", [addr(account), u32(holdRule)]), "release"));
+  submit(merchant, invokeOp(policy, "release", [addr(account), u32(holdRule)]), "release"),
+);
 expectEq("held_total after release", await heldTotal(), 0n);
 await step("payer execute transfer 60 ARRT after release", () =>
-  invokeAsAccount(ops, account, payer, 0, account, "execute", execArgs(shop.publicKey(), 60n * U), "spend released"));
+  invokeAsAccount(
+    ops,
+    account,
+    payer,
+    0,
+    account,
+    "execute",
+    execArgs(shop.publicKey(), 60n * U),
+    "spend released",
+  ),
+);
 await step("payer removes released hold rule", () =>
-  invokeAsAccount(ops, account, payer, 0, account, "remove_context_rule", [u32(holdRule)], "cleanup"));
+  invokeAsAccount(
+    ops,
+    account,
+    payer,
+    0,
+    account,
+    "remove_context_rule",
+    [u32(holdRule)],
+    "cleanup",
+  ),
+);
 
 // 5. Short hold that expires unused.
 await step("mint 100 ARRT to account", () =>
-  submit(issuer, invokeOp(token, "mint", [addr(account), i128(100n * U)]), "mint 2"));
+  submit(issuer, invokeOp(token, "mint", [addr(account), i128(100n * U)]), "mint 2"),
+);
 latest = (await server.getLatestLedger()).sequence;
 const shortUntil = latest + 4;
 let shortRule = -1;
 await step(`payer approves 50 ARRT hold expiring at ledger ${shortUntil}`, async () => {
-  const r = await invokeAsAccount(ops, account, payer, 0, account, "add_context_rule",
-    addRuleArgs("short hold", merchant.publicKey(), 50n, shortUntil), "short hold");
-  shortRule = scValToNative(r.ret!).id;
+  const r = await invokeAsAccount(
+    ops,
+    account,
+    payer,
+    0,
+    account,
+    "add_context_rule",
+    addRuleArgs("short hold", merchant.publicKey(), 50n, shortUntil),
+    "short hold",
+  );
+  shortRule = ruleIdOf(r);
   return r;
 });
 expectEq("held_total with short hold", await heldTotal(), 50n);
-await step("payer execute transfer 51 ARRT while short hold active", () =>
-  invokeAsAccount(ops, account, payer, 0, account, "execute", execArgs(shop.publicKey(), 51n * U), "spend held 2"), true);
+await step(
+  "payer execute transfer 51 ARRT while short hold active",
+  () =>
+    invokeAsAccount(
+      ops,
+      account,
+      payer,
+      0,
+      account,
+      "execute",
+      execArgs(shop.publicKey(), 51n * U),
+      "spend held 2",
+    ),
+  true,
+);
 while ((await server.getLatestLedger()).sequence <= shortUntil + 1) await sleep(2000);
 console.log("short hold expired");
 expectEq("held_total after expiry", await heldTotal(), 0n);
-await step("merchant captures after expiry", () =>
-  invokeAsAccount(ops, account, merchant, shortRule, token, "transfer",
-    [addr(account), addr(merchant.publicKey()), i128(1n * U)], "late capture"), true);
+await step(
+  "merchant captures after expiry",
+  () =>
+    invokeAsAccount(
+      ops,
+      account,
+      merchant,
+      shortRule,
+      token,
+      "transfer",
+      [addr(account), addr(merchant.publicKey()), i128(1n * U)],
+      "late capture",
+    ),
+  true,
+);
 await step("payer execute transfer 100 ARRT after expiry", () =>
-  invokeAsAccount(ops, account, payer, 0, account, "execute", execArgs(shop.publicKey(), 100n * U), "spend expired"));
+  invokeAsAccount(
+    ops,
+    account,
+    payer,
+    0,
+    account,
+    "execute",
+    execArgs(shop.publicKey(), 100n * U),
+    "spend expired",
+  ),
+);
 await step("payer removes expired hold rule", () =>
-  invokeAsAccount(ops, account, payer, 0, account, "remove_context_rule", [u32(shortRule)], "cleanup 2"));
+  invokeAsAccount(
+    ops,
+    account,
+    payer,
+    0,
+    account,
+    "remove_context_rule",
+    [u32(shortRule)],
+    "cleanup 2",
+  ),
+);
 expectEq("account balance at end", await balance(), 0n);
 
 console.log("\nRESULTS");
-console.log(JSON.stringify({ token, policy, account, merchant: merchant.publicKey(), log }, null, 2));
+console.log(
+  JSON.stringify({ token, policy, account, merchant: merchant.publicKey(), log }, null, 2),
+);
 if (failures > 0) {
   console.error(`${failures} step(s) did not behave as expected`);
   process.exit(1);

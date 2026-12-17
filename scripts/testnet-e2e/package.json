@@ -6,9 +6,13 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "start": "node testnet-e2e.ts"
+    "start": "node testnet-e2e.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8"
   }
 }
