@@ -610,12 +610,6 @@ fn malformed_holds_rejected_by_install() {
         ),
         (
             ct.clone(),
-            Some(START + MAX_HOLD_LEDGERS + 1),
-            t.merchant_signers(&t.merchant),
-            ArrhaError::InvalidDuration,
-        ),
-        (
-            ct.clone(),
             Some(UNTIL),
             vec![
                 &t.e,
@@ -625,6 +619,15 @@ fn malformed_holds_rejected_by_install() {
             ArrhaError::InvalidInstall,
         ),
     ];
+    // The add_context_rule call lands one ledger later; one more is past the limit.
+    let too_long = Some(t.e.ledger().sequence() + 2 + MAX_HOLD_LEDGERS);
+    let r = t.try_add_rule(
+        ct.clone(),
+        too_long,
+        t.merchant_signers(&t.merchant),
+        t.hold_policies(&t.merchant, 10),
+    );
+    assert_eq!(r.unwrap_err(), install_err(ArrhaError::InvalidDuration));
     for (ctype, until, signers, code) in cases {
         let r = t.try_add_rule(ctype, until, signers, t.hold_policies(&t.merchant, 10));
         assert_eq!(r.unwrap_err(), install_err(code));

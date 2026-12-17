@@ -10,7 +10,7 @@ use crate::{
     error::ArrhaError,
     events::{GuardInstalled, GuardRemoved},
     hold::arg,
-    storage::{self, Guard, GuardParams, HoldStatus},
+    storage::{self, Guard, GuardParams, HoldStatus, GUARD_RULE_ID},
 };
 
 /// Records the guard on the payer's `Default` rule (one per account).
@@ -20,6 +20,12 @@ pub fn install(e: &Env, p: GuardParams, rule: &ContextRule, account: &Address) {
     }
     if storage::get_guard(e, account).is_some() {
         panic_with_error!(e, ArrhaError::GuardExists);
+    }
+    // The account constructor creates the payer's rule first, as id 0. A guard on any
+    // other rule was added later, to an account that may already have unguarded rules
+    // or allowances.
+    if rule.id != GUARD_RULE_ID {
+        panic_with_error!(e, ArrhaError::InvalidInstall);
     }
     storage::set_guard(
         e,
@@ -138,26 +144,31 @@ fn token_call(
     if from != *account {
         return;
     }
-    let held = storage::held_total(e, account);
-    if held == 0 {
-        return;
-    }
-    if !via_execute {
-        // Direct token call: the token is on the call stack, so reading the balance
-        // here would be contract re-entry. Spend through `execute` while holds exist.
-        panic_with_error!(e, ArrhaError::BlockedWhileHeld);
-    }
     let amount: i128 = arg(e, args, amount_index);
     if amount < 0 {
         panic_with_error!(e, ArrhaError::InvalidAmount);
     }
-    let balance = TokenClient::new(e, &guard.token).balance(account);
-    let after = balance
-        .checked_sub(amount)
-        .unwrap_or_else(|| panic_with_error!(e, ArrhaError::BelowHeld));
-    if after < held {
-        panic_with_error!(e, ArrhaError::BelowHeld);
+    let held = storage::held_total(e, account);
+    if held > 0 {
+        if !via_execute {
+            // Direct token call: the token is on the call stack, so reading the balance
+            // here would be contract re-entry. Spend through `execute` while holds exist.
+            panic_with_error!(e, ArrhaError::BlockedWhileHeld);
+        }
+        // Spends approved earlier in this ledger may not have run yet: other contexts
+        // of the same auth entry are checked before any of them executes.
+        let balance = TokenClient::new(e, &guard.token).balance(account);
+        let after = balance
+            .checked_sub(storage::pending_outflow(e, account))
+            .and_then(|b| b.checked_sub(amount))
+            .unwrap_or_else(|| panic_with_error!(e, ArrhaError::Overflow));
+        if after < held {
+            panic_with_error!(e, ArrhaError::BelowHeld);
+        }
     }
+    // Recorded even with nothing held, so a hold installed later in the same
+    // transaction cannot reserve funds this spend is about to move.
+    storage::add_outflow(e, account, amount);
 }
 
 fn self_call(

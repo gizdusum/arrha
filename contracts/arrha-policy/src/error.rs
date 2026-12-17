@@ -41,4 +41,6 @@ pub enum ArrhaError {
     InsufficientFunds = 16,
     /// The account already has `MAX_HOLDS_PER_ACCOUNT` holds stored.
     TooManyHolds = 17,
+    /// An amount sum does not fit in `i128`.
+    Overflow = 18,
 }

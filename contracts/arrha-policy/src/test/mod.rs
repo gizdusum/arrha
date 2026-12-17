@@ -59,6 +59,33 @@ impl Drainer {
     }
 }
 
+/// Runs `f`, which must panic, and asserts that the policy raised `code` somewhere
+/// underneath. A policy panic inside `__check_auth` reaches the caller as
+/// `Error(Auth, InvalidAction)`; the original contract error is in the diagnostic event
+/// log the host attaches to the panic message.
+pub fn fails_with(code: crate::ArrhaError, f: impl FnOnce()) {
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+    let payload = match r {
+        Ok(()) => panic!("expected a failure with {code:?}, but the call succeeded"),
+        Err(p) => p,
+    };
+    let msg = payload
+        .downcast_ref::<std::string::String>()
+        .cloned()
+        .or_else(|| {
+            payload
+                .downcast_ref::<&str>()
+                .map(|s| std::string::String::from(*s))
+        })
+        .unwrap_or_default();
+    let needle = std::format!("Error(Contract, #{})", code as u32);
+    assert!(
+        msg.contains(&needle),
+        "expected {needle} ({code:?}) in:\n{}",
+        &msg[..msg.len().min(3000)]
+    );
+}
+
 pub fn sv<T: IntoVal<Env, Val>>(e: &Env, v: T) -> ScVal {
     ScVal::try_from_val(e, &v.into_val(e)).unwrap()
 }
@@ -165,6 +192,12 @@ impl T {
         }
     }
 
+    /// Moves to the next ledger, as a new transaction on chain would.
+    pub fn next_ledger(&self) {
+        let seq = self.e.ledger().sequence();
+        self.e.ledger().set_sequence_number(seq + 1);
+    }
+
     pub fn next_nonce(&self) -> i64 {
         let n = self.nonce.get();
         self.nonce.set(n + 2);
@@ -174,6 +207,8 @@ impl T {
     /// Authorize `root` on the account with `signer` choosing `rule_id`.
     pub fn auth(&self, signer: &Address, rule_id: u32, root: SorobanAuthorizedInvocation) {
         let e = &self.e;
+        // Each signed action is its own transaction, so it lands in a new ledger.
+        self.next_ledger();
         let n = self.next_nonce();
         let s = Signer::Delegated(signer.clone());
         let payload = AuthPayload {
@@ -199,6 +234,7 @@ impl T {
     /// Authorize with no signer at all, choosing `rule_id`.
     pub fn auth_unsigned(&self, rule_id: u32, root: SorobanAuthorizedInvocation) {
         let e = &self.e;
+        self.next_ledger();
         let n = self.next_nonce();
         let payload = AuthPayload {
             signers: Map::new(e),
@@ -295,6 +331,7 @@ impl T {
     }
 }
 
+mod batch;
 mod integration;
 mod unit;
 

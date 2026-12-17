@@ -2,6 +2,8 @@ use soroban_sdk::{contracttype, panic_with_error, Address, Env, Vec};
 
 use crate::error::ArrhaError;
 
+/// Rule id of the payer's default rule: the first rule the account constructor creates.
+pub const GUARD_RULE_ID: u32 = 0;
 /// Ledgers per day at the ~5 s target close time.
 pub const DAY_IN_LEDGERS: u32 = 17_280;
 /// Longest hold a payer can approve: 31 days (card networks allow ~30 days for lodging).
@@ -111,13 +113,35 @@ pub struct Guard {
     pub rule_id: u32,
 }
 
-/// Persistent storage keys. Every entry is per account, so one deployment serves all
-/// wallets.
+/// Storage keys. Every entry is per account, so one deployment serves all wallets.
 #[contracttype]
 pub(crate) enum Key {
+    /// Persistent: one hold, by account and rule id.
     Hold(Address, u32),
+    /// Persistent: rule ids of the account's stored holds, in creation order.
     HoldIds(Address),
+    /// Persistent: the account's guard.
     Guard(Address),
+    /// Temporary: outflows the guard approved in the current ledger.
+    Outflow(Address),
+}
+
+/// Sum of the account's own outflows (`transfer` / `burn` from the account) that the
+/// guard approved during one ledger.
+///
+/// `__check_auth` sees every context of an auth entry before any of them runs, so the
+/// balance read for a spend does not yet reflect the other spends approved with it. The
+/// guard and `install` therefore subtract this sum from the balance. It also counts
+/// spends that already ran in an earlier transaction of the same ledger, which makes
+/// the check stricter than needed (it may reject a spend that would fit) but never
+/// looser.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct Outflow {
+    /// Ledger sequence the sum belongs to; any other ledger means zero.
+    pub ledger: u32,
+    /// Sum of approved outflows in that ledger.
+    pub amount: i128,
 }
 
 /// Reads a hold and extends its TTL.
@@ -210,10 +234,34 @@ pub fn held_total(e: &Env, account: &Address) -> i128 {
         if h.status(e) == HoldStatus::Active {
             total = total
                 .checked_add(h.remaining())
-                .unwrap_or_else(|| panic_with_error!(e, ArrhaError::InvalidAmount));
+                .unwrap_or_else(|| panic_with_error!(e, ArrhaError::Overflow));
         }
     }
     total
+}
+
+/// Outflows the guard approved for the account in the current ledger (see [`Outflow`]).
+pub fn pending_outflow(e: &Env, account: &Address) -> i128 {
+    let o: Option<Outflow> = e.storage().temporary().get(&Key::Outflow(account.clone()));
+    match o {
+        Some(o) if o.ledger == e.ledger().sequence() => o.amount,
+        _ => 0,
+    }
+}
+
+/// Adds an approved outflow to the current ledger's sum. Temporary storage is enough:
+/// only the current ledger's value is ever read, and the minimum TTL outlives it.
+pub fn add_outflow(e: &Env, account: &Address, amount: i128) {
+    let total = pending_outflow(e, account)
+        .checked_add(amount)
+        .unwrap_or_else(|| panic_with_error!(e, ArrhaError::Overflow));
+    let o = Outflow {
+        ledger: e.ledger().sequence(),
+        amount: total,
+    };
+    e.storage()
+        .temporary()
+        .set(&Key::Outflow(account.clone()), &o);
 }
 
 /// Reads the account's guard and extends its TTL.

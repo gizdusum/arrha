@@ -56,12 +56,16 @@ pub fn install(e: &Env, p: HoldParams, rule: &ContextRule, account: &Address) {
     // A hold may only reserve funds that are not held already. Without this a payer
     // could open a hold to an address they control and capture funds held for
     // another merchant: each hold only limits its own captures.
+    // Outflows approved in this ledger may not have run yet (see `storage::Outflow`).
     let held = storage::held_total(e, account);
     let balance = TokenClient::new(e, &p.token).balance(account);
+    let free = balance
+        .checked_sub(storage::pending_outflow(e, account))
+        .unwrap_or_else(|| panic_with_error!(e, ArrhaError::Overflow));
     let needed = held
         .checked_add(p.amount)
-        .unwrap_or_else(|| panic_with_error!(e, ArrhaError::InvalidAmount));
-    if balance < needed {
+        .unwrap_or_else(|| panic_with_error!(e, ArrhaError::Overflow));
+    if free < needed {
         panic_with_error!(e, ArrhaError::InsufficientFunds);
     }
     let hold = Hold {

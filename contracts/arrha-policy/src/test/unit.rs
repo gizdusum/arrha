@@ -1137,6 +1137,70 @@ fn uninstall_hold_removes_record() {
 }
 
 #[test]
+fn guard_install_only_on_rule_zero() {
+    let u = U::bare();
+    let mut rule = u.guard_rule();
+    rule.id = 3;
+    assert_eq!(
+        u.pol()
+            .try_install(&u.guard_params(), &rule, &u.account)
+            .unwrap_err(),
+        err(ArrhaError::InvalidInstall)
+    );
+}
+
+#[test]
+fn guard_counts_spends_approved_in_the_same_ledger() {
+    // Two contexts of one auth entry are both checked before either runs, so the
+    // second must see the first.
+    let u = U::new();
+    u.hold(1, 600);
+    u.exec_transfer(400).unwrap();
+    assert_eq!(u.exec_transfer(1).unwrap_err(), err(ArrhaError::BelowHeld));
+    // In the next ledger the sum starts again from zero. (Within one ledger it also
+    // counts spends that already ran: stricter than needed, never looser.)
+    u.e.ledger().set_sequence_number(NOW + 1);
+    u.exec_transfer(400).unwrap();
+}
+
+#[test]
+fn guard_records_spends_even_with_nothing_held() {
+    // A spend approved with nothing held still reduces what a hold in the same
+    // ledger can reserve.
+    let u = U::new();
+    u.guard(u.transfer_ctx(&u.account, &u.merchant, 700))
+        .unwrap();
+    assert_eq!(
+        u.try_install_hold(u.hold_params(301), u.hold_rule(1, Some(NOW + 1))),
+        err(ArrhaError::InsufficientFunds)
+    );
+    u.hold(1, 300);
+}
+
+#[test]
+fn guard_outflow_sum_overflow() {
+    let u = U::new();
+    u.guard(u.transfer_ctx(&u.account, &u.merchant, i128::MAX))
+        .unwrap();
+    assert_eq!(
+        u.guard(u.transfer_ctx(&u.account, &u.merchant, 1))
+            .unwrap_err(),
+        err(ArrhaError::Overflow)
+    );
+}
+
+#[test]
+fn hold_install_overflow() {
+    // held_total + amount does not fit in i128.
+    let u = U::new();
+    u.hold(1, 10);
+    assert_eq!(
+        u.try_install_hold(u.hold_params(i128::MAX), u.hold_rule(2, Some(NOW + 1))),
+        err(ArrhaError::Overflow)
+    );
+}
+
+#[test]
 fn uninstall_guard_removes_record_and_emits_event() {
     let u = U::new();
     u.pol().uninstall(&u.guard_rule(), &u.account);
@@ -1173,6 +1237,7 @@ fn every_error_variant_is_covered() {
         ArrhaError::Unauthorized,    // guard_requires_payer_signature
         ArrhaError::InsufficientFunds, // hold_install_only_against_free_balance
         ArrhaError::TooManyHolds,    // hold_install_15th_rejected
+        ArrhaError::Overflow,        // guard_outflow_sum_overflow, hold_install_overflow
     ];
     for (i, v) in all.iter().enumerate() {
         assert_eq!(
