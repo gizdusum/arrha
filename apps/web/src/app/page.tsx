@@ -31,6 +31,30 @@ const DIFFERENCES = [
   },
 ] as const;
 
+/** Illustrations of the pattern, not integrations: the page labels them "Example uses". */
+const EXAMPLE_USES = [
+  {
+    title: "Stays and rentals",
+    kicker: "Hotels, cars, equipment, deposits",
+    body: "Hold a deposit at check-in or pickup. At the end, capture the bill and release the rest.",
+  },
+  {
+    title: "Pay as you go",
+    kicker: "EV charging, parking, scooters, coworking",
+    body: "Hold an upper limit when the session starts. Capture the metered amount when it ends.",
+  },
+  {
+    title: "AI agents and APIs",
+    kicker: "“At most 5 USDC for this job”",
+    body: "The customer caps what an agent or an API may take for a job. The service captures what the job used, never more than the cap.",
+  },
+  {
+    title: "Orders",
+    kicker: "Goods sold by weight, partial shipments",
+    body: "Hold the order total. Capture once stock and weight are confirmed, or per shipment, and release what was not delivered.",
+  },
+] as const;
+
 export default function Home() {
   const isMock = config.backend === "mock";
 
@@ -42,12 +66,12 @@ export default function Home() {
         <div className="land-hero-text">
           <p className="eyebrow">Authorize now, capture later.</p>
           <h1 id="hero-title">
-            Card-style holds for USDC. The money stays in the payer&apos;s wallet until capture.
+            Card-style holds for payments whose final amount is only known later.
           </h1>
           <p className="land-lede">
-            A merchant asks for a hold, the payer approves it with a passkey, and the merchant
-            captures what was spent. Until then the funds stay in the payer&apos;s own wallet,
-            reserved and out of reach, on Stellar testnet.
+            Arrha secures the payment without the money leaving the customer&apos;s wallet. The
+            merchant or service captures only what was used; the rest is released automatically. In
+            USDC, on Stellar testnet.
           </p>
           <div className="land-cta">
             <Link href="/merchant" className="btn btn-primary land-cta-btn">
@@ -76,11 +100,30 @@ export default function Home() {
       </section>
 
       <section className="land-section" aria-labelledby="flow-title">
-        <p className="eyebrow">One hotel stay</p>
+        <p className="eyebrow">How it works: one hotel stay</p>
         <h2 id="flow-title" className="land-h2">
           200 held at check-in. 140 captured, 60 released.
         </h2>
         <HoldFlowSteps />
+      </section>
+
+      <section className="land-section" aria-labelledby="uses-title">
+        <p className="eyebrow">Example uses</p>
+        <h2 id="uses-title" className="land-h2">
+          Anywhere the final amount comes later.
+        </h2>
+        <p className="land-sub">
+          Examples of where a hold fits. The demo in this app shows the hotel case.
+        </p>
+        <ul className="land-uses">
+          {EXAMPLE_USES.map((u) => (
+            <li key={u.title} className="land-card">
+              <h3>{u.title}</h3>
+              <p className="land-use-kicker">{u.kicker}</p>
+              <p>{u.body}</p>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section className="land-section" aria-labelledby="diff-title">
