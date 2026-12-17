@@ -410,6 +410,7 @@ impl T {
     }
 }
 
+mod adversarial;
 mod batch;
 mod factory;
 mod integration;

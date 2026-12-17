@@ -23,14 +23,14 @@ fn shop(t: &T) -> Address {
 }
 
 impl T {
-    fn remove_rule(&self, rule: u32) -> Outcome {
+    pub(super) fn remove_rule(&self, rule: u32) -> Outcome {
         let e = &self.e;
         self.payer_self_call("remove_context_rule", std::vec![sv(e, rule)], || {
             self.acct().remove_context_rule(&rule)
         })
     }
 
-    fn exec_transfer(&self, to: &Address, amount: i128) -> Outcome {
+    pub(super) fn exec_transfer(&self, to: &Address, amount: i128) -> Outcome {
         self.payer_execute(&self.token, "transfer", self.exec_transfer_args(to, amount))
     }
 
