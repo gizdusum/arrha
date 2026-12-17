@@ -169,6 +169,11 @@ Fee ceilings per action (defaults, each ~25 % over its measurement):
 
 From process env, falling back to `~/.arrha/testnet.env` (outside the repo, chmod 600). Required:
 `ARRHA_SPONSOR_SECRET`, `ARRHA_POLICY_ID`. Optional overrides are listed in `/.env.example`.
+
+State: with `ARRHA_RELAY_DB=<file>` the rate limits, daily budgets, faucet wallet record and pending
+deployments are kept in that SQLite file (`src/sqlite.ts`; WAL, immediate transactions, schema
+created on first run). Unset, they are in memory. A file that cannot be opened refuses every request
+(503). The staging deployment sets it (`deploy/app`).
 Missing or malformed config → the handlers answer 503 (fail closed). A non-testnet passphrase is
 rejected.
 

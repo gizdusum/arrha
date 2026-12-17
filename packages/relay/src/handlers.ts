@@ -12,12 +12,13 @@
  * - `4xx/5xx {success: false, error: <user message>, code: <category>, reason: <stable code>}`
  */
 import { decodeRelayBody } from "./allowlist.ts";
-import { allowedOrigins, loadConfig, loadSponsor, readEnv } from "./config.ts";
+import { allowedOrigins, loadConfig, loadSponsor, readEnv, type RelayEnv } from "./config.ts";
 import { deny, isDenied, type Denied, type DenyCode } from "./errors.ts";
 import { FaucetBodySchema, dripUsdc, type FaucetDeps } from "./faucet.ts";
 import { RpcNetwork } from "./network.ts";
-import { MemoryRateLimitStore } from "./rate-limit.ts";
-import { MemoryWalletRegistry } from "./registry.ts";
+import { MemoryRateLimitStore, type RateLimitStore } from "./rate-limit.ts";
+import { MemoryWalletRegistry, type WalletRegistry } from "./registry.ts";
+import { SqliteRateLimitStore, SqliteWalletRegistry, openRelayDb } from "./sqlite.ts";
 import { sponsorCall, type SponsorDeps } from "./sponsor.ts";
 
 /** Largest accepted request body. */
@@ -265,19 +266,33 @@ interface Defaults {
 }
 let defaults: Defaults | null = null;
 
+/**
+ * Rate limits, budgets and the wallet record: in SQLite at `ARRHA_RELAY_DB` (kept across
+ * restarts), else in memory. A set but unusable path throws (fail closed).
+ */
+function stateStores(env: RelayEnv): { limits: RateLimitStore; registry: WalletRegistry } {
+  if (env.ARRHA_RELAY_DB === undefined) {
+    return { limits: new MemoryRateLimitStore(), registry: new MemoryWalletRegistry() };
+  }
+  const db = openRelayDb(env.ARRHA_RELAY_DB);
+  return { limits: new SqliteRateLimitStore(db), registry: new SqliteWalletRegistry(db) };
+}
+
 function getDefaults(): Defaults {
   if (defaults === null) {
     const env = readEnv();
     const config = loadConfig(env);
-    const deps = {
-      config,
-      sponsor: loadSponsor(env),
-      network: new RpcNetwork(config.rpcUrl, config.horizonUrl, config.networkPassphrase),
-      limits: new MemoryRateLimitStore(),
-      registry: new MemoryWalletRegistry(),
-    };
+    const sponsor = loadSponsor(env);
     const origins = allowedOrigins(env);
     const opts: HandlerOptions = origins === undefined ? {} : { allowedOrigins: origins };
+    // Last: every check that can refuse the setup runs before the database is opened, so a
+    // refused setup (retried on each request) never leaves a connection behind.
+    const deps = {
+      config,
+      sponsor,
+      network: new RpcNetwork(config.rpcUrl, config.horizonUrl, config.networkPassphrase),
+      ...stateStores(env),
+    };
     defaults = { relay: createRelayHandler(deps, opts), faucet: createFaucetHandler(deps, opts) };
   }
   return defaults;

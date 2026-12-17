@@ -190,6 +190,8 @@ export const RelayEnvSchema = z.object({
   ARRHA_FAUCET_XLM_BUDGET_PER_DAY: optionalStr,
   ARRHA_FAUCET_REFILL_DRIPS: optionalInt,
   ARRHA_ALLOWED_ORIGINS: optionalStr,
+  /** SQLite file for rate limits, budgets and the wallet record; unset keeps them in memory. */
+  ARRHA_RELAY_DB: optionalStr,
   ARRHA_SPONSOR_SECRET: optionalStr,
 });
 export type RelayEnv = z.infer<typeof RelayEnvSchema>;
@@ -243,7 +245,10 @@ export const SECRETS_FILE = join(homedir(), ".arrha", "testnet.env");
  * ```
  */
 export function readEnv(env: EnvRecord = process.env, file = SECRETS_FILE): RelayEnv {
-  const fromFile = existsSync(file) ? parseEnvFile(readFileSync(file, "utf8")) : {};
+  // The secrets file is outside the app: keep Next's file tracing from copying the project.
+  const fromFile = existsSync(/* turbopackIgnore: true */ file)
+    ? parseEnvFile(readFileSync(/* turbopackIgnore: true */ file, "utf8"))
+    : {};
   const merged: Record<string, string> = {};
   for (const [k, v] of Object.entries({ ...fromFile, ...env })) {
     if (v !== undefined && v !== "") merged[k] = v;

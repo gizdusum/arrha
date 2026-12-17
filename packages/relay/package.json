@@ -16,9 +16,11 @@
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",
+    "better-sqlite3": "^12.11.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22",
     "typescript": "^5.9.3"
   }

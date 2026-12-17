@@ -4,8 +4,8 @@
  * process env) and never reaches the browser.
  *
  * One route module serves both on purpose: the faucet serves only wallets the relay deployed,
- * and that record lives in the relay's in-process state, which two separately bundled route
- * modules would not share.
+ * and that record lives in the relay's state (in process, or in SQLite when ARRHA_RELAY_DB is
+ * set), which two separately bundled route modules would not share in memory.
  */
 import { handleFaucet, handleRelay } from "@arrha/relay";
 
