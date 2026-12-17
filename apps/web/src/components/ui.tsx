@@ -3,6 +3,8 @@
 import { useState, type ReactNode } from "react";
 import type { HoldStatus } from "@/lib/arrha/types";
 
+export { errorText } from "@/lib/arrha/action";
+
 /** Marks anything not backed by the chain yet. Listed in docs/LIMITATIONS.md. */
 export function MockBadge({ title = "Mock: not on chain yet" }: { title?: string }) {
   return (
@@ -26,27 +28,73 @@ export function StatusPill({ status }: { status: HoldStatus }) {
   return <span className={`pill pill-${status}`}>{STATUS_LABEL[status]}</span>;
 }
 
-export function Address({ value }: { value: string }) {
-  const [copied, setCopied] = useState(false);
-  const short = value.length > 14 ? `${value.slice(0, 6)}…${value.slice(-6)}` : value;
+/** Copies to the clipboard; resolves false when the browser refuses (no permission, no API). */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+type CopyState = "idle" | "copied" | "failed";
+const COPY_LABEL: Record<CopyState, string> = {
+  idle: "Copy",
+  copied: "Copied",
+  failed: "Copy failed",
+};
+
+function useCopy(text: string) {
+  const [state, setState] = useState<CopyState>("idle");
+  const copy = () => {
+    void copyText(text).then((ok) => {
+      setState(ok ? "copied" : "failed");
+      window.setTimeout(() => setState("idle"), 1500);
+    });
+  };
+  return { label: COPY_LABEL[state], copy };
+}
+
+export function CopyButton({ text }: { text: string }) {
+  const { label, copy } = useCopy(text);
   return (
-    <button
-      type="button"
-      className="address"
-      title={value}
-      onClick={() => {
-        void navigator.clipboard?.writeText(value);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1200);
-      }}
-    >
-      <code>{short}</code>
-      <span className="address-hint">{copied ? "Copied" : "Copy"}</span>
+    <button className="btn" type="button" onClick={copy}>
+      {label}
     </button>
   );
 }
 
-export function Card({ title, aside, children }: { title: ReactNode; aside?: ReactNode; children: ReactNode }) {
+export function Address({ value }: { value: string }) {
+  const { label, copy } = useCopy(value);
+  const short = value.length > 14 ? `${value.slice(0, 6)}…${value.slice(-6)}` : value;
+  return (
+    <button type="button" className="address" title={value} onClick={copy}>
+      <code>{short}</code>
+      <span className="address-hint">{label}</span>
+    </button>
+  );
+}
+
+/** The failure of a user action. Announced to screen readers; never hidden. */
+export function ActionError({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <p className="error" role="alert" data-testid="action-error">
+      {message}
+    </p>
+  );
+}
+
+export function Card({
+  title,
+  aside,
+  children,
+}: {
+  title: ReactNode;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section className="card">
       <header className="card-head">
@@ -65,8 +113,4 @@ export function formatDate(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
-}
-
-export function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }

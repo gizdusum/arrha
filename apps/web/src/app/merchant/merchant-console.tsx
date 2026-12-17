@@ -1,8 +1,18 @@
 "use client";
 
+import Image from "next/image";
 import QRCode from "qrcode";
-import { useEffect, useState, type FormEvent } from "react";
-import { Address, Card, MockBadge, StatusPill, errorText, formatDate } from "@/components/ui";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  ActionError,
+  Address,
+  Card,
+  CopyButton,
+  MockBadge,
+  StatusPill,
+  formatDate,
+} from "@/components/ui";
+import { requireBackend, useAction } from "@/components/use-action";
 import { HOLD_TOKEN, formatUsdc, parseUsdc, type HoldRecord } from "@/lib/arrha";
 import { mockMerchantSigner } from "@/lib/arrha/mock-backend";
 import { useHoldBackend, useHolds } from "@/lib/arrha/react";
@@ -15,11 +25,14 @@ const DEMO_MERCHANT = "GDEMOHOTELGALATAFRONTDESKXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
 /** MOCK: carries the merchant address, signs nothing. */
 const merchantSigner = mockMerchantSigner(DEMO_MERCHANT);
 
+const HOUR = 3600_000;
+const NIGHT = 24 * HOUR;
+const DEFAULT_EXPIRY_MS = 3 * NIGHT;
 const EXPIRY_OPTIONS = [
-  { label: "1 hour (demo)", ms: 3600_000 },
-  { label: "1 night", ms: 24 * 3600_000 },
-  { label: "3 nights", ms: 3 * 24 * 3600_000 },
-  { label: "7 nights", ms: 7 * 24 * 3600_000 },
+  { label: "1 hour (demo)", ms: HOUR },
+  { label: "1 night", ms: NIGHT },
+  { label: "3 nights", ms: DEFAULT_EXPIRY_MS },
+  { label: "7 nights", ms: 7 * NIGHT },
 ];
 
 export function MerchantConsole() {
@@ -37,19 +50,23 @@ export function MerchantConsole() {
           <p className="eyebrow">Front desk</p>
           <h1>Merchant console</h1>
         </div>
-        {backend?.isMock && <MockBadge title="Mock backend: holds live in this browser only, nothing on chain" />}
+        {backend?.isMock && (
+          <MockBadge title="Mock backend: holds live in this browser only, nothing on chain" />
+        )}
       </div>
 
       <div className="split">
         <NewHoldForm onCreated={setShared} />
         {shared ? (
-          <ShareCard hold={shared} onDone={() => setShared(null)} />
+          <ShareCard key={shared.id} hold={shared} onDone={() => setShared(null)} />
         ) : (
           <Card title="How it works">
             <ol className="steps">
               <li>Enter the deposit and how long to hold it.</li>
               <li>Show the QR or send the link to the guest.</li>
-              <li>The guest approves with a passkey. Funds stay in their account, reserved for you.</li>
+              <li>
+                The guest approves with a passkey. Funds stay in their account, reserved for you.
+              </li>
               <li>At checkout, capture what was spent. The rest goes back automatically.</li>
             </ol>
           </Card>
@@ -86,38 +103,36 @@ function NewHoldForm({ onCreated }: { onCreated: (h: HoldRecord) => void }) {
   const [merchantName, setMerchantName] = useState("Hotel Galata · Front desk");
   const [reference, setReference] = useState("Room 204");
   const [amount, setAmount] = useState("200");
-  const [expiry, setExpiry] = useState(String(EXPIRY_OPTIONS[2]!.ms));
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!backend) return;
-    setError(null);
-    setBusy(true);
-    try {
-      const hold = await backend.createHoldRequest({
-        merchant: DEMO_MERCHANT,
-        token: HOLD_TOKEN,
-        merchantName: merchantName.trim() || "Merchant",
-        reference: reference.trim(),
-        amount: parseUsdc(amount),
-        expiresAt: new Date(Date.now() + Number(expiry)),
-      });
-      onCreated(hold);
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const [expiry, setExpiry] = useState(String(DEFAULT_EXPIRY_MS));
+  const { busy, error, run } = useAction();
 
   return (
     <Card title="Request a hold">
-      <form className="form" onSubmit={submit}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(
+            () =>
+              requireBackend(backend).createHoldRequest({
+                merchant: DEMO_MERCHANT,
+                token: HOLD_TOKEN,
+                merchantName: merchantName.trim() || "Merchant",
+                reference: reference.trim(),
+                amount: parseUsdc(amount),
+                expiresAt: new Date(Date.now() + Number(expiry)),
+              }),
+            onCreated,
+          );
+        }}
+      >
         <label>
           Shown to guest as
-          <input value={merchantName} onChange={(e) => setMerchantName(e.target.value)} maxLength={60} />
+          <input
+            value={merchantName}
+            onChange={(e) => setMerchantName(e.target.value)}
+            maxLength={60}
+          />
         </label>
         <label>
           Reference
@@ -145,7 +160,7 @@ function NewHoldForm({ onCreated }: { onCreated: (h: HoldRecord) => void }) {
             </select>
           </label>
         </div>
-        {error && <p className="error">{error}</p>}
+        <ActionError message={error} />
         <button className="btn btn-primary" type="submit" disabled={!backend || busy}>
           {busy ? "Creating…" : "Create hold request"}
         </button>
@@ -154,24 +169,61 @@ function NewHoldForm({ onCreated }: { onCreated: (h: HoldRecord) => void }) {
   );
 }
 
+const QR_SIZE = 360;
+const noSubscribe = () => () => undefined;
+
 function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => void }) {
-  const [qr, setQr] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [link, setLink] = useState("");
+  // The QR is a convenience; if it cannot be drawn, the link below still works.
+  const [qr, setQr] = useState<{ dataUrl: string } | "failed" | null>(null);
+  const origin = useSyncExternalStore(
+    noSubscribe,
+    () => window.location.origin,
+    () => "",
+  );
+  const link = origin ? `${origin}/wallet?hold=${hold.id}` : "";
 
   useEffect(() => {
-    const url = `${window.location.origin}/wallet?hold=${hold.id}`;
-    setLink(url);
-    QRCode.toDataURL(url, { margin: 1, width: 360, color: { dark: "#1d1b18", light: "#ffffff" } }).then(
-      setQr,
-      () => setQr(null),
+    if (!link) return;
+    QRCode.toDataURL(link, {
+      margin: 1,
+      width: QR_SIZE,
+      color: { dark: "#1d1b18", light: "#ffffff" },
+    }).then(
+      (dataUrl) => {
+        setQr({ dataUrl });
+      },
+      () => {
+        setQr("failed");
+      },
     );
-  }, [hold.id]);
+  }, [link]);
 
   return (
-    <Card title="Share with the guest" aside={<button className="btn btn-ghost" onClick={onDone}>Done</button>}>
+    <Card
+      title="Share with the guest"
+      aside={
+        <button className="btn btn-ghost" onClick={onDone}>
+          Done
+        </button>
+      }
+    >
       <div className="share">
-        {qr ? <img src={qr} alt="QR code for the hold request link" className="qr" /> : <div className="qr" />}
+        {qr === "failed" ? (
+          <p className="qr error" role="alert">
+            Could not draw the QR code. Share the link instead.
+          </p>
+        ) : qr ? (
+          <Image
+            src={qr.dataUrl}
+            alt="QR code for the hold request link"
+            className="qr"
+            width={QR_SIZE}
+            height={QR_SIZE}
+            unoptimized
+          />
+        ) : (
+          <div className="qr" />
+        )}
         <div className="share-body">
           <p className="amount-lg">{formatUsdc(hold.authorized)} USDC</p>
           <p className="muted">
@@ -179,21 +231,11 @@ function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => void }) {
           </p>
           <div className="link-box">
             <input readOnly value={link} aria-label="Hold request link" data-testid="share-link" />
-            <button
-              className="btn"
-              type="button"
-              onClick={() => {
-                void navigator.clipboard?.writeText(link);
-                setCopied(true);
-                window.setTimeout(() => setCopied(false), 1200);
-              }}
-            >
-              {copied ? "Copied" : "Copy"}
-            </button>
+            <CopyButton text={link} />
           </div>
           <p className="hint">
-            <MockBadge /> The mock backend stores holds in this browser. Open the link in another tab of the same
-            browser.
+            <MockBadge /> The mock backend stores holds in this browser. Open the link in another
+            tab of the same browser.
           </p>
         </div>
       </div>
@@ -206,20 +248,7 @@ function HoldRow({ hold, onShare }: { hold: HoldRecord; onShare?: () => void }) 
   const remaining = hold.authorized - hold.captured;
   const [captureAmt, setCaptureAmt] = useState(formatUsdc(remaining).replace(/,/g, ""));
   const [releaseRest, setReleaseRest] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function act(fn: () => Promise<unknown>) {
-    setError(null);
-    setBusy(true);
-    try {
-      await fn();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { busy, error, run } = useAction();
 
   return (
     <li className="hold" data-testid="merchant-hold">
@@ -239,7 +268,9 @@ function HoldRow({ hold, onShare }: { hold: HoldRecord; onShare?: () => void }) 
         </div>
         <div className="hold-figs">
           <p className="amount">{formatUsdc(hold.authorized)} USDC</p>
-          {hold.captured > 0n && <p className="muted small">captured {formatUsdc(hold.captured)}</p>}
+          {hold.captured > 0n && (
+            <p className="muted small">captured {formatUsdc(hold.captured)}</p>
+          )}
           <StatusPill status={hold.status} />
         </div>
       </div>
@@ -251,7 +282,11 @@ function HoldRow({ hold, onShare }: { hold: HoldRecord; onShare?: () => void }) 
               Show QR
             </button>
           )}
-          <button className="btn btn-ghost" disabled={busy} onClick={() => act(() => backend!.cancelRequest(hold.id))}>
+          <button
+            className="btn btn-ghost"
+            disabled={busy}
+            onClick={() => run(() => requireBackend(backend).cancelRequest(hold.id))}
+          >
             Cancel request
           </button>
         </div>
@@ -262,8 +297,11 @@ function HoldRow({ hold, onShare }: { hold: HoldRecord; onShare?: () => void }) 
           className="hold-actions"
           onSubmit={(e) => {
             e.preventDefault();
-            void act(() =>
-              backend!.capture({ holdId: hold.id, amount: parseUsdc(captureAmt), final: releaseRest }, merchantSigner),
+            run(() =>
+              requireBackend(backend).capture(
+                { holdId: hold.id, amount: parseUsdc(captureAmt), final: releaseRest },
+                merchantSigner,
+              ),
             );
           }}
         >
@@ -278,7 +316,11 @@ function HoldRow({ hold, onShare }: { hold: HoldRecord; onShare?: () => void }) 
             <span className="muted small">of {formatUsdc(remaining)}</span>
           </label>
           <label className="check">
-            <input type="checkbox" checked={releaseRest} onChange={(e) => setReleaseRest(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={releaseRest}
+              onChange={(e) => setReleaseRest(e.target.checked)}
+            />
             Release the rest
           </label>
           <button className="btn btn-primary" type="submit" disabled={busy}>
@@ -288,13 +330,13 @@ function HoldRow({ hold, onShare }: { hold: HoldRecord; onShare?: () => void }) 
             className="btn btn-ghost"
             type="button"
             disabled={busy}
-            onClick={() => act(() => backend!.release(hold.id, merchantSigner))}
+            onClick={() => run(() => requireBackend(backend).release(hold.id, merchantSigner))}
           >
             Release all
           </button>
         </form>
       )}
-      {error && <p className="error">{error}</p>}
+      <ActionError message={error} />
     </li>
   );
 }

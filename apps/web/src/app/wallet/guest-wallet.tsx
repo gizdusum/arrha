@@ -1,8 +1,9 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { Address, Card, MockBadge, StatusPill, errorText, formatDate } from "@/components/ui";
+import { useState } from "react";
+import { ActionError, Address, Card, MockBadge, StatusPill, formatDate } from "@/components/ui";
+import { requireBackend, useAction } from "@/components/use-action";
 import { HOLD_TOKEN, formatUsdc, parseUsdc, type HoldEvent, type HoldRecord } from "@/lib/arrha";
 import { useBalances, useHoldBackend, useHolds } from "@/lib/arrha/react";
 import { config } from "@/lib/arrha/config";
@@ -34,12 +35,13 @@ type Wallet = ReturnType<typeof useWallet>;
 
 function Connect({ wallet }: { wallet: Wallet }) {
   const holdId = useSearchParams().get("hold");
-  const canCreate = config.relayerUrl !== null && config.policyId !== null && config.usdcToken !== null;
+  const canCreate =
+    config.relayerUrl !== null && config.policyId !== null && config.usdcToken !== null;
   return (
     <Card title={holdId ? "A merchant is asking for a hold" : "Open your wallet"}>
       <p className="muted">
-        Your wallet is a smart account on Stellar testnet, unlocked with a passkey (Face ID, Touch ID or your device
-        PIN). No seed phrase.
+        Your wallet is a smart account on Stellar testnet, unlocked with a passkey (Face ID, Touch
+        ID or your device PIN). No seed phrase.
       </p>
       <div className="button-col">
         <button
@@ -52,8 +54,8 @@ function Connect({ wallet }: { wallet: Wallet }) {
         </button>
         {!canCreate && (
           <p className="hint" id="no-relayer">
-            Wallet creation is waiting for the testnet fee sponsor and the Arrha policy contract. Until then, use the
-            demo wallet.
+            Wallet creation is waiting for the testnet fee sponsor and the Arrha policy contract.
+            Until then, use the demo wallet.
           </p>
         )}
         <button className="btn" onClick={wallet.connect} disabled={!!wallet.busy}>
@@ -63,7 +65,7 @@ function Connect({ wallet }: { wallet: Wallet }) {
           Try with a demo wallet <MockBadge title="Demo wallet: made-up address, cannot sign" />
         </button>
       </div>
-      {wallet.error && <p className="error">{wallet.error}</p>}
+      <ActionError message={wallet.error} />
     </Card>
   );
 }
@@ -71,7 +73,7 @@ function Connect({ wallet }: { wallet: Wallet }) {
 function SignedIn({ session, wallet }: { session: WalletSession; wallet: Wallet }) {
   const backend = useHoldBackend();
   const focusId = useSearchParams().get("hold");
-  const balances = useBalances(session.address, HOLD_TOKEN);
+  const { value: balances, error: balancesError } = useBalances(session.address, HOLD_TOKEN);
   // MOCK convenience: the mock shows every open request in this browser. A
   // real backend shows only the request the guest's link points to.
   const requests = useHolds({ status: ["requested"] });
@@ -85,7 +87,7 @@ function SignedIn({ session, wallet }: { session: WalletSession; wallet: Wallet 
       <Card
         title="Account"
         aside={
-          <button className="btn btn-ghost" onClick={() => void wallet.disconnect()}>
+          <button className="btn btn-ghost" onClick={wallet.disconnect}>
             Sign out
           </button>
         }
@@ -112,9 +114,15 @@ function SignedIn({ session, wallet }: { session: WalletSession; wallet: Wallet 
             <span className="balance-value">{balances ? formatUsdc(balances.total) : "—"}</span>
           </div>
         </div>
+        {balancesError && (
+          <p className="error" role="alert">
+            Could not refresh balances ({balancesError}). The figures above may be out of date.
+          </p>
+        )}
         {backend?.isMock && (
           <p className="hint">
-            <MockBadge /> Balances are invented by the mock backend (500 test USDC per wallet), not read from chain.
+            <MockBadge /> Balances are invented by the mock backend (500 test USDC per wallet), not
+            read from chain.
           </p>
         )}
       </Card>
@@ -164,26 +172,27 @@ function SignedIn({ session, wallet }: { session: WalletSession; wallet: Wallet 
   );
 }
 
-function RequestRow({ hold, focused, wallet }: { hold: HoldRecord; focused: boolean; wallet: Wallet }) {
+function RequestRow({
+  hold,
+  focused,
+  wallet,
+}: {
+  hold: HoldRecord;
+  focused: boolean;
+  wallet: Wallet;
+}) {
   const backend = useHoldBackend();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
 
-  async function act(kind: "approve" | "decline") {
-    if (!backend) return;
-    setBusy(true);
-    setError(null);
-    try {
+  const act = (kind: "approve" | "decline") => {
+    run(async () => {
+      const b = requireBackend(backend);
       const signer = await wallet.signer();
       if (!signer) throw new Error("Open your wallet first");
-      if (kind === "approve") await backend.approveHold(hold.id, signer);
-      else await backend.declineHold(hold.id, signer.address);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+      if (kind === "approve") await b.approveHold(hold.id, signer);
+      else await b.declineHold(hold.id, signer.address);
+    });
+  };
 
   return (
     <li className={`hold ${focused ? "hold-focus" : ""}`} data-testid="wallet-request">
@@ -203,15 +212,17 @@ function RequestRow({ hold, focused, wallet }: { hold: HoldRecord; focused: bool
         {formatUsdc(hold.authorized)} USDC, and nothing after {formatDate(hold.expiresAt)}.
       </p>
       <div className="hold-actions">
-        <button className="btn btn-primary" disabled={busy} onClick={() => void act("approve")}>
+        <button className="btn btn-primary" disabled={busy} onClick={() => act("approve")}>
           Approve hold
         </button>
-        <button className="btn btn-ghost" disabled={busy} onClick={() => void act("decline")}>
+        <button className="btn btn-ghost" disabled={busy} onClick={() => act("decline")}>
           Decline
         </button>
-        {backend?.isMock && <MockBadge title="Mock: approval is recorded without a passkey signature" />}
+        {backend?.isMock && (
+          <MockBadge title="Mock: approval is recorded without a passkey signature" />
+        )}
       </div>
-      {error && <p className="error">{error}</p>}
+      <ActionError message={error} />
     </li>
   );
 }
@@ -224,39 +235,48 @@ function SendCard({ wallet, available }: { wallet: Wallet; available: bigint | n
   const backend = useHoldBackend();
   const [to, setTo] = useState("");
   const [amount, setAmount] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const [sent, setSent] = useState<string | null>(null);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!backend) return;
-    setBusy(true);
-    setError(null);
+  const submit = () => {
     setSent(null);
-    try {
-      const signer = await wallet.signer();
-      if (!signer) throw new Error("Open your wallet first");
-      const value = parseUsdc(amount);
-      await backend.payerTransfer(signer, HOLD_TOKEN, to.trim(), value);
-      setSent(`Sent ${formatUsdc(value)} USDC`);
-      setAmount("");
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  }
+    run(
+      async () => {
+        const b = requireBackend(backend);
+        const signer = await wallet.signer();
+        if (!signer) throw new Error("Open your wallet first");
+        const value = parseUsdc(amount);
+        await b.payerTransfer(signer, HOLD_TOKEN, to.trim(), value);
+        return value;
+      },
+      (value) => {
+        setSent(`Sent ${formatUsdc(value)} USDC`);
+        setAmount("");
+      },
+    );
+  };
 
   return (
-    <Card title="Send USDC" aside={backend?.isMock ? <MockBadge title="Mock: no transfer is submitted" /> : undefined}>
-      <form className="form" onSubmit={submit}>
+    <Card
+      title="Send USDC"
+      aside={backend?.isMock ? <MockBadge title="Mock: no transfer is submitted" /> : undefined}
+    >
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
         <label>
           To (G… or C… address)
           <input value={to} onChange={(e) => setTo(e.target.value)} required spellCheck={false} />
         </label>
         <label>
-          Amount (USDC){available !== null && <span className="muted"> · up to {formatUsdc(available)} available</span>}
+          Amount (USDC)
+          {available !== null && (
+            <span className="muted"> · up to {formatUsdc(available)} available</span>
+          )}
           <input
             inputMode="decimal"
             value={amount}
@@ -265,12 +285,19 @@ function SendCard({ wallet, available }: { wallet: Wallet; available: bigint | n
             aria-label="Send amount (USDC)"
           />
         </label>
-        {error && <p className="error">{error}</p>}
-        {sent && <p className="success">{sent}</p>}
+        <ActionError message={error} />
+        {sent && (
+          <p className="success" role="status">
+            {sent}
+          </p>
+        )}
         <button className="btn" type="submit" disabled={busy}>
           {busy ? "Sending…" : "Send"}
         </button>
-        <p className="fineprint">Held funds cannot be sent until the merchant captures or releases them, or the hold expires.</p>
+        <p className="fineprint">
+          Held funds cannot be sent until the merchant captures or releases them, or the hold
+          expires.
+        </p>
       </form>
     </Card>
   );
@@ -302,7 +329,7 @@ function History({ holds }: { holds: HoldRecord[] }) {
               <span>
                 {EVENT_LABEL[e.kind]} · {h.merchantName}
               </span>
-              <span className="amount">{e.amount !== undefined ? `${formatUsdc(e.amount)}` : ""}</span>
+              <span className="amount">{e.amount !== undefined ? formatUsdc(e.amount) : ""}</span>
             </li>
           ))}
         </ul>

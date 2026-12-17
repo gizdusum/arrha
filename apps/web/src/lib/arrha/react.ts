@@ -1,23 +1,42 @@
 "use client";
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { errorText } from "./action.ts";
 import { getHoldBackend } from "./index.ts";
 import type { Balances, HoldBackend, HoldRecord, ListHoldsFilter } from "./types.ts";
 
-const noop = () => () => {};
+// The backend instance never changes after the first client render, so there is nothing to
+// subscribe to.
+const noSubscribe = () => () => undefined;
 
 /** The backend, or null during server render / before hydration. */
 export function useHoldBackend(): HoldBackend | null {
-  return useSyncExternalStore(noop, getHoldBackend, () => null);
+  return useSyncExternalStore(noSubscribe, getHoldBackend, () => null);
 }
 
-/** Re-runs `load` whenever any hold changes, and every 15 s (expiry sweeps). */
-function useLive<T>(load: ((b: HoldBackend) => Promise<T>) | null, initial: T): [T, () => void] {
+/** A live value and the last load failure (null once a later load succeeds). */
+export interface Live<T> {
+  value: T;
+  error: string | null;
+}
+
+/**
+ * Re-runs `load` whenever any hold changes, and every 15 s (expiry sweeps). A failed load keeps
+ * the last good value and reports the failure in `error` so the page can say it may be stale.
+ */
+function useLive<T>(load: ((b: HoldBackend) => Promise<T>) | null, initial: T): Live<T> {
   const backend = useHoldBackend();
-  const [value, setValue] = useState<T>(initial);
+  const [live, setLive] = useState<Live<T>>({ value: initial, error: null });
   const refresh = useCallback(() => {
     if (!backend || !load) return;
-    load(backend).then(setValue, () => {});
+    load(backend).then(
+      (value) => {
+        setLive({ value, error: null });
+      },
+      (e: unknown) => {
+        setLive((prev) => ({ value: prev.value, error: errorText(e) }));
+      },
+    );
   }, [backend, load]);
   useEffect(() => {
     if (!backend) return;
@@ -29,7 +48,7 @@ function useLive<T>(load: ((b: HoldBackend) => Promise<T>) | null, initial: T): 
       window.clearInterval(t);
     };
   }, [backend, refresh]);
-  return [value, refresh];
+  return live;
 }
 
 export function useHolds(filter: ListHoldsFilter | null): HoldRecord[] {
@@ -39,10 +58,15 @@ export function useHolds(filter: ListHoldsFilter | null): HoldRecord[] {
     (b: HoldBackend) => b.listHolds(key ? (JSON.parse(key) as ListHoldsFilter) : {}),
     [key],
   );
-  return useLive(key ? load : null, [])[0];
+  return useLive(key ? load : null, []).value;
 }
 
-export function useBalances(account: string | null, token: string): Balances | null {
-  const load = useCallback((b: HoldBackend) => b.getBalances(account!, token), [account, token]);
-  return useLive(account ? load : null, null)[0];
+/** Balances of `account`, or null before the first load (and while no account is open). */
+export function useBalances(account: string | null, token: string): Live<Balances | null> {
+  const load = useCallback(
+    (b: HoldBackend): Promise<Balances | null> =>
+      account === null ? Promise.resolve(null) : b.getBalances(account, token),
+    [account, token],
+  );
+  return useLive(account ? load : null, null);
 }

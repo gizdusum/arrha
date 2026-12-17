@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
+import { z } from "zod";
+import { errorText } from "@/lib/arrha/action";
 import type { PayerSigner } from "@/lib/arrha/types";
 
 /**
@@ -9,87 +11,123 @@ import type { PayerSigner } from "@/lib/arrha/types";
  * - "demo": MOCK. A made-up C-address so the flow can be clicked through
  *   without a passkey. It cannot sign anything.
  */
-export type WalletSession =
-  | { mode: "passkey"; address: string; credentialId: string }
-  | { mode: "demo"; address: string };
+const WalletSessionSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("passkey"), address: z.string(), credentialId: z.string() }),
+  z.object({ mode: z.literal("demo"), address: z.string() }),
+]);
+export type WalletSession = z.infer<typeof WalletSessionSchema>;
+
+type BusyKind = "create" | "connect" | "demo";
 
 const KEY = "arrha.wallet-session.v1";
 
-export function useWallet() {
-  const [session, setSession] = useState<WalletSession | null>(null);
-  const [busy, setBusy] = useState<null | "create" | "connect" | "demo">(null);
-  const [error, setError] = useState<string | null>(null);
-  const [ready, setReady] = useState(false);
+// The session lives in localStorage; React reads it as an external store. Snapshots are cached
+// by the raw string so React sees a stable value between changes.
+const listeners = new Set<() => void>();
+let cache: { raw: string | null; session: WalletSession | null } | null = null;
 
-  useEffect(() => {
-    const raw = window.localStorage.getItem(KEY);
-    if (raw) {
-      try {
-        setSession(JSON.parse(raw) as WalletSession);
-      } catch {
-        window.localStorage.removeItem(KEY);
-      }
-    }
-    setReady(true);
-  }, []);
+function readSession(): WalletSession | null {
+  const raw = window.localStorage.getItem(KEY);
+  if (cache?.raw === raw) return cache.session;
+  const parsed = raw === null ? null : WalletSessionSchema.safeParse(safeJson(raw));
+  const session = parsed?.success ? parsed.data : null;
+  if (raw !== null && !session) window.localStorage.removeItem(KEY);
+  cache = { raw, session };
+  return session;
+}
 
-  const save = (s: WalletSession | null) => {
-    if (s) window.localStorage.setItem(KEY, JSON.stringify(s));
-    else window.localStorage.removeItem(KEY);
-    setSession(s);
+function safeJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function writeSession(s: WalletSession | null) {
+  if (s) window.localStorage.setItem(KEY, JSON.stringify(s));
+  else window.localStorage.removeItem(KEY);
+  for (const l of listeners) l();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === KEY) listener();
   };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
 
-  const run = async (kind: "create" | "connect" | "demo", fn: () => Promise<WalletSession | null>) => {
+/** `undefined` during server render and hydration: the session is not known yet. */
+function useSession(): WalletSession | null | undefined {
+  return useSyncExternalStore(subscribe, readSession, () => undefined);
+}
+
+export function useWallet() {
+  const stored = useSession();
+  const session = stored ?? null;
+  const [busy, setBusy] = useState<BusyKind | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  /** Never rejects: a failure ends up in `error`, which the Connect card shows. */
+  const run = useCallback((kind: BusyKind, fn: () => Promise<WalletSession | null>) => {
     setBusy(kind);
     setError(null);
-    try {
-      const s = await fn();
-      if (s) save(s);
-      else setError("No passkey wallet found on this device.");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(null);
-    }
-  };
+    fn()
+      .then(
+        (s) => {
+          if (s) writeSession(s);
+          else setError("No passkey wallet found on this device.");
+        },
+        (e: unknown) => {
+          setError(errorText(e));
+        },
+      )
+      .finally(() => {
+        setBusy(null);
+      });
+  }, []);
 
-  const create = useCallback(
-    () =>
-      run("create", async () => {
-        const { createPasskeyWallet } = await import("./smart-account");
-        const w = await createPasskeyWallet(`guest-${new Date().toISOString().slice(0, 10)}`);
-        return { mode: "passkey", address: w.contractId, credentialId: w.credentialId };
-      }),
-    [],
-  );
+  const create = useCallback(() => {
+    run("create", async () => {
+      const { createPasskeyWallet } = await import("./smart-account");
+      const w = await createPasskeyWallet(`guest-${new Date().toISOString().slice(0, 10)}`);
+      return { mode: "passkey", address: w.contractId, credentialId: w.credentialId };
+    });
+  }, [run]);
 
-  const connect = useCallback(
-    () =>
-      run("connect", async () => {
-        const { connectPasskeyWallet } = await import("./smart-account");
-        const w = await connectPasskeyWallet(true);
-        return w ? { mode: "passkey", address: w.contractId, credentialId: w.credentialId } : null;
-      }),
-    [],
-  );
+  const connect = useCallback(() => {
+    run("connect", async () => {
+      const { connectPasskeyWallet } = await import("./smart-account");
+      const w = await connectPasskeyWallet(true);
+      return w ? { mode: "passkey", address: w.contractId, credentialId: w.credentialId } : null;
+    });
+  }, [run]);
 
-  const startDemo = useCallback(
-    () =>
-      run("demo", async () => {
-        const { StrKey } = await import("@stellar/stellar-sdk");
-        const bytes = new Uint8Array(32);
-        crypto.getRandomValues(bytes);
-        return { mode: "demo", address: StrKey.encodeContract(bytes) };
-      }),
-    [],
-  );
+  const startDemo = useCallback(() => {
+    run("demo", async () => {
+      const { StrKey } = await import("@stellar/stellar-sdk");
+      const bytes = new Uint8Array(32);
+      crypto.getRandomValues(bytes);
+      return { mode: "demo", address: StrKey.encodeContract(bytes) };
+    });
+  }, [run]);
 
-  const disconnect = useCallback(async () => {
-    if (session?.mode === "passkey") {
-      const { disconnectPasskeyWallet } = await import("./smart-account");
-      await disconnectPasskeyWallet().catch(() => {});
-    }
-    save(null);
+  /** Signs out here at once; a failure to clear the kit's stored passkey session is shown. */
+  const disconnect = useCallback(() => {
+    const wasPasskey = session?.mode === "passkey";
+    writeSession(null);
+    setError(null);
+    if (!wasPasskey) return;
+    import("./smart-account")
+      .then(({ disconnectPasskeyWallet }) => disconnectPasskeyWallet())
+      .catch((e: unknown) => {
+        setError(`Signed out, but the saved passkey session could not be cleared: ${errorText(e)}`);
+      });
   }, [session]);
 
   const signer = useCallback(async (): Promise<PayerSigner | null> => {
@@ -107,5 +145,15 @@ export function useWallet() {
     };
   }, [session]);
 
-  return { session, ready, busy, error, create, connect, startDemo, disconnect, signer };
+  return {
+    session,
+    ready: stored !== undefined,
+    busy,
+    error,
+    create,
+    connect,
+    startDemo,
+    disconnect,
+    signer,
+  };
 }

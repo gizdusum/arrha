@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { addVirtualAuthenticator } from "./helpers/webauthn";
 
 test("landing links to both personas", async ({ page }) => {
@@ -11,24 +11,33 @@ test("landing links to both personas", async ({ page }) => {
 
 test("merchant console loads on the mock backend", async ({ page }) => {
   await page.goto("/merchant");
-  await expect(page.getByRole("heading", { name: "Merchant console" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Merchant console", exact: true })).toBeVisible();
   await expect(page.getByTestId("mock-badge").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Create hold request" })).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Create hold request", exact: true }),
+  ).toBeEnabled();
 });
 
 test("guest wallet loads and offers passkey and demo sign-in", async ({ page }) => {
   await page.goto("/wallet");
-  await expect(page.getByRole("heading", { name: "Your wallet" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Create wallet with passkey" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "I already have a wallet" })).toBeEnabled();
+  await expect(page.getByRole("heading", { name: "Your wallet", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Create wallet with passkey", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "I already have a wallet", exact: true }),
+  ).toBeEnabled();
   await expect(page.getByRole("button", { name: /demo wallet/ })).toBeVisible();
 });
 
-test("full mock flow: request, approve, partial capture, remainder released", async ({ page, context }) => {
+test("full mock flow: request, approve, partial capture, remainder released", async ({
+  page,
+  context,
+}) => {
   // Merchant creates a 200 USDC hold request.
   await page.goto("/merchant");
-  await page.getByLabel("Amount (USDC)").fill("200");
-  await page.getByRole("button", { name: "Create hold request" }).click();
+  await page.getByLabel("Amount (USDC)", { exact: true }).fill("200");
+  await page.getByRole("button", { name: "Create hold request", exact: true }).click();
   const link = await page.getByTestId("share-link").inputValue();
   expect(link).toContain("/wallet?hold=");
 
@@ -38,38 +47,95 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await guest.getByRole("button", { name: /demo wallet/ }).click();
   const request = guest.getByTestId("wallet-request").first();
   await expect(request).toContainText("200.00 USDC");
-  await request.getByRole("button", { name: "Approve hold" }).click();
+  await request.getByRole("button", { name: "Approve hold", exact: true }).click();
   await expect(guest.getByTestId("balances")).toContainText("300.00"); // available
   await expect(guest.getByTestId("balances")).toContainText("200.00"); // held
 
   // Guest cannot send held funds, can send the free part (through execute in the real wallet).
   await guest.getByLabel(/^To/).fill("GFRIENDXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX");
-  await guest.getByLabel("Send amount (USDC)").fill("301");
-  await guest.getByRole("button", { name: "Send" }).click();
-  await expect(guest.getByText("That would dip into funds held for a merchant")).toBeVisible();
-  await guest.getByLabel("Send amount (USDC)").fill("100");
-  await guest.getByRole("button", { name: "Send" }).click();
-  await expect(guest.getByText("Sent 100.00 USDC")).toBeVisible();
+  await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("301");
+  await guest.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(guest.getByTestId("action-error")).toHaveText(
+    "That would dip into funds held for a merchant",
+  );
+  await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("100");
+  await guest.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(guest.getByText("Sent 100.00 USDC", { exact: true })).toBeVisible();
   await expect(guest.getByTestId("balances")).toContainText("400.00"); // total
 
   // Merchant captures 150 and releases the rest.
   await page.reload();
   const hold = page.getByTestId("merchant-hold").first();
   await expect(hold).toContainText("Held");
-  await hold.getByLabel("Capture amount (USDC)").fill("150");
-  await hold.getByRole("button", { name: "Capture" }).click();
+  await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("150");
+  await hold.getByRole("button", { name: "Capture", exact: true }).click();
   await expect(page.getByText("Captured", { exact: true })).toBeVisible();
 
   await guest.reload();
   await expect(guest.getByTestId("balances")).toContainText("250.00"); // total and available
-  await expect(guest.getByText("Released to you")).toBeVisible();
+  await expect(guest.getByText(/^Released to you ·/)).toBeVisible();
+});
+
+/** Merchant creates a hold request; the guest opens its link with a fresh demo wallet. */
+async function requestAndOpen(page: Page, context: BrowserContext, amount: string) {
+  await page.goto("/merchant");
+  await page.getByLabel("Amount (USDC)", { exact: true }).fill(amount);
+  await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+  const link = await page.getByTestId("share-link").inputValue();
+  const guest = await context.newPage();
+  await guest.goto(link);
+  await guest.getByRole("button", { name: /demo wallet/ }).click();
+  await expect(guest.getByTestId("balances")).toContainText("500.00");
+  return guest;
+}
+
+test("a failed approve shows an error and leaves the request open", async ({ page, context }) => {
+  // 600 USDC is more than the demo wallet's 500.
+  const guest = await requestAndOpen(page, context, "600");
+  const request = guest.getByTestId("wallet-request").first();
+  await request.getByRole("button", { name: "Approve hold", exact: true }).click();
+
+  await expect(request.getByRole("alert")).toHaveText(
+    "Available balance is lower than the hold amount",
+  );
+  await expect(request.getByRole("button", { name: "Approve hold", exact: true })).toBeEnabled();
+  await expect(guest.getByTestId("balances")).toContainText("0.00"); // nothing held
+  await expect(guest.getByRole("heading", { name: "Active holds (0)", exact: true })).toBeVisible();
+});
+
+test("a failed capture shows an error and moves no funds", async ({ page, context }) => {
+  const guest = await requestAndOpen(page, context, "200");
+  await guest
+    .getByTestId("wallet-request")
+    .first()
+    .getByRole("button", { name: "Approve hold", exact: true })
+    .click();
+  await expect(guest.getByRole("heading", { name: "Active holds (1)", exact: true })).toBeVisible();
+
+  await page.reload();
+  const hold = page.getByTestId("merchant-hold").first();
+  await expect(hold).toContainText("Held");
+  await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("250");
+  await hold.getByRole("button", { name: "Capture", exact: true }).click();
+
+  await expect(hold.getByRole("alert")).toHaveText(
+    "Capture is larger than what the payer approved",
+  );
+  await expect(hold).toContainText("Held");
+  await expect(hold).not.toContainText("captured");
+
+  await guest.reload();
+  await expect(guest.getByRole("heading", { name: "Active holds (1)", exact: true })).toBeVisible();
+  await expect(guest.getByText("Captured", { exact: true })).toHaveCount(0);
 });
 
 test("virtual WebAuthn authenticator is available for passkey tests", async ({ page }) => {
   await page.goto("/wallet");
   const auth = await addVirtualAuthenticator(page);
   const supported = await page.evaluate(
-    () => typeof PublicKeyCredential !== "undefined" && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(),
+    () =>
+      typeof PublicKeyCredential !== "undefined" &&
+      PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(),
   );
   expect(supported).toBe(true);
   expect(await auth.credentials()).toHaveLength(0);
