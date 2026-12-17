@@ -30,7 +30,7 @@ packages/relay/ Fee sponsor and test faucet, mounted in the web app at /api/rela
 apps/web/       Next.js app: merchant console + guest wallet (mock backend by default, testnet opt-in)
 apps/holding/   Static holding page for arrha.app: early-access form, privacy notice, one small script
 scripts/        Testnet end-to-end scripts and the em dash check
-apps/waitlist/  Early-access waitlist service (Node 24, SQLite) behind nginx on arrha.app
+apps/waitlist/  Early-access waitlist service (Node, SQLite) behind nginx on arrha.app
 deploy/         systemd unit, nginx snippet and steps for the waitlist on the server
 docs/           Design hand-off, spike results, threat model, limitations
 docs/scf/       Stellar Community Fund 2027 preparation
@@ -38,9 +38,11 @@ docs/scf/       Stellar Community Fund 2027 preparation
 
 ## How to run
 
-Prerequisites: Node.js 24 (`.nvmrc`) and pnpm 10 (`corepack enable`, or `npm install -g pnpm@10`
-where Node ships without corepack). Nothing else for the demo: no keys, no accounts, no network
-beyond the npm registry.
+Prerequisites: Node.js 22.18+ (24 recommended, see `.nvmrc`) and pnpm 10 (`corepack enable`, or
+`npm install -g pnpm@10` where Node ships without corepack). Nothing else for the demo: no keys
+and no accounts. The install needs the network: packages come from the npm registry, and
+`better-sqlite3` (used by the waitlist) may download a prebuilt binary from GitHub or, failing
+that, compile one with node-gyp (which then needs Python and a C++ toolchain).
 
 From a clean clone, one command installs and starts the demo:
 
@@ -51,7 +53,7 @@ pnpm demo       # = pnpm install --frozen-lockfile && pnpm dev; then open http:/
 This runs the merchant console (`/merchant`) and the guest wallet (`/wallet`) on the **mock hold
 backend**: holds, balances and signatures are simulated in the browser, nothing touches a chain,
 and every mocked element carries a **Mock** badge. Measured on 17 Dec 2026 (macOS, Apple silicon,
-empty pnpm store): clone 4 s, install 33 s, dev server answering 4 s later, so under a minute
+Node 25.6.1, pnpm 10.22, empty pnpm store): clone 4 s, install 33 s, dev server answering 4 s later, so under a minute
 from `git clone` to a working page. With a warm pnpm store the install takes about 3 s.
 
 Checks (the full set CI runs is `pnpm check`, see Quality):
@@ -72,7 +74,9 @@ enters the repository.
    testnet key, funds it with friendbot and writes `ARRHA_SPONSOR_SECRET` (and
    `ARRHA_SPONSOR_PUBLIC`) to `~/.arrha/testnet.env` with mode 600. The relay reads that file on
    the server; nothing secret reaches the browser.
-2. Start the app: `pnpm dev:testnet`. It sets four public values:
+2. Start the app: `pnpm dev:testnet`. It sets four public values (with inline `VAR=value`
+   syntax, which needs a POSIX shell: on Windows use WSL or Git Bash, or put the values in
+   `apps/web/.env.local` and run `pnpm dev`):
 
    | Variable                      | Value                                                      |
    | ----------------------------- | ---------------------------------------------------------- |

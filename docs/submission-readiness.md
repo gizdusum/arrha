@@ -6,7 +6,8 @@ Run against `main` at `6196161`. Re-run before submission.
 ## Clean-clone run
 
 `git clone` of `gizdusum/arrha` into an empty temp directory, then the README's "How to run"
-as written, on macOS (Apple silicon), Node 25, pnpm 10.22.
+as written, on macOS (Apple silicon), Node 25.6.1, pnpm 10.22. Not re-timed on Node 24 (not installed on
+the test machine); the install is dominated by downloads, so the version should matter little.
 
 | Step                                           |     Time | Result                                 |
 | ---------------------------------------------- | -------: | -------------------------------------- |
@@ -25,9 +26,10 @@ Friction found, and what changed:
 1. **Two commands, not one.** The README said `pnpm install` then `pnpm dev`. Added
    `pnpm demo` (`pnpm install --frozen-lockfile && pnpm dev`), which works on a clone with no
    `node_modules`.
-2. **Node version disagreed.** The README and root `engines` said Node 22, while
-   `apps/waitlist` declares Node 24 and CI runs 24, so a judge on Node 22 would run an
-   untested setup. Now Node 24 in the README, root `engines` and a new `.nvmrc`.
+2. **Node version.** The README said Node 22 while CI runs 24. Root `engines` is now
+   `>=22.18` (the production VPS runs Node 22, and a stricter workspace `engines` can fail
+   `pnpm install` there), the README says "Node 22.18+ (24 recommended)" and a new `.nvmrc`
+   pins 24 for development.
 3. **pnpm itself.** Node 25 no longer ships corepack, so `corepack enable` does not exist
    there. The README now gives `npm install -g pnpm@10` as the fallback.
 4. **The testnet path was one long command.** Added `pnpm dev:testnet` with the four public
