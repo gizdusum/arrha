@@ -2,28 +2,357 @@
 
 Merchant-side TypeScript SDK for Arrha holds. Built on Stellar. **Testnet only.**
 
-```ts
-import { createRpcReader, verifyHold, TESTNET_FACTORY_ID, TESTNET_POLICY_ID } from "@arrha/sdk";
-import { Networks } from "@stellar/stellar-sdk";
-
-const reader = createRpcReader({
-  rpcUrl: "https://soroban-testnet.stellar.org", // use an RPC you trust
-  networkPassphrase: Networks.TESTNET,
-});
-const r = await verifyHold(reader, {
-  account,
-  ruleId,
-  merchant,
-  token,
-  policy: TESTNET_POLICY_ID,
-  factory: TESTNET_FACTORY_ID, // from your own config, never from the payer
-});
-if (!r.ok) throw new Error(r.reason); // e.g. "NOT_FACTORY_ACCOUNT", "HOLD_EXPIRES_TOO_SOON"
-r.hold.remaining; // bigint, smallest unit
-```
-
 XDR crosses the API as base64 strings (stellar-sdk can load twice in a Next.js bundle).
 Amounts are `bigint` in the token's smallest unit (USDC: 7 decimals).
+
+## Quickstart
+
+A merchant server that takes a hold, captures what was used and releases the rest. Every block
+below is a region of [`examples/merchant-quickstart.ts`](examples/merchant-quickstart.ts), which
+`pnpm --filter @arrha/sdk typecheck` compiles and `test/readme-examples.test.ts` compares with
+this page, so CI fails if they drift apart. Testnet only.
+
+### 1. Install
+
+The SDK is not on npm yet. Inside this repository it is the workspace package `@arrha/sdk`:
+
+```bash
+pnpm install
+```
+
+From another project, add the folder as a dependency (`@stellar/stellar-sdk` 17.5.0 and `zod`
+come with it). It ships TypeScript sources (`exports` points at `src/index.ts`), so a bundler that
+compiles TypeScript in dependencies must load it (Next.js with `transpilePackages`, Vite,
+esbuild). Node's own type stripping does not apply inside `node_modules`.
+
+```bash
+pnpm add /path/to/arrha/packages/sdk
+```
+
+### 2. Configure with the testnet IDs
+
+The IDs are exported constants for the deployment in [`docs/testnet.md`](../../docs/testnet.md).
+They come from your config, never from the payer: a payer who could pick the factory or the
+policy could show you a hold that guards nothing.
+
+<!-- example: config -->
+
+```ts
+import type { Keypair } from "@stellar/stellar-sdk";
+import {
+  Account,
+  Address,
+  BASE_FEE,
+  Networks,
+  Operation,
+  TransactionBuilder,
+  authorizeEntry,
+  rpc,
+  xdr,
+} from "@stellar/stellar-sdk";
+import { z } from "zod";
+import {
+  ChainCallError,
+  READ_ONLY_SOURCE,
+  TESTNET_FACTORY_ID,
+  TESTNET_POLICY_ID,
+  TESTNET_USDC_ID,
+  addressCredentials,
+  authorizeForRule,
+  buildCapture,
+  buildRelease,
+  createRpcReader,
+  decodeArrhaError,
+  verifyHold,
+  type Invocation,
+  type VerifiedHold,
+} from "@arrha/sdk";
+
+// Your own config, never values sent by the payer.
+const config = {
+  rpcUrl: "https://soroban-testnet.stellar.org", // use an RPC you trust
+  networkPassphrase: Networks.TESTNET,
+  policy: TESTNET_POLICY_ID,
+  factory: TESTNET_FACTORY_ID,
+  token: TESTNET_USDC_ID, // Circle testnet USDC (SAC)
+} as const;
+
+const reader = createRpcReader({
+  rpcUrl: config.rpcUrl,
+  networkPassphrase: config.networkPassphrase,
+});
+const server = new rpc.Server(config.rpcUrl);
+```
+
+### 3. Verify before you trust a hold
+
+The payer gives you two things: their wallet address and the hold's rule id. `verifyHold`
+checks everything else on chain: the factory runs the real `arrha-factory` wasm and deployed this
+wallet, the guard sits on rule 0 and no other kind of rule exists, the hold rule names your
+address, this token and the Arrha policy, and the hold is active with enough ledgers left.
+
+It is **fail-closed**: any read that fails, any value that does not decode, any reads that come
+from ledgers too far apart give `ok: false` with a stable `reason` (for example
+`NOT_FACTORY_ACCOUNT`, `HOLD_EXPIRES_TOO_SOON`, `HOLD_RELEASED`). There is no "probably fine"
+answer, because a hold you trust by mistake is money you hand over without a guarantee. Run it
+right before you deliver; it is a snapshot, but while the hold is active the guard stops the payer
+from changing it.
+
+<!-- example: verify -->
+
+```ts
+/** Check a hold before you hand over the room key, the car or the job. */
+export async function checkHold(
+  account: string, // the payer's wallet (C...), from the payer
+  ruleId: number, // the hold rule, from the payer
+  merchant: string, // your own address, from your config
+): Promise<VerifiedHold> {
+  const r = await verifyHold(reader, {
+    account,
+    ruleId,
+    merchant,
+    token: config.token,
+    policy: config.policy,
+    factory: config.factory,
+  });
+  if (!r.ok) throw new Error(`Do not trust this hold: ${r.reason} (${r.detail})`);
+  return r.hold; // r.hold.remaining: bigint, smallest unit (USDC has 7 decimals)
+}
+```
+
+### 4. Build and sign capture and release
+
+`buildCapture` and `buildRelease` return the unsigned call (base64 XDR, so it survives a second
+copy of stellar-sdk in a bundle). A simulation in recording mode lists the authorizations the call
+needs:
+
+<!-- example: simulate -->
+
+```ts
+/** Recording-mode simulation: which auth entries does this call need? */
+async function simulate(call: Invocation): Promise<string[]> {
+  // A placeholder source, so no entry turns into source-account auth (the relay refuses those).
+  const tx = new TransactionBuilder(new Account(READ_ONLY_SOURCE, "0"), {
+    fee: BASE_FEE,
+    networkPassphrase: config.networkPassphrase,
+  })
+    .addOperation(
+      Operation.invokeHostFunction({
+        func: xdr.HostFunction.fromXdr(call.hostFunction, "base64"),
+        auth: [],
+      }),
+    )
+    .setTimeout(30)
+    .build();
+  const sim = await server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim)) {
+    // Keep the diagnostic events: decodeArrhaError needs them to name the error.
+    throw new ChainCallError(
+      sim.error,
+      sim.events.map((e) => e.toXdr("base64")),
+    );
+  }
+  return (sim.result?.auth ?? []).map((a) => a.toXdr("base64"));
+}
+```
+
+A capture is a token `transfer` from the payer's wallet to you, authorized by the wallet through
+the hold rule, with your key as the rule's `Delegated` signer. `authorizeForRule` fills in both
+entries (V1 or Protocol 30 V2 credentials) and refuses to sign anything but exactly the call you
+built (`UNEXPECTED_AUTH`):
+
+<!-- example: capture -->
+
+```ts
+/** A signed call: base64 host function and auth entries, the relay's request body. */
+export interface SignedCall {
+  readonly func: string;
+  readonly auth: string[];
+}
+
+/** Capture `amount` (smallest unit) from the hold, signed by the merchant's key. */
+export async function signCapture(
+  merchant: Keypair,
+  account: string,
+  ruleId: number,
+  amount: bigint,
+): Promise<SignedCall> {
+  const call = buildCapture({
+    account,
+    token: config.token,
+    to: merchant.publicKey(),
+    amount,
+    ruleId,
+  });
+  const auth = await authorizeForRule({
+    entries: await simulate(call),
+    expected: call, // signs only exactly this transfer, nothing nested
+    account,
+    ruleId, // the merchant acts through the hold rule
+    signer: merchant,
+    latestLedger: await reader.latestLedger(),
+    networkPassphrase: config.networkPassphrase,
+  });
+  return { func: call.hostFunction, auth };
+}
+```
+
+A release is a call on the policy that needs only your own signature:
+
+<!-- example: release -->
+
+```ts
+/** Release what is left of the hold. Needs only the merchant's own signature. */
+export async function signRelease(
+  merchant: Keypair,
+  account: string,
+  ruleId: number,
+): Promise<SignedCall> {
+  const call = buildRelease({ policy: config.policy, account, ruleId });
+  const entries = await simulate(call);
+  if (entries.length !== 1) throw new Error("Release should need exactly one signature");
+  const entry = xdr.SorobanAuthorizationEntry.fromXdr(entries[0] ?? "", "base64");
+  const creds = addressCredentials(entry.credentials); // V1 or Protocol 30 V2
+  const fn = entry.rootInvocation.function;
+  if (
+    creds === null ||
+    Address.fromScAddress(creds.address).toString() !== merchant.publicKey() ||
+    fn.type !== "sorobanAuthorizedFunctionTypeContractFn" ||
+    fn.contractFn.functionName.toString() !== "release" ||
+    entry.rootInvocation.subInvocations.length > 0
+  ) {
+    throw new Error("Unexpected authorization for release");
+  }
+  const validUntil = (await reader.latestLedger()) + 60; // about 5 minutes
+  const signed = await authorizeEntry(entry, merchant, validUntil, config.networkPassphrase);
+  return { func: call.hostFunction, auth: [signed.toXdr("base64")] };
+}
+```
+
+### 5. Submit through the relay, or directly
+
+The relay (`packages/relay`, mounted at `/api/relay` in the web app, so `pnpm demo` serves one
+at `http://localhost:3000/api/relay`) pays the fee for allowlisted Arrha calls only and refuses
+everything else with a stable `reason`:
+
+<!-- example: relay -->
+
+```ts
+const RelayAnswer = z.union([
+  z.object({
+    success: z.literal(true),
+    data: z.object({ hash: z.string().nullable().optional(), status: z.string() }),
+  }),
+  z.object({ success: z.literal(false), error: z.string(), reason: z.string().optional() }),
+]);
+
+/** Submit through an Arrha relay, which pays the fee: e.g. `/api/relay` of `pnpm demo`. */
+export async function submitViaRelay(relayUrl: string, signed: SignedCall): Promise<string> {
+  const res = await fetch(relayUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(signed),
+  });
+  const answer = RelayAnswer.parse(await res.json());
+  if (!answer.success) throw new Error(`Relay refused: ${answer.reason ?? answer.error}`);
+  if (!answer.data.hash) throw new Error(`Relay answered ${answer.data.status} without a hash`);
+  return answer.data.hash; // status PENDING means sent but not confirmed yet
+}
+```
+
+Without a relay, any funded account of yours pays the fee. The enforcing simulation checks your
+signatures before anything is sent:
+
+<!-- example: direct -->
+
+```ts
+/** Or submit yourself: `feePayer` is any funded account of yours (the merchant works). */
+export async function submitDirect(feePayer: Keypair, signed: SignedCall): Promise<string> {
+  const tx = new TransactionBuilder(await server.getAccount(feePayer.publicKey()), {
+    fee: BASE_FEE,
+    networkPassphrase: config.networkPassphrase,
+  })
+    .addOperation(
+      Operation.invokeHostFunction({
+        func: xdr.HostFunction.fromXdr(signed.func, "base64"),
+        auth: signed.auth.map((a) => xdr.SorobanAuthorizationEntry.fromXdr(a, "base64")),
+      }),
+    )
+    .setTimeout(60)
+    .build();
+  const sim = await server.simulateTransaction(tx); // enforcing: the signed auth is checked
+  if (rpc.Api.isSimulationError(sim)) {
+    throw new ChainCallError(
+      sim.error,
+      sim.events.map((e) => e.toXdr("base64")),
+    );
+  }
+  const prepared = rpc.assembleTransaction(tx, sim).build();
+  prepared.sign(feePayer);
+  const sent = await server.sendTransaction(prepared);
+  if (sent.status === "ERROR") throw new Error(`Rejected: ${sent.hash}`);
+  const done = await server.pollTransaction(sent.hash, { attempts: 30 });
+  if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
+    throw new Error(`Transaction ${sent.hash}: ${done.status}`);
+  }
+  return sent.hash;
+}
+```
+
+### 6. Handle errors
+
+Contract errors are numbers per contract, so the policy's `#10` (`BelowHeld`) and the token's
+`#10` (insufficient balance) look alike in an error string. `decodeArrhaError` names a code only
+when a diagnostic event shows the policy or the wallet raised it, which is why the simulation
+above throws a `ChainCallError` with the events. Anything else is `unknown` and should not be
+retried blindly.
+
+<!-- example: errors -->
+
+```ts
+/** Turn any failure above into something a cashier can act on. */
+export function explain(e: unknown, account: string): string {
+  const d = decodeArrhaError(e, { policy: config.policy, account });
+  switch (d.kind) {
+    case "arrha":
+      if (d.name === "OverCapture") return "That is more than is left on the hold.";
+      if (d.name === "HoldClosed") return "The hold has expired, was released or is fully used.";
+      return `Arrha refused the call: ${d.name} (#${d.code}).`;
+    case "account":
+      return `The wallet refused the call: ${d.name} (#${d.code}).`;
+    case "auth-rejected":
+      return "The wallet rejected the signature (wrong merchant key or rule).";
+    case "unknown":
+      return `Failed: ${d.message}`;
+  }
+}
+```
+
+### 7. Put together
+
+<!-- example: flow -->
+
+```ts
+/** Check-out: verify, capture what was used, release the rest. */
+export async function checkOut(
+  merchant: Keypair,
+  account: string,
+  ruleId: number,
+  used: bigint,
+  relayUrl: string,
+): Promise<void> {
+  try {
+    const hold = await checkHold(account, ruleId, merchant.publicKey());
+    if (used > hold.remaining) throw new Error("Usage is above what the payer approved");
+    if (used > 0n)
+      await submitViaRelay(relayUrl, await signCapture(merchant, account, ruleId, used));
+    if (used < hold.remaining)
+      await submitViaRelay(relayUrl, await signRelease(merchant, account, ruleId));
+  } catch (e) {
+    throw new Error(explain(e, account), { cause: e });
+  }
+}
+```
 
 ## What is in it
 

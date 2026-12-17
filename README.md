@@ -151,6 +151,15 @@ clean-clone run, with its transactions, is in
 
 The arrha.app holding page and its early-access waitlist: `pnpm --filter @arrha/holding build:site` builds the static site into `apps/holding/dist/` (privacy contact `hello@arrha.app`, overridable with `ARRHA_PRIVACY_CONTACT`); `ARRHA_WAITLIST_DB=./waitlist.db ARRHA_WAITLIST_PORT=8790 pnpm --filter @arrha/waitlist start` runs the service on `127.0.0.1`. Server setup is in `deploy/README.md`.
 
+## Merchant integration
+
+A merchant server needs four calls from `@arrha/sdk`: `verifyHold` before trusting a hold,
+`buildCapture` and `buildRelease` with `authorizeForRule` for the merchant's key, and
+`decodeArrhaError` for failures. The [SDK quickstart](packages/sdk/README.md#quickstart) walks
+through them with the testnet IDs, submitting through the relay or directly; its code is a
+typechecked file, [`packages/sdk/examples/merchant-quickstart.ts`](packages/sdk/examples/merchant-quickstart.ts),
+that CI compares with the page. The protocol behind the calls: [`docs/scf/hold-protocol-spec.md`](docs/scf/hold-protocol-spec.md).
+
 ## Quality
 
 Every change to `main` passes the merge gates in [`docs/ENGINEERING.md`](docs/ENGINEERING.md).
@@ -198,4 +207,4 @@ See [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
 
 ## License
 
-Apache-2.0. See [`LICENSE`](LICENSE).
+Apache-2.0. See [`LICENSE`](LICENSE). Third-party material and its licenses: [`NOTICE`](NOTICE).

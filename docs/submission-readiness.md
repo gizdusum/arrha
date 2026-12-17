@@ -143,3 +143,34 @@ Nothing describing the violet brand or `script-src 'none'` is left in the checke
 History was not rewritten. The only historic findings are the em dashes and the one
 "interest" line, both already gone from the tree; rewriting history for them is the owner's
 call.
+
+## Pre-public sweep (18 Dec 2026, before the repository goes public)
+
+Scope: every blob reachable from any ref (156 commits, 766 file versions, all remote branches
+included), every commit message, and the working tree at `e1e97ef`. Neither gitleaks nor
+trufflehog is installed on this machine, so the scan used regular expressions over every
+version of every file, listed below. Nothing sensitive was found, so history was not touched.
+
+| Check                         | Method                                                                                                                                 | Result                                                                                                                                                              |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stellar secret keys           | `S[A-Z2-7]{55}` on every file version and every commit message                                                                         | none                                                                                                                                                                |
+| Seed phrases                  | "mnemonic", "seed phrase", "recovery phrase", "bip39"                                                                                  | only the rule in `the project rules` and a wallet UI line telling users there is no seed phrase                                                                             |
+| Tokens and private keys       | GitHub (`ghp_`, `github_pat_`), `sk-`, Slack, AWS, Google, Resend prefixes; `BEGIN … PRIVATE KEY`; `secret=`/`token=` with long values | none (three `token` matches are test variable names for contract IDs)                                                                                               |
+| `.env` and key files          | every path ever added                                                                                                                  | only `.env.example` and `apps/web/.env.example`; `.env` and `.env.*` are git-ignored                                                                                |
+| Server IP                     | the current A and AAAA records of `arrha.app`, `www` and `staging` looked up and searched for                                          | not present                                                                                                                                                         |
+| Other IPs                     | IPv4 pattern                                                                                                                           | test values only: documentation ranges (`192.0.2.x`, `198.51.100.x`, `203.0.113.x`), private test addresses, `127.0.0.1`, well-known resolvers used as fake clients |
+| Personal email and name       | email pattern; the owner's personal address and surname                                                                                | not present. Emails: the noreply author, `hello@`, `security@` and a suggested `hello@arrha.app` (in `docs/HANDOFF.md`), and `example.com` / `example.org` tests    |
+| Internal paths and hosts      | `/Users/…`, `/home/…`, `C:\Users\…`; other hosted sites on the same server; provider name                                              | none                                                                                                                                                                |
+| Em dashes                     | `pnpm lint:dashes`                                                                                                                     | none in the tree outside the three exempt files; the early ones in history stay (owner's decision)                                                                  |
+| Stellar logo, SDF affiliation | "SDF", "Stellar Development Foundation", "official", "partner", "powered by"; the two SVG icons opened                                 | only the rules that forbid them; both icons are Arrha's own "A" mark                                                                                                |
+| "earn", "yield", "interest"   | whole-word search, tree and history                                                                                                    | only the rules that forbid them and this report; the one early "interest" line stays in history (owner's decision)                                                  |
+| Authors, dates, trailers      | `git log --all`                                                                                                                        | 156 of 156 authored and committed by `gizdusum <gizdusum@users.noreply.github.com>`, dated 17 or 18 Dec 2026, no `Co-Authored-By` trailer                           |
+| License                       | `LICENSE`, package manifests                                                                                                           | Apache-2.0 text with "Copyright 2026 gizdusum"; every workspace package and crate says Apache-2.0                                                                   |
+| Third-party code              | files not written for Arrha                                                                                                            | one: `contracts/fixtures/sak-0.11.1-account.wasm` (test fixture). There was no `NOTICE`; this pass adds one with its sources and the OpenZeppelin MIT text          |
+| Code from `gizdusum/stelink`  | every Stelink blob hash compared with every Arrha blob; every source line of 45+ characters compared                                   | no shared file; 24 shared lines, all stock stellar-sdk calls, CSS grid rules or Playwright config (see below)                                                       |
+
+Stelink: the closest match is the lazy loading of the passkey kit (`getKit` with a cached
+`kitPromise`) in `apps/web/src/lib/passkey/smart-account.ts`. Both files pass the kit's own
+constructor options, but the code differs (errors, configuration, loading). That is reused
+knowledge, which the owner's rule allows, not copied code. The other Stelink mentions are in
+docs that name it as prior experience.

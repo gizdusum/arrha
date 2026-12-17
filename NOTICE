@@ -1,0 +1,51 @@
+Arrha
+Copyright 2026 gizdusum
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+Built on Stellar. Not affiliated with or endorsed by the Stellar Development Foundation.
+
+Third-party material in this repository
+---------------------------------------
+
+contracts/fixtures/sak-0.11.1-account.wasm
+
+  The smart-account contract that Smart Account Kit 0.11.1 deploys on Stellar testnet
+  (wasm sha256 c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1),
+  fetched from testnet unchanged and used only by the contract tests. It is not
+  Arrha's work. Where it comes from:
+
+  - Deployed by Smart Account Kit 0.11.1, https://github.com/stellar/smart-account-kit
+    Licensed under the Apache License, Version 2.0.
+  - Built on OpenZeppelin Stellar Contracts (stellar-accounts 0.8.0),
+    https://github.com/OpenZeppelin/stellar-contracts
+    Licensed under the MIT License, reproduced below.
+  - Built with the Soroban SDK, https://github.com/stellar/rs-soroban-sdk
+    Licensed under the Apache License, Version 2.0.
+
+Libraries installed by pnpm and Cargo are not stored in this repository; each keeps
+its own license, listed in pnpm-lock.yaml and contracts/Cargo.lock.
+
+OpenZeppelin Stellar Contracts license
+--------------------------------------
+
+MIT License
+
+Copyright (c) 2024 OpenZeppelin
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
