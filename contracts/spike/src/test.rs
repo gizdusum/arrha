@@ -23,7 +23,7 @@ use stellar_accounts::smart_account::{AuthDigestPreimage, AuthPayload, ContextRu
 use crate::{ArrhaPolicy, ArrhaPolicyClient, GuardParams, HoldParams, InstallParams};
 
 mod kit {
-    soroban_sdk::contractimport!(file = "fixtures/sak-0.11.1-account.wasm");
+    soroban_sdk::contractimport!(file = "../fixtures/sak-0.11.1-account.wasm");
 }
 
 const EXP: u32 = 10_000;
