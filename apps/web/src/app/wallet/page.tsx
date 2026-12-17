@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { GuestWallet } from "./guest-wallet";
 
-export const metadata: Metadata = { title: "Guest wallet — Arrha" };
+export const metadata: Metadata = { title: "Arrha: guest wallet" };
 
 export default function WalletPage() {
   return (

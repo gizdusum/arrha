@@ -19,10 +19,10 @@ function note(label: string, value: string | null) {
   console.log(`[testnet] ${label}: ${value ?? "?"}`);
 }
 
-/** The guest's balances once they have loaded ("—" while loading). */
+/** The guest's balances once they have loaded ("…" while loading). */
 async function balances(page: Page) {
   const box = page.getByTestId("balances");
-  await expect(box).not.toContainText("—", { timeout: 30_000 });
+  await expect(box).not.toContainText("…", { timeout: 30_000 });
   const read = async (name: string) =>
     (
       (await box

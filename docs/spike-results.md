@@ -94,7 +94,7 @@ Prototype: `contracts/spike` (one policy contract `ArrhaPolicy` with two roles: 
 | Classic operations (path payment, trustlines) | Not applicable: a C-address holds its SAC balance in contract storage and cannot submit classic operations. |
 | Guard installed on an account that already had allowances or extra rules | Open for accounts not created by Arrha. Mitigation: Arrha wallets install the guard at creation. |
 
-## S6: testnet end-to-end (17 Dec 2026) — passed
+## S6: testnet end-to-end passed (17 Dec 2026)
 
 Script: `scripts/spike-e2e/spike-e2e.ts` (`pnpm --filter @arrha/spike-e2e start`). Fresh friendbot keys, a throwaway test asset `ARRT` in place of USDC, the real kit account wasm, real auth entries built with `@stellar/stellar-sdk` 17.5 (V1 and Protocol 30 V2 address credentials handled). The payer signer is a G-address `Delegated` signer standing in for the passkey; the passkey path is proven in the web app.
 
@@ -110,11 +110,11 @@ Script: `scripts/spike-e2e/spike-e2e.ts` (`pnpm --filter @arrha/spike-e2e start`
 | Mint 1000 ARRT to account | ok | `6ae2b5744c6242d8e8445bc8d368ea73cf387900e94ecb2a977b1270f5bc1dbb` |
 | Payer approves 200 ARRT hold (`add_context_rule`) | ok | `c83bbd43cb1278b8217e8743d18522e5d54922b529bea2f046d8a132a82d4b6f` |
 | Merchant captures 140 | ok | `60e1b7ec1aa322e8b194199219787fd2903b18c5f121bdd18eb2e32de7cf8d2f` |
-| Merchant captures 61 more (60 left) | rejected | — |
+| Merchant captures 61 more (60 left) | rejected | none |
 | Payer `execute` transfer 800 (free balance) | ok | `437f7b03f03d7403b033a35a3d080df6eb15d3abc93f9df3d819b999971e809b` |
-| Payer `execute` transfer 1 below held | rejected | — |
-| Payer direct `transfer` while held | rejected | — |
-| Payer removes active hold rule | rejected | — |
+| Payer `execute` transfer 1 below held | rejected | none |
+| Payer direct `transfer` while held | rejected | none |
+| Payer removes active hold rule | rejected | none |
 | Merchant releases remaining 60 | ok | `7325e50bc050841a68a5a8a1ccca9fe03a77c3e599b32c5bd38faed8d20919ec` |
 | Payer `execute` transfer 60 after release | ok | `8f904d4c086e1e44eb3003f184d9db16207b6aaf65994c303055f417b7533ace` |
 | Payer removes released hold rule | ok | `35a2c11de4948ede88eed4a0e326bf46c0c89e83343ba23b3a87c4a2cc9046de` |

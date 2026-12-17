@@ -8,27 +8,27 @@ with `pnpm check`.
 
 | Gate           | Command                        | Result on `main`                             | Owner of open items  |
 | -------------- | ------------------------------ | -------------------------------------------- | -------------------- |
-| Rust format    | `cargo fmt --check`            | 0 (spike reformatted on this branch)         | —                    |
-| Clippy         | `pnpm contracts:lint`          | 0 (1 fixed in the spike test on this branch) | —                    |
-| Contract tests | `pnpm contracts:test`          | 30 passed                                    | —                    |
-| Wasm build     | `pnpm contracts:build`         | `arrha_spike.wasm` 16,931 bytes              | —                    |
+| Rust format    | `cargo fmt --check`            | 0 (spike reformatted on this branch)         | none                 |
+| Clippy         | `pnpm contracts:lint`          | 0 (1 fixed in the spike test on this branch) | none                 |
+| Contract tests | `pnpm contracts:test`          | 30 passed                                    | none                 |
+| Wasm build     | `pnpm contracts:build`         | `arrha_spike.wasm` 16,931 bytes              | none                 |
 | Prettier       | `pnpm exec prettier --check .` | 21 files differ, baselined                   | web 15, docs 6       |
 | ESLint         | `pnpm lint`                    | 61 errors, baselined                         | web 49, spike-e2e 12 |
-| Typecheck      | `pnpm typecheck`               | 0 (spike-e2e: 3, relaxed, see below)         | —                    |
+| Typecheck      | `pnpm typecheck`               | 0 (spike-e2e: 3, relaxed, see below)         | none                 |
 | Unit tests     | `pnpm test`                    | web 15 passed; sdk has none                  | sdk                  |
-| Build          | `pnpm build`                   | passes                                       | —                    |
-| E2E            | `pnpm test:e2e`                | 5 passed, 1 skipped (opt-in testnet)         | —                    |
+| Build          | `pnpm build`                   | passes                                       | none                 |
+| E2E            | `pnpm test:e2e`                | 5 passed, 1 skipped (opt-in testnet)         | none                 |
 
 Violations per workstream on `main`:
 
 | Workstream                  | ESLint | Prettier files |                                        Clippy / fmt | Other                               |
 | --------------------------- | -----: | -------------: | --------------------------------------------------: | ----------------------------------- |
-| web (`apps/web`)            |   49 ¹ |           15 ¹ |                                                   — | —                                   |
-| sdk (`packages/sdk`)        |      0 |              0 |                                                   — | no unit tests                       |
-| contracts (`contracts/`)    |      — |              — | 0 on `main`; see the advisory run of `arrha-policy` | —                                   |
-| relay (`packages/relay`)    |      — |              — |                                                   — | not on `main`; see the advisory run |
-| docs (manager, SCF)         |      — |              6 |                                                   — | —                                   |
-| spike-e2e (frozen, quality) |     12 |              0 |                                                   — | 3 type errors under strict flags    |
+| web (`apps/web`)            |   49 ¹ |           15 ¹ |                                                 n/a | none                                |
+| sdk (`packages/sdk`)        |      0 |              0 |                                                 n/a | no unit tests                       |
+| contracts (`contracts/`)    |    n/a |            n/a | 0 on `main`; see the advisory run of `arrha-policy` | none                                |
+| relay (`packages/relay`)    |    n/a |            n/a |                                                 n/a | not on `main`; see the advisory run |
+| docs (manager, SCF)         |    n/a |              6 |                                                 n/a | none                                |
+| spike-e2e (frozen, quality) |     12 |              0 |                                                 n/a | 3 type errors under strict flags    |
 
 ¹ Fixed on `feat/web-quality`; see the web section.
 

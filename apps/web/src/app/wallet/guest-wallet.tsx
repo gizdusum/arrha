@@ -157,15 +157,15 @@ function SignedIn({
         <div className="balances" data-testid="balances">
           <div className="balance">
             <span className="balance-label">Available</span>
-            <span className="balance-value">{balances ? formatUsdc(balances.available) : "—"}</span>
+            <span className="balance-value">{balances ? formatUsdc(balances.available) : "…"}</span>
           </div>
           <div className="balance balance-held">
             <span className="balance-label">Held</span>
-            <span className="balance-value">{balances ? formatUsdc(balances.held) : "—"}</span>
+            <span className="balance-value">{balances ? formatUsdc(balances.held) : "…"}</span>
           </div>
           <div className="balance balance-total">
             <span className="balance-label">Total USDC</span>
-            <span className="balance-value">{balances ? formatUsdc(balances.total) : "—"}</span>
+            <span className="balance-value">{balances ? formatUsdc(balances.total) : "…"}</span>
           </div>
         </div>
         {balancesError && (

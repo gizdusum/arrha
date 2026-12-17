@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Arrha — card-style holds for stablecoins",
+  title: "Arrha: card-style holds for stablecoins",
   description:
     "Authorize, capture, release. Card-style holds for USDC. Built on Stellar. Testnet only.",
 };

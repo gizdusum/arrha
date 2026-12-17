@@ -86,24 +86,24 @@ Fresh friendbot keys every run. A throwaway test asset `ARRT` (7 decimals, issue
 | Deploy `arrha-factory` for ARRT                        | ok                             | `2b6fe22fba04d49f4c426f9a3145d991d987497f6ede4dcb8b4d5d38bcccf823` |
 | `factory.deploy` smart account with guard              | ok, `is_arrha_account` true    | `6253a2e820cf67db6170f8d94a5f8782b2a62f812c415811d55929708c01f519` |
 | Mint 1000 ARRT to account                              | ok                             | `d186bad4f3e09e4fb7efa6809427f216eab690033ece4064d62dcb569f32d03d` |
-| Third party `execute` through payer rule, no signature | rejected                       | —                                                                  |
+| Third party `execute` through payer rule, no signature | rejected                       | none                                                               |
 | Payer approves 200 ARRT hold (`add_context_rule`)      | ok, held 200                   | `d3baec86feae5fc24b63150b379e0f5bbcafe36e54275abbb0f480ef5102f3be` |
 | Merchant captures 140                                  | ok                             | `ddfd6b9001b34f27f5a6eb3a79e3fbb58459797964e81582d70c80ed3c095c9c` |
-| Merchant captures 61 more (60 left)                    | rejected                       | —                                                                  |
+| Merchant captures 61 more (60 left)                    | rejected                       | none                                                               |
 | Payer `execute` transfer 800 (free balance)            | ok                             | `680d841894d5771a64851b30d383463cd92ee856187645b2fe25072812ff02ad` |
-| Payer `execute` transfer 1 below held                  | rejected                       | —                                                                  |
-| Payer direct `transfer` while held                     | rejected                       | —                                                                  |
-| Payer removes active hold rule                         | rejected                       | —                                                                  |
-| Payer opens a self-hold over held funds                | rejected (`InsufficientFunds`) | —                                                                  |
-| Payer removes the guard rule                           | rejected                       | —                                                                  |
+| Payer `execute` transfer 1 below held                  | rejected                       | none                                                               |
+| Payer direct `transfer` while held                     | rejected                       | none                                                               |
+| Payer removes active hold rule                         | rejected                       | none                                                               |
+| Payer opens a self-hold over held funds                | rejected (`InsufficientFunds`) | none                                                               |
+| Payer removes the guard rule                           | rejected                       | none                                                               |
 | Merchant releases remaining 60                         | ok, held 0                     | `07f401e7b5450425ee45e945a04b86c59c11a675a83952f7a02d17f6def48982` |
 | Payer `execute` transfer 60 after release              | ok                             | `e247a5453152e49f3cfc5952f0e890df2c0219d559b91a4b6268d4e69a291f62` |
 | Payer removes released hold rule                       | ok                             | `3599b6f19a1907bf41cb61ee058df1e1662f083a185117a073770926ac4858f8` |
 | Mint 100 ARRT to account                               | ok                             | `cc86c222802240b10026dcf349c4088f29ab8fbb6590624e7357a31d869e7eda` |
 | Payer approves 50 ARRT hold expiring at ledger 6299360 | ok, held 50                    | `81c9ef33360ef5cb8a04ad56eae030228d9f30f216f78cad2cf4927d5a0115c1` |
-| Payer `execute` transfer 51 while short hold active    | rejected                       | —                                                                  |
-| (wait until the hold expires)                          | held 0                         | —                                                                  |
-| Merchant captures after expiry                         | rejected                       | —                                                                  |
+| Payer `execute` transfer 51 while short hold active    | rejected                       | none                                                               |
+| (wait until the hold expires)                          | held 0                         | none                                                               |
+| Merchant captures after expiry                         | rejected                       | none                                                               |
 | Payer `execute` transfer 100 after expiry              | ok                             | `574f87e32de281b6456d108ed80d18453a7f8f9fdc33dcd5e1abe43ba992f972` |
 | Payer removes expired hold rule                        | ok, balance 0                  | `825fb04c1e6f148fa5011c12ca286e5a40e319601bc30669c68df329665bb0b1` |
 
@@ -120,15 +120,15 @@ The script retries only transport errors of the public RPC (for example "preflig
 
 | Step                                                                 | Result                                      | Fee (XLM) | Transaction                                                        |
 | -------------------------------------------------------------------- | ------------------------------------------- | --------- | ------------------------------------------------------------------ |
-| Merchant funded by friendbot                                         | ok                                          | —         | `021a7a9d69797757c0a70145816e54015ff6cf8ef1a5bd3cb7e9faec50b61662` |
-| Merchant adds the USDC trustline                                     | ok                                          | —         | `f7bcc77e207345f9986c700596bd315c5deb940ce8a910f8681c3959e283b1bb` |
+| Merchant funded by friendbot                                         | ok                                          | none      | `021a7a9d69797757c0a70145816e54015ff6cf8ef1a5bd3cb7e9faec50b61662` |
+| Merchant adds the USDC trustline                                     | ok                                          | none      | `f7bcc77e207345f9986c700596bd315c5deb940ce8a910f8681c3959e283b1bb` |
 | Wallet deployed: `factory.deploy(salt, [passkey])` through the relay | ok, guard on rule 0 (installed by factory)  | 0.320     | `8e1999567aacd84776e636ac116ad7df08bb735a9e735c8c45c4302137bd2c06` |
 | Faucet drips 50 USDC to the wallet                                   | ok                                          | 0.054     | `c1272cd0ea05f6f3f04d4985e7293b6a2171ecd50f22d352159ec914a8475372` |
 | Guest approves a 20 USDC hold (passkey, `add_context_rule`)          | ok, held 20                                 | 0.357     | `9dad866cf4c7ff24327c233ed8b8f7c324770ac6b3403414b1e6ef8776297656` |
-| Guest sends 31 (more than the free 30)                               | refused in the app                          | —         | —                                                                  |
+| Guest sends 31 (more than the free 30)                               | refused in the app                          | none      | none                                                               |
 | Guest sends 1 USDC to the merchant via `execute` (passkey)           | ok                                          | 0.002     | `1ba213730d5e1b9a3124e9ebcaf37968d42cfae2aaddb85615348e424d930580` |
 | Merchant verifies the hold (`verifyHold`), captures 5                | ok, 15 left held                            | 0.106     | `49b15bb2fa16e2999338367e8a527287b2c1877007aef7a0425506ff9043eef6` |
-| Merchant captures 16 (over the 15 left)                              | refused in the relay's simulation, no retry | —         | —                                                                  |
+| Merchant captures 16 (over the 15 left)                              | refused in the relay's simulation, no retry | none      | none                                                               |
 | Merchant releases the rest                                           | ok, held 0, guest total 44                  | 0.0009    | `531e7b8bc42a450cb93610f138e3e55557f381b6ab94523183cb9d807b56a1a1` |
 
 Max fees offered: deployment 0.369 XLM (relay cap 0.45), approval 0.411 XLM (cap 0.5). The faucet had USDC in stock, so no DEX refill ran.
@@ -142,16 +142,16 @@ Same flow before the factory switch, with the relay's fee ceiling raised by `ARR
 
 | Step                                                        | Result                                         | Fee (XLM) | Transaction                                                        |
 | ----------------------------------------------------------- | ---------------------------------------------- | --------- | ------------------------------------------------------------------ |
-| Merchant funded by friendbot                                | ok                                             | —         | `d47b2fecd23c57908e71d2f4a2b0794bf64ce1ac532de00940bd76c7d981698b` |
-| Merchant adds the USDC trustline                            | ok                                             | —         | `f6677839b84aa7ae4dda9c278dbd1805c6d683afa396c8e647f13222faa26b67` |
+| Merchant funded by friendbot                                | ok                                             | none      | `d47b2fecd23c57908e71d2f4a2b0794bf64ce1ac532de00940bd76c7d981698b` |
+| Merchant adds the USDC trustline                            | ok                                             | none      | `f6677839b84aa7ae4dda9c278dbd1805c6d683afa396c8e647f13222faa26b67` |
 | Wallet deployed through the relay, guard on rule 0          | ok                                             | 0.127     | `ac4a78d1b41631f50f0480e84251a3201bbd9971514ce6b67b4a01e8bc48b388` |
 | Faucet buys testnet USDC on the DEX (refill)                | ok                                             | 0.00001   | `35fe0132f8b19e8f6abc146e5d84085365dec6b952c7abd80995bb904a3087f6` |
 | Faucet drips 50 USDC to the wallet                          | ok                                             | 0.052     | `4debbfe563366befd44666b5f236d4ffdae0ffd2bbb6ca9d7cbde2d4b35303dd` |
 | Guest approves a 20 USDC hold (passkey, `add_context_rule`) | ok, held 20                                    | 0.342     | `73ed2eb82ab41d401e53111901637bd794efa21dcbf434501c2acd2becf7a1a0` |
-| Guest sends 31 (more than the free 30)                      | refused in the app                             | —         | —                                                                  |
+| Guest sends 31 (more than the free 30)                      | refused in the app                             | none      | none                                                               |
 | Guest sends 1 USDC to the merchant via `execute` (passkey)  | ok                                             | 0.002     | `eea43121572e4f815aeeb5ccdbc641d438837bbb3e3c91a44358f644ae99bddc` |
 | Merchant verifies the hold (4 checks), captures 5           | ok, 15 left held                               | 0.102     | `2476feef99abedc63eefecfdfee89ec5e9e5cadb85faf905a415578ba1cc7c74` |
-| Merchant captures 16 (over the 15 left)                     | rejected in simulation, retried once, rejected | —         | —                                                                  |
+| Merchant captures 16 (over the 15 left)                     | rejected in simulation, retried once, rejected | none      | none                                                               |
 | Merchant releases the rest                                  | ok, held 0, guest total 44                     | 0.0009    | `dbe65bea56cc5f05f8218a2f0a2ef7399e5a52ce3adfc779984c97f64665e95b` |
 
 The approval's max fee was 0.393 XLM, above the relay's 0.25 XLM default ceiling (`docs/LIMITATIONS.md`).
