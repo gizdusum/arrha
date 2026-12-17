@@ -6,7 +6,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Arrha: card-style holds for stablecoins",
   description:
-    "Authorize now, capture later, in USDC. Card-style holds, built on Stellar. Testnet only.",
+    "Authorize now, capture later, in USDC. Card-style holds. Built on Stellar. Testnet only.",
 };
 
 export const viewport: Viewport = {

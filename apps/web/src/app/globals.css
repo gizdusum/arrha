@@ -78,11 +78,17 @@ body {
   isolation: isolate;
 }
 
-/* Soft aurora glows. Static, so there is no motion to reduce. */
+/*
+ * Soft aurora glows. Static, so there is no motion to reduce. Anchored to the top of the page
+ * (not fixed) so it does not shift as the iOS toolbar collapses; it fades out within its own box.
+ */
 body::before {
   content: "";
-  position: fixed;
-  inset: 0;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 100svh;
   z-index: -1;
   pointer-events: none;
   background:
@@ -349,7 +355,7 @@ code {
 
 .row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0.75rem;
 }
 
@@ -571,6 +577,7 @@ select:focus-visible,
   border: none;
   border-radius: 6px;
   padding: 0;
+  min-height: var(--tap);
   cursor: pointer;
   color: inherit;
 }
