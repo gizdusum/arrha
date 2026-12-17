@@ -61,29 +61,72 @@ export interface ChainDeps {
   readonly reader: string;
 }
 
-async function checkOne(c: ChainCheck, deps: ChainDeps): Promise<Denied | null> {
+/** Factories already seen running the expected wasm (a contract's code never changes here). */
+const genuineFactories = new Set<string>();
+
+async function factoryIsGenuine(cfg: RelayConfig, net: StellarNetwork): Promise<boolean> {
+  const key = `${cfg.rpcUrl} ${cfg.factoryId} ${cfg.factoryWasmHash}`;
+  if (genuineFactories.has(key)) return true;
+  const genuine = (await net.contractWasmHash(cfg.factoryId)) === cfg.factoryWasmHash;
+  if (genuine) genuineFactories.add(key);
+  return genuine;
+}
+
+/**
+ * Whether the configured Arrha factory deployed `account` (`factory.is_arrha_account`), after
+ * checking the factory runs the `arrha-factory` wasm. Fail-closed like {@link runChainChecks}.
+ *
+ * @example
+ * ```ts
+ * const r = await isArrhaAccount("C…", { config, network, reader: sponsor.publicKey() });
+ * if (isDenied(r)) return r; // FACTORY_UNTRUSTED or CHAIN_STATE_UNAVAILABLE
+ * r.value; // true for wallets the factory deployed
+ * ```
+ */
+export async function isArrhaAccount(
+  account: string,
+  deps: ChainDeps,
+): Promise<{ readonly ok: true; readonly value: boolean } | Denied> {
   const { config: cfg, network: net, reader } = deps;
-  const account = Address.fromString(c.account).toScVal();
-  if (c.kind === "arrhaWallet") {
-    if ((await net.contractWasmHash(c.account)) !== cfg.accountWasmHash)
-      return deny("NOT_ARRHA_WALLET");
-    // Only the factory deploys with the guard on rule 0 before any other rule can exist.
+  try {
+    if (!(await factoryIsGenuine(cfg, net))) return deny("FACTORY_UNTRUSTED");
     const vouched = decodeReturn(
       IsArrhaAccountSchema,
-      await net.read(reader, cfg.factoryId, "is_arrha_account", [account]),
+      await net.read(reader, cfg.factoryId, "is_arrha_account", [
+        Address.fromString(account).toScVal(),
+      ]),
     );
-    if (!vouched.ok) return deny("CHAIN_STATE_UNAVAILABLE");
-    return vouched.value ? null : deny("NOT_ARRHA_WALLET");
+    return vouched.ok ? { ok: true, value: vouched.value } : deny("CHAIN_STATE_UNAVAILABLE");
+  } catch {
+    return deny("CHAIN_STATE_UNAVAILABLE");
   }
-  const raw = await net.read(reader, cfg.policyId, "get_hold", [
-    account,
-    xdr.ScVal.scvU32(c.ruleId),
-  ]);
-  const hold = decodeReturn(HoldSchema, raw);
-  if (!hold.ok) return deny("CHAIN_STATE_UNAVAILABLE");
-  if (hold.value === null) return deny("HOLD_NOT_FOUND");
-  if (hold.value.token !== cfg.usdcSacId) return deny("HOLD_TOKEN");
-  return c.merchants.includes(hold.value.merchant) ? null : deny("HOLD_WRONG_MERCHANT");
+}
+
+async function checkOne(c: ChainCheck, deps: ChainDeps): Promise<Denied | null> {
+  const { config: cfg, network: net, reader } = deps;
+  switch (c.kind) {
+    case "factory":
+      return (await factoryIsGenuine(cfg, net)) ? null : deny("FACTORY_UNTRUSTED");
+    case "arrhaWallet": {
+      if ((await net.contractWasmHash(c.account)) !== cfg.accountWasmHash)
+        return deny("NOT_ARRHA_WALLET");
+      // Only the factory deploys with the guard on rule 0 before any other rule can exist.
+      const vouched = await isArrhaAccount(c.account, deps);
+      if (!vouched.ok) return vouched;
+      return vouched.value ? null : deny("NOT_ARRHA_WALLET");
+    }
+    case "hold": {
+      const raw = await net.read(reader, cfg.policyId, "get_hold", [
+        Address.fromString(c.account).toScVal(),
+        xdr.ScVal.scvU32(c.ruleId),
+      ]);
+      const hold = decodeReturn(HoldSchema, raw);
+      if (!hold.ok) return deny("CHAIN_STATE_UNAVAILABLE");
+      if (hold.value === null) return deny("HOLD_NOT_FOUND");
+      if (hold.value.token !== cfg.usdcSacId) return deny("HOLD_TOKEN");
+      return c.merchants.includes(hold.value.merchant) ? null : deny("HOLD_WRONG_MERCHANT");
+    }
+  }
 }
 
 /**

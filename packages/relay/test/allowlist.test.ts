@@ -63,7 +63,11 @@ describe("allow paths", () => {
     const passkey = external(cfg.webauthnVerifier);
     const signers = vec([passkey]);
     const d = allowed(createWallet(cfg, { salt, signers: [passkey] }), "createWallet");
-    assert.deepEqual(d.checks, []);
+    assert.deepEqual(
+      d.checks,
+      [{ kind: "factory" }],
+      "the factory must run the arrha-factory wasm",
+    );
     // The address the factory derives: its own address, salt sha256(xdr(salt) || xdr(signers)).
     assert.equal(d.account, factoryWalletAddress(cfg, salt, signers));
     const derived = hash(Buffer.concat([salt.toXdr(), signers.toXdr()]));

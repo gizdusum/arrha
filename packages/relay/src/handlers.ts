@@ -213,6 +213,10 @@ export function createRelayHandler(deps: SponsorDeps, opts: HandlerOptions = {})
     if (isDenied(call)) return call;
     const r = await sponsorCall(call, { ip }, deps);
     if (isDenied(r)) return r;
+    if (r.status === "EXISTS") {
+      const { action, account, status, registered } = r;
+      return json(200, { success: true, data: { status, action, account, registered } });
+    }
     if (r.status === "SUCCESS" && r.registered === false) {
       (opts.log ?? defaultLog)({ event: "WALLET_NOT_RECORDED", account: r.account });
     }

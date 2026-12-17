@@ -12,7 +12,7 @@ import {
   type Transaction,
 } from "@stellar/stellar-sdk";
 import { checkRelayCall, type Action, type Allowed, type DecodedCall } from "./allowlist.ts";
-import { runChainChecks } from "./chain.ts";
+import { isArrhaAccount, runChainChecks } from "./chain.ts";
 import type { RelayConfig } from "./config.ts";
 import { deny, isDenied, type Denied, type DenyReason } from "./errors.ts";
 import type { SendResult, StellarNetwork } from "./network.ts";
@@ -195,7 +195,21 @@ export interface Sponsored {
 }
 
 /** Outcome of {@link sponsorCall}. */
-export type SponsorResult = Sponsored | Denied;
+/**
+ * A wallet deployment whose wallet already exists: the factory derives the address from the
+ * salt and the signers, so a wallet there that the factory vouches for has exactly these
+ * signers. Nothing is submitted or charged.
+ */
+export interface AlreadyDeployed {
+  readonly ok: true;
+  readonly action: "createWallet";
+  readonly account: string;
+  readonly status: "EXISTS";
+  /** Whether the relay deployed it earlier (the faucet serves only those). */
+  readonly registered: boolean;
+}
+
+export type SponsorResult = Sponsored | AlreadyDeployed | Denied;
 
 /** Per-request facts from the transport layer. */
 export interface RequestMeta {
@@ -378,12 +392,25 @@ export async function sponsorCall(
     return d;
   };
 
-  const bad = await runChainChecks(allowed.checks, {
-    config: cfg,
-    network: net,
-    reader: sponsor.publicKey(),
-  });
+  const chain = { config: cfg, network: net, reader: sponsor.publicKey() };
+  const bad = await runChainChecks(allowed.checks, chain);
   if (bad) return refuse(bad);
+
+  if (allowed.action === "createWallet") {
+    // A repeated deploy fails on chain; the wallet is already there with these signers.
+    const exists = await isArrhaAccount(allowed.account, chain);
+    if (!exists.ok) return refuse(exists);
+    if (exists.value) {
+      await undoAll(deps.limits, counted.receipts);
+      return {
+        ok: true,
+        action: "createWallet",
+        account: allowed.account,
+        status: "EXISTS",
+        registered: await deps.registry.has(allowed.account),
+      };
+    }
+  }
 
   const lane = deps.queue ?? sponsorQueue;
   const submitted = await lane.run(() => prepareAndSend(allowed, deps, lane, now));

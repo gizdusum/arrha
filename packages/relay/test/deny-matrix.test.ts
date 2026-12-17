@@ -490,6 +490,15 @@ const CASES = {
         net.sendStatus = "TRY_AGAIN_LATER";
       },
     ),
+  FACTORY_UNTRUSTED: async () => {
+    // A factory id whose contract runs other code (a look-alike could vouch for anything).
+    const { net, deps } = world();
+    const fake = { ...deps, config: testConfig({ ...cfg, factoryId: contract() }) };
+    net.wasm.set(fake.config.factoryId, "cd".repeat(32));
+    const call = decodeRelayBody(toBody(createWallet(fake.config)));
+    assert.ok(call.ok);
+    return reasonOf(await sponsorCall(call, { ip: IP }, { ...fake, network: net }));
+  },
   NOT_CONFIGURED: async () => {
     const saved = process.env.ARRHA_POLICY_ID;
     process.env.ARRHA_POLICY_ID = "not-a-contract";

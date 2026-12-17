@@ -66,6 +66,7 @@ describe("testnet (opt-in)", { skip: enabled ? false : "set ARRHA_TESTNET=1" }, 
   const sym = (s: string): xdr.ScVal => xdr.ScVal.scvSymbol(s);
   const addr = (a: string): xdr.ScVal => Address.fromString(a).toScVal();
   let wallet = "";
+  let deployed: { func: string; auth: string[] } | null = null;
 
   const guardOnly = (): xdr.ScVal =>
     xdr.ScVal.scvMap([
@@ -166,11 +167,33 @@ describe("testnet (opt-in)", { skip: enabled ? false : "set ARRHA_TESTNET=1" }, 
     const res = await post(call);
     const body = RelayOk.parse(await res.json());
     wallet = body.data.account;
+    deployed = call;
     console.log(`wallet ${wallet} deploy tx ${body.data.hash} fee ${body.data.feeStroops}`);
     assert.equal(wallet, predicted, "the relay derives the factory's address offline");
     assert.equal(await network.contractWasmHash(wallet), config.accountWasmHash);
     assert.equal(await read(config.factoryId, "is_arrha_account", [addr(wallet)]), true);
   });
+
+  it(
+    "answers a repeated deployment with EXISTS and submits nothing",
+    { timeout: 60_000 },
+    async () => {
+      assert.ok(deployed !== null, "needs the deployed wallet");
+      const res = await post(deployed);
+      const body = z
+        .object({
+          success: z.literal(true),
+          data: z.object({
+            status: z.literal("EXISTS"),
+            account: z.string(),
+            registered: z.boolean(),
+          }),
+        })
+        .parse(await res.json());
+      assert.equal(body.data.account, wallet);
+      assert.equal(body.data.registered, true);
+    },
+  );
 
   it("refuses the kit shared-deployer path", { timeout: 60_000 }, async () => {
     const res = await post(await kitDeployment());

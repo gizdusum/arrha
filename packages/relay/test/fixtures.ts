@@ -14,7 +14,12 @@ import {
   type Transaction,
 } from "@stellar/stellar-sdk";
 import { randomBytes } from "node:crypto";
-import { KIT_ACCOUNT_WASM_HASH, RelayConfigSchema, type RelayConfig } from "../src/config.ts";
+import {
+  FACTORY_WASM_HASH,
+  KIT_ACCOUNT_WASM_HASH,
+  RelayConfigSchema,
+  type RelayConfig,
+} from "../src/config.ts";
 import type { PollResult, SendResult, SimulationAuthMode, StellarNetwork } from "../src/network.ts";
 import { MemoryRateLimitStore, type RateLimitResult } from "../src/rate-limit.ts";
 import { fromUnits, toUnits } from "../src/faucet.ts";
@@ -35,6 +40,7 @@ export function testConfig(over: Partial<RelayConfig> = {}): RelayConfig {
     accountWasmHash: KIT_ACCOUNT_WASM_HASH,
     webauthnVerifier: contract(),
     factoryId: contract(),
+    factoryWasmHash: FACTORY_WASM_HASH,
     feeCeilings: {
       createWallet: 4_500_000,
       addHold: 5_000_000,
@@ -366,6 +372,7 @@ export class FakeNetwork implements StellarNetwork {
 
   constructor(cfg: RelayConfig) {
     this.cfg = cfg;
+    this.wasm.set(cfg.factoryId, cfg.factoryWasmHash);
   }
 
   /** Register an Arrha wallet: kit wasm, deployed by the factory. */

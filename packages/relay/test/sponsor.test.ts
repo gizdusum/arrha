@@ -8,7 +8,12 @@ import {
   type FeeBumpTransaction,
   type Transaction,
 } from "@stellar/stellar-sdk";
-import { decodeRelayBody, type Action, type DecodedCall } from "../src/allowlist.ts";
+import {
+  checkRelayCall,
+  decodeRelayBody,
+  type Action,
+  type DecodedCall,
+} from "../src/allowlist.ts";
 import {
   DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS,
   DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS,
@@ -387,8 +392,50 @@ describe("sponsorCall", () => {
   it("charges the sponsor's daily fee budget with each submitted fee", async () => {
     const limits = new MemoryRateLimitStore();
     const r = await sponsorCall(dec(removeRule(net.wallet())), meta, { ...deps, limits });
-    assert.ok(r.ok);
+    assert.ok(r.ok && r.status !== "EXISTS");
     assert.equal(await limits.count(FEE_BUDGET_KEY, 1), Number(r.feeStroops));
+  });
+
+  it("a wallet that already exists at the derived address is a success, not a resubmission", async () => {
+    const call = dec(createWallet(cfg));
+    const first = await sponsorCall(call, meta, deps);
+    assert.ok(first.ok && first.status === "SUCCESS" && first.registered === true);
+    net.arrha.add(first.account); // the factory now vouches for it
+    const again = await sponsorCall(call, meta, deps);
+    assert.deepEqual(again, {
+      ok: true,
+      action: "createWallet",
+      account: first.account,
+      status: "EXISTS",
+      registered: true,
+    });
+    assert.equal(net.sent.length, 1, "nothing submitted the second time");
+    assert.equal(await deps.limits.count("relay:creations", 1), 1, "its slots were given back");
+  });
+
+  it("an existing factory wallet the relay did not deploy is reported, not registered", async () => {
+    const d = dec(createWallet(cfg));
+    const checked = checkRelayCall(d, cfg, { latestLedger: LATEST, sponsor: sponsor.publicKey() });
+    assert.ok(checked.ok);
+    net.wallet(checked.account); // deployed straight through the factory, not via the relay
+    const r = await sponsorCall(d, meta, deps);
+    assert.ok(r.ok && r.status === "EXISTS");
+    assert.equal(r.account, checked.account);
+    assert.equal(r.registered, false);
+    assert.equal(net.sent.length, 0);
+  });
+
+  it("refuses to deploy or vouch through a factory that runs other code", async () => {
+    const fake = testConfig({ ...cfg, factoryId: contract() });
+    const n = new FakeNetwork(fake);
+    n.wasm.set(fake.factoryId, "ab".repeat(32));
+    const d = { ...deps, config: fake, network: n, queue: new SponsorLane() };
+    const create = await sponsorCall(dec(createWallet(fake)), meta, d);
+    assert.equal(create.ok ? "ALLOWED" : create.reason, "FACTORY_UNTRUSTED");
+    const spend = await sponsorCall(dec(removeRule(n.wallet())), meta, d);
+    assert.equal(spend.ok ? "ALLOWED" : spend.reason, "FACTORY_UNTRUSTED");
+    assert.equal(n.sent.length, 0);
+    assert.equal(await d.limits.count("relay:fail:" + meta.ip, 1), 0, "not the client's fault");
   });
 
   it("records wallets it deploys only once the deployment is confirmed", async () => {

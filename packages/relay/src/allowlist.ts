@@ -46,7 +46,9 @@ export type Action = "createWallet" | "addHold" | "capture" | "execute" | "relea
 
 /** A fact about chain state the pipeline must confirm before paying. */
 export type ChainCheck =
-  /** The account runs the kit wasm and `factory.is_arrha_account(account)` is true. */
+  /** The configured factory runs the `arrha-factory` wasm. */
+  | { readonly kind: "factory" }
+  /** The account runs the kit wasm and the (genuine) factory's `is_arrha_account(account)` is true. */
   | { readonly kind: "arrhaWallet"; readonly account: string }
   /** `policy.get_hold(account, ruleId)` exists, is in USDC, and its merchant is one of `merchants`. */
   | {
@@ -281,7 +283,9 @@ function checkCreateWallet(
   }
   // The factory needs no authorization; any entry would be the sponsor paying for something else.
   if (entries.length > 0) return deny("WALLET_AUTH_UNEXPECTED");
-  return match("createWallet", factoryWalletAddress(cfg, saltArg, signersArg), []);
+  return match("createWallet", factoryWalletAddress(cfg, saltArg, signersArg), [
+    { kind: "factory" },
+  ]);
 }
 
 /**

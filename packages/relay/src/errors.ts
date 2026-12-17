@@ -196,6 +196,10 @@ export const DENY_REASONS = {
   },
   NETWORK_BUSY: { code: "UNAVAILABLE", message: "The network is busy. Try again." },
   NOT_CONFIGURED: { code: "UNAVAILABLE", message: "This service is not configured." },
+  FACTORY_UNTRUSTED: {
+    code: "UNAVAILABLE",
+    message: "The configured wallet factory does not run the Arrha factory code.",
+  },
   INTERNAL: { code: "UNAVAILABLE", message: "Something went wrong. Try again." },
   // faucet
   FAUCET_ALREADY_GIVEN: {

@@ -24,6 +24,7 @@ const NOT_CLIENT_FAULT: ReadonlySet<DenyReason> = new Set<DenyReason>([
   "FAUCET_PRICE_TOO_HIGH",
   "FAUCET_REFILL_FAILED",
   "INTERNAL",
+  "FACTORY_UNTRUSTED",
 ]);
 
 /** Failure counter for one client on one endpoint. */

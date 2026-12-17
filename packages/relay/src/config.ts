@@ -18,6 +18,11 @@ export const TESTNET_USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT
  * policy and the USDC SAC.
  */
 export const TESTNET_FACTORY_ID = "CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B";
+/**
+ * `arrha-factory` wasm (17 Dec 2026). The relay trusts the factory's `is_arrha_account` only if
+ * the factory contract runs this code: a look-alike factory could vouch for anything.
+ */
+export const FACTORY_WASM_HASH = "1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8";
 
 /**
  * 0.25 XLM in stroops: the per-transaction fee cap for ordinary calls (capture, spend,
@@ -77,6 +82,8 @@ export const RelayConfigSchema = z
     webauthnVerifier: contractId,
     /** The `arrha-factory` that deploys wallets and vouches for them. */
     factoryId: contractId,
+    /** The wasm the factory must run. */
+    factoryWasmHash: hex32,
     /** Most fee (stroops) the sponsor offers for one transaction, per sponsored action. */
     feeCeilings: z.strictObject({
       createWallet: feeCap,
@@ -163,6 +170,7 @@ export const RelayEnvSchema = z.object({
   ARRHA_ACCOUNT_WASM_HASH: optionalStr,
   ARRHA_WEBAUTHN_VERIFIER: optionalStr,
   ARRHA_FACTORY_ID: optionalStr,
+  ARRHA_FACTORY_WASM_HASH: optionalStr,
   ARRHA_FEE_CEILING_STROOPS: optionalInt,
   ARRHA_FEE_CEILING_CREATE_WALLET_STROOPS: optionalInt,
   ARRHA_FEE_CEILING_ADD_HOLD_STROOPS: optionalInt,
@@ -295,6 +303,7 @@ export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
     accountWasmHash: env.ARRHA_ACCOUNT_WASM_HASH ?? KIT_ACCOUNT_WASM_HASH,
     webauthnVerifier: env.ARRHA_WEBAUTHN_VERIFIER ?? TESTNET_WEBAUTHN_VERIFIER,
     factoryId: env.ARRHA_FACTORY_ID ?? TESTNET_FACTORY_ID,
+    factoryWasmHash: env.ARRHA_FACTORY_WASM_HASH ?? FACTORY_WASM_HASH,
     feeCeilings: feeCeilings(env),
     maxAuthLedgers: env.ARRHA_MAX_AUTH_LEDGERS ?? DEFAULT_MAX_AUTH_LEDGERS,
     maxHoldLedgers: env.ARRHA_MAX_HOLD_LEDGERS ?? MAX_HOLD_LEDGERS,
