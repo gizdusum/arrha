@@ -1,0 +1,85 @@
+/* Merchant front desk. Uses the tokens in globals.css only (docs/brand.md). */
+
+/* The QR stays dark on white with a 4-module quiet zone so every phone camera reads it. */
+.share {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.qr {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+
+.qrFailed {
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  text-align: center;
+  margin: 0;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger);
+}
+
+.qrButton {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: var(--radius-sm);
+  cursor: zoom-in;
+}
+
+.qrButton:focus-visible,
+.focusTarget:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.focusTarget:focus {
+  outline: none;
+}
+
+.qrDialog {
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  max-width: min(92vw, 720px);
+  max-height: 96dvh;
+}
+
+.qrDialog::backdrop {
+  background: rgb(5 11 18 / 0.82);
+}
+
+.qrDialogBody {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  text-align: center;
+}
+
+.qrBig {
+  width: min(80vmin, 640px);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+
+@media (max-width: 560px) {
+  .share {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+}
