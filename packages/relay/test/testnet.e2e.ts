@@ -27,8 +27,11 @@ import { createRelayHandler } from "../src/handlers.ts";
 import { RpcNetwork } from "../src/network.ts";
 import { MemoryRateLimitStore } from "../src/rate-limit.ts";
 
-/** Production `arrha-policy` on testnet (wasm c1d2ac24…c411), deployed 17 Dec 2026. */
-const TESTNET_POLICY = "CBSNMFRG5GG7GSEWITY3FWRXXHTCZFZU5JP364QLEVWMVLIRFJAYOC3Z";
+/**
+ * Current `arrha-policy` deployment on testnet (wasm 811253f6…102b, 17 Dec 2026). Earlier
+ * deployments (CBSNMFRG…, CDAH5MCI…) are superseded; see docs/testnet.md.
+ */
+const TESTNET_POLICY = "CAT7WEREWP7OL25FVLIK45AGGTQ4BAZ6PGDAXAQI5JQOVCP4KWDQBKHV";
 const enabled = process.env.ARRHA_TESTNET === "1";
 
 const RelayOk = z.object({
