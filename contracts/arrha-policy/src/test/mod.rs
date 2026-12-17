@@ -166,8 +166,21 @@ pub fn entry(
     }
 }
 
+/// How the payer's account comes to exist.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Wallet {
+    /// Kit account registered directly, guard as constructor policy.
+    Direct,
+    /// Deployed by `arrha-factory` (how real Arrha wallets are made).
+    Factory,
+    /// Kit account with no policy at all; tests add the guard later.
+    Bare,
+}
+
 pub struct T {
     pub e: Env,
+    /// An `arrha-factory` pinned to this policy, token and the kit wasm.
+    pub factory: Address,
     pub account: Address,
     pub payer: Address,
     pub merchant: Address,
@@ -181,16 +194,21 @@ pub struct T {
 
 impl T {
     pub fn new() -> T {
-        T::build(None)
+        T::build(None, Wallet::Direct)
+    }
+
+    /// Like [`T::new`], with the account created as `wallet` says.
+    pub fn wallet(wallet: Wallet) -> T {
+        T::build(None, wallet)
     }
 
     /// Like [`T::new`], but with the policy loaded from a compiled wasm instead of
     /// native Rust, so budget numbers match on-chain execution.
     pub fn with_policy_wasm(wasm: &[u8]) -> T {
-        T::build(Some(wasm))
+        T::build(Some(wasm), Wallet::Direct)
     }
 
-    fn build(policy_wasm: Option<&[u8]>) -> T {
+    fn build(policy_wasm: Option<&[u8]>, wallet: Wallet) -> T {
         let e = Env::default();
         e.ledger().set_sequence_number(START);
         e.cost_estimate().budget().reset_unlimited();
@@ -209,7 +227,17 @@ impl T {
             token: token.clone(),
         });
         let policies: Map<Address, Val> = map![&e, (policy.clone(), guard.into_val(&e))];
-        let account = e.register(kit::WASM, (signers, policies));
+        let kit_hash = e.deployer().upload_contract_wasm(kit::WASM);
+        let factory = e.register(
+            arrha_factory::ArrhaFactory,
+            (kit_hash, policy.clone(), token.clone()),
+        );
+        let account = match wallet {
+            Wallet::Direct => e.register(kit::WASM, (signers, policies)),
+            Wallet::Factory => arrha_factory::ArrhaFactoryClient::new(&e, &factory)
+                .deploy(&BytesN::from_array(&e, &[7; 32]), &signers),
+            Wallet::Bare => e.register(kit::WASM, (signers, Map::<Address, Val>::new(&e))),
+        };
 
         e.mock_all_auths_allowing_non_root_auth();
         StellarAssetClient::new(&e, &token).mint(&account, &1_000);
@@ -217,6 +245,7 @@ impl T {
 
         T {
             e,
+            factory,
             account,
             payer,
             merchant,
@@ -382,6 +411,7 @@ impl T {
 }
 
 mod batch;
+mod factory;
 mod integration;
 mod unit;
 

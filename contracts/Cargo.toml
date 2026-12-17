@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["arrha-policy", "spike"]
+members = ["arrha-factory", "arrha-policy", "spike"]
 
 [workspace.package]
 edition = "2021"
