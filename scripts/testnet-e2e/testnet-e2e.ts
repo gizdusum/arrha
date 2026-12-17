@@ -31,7 +31,7 @@ import { fileURLToPath } from "node:url";
 const RPC_URL = process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 const KIT_ACCOUNT_WASM_HASH = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
-const DEPLOYED_POLICY = "CBSNMFRG5GG7GSEWITY3FWRXXHTCZFZU5JP364QLEVWMVLIRFJAYOC3Z";
+const DEPLOYED_POLICY = "CAT7WEREWP7OL25FVLIK45AGGTQ4BAZ6PGDAXAQI5JQOVCP4KWDQBKHV";
 const POLICY_WASM = fileURLToPath(
   new URL("../../contracts/target/wasm32v1-none/release/arrha_policy.wasm", import.meta.url),
 );
