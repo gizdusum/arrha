@@ -1,0 +1,14 @@
+{
+  "name": "@arrha/spike-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Spike S6: testnet end-to-end of holds as smart-account policies",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "start": "node spike-e2e.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0"
+  }
+}

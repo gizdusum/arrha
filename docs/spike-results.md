@@ -86,9 +86,36 @@ Prototype: `contracts/spike` (one policy contract `ArrhaPolicy` with two roles: 
 | Classic operations (path payment, trustlines) | Not applicable: a C-address holds its SAC balance in contract storage and cannot submit classic operations. |
 | Guard installed on an account that already had allowances or extra rules | Open for accounts not created by Arrha. Mitigation: Arrha wallets install the guard at creation. |
 
+## S6: testnet end-to-end (17 Dec 2026) — passed
+
+Script: `scripts/spike-e2e/spike-e2e.ts` (`pnpm --filter @arrha/spike-e2e start`). Fresh friendbot keys, a throwaway test asset `ARRT` in place of USDC, the real kit account wasm, real auth entries built with `@stellar/stellar-sdk` 17.5 (V1 and Protocol 30 V2 address credentials handled). The payer signer is a G-address `Delegated` signer standing in for the passkey; the passkey path is proven in the web app.
+
+| Contract | ID |
+|---|---|
+| Test token SAC (ARRT) | `CBHB3B62OZ4ZIWWFVQJMG64K2T27EYA6SXTEBQ2QB24NZV2RBIMYKA2Q` |
+| ArrhaPolicy (spike) | `CBDVO25CHL5RUQEBRYVBP27GIQBHDUACXDOW5CNODIU6G3ZRZ6TNULKZ` |
+| Payer smart account | `CBQWOJTC7OPHGN4ZWBCXEFT5PTHLPIYW4G3JUVTSSNCAUKZISYKZ5KW3` |
+
+| Step | Result | Tx hash |
+|---|---|---|
+| Deploy smart account with guard | ok | `485901a99aa1ce5a88c224b78b53e3a3993d014b6b89eb3adb1c14e6aaa9a430` |
+| Mint 1000 ARRT to account | ok | `6ae2b5744c6242d8e8445bc8d368ea73cf387900e94ecb2a977b1270f5bc1dbb` |
+| Payer approves 200 ARRT hold (`add_context_rule`) | ok | `c83bbd43cb1278b8217e8743d18522e5d54922b529bea2f046d8a132a82d4b6f` |
+| Merchant captures 140 | ok | `60e1b7ec1aa322e8b194199219787fd2903b18c5f121bdd18eb2e32de7cf8d2f` |
+| Merchant captures 61 more (60 left) | rejected | — |
+| Payer `execute` transfer 800 (free balance) | ok | `437f7b03f03d7403b033a35a3d080df6eb15d3abc93f9df3d819b999971e809b` |
+| Payer `execute` transfer 1 below held | rejected | — |
+| Payer direct `transfer` while held | rejected | — |
+| Payer removes active hold rule | rejected | — |
+| Merchant releases remaining 60 | ok | `7325e50bc050841a68a5a8a1ccca9fe03a77c3e599b32c5bd38faed8d20919ec` |
+| Payer `execute` transfer 60 after release | ok | `8f904d4c086e1e44eb3003f184d9db16207b6aaf65994c303055f417b7533ace` |
+| Payer removes released hold rule | ok | `35a2c11de4948ede88eed4a0e326bf46c0c89e83343ba23b3a87c4a2cc9046de` |
+
+Rejected steps fail in simulation with `Error(Auth, InvalidAction)`; the same signing path succeeds in the positive steps, so the rejections come from the policy. Unit tests pin the exact error per case.
+
 ## Decision
 
-**Provisional GO for the primary (non-custodial policy) architecture**, 17 Dec 2026. Final confirmation after S6.
+**GO for the primary (non-custodial policy) architecture**, 17 Dec 2026 (two days ahead of the 19 Dec deadline). The escrow fallback is not needed.
 
 Constraints that follow:
 1. Payer spending from an Arrha wallet goes through `execute` while holds exist.
@@ -96,5 +123,5 @@ Constraints that follow:
 3. One policy contract with two roles (hold + guard) instead of two contracts: both roles need the same storage (held total), and it avoids a cross-contract read.
 4. Merchant void is `ArrhaPolicy.release(account, rule_id)` signed by the merchant; the payer may delete the rule afterwards.
 
-### S6 (18 Dec): testnet end-to-end
-Script with real auth entries on testnet: create hold → merchant partial capture → payer `execute` transfer within free balance (ok) and below held (rejected) → release → expiry. Record tx hashes here. Then rewrite the prototype as production contracts with full tests.
+### Next
+Rewrite the prototype as the production contract (`contracts/arrha-policy`) with events, full adversarial tests and the expiry scenario on testnet; wire it into the SDK and web app.
