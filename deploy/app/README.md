@@ -115,9 +115,11 @@ if the relay is not configured (bad key, policy id missing, database not writabl
 
 ## 4. nginx (once)
 
-1. Certificate. With certbot, without letting it edit any existing site:
-   `sudo certbot certonly --nginx -d staging.arrha.app` (or `--webroot` if that is how the other
-   sites on the server get theirs).
+1. Certificate, the way the other Arrha certificates are issued (certbot edits no nginx file):
+   `sudo certbot certonly --webroot -w /var/www/arrha.app -d staging.arrha.app`. The port-80
+   block in part 2 serves `/.well-known/acme-challenge/` from that folder without basic auth, so
+   renewals work too. On the very first issue the certificate does not exist yet and `nginx -t`
+   refuses the 443 block: enable the site with only the port-80 block, issue, then add the rest.
 2. Basic auth users (one line per person; `htpasswd` is in `apache2-utils`). It asks for the
    password; nothing is stored in this repository:
    ```bash
@@ -139,8 +141,22 @@ address and each IPv6 /64 as one client, so a host rotating through its /64 is h
 
 Logs: nginx writes `/var/log/nginx/arrha-staging.access.log` without request bodies or query
 strings (hold links carry the hold in the query). The service logs to journald:
-`sudo journalctl -u arrha-app -n 50 --no-pager`. Rotate the two Arrha nginx logs like the
-waitlist's (`deploy/README.md`, logrotate example).
+`sudo journalctl -u arrha-app -n 50 --no-pager`. Rotate the two Arrha staging logs like the
+waitlist's, in `/etc/logrotate.d/arrha-staging`:
+
+```
+/var/log/nginx/arrha-staging.access.log /var/log/nginx/arrha-staging.error.log {
+    daily
+    rotate 14
+    missingok
+    notifempty
+    compress
+    sharedscripts
+    postrotate
+        [ -s /run/nginx.pid ] && kill -USR1 "$(cat /run/nginx.pid)"
+    endscript
+}
+```
 
 ## Update
 
