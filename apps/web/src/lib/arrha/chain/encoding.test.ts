@@ -2,13 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Keypair, StrKey, contract, scValToNative, xdr } from "@stellar/stellar-sdk";
 import {
-  MAX_HOLD_LEDGERS,
   guardInstallParams,
   holdInstallParams,
   holdRuleName,
   requestIdFromRuleName,
   transferArgs,
-  validUntilLedger,
 } from "./encoding.ts";
 import { POLICY_SPEC_ENTRIES, POLICY_WASM_HASH } from "./policy-spec.ts";
 
@@ -76,15 +74,4 @@ test("rule names fit the account's 20-byte limit and round-trip the request id",
   assert.equal(requestIdFromRuleName(name), "k3j9x2m4q7");
   assert.equal(requestIdFromRuleName("Default"), null);
   assert.throws(() => holdRuleName("much-too-long-request-id"));
-});
-
-test("valid_until rounds down and is capped at 31 days", () => {
-  const now = new Date("2026-12-20T10:00:00Z");
-  assert.equal(validUntilLedger(new Date(now.getTime() + 3600_000), now, 1000), 1000 + 720);
-  assert.equal(validUntilLedger(new Date(now.getTime() + 12_999), now, 1000), 1002);
-  assert.equal(
-    validUntilLedger(new Date(now.getTime() + 90 * 86_400_000), now, 1000),
-    1000 + MAX_HOLD_LEDGERS,
-  );
-  assert.throws(() => validUntilLedger(now, now, 1000));
 });

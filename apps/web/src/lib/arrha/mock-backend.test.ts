@@ -18,7 +18,6 @@ const payer: PayerSigner = {
   address: "CPAYER",
   addHoldRule: unused,
   executeTransfer: unused,
-  signAuthEntry: unused,
 };
 
 function setup(start = new Date("2026-12-20T10:00:00Z")) {

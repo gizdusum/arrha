@@ -144,12 +144,6 @@ export interface PayerSigner {
    * outflows (it cannot read the balance while the token is on the call stack).
    */
   executeTransfer(token: string, to: string, amount: Amount): Promise<TxResult>;
-  /**
-   * Sign one Soroban authorization entry.
-   * @param authEntryB64 base64 `SorobanAuthorizationEntry` (may carry V2 address credentials)
-   * @returns base64 signed `SorobanAuthorizationEntry`
-   */
-  signAuthEntry(authEntryB64: string): Promise<string>;
 }
 
 /**
@@ -240,7 +234,9 @@ export type HoldErrorCode =
   | "OVER_CAPTURE"
   | "INSUFFICIENT_FUNDS"
   | "INVALID_AMOUNT"
-  | "WRONG_SIGNER";
+  | "WRONG_SIGNER"
+  /** Sent, but not confirmed yet (or not visible on chain yet); it may still land. */
+  | "PENDING";
 
 export class HoldError extends Error {
   readonly code: HoldErrorCode;

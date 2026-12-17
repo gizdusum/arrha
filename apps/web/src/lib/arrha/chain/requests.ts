@@ -38,6 +38,20 @@ function fromBase64Url(s: string): string {
   return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
 }
 
+/**
+ * Free text from a link (merchant name, reference), made safe to show: format characters
+ * (including bidirectional overrides that can reorder what is displayed) are removed, control
+ * characters and line breaks become spaces, spaces are collapsed and the length is capped.
+ */
+export function cleanText(text: string, max: number): string {
+  return text
+    .replace(/\p{Cf}/gu, "")
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+}
+
 export function encodeRequest(r: SharedRequest): string {
   return toBase64Url(JSON.stringify(SharedRequestSchema.parse(r)));
 }
@@ -47,7 +61,13 @@ export function decodeRequest(param: string | null): SharedRequest | null {
   if (param === null || param.length > 2048 || !/^[A-Za-z0-9_-]+$/.test(param)) return null;
   try {
     const parsed = SharedRequestSchema.safeParse(JSON.parse(fromBase64Url(param)));
-    return parsed.success ? parsed.data : null;
+    if (!parsed.success) return null;
+    const r = parsed.data;
+    return {
+      ...r,
+      merchantName: cleanText(r.merchantName, 60),
+      reference: cleanText(r.reference, 40),
+    };
   } catch {
     return null;
   }

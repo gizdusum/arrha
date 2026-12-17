@@ -11,7 +11,8 @@ const RelayOkSchema = z.object({
   success: z.literal(true),
   data: z.object({
     hash: z.string(),
-    status: z.string().optional(),
+    // SUCCESS: confirmed by the relay. PENDING: sent, not confirmed yet; the caller must confirm.
+    status: z.enum(["SUCCESS", "PENDING"]),
     action: z.string().optional(),
     account: z.string().optional(),
     registered: z.boolean().optional(),
@@ -45,6 +46,8 @@ export class RelayRefusal extends Error {
 
 export interface RelayResult {
   hash: string;
+  /** PENDING means sent but not confirmed: confirm on chain before relying on it. */
+  status: "SUCCESS" | "PENDING";
   registered?: boolean;
 }
 
@@ -84,6 +87,7 @@ export class RelayClient {
     if (!r.success) throw new RelayRefusal(r.error, r.reason ?? "UNKNOWN", r.code ?? "UNKNOWN");
     return {
       hash: r.data.hash,
+      status: r.data.status,
       ...(r.data.registered === undefined ? {} : { registered: r.data.registered }),
     };
   }

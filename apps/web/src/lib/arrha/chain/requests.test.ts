@@ -40,3 +40,21 @@ test("malformed or tampered links decode to null", () => {
 test("request ids are 10 lowercase alphanumerics", () => {
   for (let i = 0; i < 20; i++) assert.match(newRequestId(), /^[a-z0-9]{10}$/);
 });
+
+test("a forged link cannot smuggle control or bidi characters", () => {
+  const forged = {
+    v: 1,
+    id: "abcdefghij",
+    merchant: "GD4BVKSEUKL2AINU6ENPUJZ3Q5DCMPABUF2WTSBZVC33CBWJZBWYCA2L",
+    merchantName: "Bank‮gnp.exe⁦\u0007",
+    reference: "a\r\nb c",
+    token: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    amount: "10",
+    expiresAt: "2026-12-20T10:00:00.000Z",
+  };
+  const param = Buffer.from(JSON.stringify(forged)).toString("base64url");
+  const r = decodeRequest(param);
+  assert.ok(r);
+  assert.equal(r.merchantName, "Bankgnp.exe");
+  assert.equal(r.reference, "a b c");
+});

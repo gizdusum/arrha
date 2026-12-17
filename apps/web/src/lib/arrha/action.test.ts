@@ -13,7 +13,6 @@ const payer: PayerSigner = {
   address: PAYER,
   addHoldRule: () => Promise.resolve({ txHash: "mock", ruleId: 0 }),
   executeTransfer: () => Promise.resolve({ txHash: "mock" }),
-  signAuthEntry: (b64) => Promise.resolve(b64),
 };
 
 test("runAction returns the value on success", async () => {

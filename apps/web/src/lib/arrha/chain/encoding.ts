@@ -10,12 +10,8 @@
  * Struct fields are map entries keyed by symbol, sorted by name.
  */
 import { Address, nativeToScVal, xdr } from "@stellar/stellar-sdk";
-import type { Amount } from "../types.ts";
+import { type Amount, HoldError } from "../types.ts";
 
-/** Ledgers close about every 5 s on testnet. */
-export const SECONDS_PER_LEDGER = 5;
-/** The policy refuses holds longer than 31 days (`MAX_HOLD_LEDGERS`). */
-export const MAX_HOLD_LEDGERS = 31 * 17_280;
 /** Context rule names are at most 20 UTF-8 bytes (`MAX_NAME_SIZE` in the account). */
 export const MAX_RULE_NAME_BYTES = 20;
 
@@ -67,7 +63,7 @@ export function transferArgs(from: string, to: string, amount: Amount): string[]
 export function holdRuleName(requestId: string): string {
   const name = `arrha ${requestId}`;
   if (new TextEncoder().encode(name).length > MAX_RULE_NAME_BYTES) {
-    throw new Error(`Request id ${requestId} is too long for a rule name`);
+    throw new HoldError("BAD_STATE", `Request id ${requestId} is too long for a rule name`);
   }
   return name;
 }
@@ -76,15 +72,4 @@ export function holdRuleName(requestId: string): string {
 export function requestIdFromRuleName(name: string): string | null {
   const m = /^arrha ([A-Za-z0-9_-]{1,14})$/.exec(name);
   return m?.[1] ?? null;
-}
-
-/**
- * The last ledger at which a hold can be captured, for a wall-clock expiry. Rounds down, so
- * the hold never outlives what the payer was shown; capped at the policy's 31 days.
- */
-export function validUntilLedger(expiresAt: Date, now: Date, latestLedger: number): number {
-  const seconds = Math.floor((expiresAt.getTime() - now.getTime()) / 1000);
-  if (seconds < SECONDS_PER_LEDGER) throw new Error("The hold expiry is already past");
-  const ledgers = Math.min(Math.floor(seconds / SECONDS_PER_LEDGER), MAX_HOLD_LEDGERS);
-  return latestLedger + ledgers;
 }

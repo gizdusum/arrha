@@ -20,6 +20,16 @@ import { guardInstallParams, holdInstallParams, transferArgs } from "@/lib/arrha
 import { config } from "@/lib/arrha/config";
 import type { Amount, HoldRuleParams, PayerSigner, TxResult } from "@/lib/arrha/types";
 
+/** Why a passkey wallet action could not run. `message` is shown to the user. */
+export class PasskeyWalletError extends Error {
+  readonly code: "CLIENT_ONLY" | "NOT_CONFIGURED" | "NOT_CONNECTED" | "SUBMIT_FAILED";
+  constructor(code: PasskeyWalletError["code"], message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "PasskeyWalletError";
+    this.code = code;
+  }
+}
+
 let kitPromise: Promise<SmartAccountKit> | null = null;
 
 /** The payer's own rule: the Default rule 0, which carries the guard and the passkey. */
@@ -31,7 +41,8 @@ function absolute(urlOrPath: string): string {
 }
 
 async function getKit(): Promise<SmartAccountKit> {
-  if (typeof window === "undefined") throw new Error("Passkey wallet is client-only");
+  if (typeof window === "undefined")
+    throw new PasskeyWalletError("CLIENT_ONLY", "Passkey wallet is client-only");
   kitPromise ??= (async () => {
     const { SmartAccountKit, IndexedDBStorage } = await import("smart-account-kit");
     return new SmartAccountKit({
@@ -65,7 +76,7 @@ export interface PasskeyWallet {
 export async function createPasskeyWallet(userName: string): Promise<PasskeyWallet> {
   const { policyId, usdcToken } = config;
   if (!canCreatePasskeyWallet() || policyId === null || usdcToken === null) {
-    throw new Error(CANNOT_CREATE_MESSAGE);
+    throw new PasskeyWalletError("NOT_CONFIGURED", CANNOT_CREATE_MESSAGE);
   }
   const kit = await getKit();
   const res = await kit.createWallet("Arrha", userName, {
@@ -79,7 +90,8 @@ export async function createPasskeyWallet(userName: string): Promise<PasskeyWall
       },
     ],
   });
-  if (!res.submitResult) throw new Error("Wallet deployment was not submitted");
+  if (!res.submitResult)
+    throw new PasskeyWalletError("SUBMIT_FAILED", "Wallet deployment was not submitted");
   txOrThrow(res.submitResult, "Wallet deployment");
   return { contractId: res.contractId, credentialId: res.credentialId };
 }
@@ -97,7 +109,10 @@ export async function disconnectPasskeyWallet(): Promise<void> {
 }
 
 function txOrThrow(res: TransactionResult, what: string): TxResult {
-  if (!res.success) throw new Error(`${what} failed: ${res.error.message}`, { cause: res.error });
+  if (!res.success)
+    throw new PasskeyWalletError("SUBMIT_FAILED", `${what} failed: ${res.error.message}`, {
+      cause: res.error,
+    });
   return { txHash: res.hash };
 }
 
@@ -112,7 +127,8 @@ async function connectedKit(contractId: string, credentialId: string): Promise<S
   const restored = await kit.connectWallet();
   if (restored?.contractId === contractId) return kit;
   const res = await kit.connectWallet({ contractId, credentialId });
-  if (res?.contractId !== contractId) throw new Error("Open this wallet with its passkey first");
+  if (res?.contractId !== contractId)
+    throw new PasskeyWalletError("NOT_CONNECTED", "Open this wallet with its passkey first");
   return kit;
 }
 
@@ -123,7 +139,8 @@ export function passkeySigner(contractId: string, credentialId: string): PayerSi
 
     async addHoldRule(params: HoldRuleParams) {
       const { policyId } = config;
-      if (!policyId) throw new Error("Arrha policy contract is not configured");
+      if (!policyId)
+        throw new PasskeyWalletError("NOT_CONFIGURED", "Arrha policy contract is not configured");
       const kit = await connectedKit(contractId, credentialId);
       const { createCallContractContext, createDelegatedSigner } =
         await import("smart-account-kit");
@@ -158,12 +175,6 @@ export function passkeySigner(contractId: string, credentialId: string): PayerSi
         }),
         "Sending",
       );
-    },
-
-    async signAuthEntry(authEntryB64: string): Promise<string> {
-      const kit = await connectedKit(contractId, credentialId);
-      // String overload: the kit re-parses with its own copy of stellar-sdk.
-      return kit.signAuthEntry(authEntryB64);
     },
   };
 }

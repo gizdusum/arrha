@@ -5,6 +5,7 @@
  * ledger can be rejected and succeed one ledger later. On such a rejection, wait for the next
  * ledger and try once more before showing the error.
  */
+import { ChainError } from "./errors.ts";
 
 /**
  * Rejections that may be the same-ledger effect: `BelowHeld` (#10), `InsufficientFunds`
@@ -50,5 +51,8 @@ export async function waitForNextLedger(
     await sleep(1000);
     if ((await latestLedger()) > start) return;
   }
-  throw new Error("The network did not close a new ledger in time. Try again.");
+  throw new ChainError(
+    "NO_NEW_LEDGER",
+    "The network did not close a new ledger in time. Try again.",
+  );
 }

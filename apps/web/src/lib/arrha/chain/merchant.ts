@@ -26,6 +26,7 @@ import {
 } from "@stellar/stellar-sdk";
 import type { MerchantSigner } from "../types.ts";
 import { i128 } from "./encoding.ts";
+import { ChainError } from "./errors.ts";
 import { READ_SOURCE, type ChainReader } from "./reader.ts";
 
 /** How long merchant signatures stay valid. The relay allows (latest + 5, latest + 1000]. */
@@ -43,9 +44,10 @@ export function keypairMerchantSigner(kp: Keypair, networkPassphrase: string): M
     async signAuthEntry(entryB64: string): Promise<string> {
       const entry = xdr.SorobanAuthorizationEntry.fromXdr(entryB64, "base64");
       const creds = addressCredentials(entry.credentials);
-      if (!creds) throw new Error("Only address credentials can be signed");
+      if (!creds) throw new ChainError("WRONG_SIGNER", "Only address credentials can be signed");
       const signer = Address.fromScAddress(creds.address).toString();
-      if (signer !== kp.publicKey()) throw new Error("This entry is for another signer");
+      if (signer !== kp.publicKey())
+        throw new ChainError("WRONG_SIGNER", "This entry is for another signer");
       const signed = await authorizeEntry(
         entry,
         kp,
@@ -118,9 +120,11 @@ export class MerchantCalls {
       .setTimeout(60)
       .build();
     const sim = await this.reader.server.simulateTransaction(tx);
-    if (rpc.Api.isSimulationError(sim)) throw new Error(sim.error.split("\n")[0] ?? sim.error);
+    if (rpc.Api.isSimulationError(sim))
+      throw new ChainError("SIMULATION_FAILED", sim.error.split("\n")[0] ?? sim.error);
     const body = op.body;
-    if (body.type !== "invokeHostFunction") throw new Error("unexpected operation");
+    if (body.type !== "invokeHostFunction")
+      throw new ChainError("UNEXPECTED_SHAPE", "Unexpected operation in the simulated call");
     return { func: body.invokeHostFunctionOp.hostFunction, auth: sim.result?.auth ?? [] };
   }
 
@@ -143,7 +147,10 @@ export class MerchantCalls {
     for (const entry of auth) {
       const creds = addressCredentials(entry.credentials);
       if (!creds || Address.fromScAddress(creds.address).toString() !== account) {
-        throw new Error("Capture needs only the payer account's authorization");
+        throw new ChainError(
+          "UNEXPECTED_SHAPE",
+          "Capture needs only the payer account's authorization",
+        );
       }
       accountSeen = true;
       const payloadHash = hash(
@@ -194,7 +201,11 @@ export class MerchantCalls {
       });
       out.push(await signer.signAuthEntry(checkAuth.toXdr("base64")));
     }
-    if (!accountSeen) throw new Error("Simulation did not ask for the payer's authorization");
+    if (!accountSeen)
+      throw new ChainError(
+        "UNEXPECTED_SHAPE",
+        "Simulation did not ask for the payer's authorization",
+      );
     return { func: func.toXdr("base64"), auth: out };
   }
 
@@ -209,7 +220,7 @@ export class MerchantCalls {
     for (const entry of auth) {
       const creds = addressCredentials(entry.credentials);
       if (!creds || Address.fromScAddress(creds.address).toString() !== signer.address) {
-        throw new Error("Release needs only the merchant's authorization");
+        throw new ChainError("UNEXPECTED_SHAPE", "Release needs only the merchant's authorization");
       }
       const withExpiry = new xdr.SorobanAuthorizationEntry({
         credentials: withCredentials(
@@ -241,7 +252,7 @@ export async function setupMerchantAccount(
 ): Promise<void> {
   const a = new Asset(asset.code, asset.issuer);
   if (a.contractId(reader.cfg.networkPassphrase) !== reader.cfg.token) {
-    throw new Error("The configured token is not this asset's contract");
+    throw new ChainError("SETUP_FAILED", "The configured token is not this asset's contract");
   }
   let account: Account;
   try {
@@ -250,7 +261,7 @@ export async function setupMerchantAccount(
     const r = await fetch(
       `https://friendbot.stellar.org?addr=${encodeURIComponent(kp.publicKey())}`,
     );
-    if (!r.ok) throw new Error(`Testnet friendbot answered ${r.status}`);
+    if (!r.ok) throw new ChainError("SETUP_FAILED", `Testnet friendbot answered ${r.status}`);
     account = await reader.server.getAccount(kp.publicKey());
   }
   const tx = new TransactionBuilder(account, {
@@ -262,10 +273,11 @@ export async function setupMerchantAccount(
     .build();
   tx.sign(kp);
   const sent = await reader.server.sendTransaction(tx);
-  if (sent.status === "ERROR") throw new Error("The trustline transaction was rejected");
+  if (sent.status === "ERROR")
+    throw new ChainError("SETUP_FAILED", "The trustline transaction was rejected");
   const res = await reader.server.pollTransaction(sent.hash, { attempts: 30 });
   if (res.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
-    throw new Error(`The trustline transaction ${res.status.toLowerCase()}`);
+    throw new ChainError("SETUP_FAILED", `The trustline transaction ${res.status.toLowerCase()}`);
   }
 }
 

@@ -15,6 +15,8 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { z } from "zod";
+import { ChainError } from "./errors.ts";
+import type { LedgerClock } from "./ledger-time.ts";
 
 /**
  * Source account for simulations. Simulation does not load it, so any valid address works;
@@ -89,12 +91,8 @@ export interface HoldCreatedEvent {
   ledger: number;
 }
 
-export class ChainReadError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ChainReadError";
-  }
-}
+/** Ledgers sampled to measure the close pace (about 10 minutes). */
+const CLOCK_SAMPLE = 120;
 
 const sym = (s: string) => xdr.ScVal.scvSymbol(s);
 /** Same value as `Networks.TESTNET`, kept as a plain string for comparison. */
@@ -108,7 +106,7 @@ export class ChainReader {
 
   constructor(cfg: ChainConfig, server?: rpc.Server) {
     if (cfg.networkPassphrase !== TESTNET_PASSPHRASE) {
-      throw new ChainReadError("Arrha runs on Stellar testnet only");
+      throw new ChainError("NOT_TESTNET", "Arrha runs on Stellar testnet only");
     }
     this.cfg = cfg;
     this.server = server ?? new rpc.Server(cfg.rpcUrl);
@@ -116,6 +114,57 @@ export class ChainReader {
 
   async latestLedger(): Promise<number> {
     return (await this.server.getLatestLedger()).sequence;
+  }
+
+  /**
+   * The latest ledger and the average close time of the last {@link CLOCK_SAMPLE} ledgers.
+   * Falls back to the nominal pace (the planner never goes below it anyway) if the sample
+   * cannot be read.
+   */
+  async ledgerClock(): Promise<LedgerClock> {
+    const latest = await this.latestLedger();
+    try {
+      const r = await this.server.getLedgers({
+        startLedger: latest - CLOCK_SAMPLE,
+        pagination: { limit: 1 },
+      });
+      const first = r.ledgers[0];
+      const span = r.latestLedger - (first?.sequence ?? r.latestLedger);
+      const seconds = r.latestLedgerCloseTime - Number(first?.ledgerCloseTime);
+      if (first && span > 0 && seconds > 0) {
+        return { latest: r.latestLedger, secondsPerLedger: seconds / span };
+      }
+    } catch {
+      // Below: nominal pace.
+    }
+    return { latest, secondsPerLedger: 5 };
+  }
+
+  /**
+   * Waits until a sent transaction is confirmed. Throws `TX_FAILED` if it failed on chain and
+   * `NOT_CONFIRMED` if it is still unknown after `timeoutMs` (it may still land).
+   */
+  async confirmTransaction(hash: string, timeoutMs = 60_000, pollMs = 2_000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      let status: string;
+      try {
+        status = (await this.server.getTransaction(hash)).status;
+      } catch {
+        status = "NOT_FOUND";
+      }
+      if (status === "SUCCESS") return;
+      if (status === "FAILED") {
+        throw new ChainError("TX_FAILED", `Transaction ${hash} failed on the network`);
+      }
+      if (Date.now() >= deadline) {
+        throw new ChainError(
+          "NOT_CONFIRMED",
+          `Transaction ${hash} was sent but is not confirmed yet. Refresh in a minute before trying again.`,
+        );
+      }
+      await new Promise((r) => setTimeout(r, pollMs));
+    }
   }
 
   /** Simulates a read-only call and returns its native result. Throws on a contract error. */
@@ -129,10 +178,10 @@ export class ChainReader {
       .build();
     const sim = await this.server.simulateTransaction(tx);
     if (rpc.Api.isSimulationError(sim)) {
-      throw new ChainReadError(`${fn} failed: ${sim.error.split("\n")[0] ?? sim.error}`);
+      throw new ChainError("READ_FAILED", `${fn} failed: ${sim.error.split("\n")[0] ?? sim.error}`);
     }
     const retval = sim.result?.retval;
-    if (!retval) throw new ChainReadError(`${fn} returned nothing`);
+    if (!retval) throw new ChainError("READ_FAILED", `${fn} returned nothing`);
     return scValToNative(retval);
   }
 
