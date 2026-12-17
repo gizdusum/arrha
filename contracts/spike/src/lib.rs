@@ -12,7 +12,8 @@
 use soroban_sdk::{
     auth::{Context, ContractContext},
     contract, contracterror, contractimpl, contracttype, panic_with_error, symbol_short,
-    token::TokenClient, Address, Env, Map, Symbol, TryFromVal, Val, Vec,
+    token::TokenClient,
+    Address, Env, Map, Symbol, TryFromVal, Val, Vec,
 };
 use stellar_accounts::{
     policies::Policy,
@@ -85,7 +86,10 @@ enum Key {
 pub struct ArrhaPolicy;
 
 fn holds_of(e: &Env, account: &Address) -> Vec<u32> {
-    e.storage().persistent().get(&Key::Holds(account.clone())).unwrap_or(Vec::new(e))
+    e.storage()
+        .persistent()
+        .get(&Key::Holds(account.clone()))
+        .unwrap_or(Vec::new(e))
 }
 
 fn is_active(e: &Env, h: &Hold) -> bool {
@@ -95,7 +99,11 @@ fn is_active(e: &Env, h: &Hold) -> bool {
 fn held_total(e: &Env, account: &Address) -> i128 {
     let mut total = 0i128;
     for id in holds_of(e, account).iter() {
-        if let Some(h) = e.storage().persistent().get::<_, Hold>(&Key::Hold(account.clone(), id)) {
+        if let Some(h) = e
+            .storage()
+            .persistent()
+            .get::<_, Hold>(&Key::Hold(account.clone(), id))
+        {
             if is_active(e, &h) {
                 total += h.authorized - h.captured;
             }
@@ -113,7 +121,9 @@ fn active_hold(e: &Env, account: &Address, rule_id: u32) -> bool {
 }
 
 fn arg<T: TryFromVal<Env, Val>>(e: &Env, args: &Vec<Val>, i: u32) -> T {
-    let v = args.get(i).unwrap_or_else(|| panic_with_error!(e, ArrhaError::BadArgs));
+    let v = args
+        .get(i)
+        .unwrap_or_else(|| panic_with_error!(e, ArrhaError::BadArgs));
     T::try_from_val(e, &v).unwrap_or_else(|_| panic_with_error!(e, ArrhaError::BadArgs))
 }
 
@@ -147,7 +157,15 @@ fn guard_token_call(
             // here is contract re-entry. Payers spend through `execute` while holds exist.
             panic_with_error!(e, ArrhaError::BelowHeld);
         }
-        let amount: i128 = arg(e, args, if *fn_name == symbol_short!("burn") { 1 } else { 2 });
+        let amount: i128 = arg(
+            e,
+            args,
+            if *fn_name == symbol_short!("burn") {
+                1
+            } else {
+                2
+            },
+        );
         let balance = TokenClient::new(e, token).balance(account);
         if balance - amount < held {
             panic_with_error!(e, ArrhaError::BelowHeld);
@@ -223,7 +241,12 @@ impl Policy for ArrhaPolicy {
             if h.released || h.valid_until < e.ledger().sequence() {
                 panic_with_error!(e, ArrhaError::HoldClosed);
             }
-            let Context::Contract(ContractContext { contract, fn_name, args }) = context else {
+            let Context::Contract(ContractContext {
+                contract,
+                fn_name,
+                args,
+            }) = context
+            else {
                 panic_with_error!(e, ArrhaError::WrongContext)
             };
             if contract != h.token || fn_name != symbol_short!("transfer") {
@@ -255,7 +278,12 @@ impl Policy for ArrhaPolicy {
             panic_with_error!(e, ArrhaError::NotInstalled);
         }
         // ---- Guard role: payer's own actions ----
-        if let Context::Contract(ContractContext { contract, fn_name, args }) = context {
+        if let Context::Contract(ContractContext {
+            contract,
+            fn_name,
+            args,
+        }) = context
+        {
             // The payer must never call this policy directly: `enforce` trusts its
             // arguments (signers, context), so a direct call could fake a capture.
             if contract == e.current_contract_address() {
@@ -274,11 +302,16 @@ impl Policy for ArrhaPolicy {
         match params {
             InstallParams::Hold(p) => {
                 // A hold is only meaningful while the payer's rule is guarded.
-                if !e.storage().persistent().has(&Key::Guard(smart_account.clone())) {
+                if !e
+                    .storage()
+                    .persistent()
+                    .has(&Key::Guard(smart_account.clone()))
+                {
                     panic_with_error!(e, ArrhaError::BadInstall);
                 }
                 let only_merchant = context_rule.signers.len() == 1
-                    && context_rule.signers.get_unchecked(0) == Signer::Delegated(p.merchant.clone());
+                    && context_rule.signers.get_unchecked(0)
+                        == Signer::Delegated(p.merchant.clone());
                 let Some(valid_until) = context_rule.valid_until else {
                     panic_with_error!(e, ArrhaError::BadInstall)
                 };
@@ -296,10 +329,14 @@ impl Policy for ArrhaPolicy {
                     valid_until,
                     released: false,
                 };
-                e.storage().persistent().set(&Key::Hold(smart_account.clone(), context_rule.id), &h);
+                e.storage()
+                    .persistent()
+                    .set(&Key::Hold(smart_account.clone(), context_rule.id), &h);
                 let mut ids = holds_of(e, &smart_account);
                 ids.push_back(context_rule.id);
-                e.storage().persistent().set(&Key::Holds(smart_account), &ids);
+                e.storage()
+                    .persistent()
+                    .set(&Key::Holds(smart_account), &ids);
             }
             InstallParams::Guard(p) => {
                 if context_rule.context_type != ContextRuleType::Default {
@@ -307,7 +344,10 @@ impl Policy for ArrhaPolicy {
                 }
                 e.storage().persistent().set(
                     &Key::Guard(smart_account),
-                    &Guard { token: p.token, rule_id: context_rule.id },
+                    &Guard {
+                        token: p.token,
+                        rule_id: context_rule.id,
+                    },
                 );
             }
         }
@@ -322,7 +362,9 @@ impl Policy for ArrhaPolicy {
                 e.storage().persistent().remove(&gk);
             }
         }
-        e.storage().persistent().remove(&Key::Hold(smart_account, context_rule.id));
+        e.storage()
+            .persistent()
+            .remove(&Key::Hold(smart_account, context_rule.id));
     }
 }
 
@@ -342,7 +384,9 @@ impl ArrhaPolicy {
     }
 
     pub fn get_hold(e: &Env, smart_account: Address, rule_id: u32) -> Option<Hold> {
-        e.storage().persistent().get(&Key::Hold(smart_account, rule_id))
+        e.storage()
+            .persistent()
+            .get(&Key::Hold(smart_account, rule_id))
     }
 
     pub fn held_total(e: &Env, smart_account: Address) -> i128 {

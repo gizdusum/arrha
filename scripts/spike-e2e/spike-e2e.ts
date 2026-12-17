@@ -48,7 +48,11 @@ async function fund(kp: Keypair) {
   if (!r.ok) throw new Error(`friendbot ${r.status}`);
 }
 
-async function submit(source: Keypair, op: xdr.Operation, label: string): Promise<{ hash: string; ret?: xdr.ScVal }> {
+async function submit(
+  source: Keypair,
+  op: xdr.Operation,
+  label: string,
+): Promise<{ hash: string; ret?: xdr.ScVal }> {
   const acc = await server.getAccount(source.publicKey());
   const tx = new TransactionBuilder(acc, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(op)
@@ -57,7 +61,8 @@ async function submit(source: Keypair, op: xdr.Operation, label: string): Promis
   const prepared = await server.prepareTransaction(tx);
   prepared.sign(source);
   const sent = await server.sendTransaction(prepared);
-  if (sent.status === "ERROR") throw new Error(`${label}: send error ${JSON.stringify(sent.errorResult)}`);
+  if (sent.status === "ERROR")
+    throw new Error(`${label}: send error ${JSON.stringify(sent.errorResult)}`);
   const res = await server.pollTransaction(sent.hash, { attempts: 30 });
   if (res.status !== "SUCCESS") throw new Error(`${label}: ${res.status} ${sent.hash}`);
   return { hash: sent.hash, ret: (res as rpc.Api.GetSuccessfulTransactionResponse).returnValue };
@@ -74,7 +79,12 @@ async function classic(source: Keypair, op: xdr.Operation) {
   await server.pollTransaction(sent.hash, { attempts: 30 });
 }
 
-function invokeOp(contract: string, fn: string, args: xdr.ScVal[], auth: xdr.SorobanAuthorizationEntry[] = []) {
+function invokeOp(
+  contract: string,
+  fn: string,
+  args: xdr.ScVal[],
+  auth: xdr.SorobanAuthorizationEntry[] = [],
+) {
   return Operation.invokeHostFunction({
     func: xdr.HostFunction.hostFunctionTypeInvokeContract(
       new xdr.InvokeContractArgs({
@@ -130,7 +140,9 @@ async function invokeAsAccount(
       out.push(entry);
       continue;
     }
-    const payloadHash = hash(buildAuthorizationEntryPreimage(entry, validUntil, PASSPHRASE).toXDR());
+    const payloadHash = hash(
+      buildAuthorizationEntryPreimage(entry, validUntil, PASSPHRASE).toXDR(),
+    );
     const ruleIds = xdr.ScVal.scvVec([u32(ruleId)]);
     const signed = new xdr.SorobanAddressCredentials({
       address: ac.address,
@@ -138,7 +150,10 @@ async function invokeAsAccount(
       signatureExpirationLedger: validUntil,
       signature: map([
         [sym("context_rule_ids"), ruleIds],
-        [sym("signers"), map([[delegated(signer.publicKey()), xdr.ScVal.scvBytes(Buffer.alloc(0))]])],
+        [
+          sym("signers"),
+          map([[delegated(signer.publicKey()), xdr.ScVal.scvBytes(Buffer.alloc(0))]]),
+        ],
       ]),
     });
     const signedCreds =
@@ -216,7 +231,9 @@ console.log("funded keys");
 
 // Test asset + its Stellar Asset Contract
 const asset = new Asset("ARRT", issuer.publicKey());
-await submit(ops, Operation.createStellarAssetContract({ asset }), "deploy SAC").catch(() => undefined);
+await submit(ops, Operation.createStellarAssetContract({ asset }), "deploy SAC").catch(
+  () => undefined,
+);
 const token = asset.contractId(PASSPHRASE);
 for (const kp of [merchant, shop]) await classic(kp, Operation.changeTrust({ asset }));
 
@@ -225,7 +242,10 @@ const wasm = readFileSync(POLICY_WASM);
 await submit(ops, Operation.uploadContractWasm({ wasm }), "upload policy");
 const policyDeploy = await submit(
   ops,
-  Operation.createCustomContract({ address: Address.fromString(ops.publicKey()), wasmHash: hash(wasm) }),
+  Operation.createCustomContract({
+    address: Address.fromString(ops.publicKey()),
+    wasmHash: hash(wasm),
+  }),
   "deploy policy",
 );
 const policy = Address.fromScVal(policyDeploy.ret!).toString();
@@ -237,7 +257,10 @@ const accountDeploy = await submit(
   Operation.createCustomContract({
     address: Address.fromString(ops.publicKey()),
     wasmHash: Buffer.from(KIT_ACCOUNT_WASM_HASH, "hex"),
-    constructorArgs: [xdr.ScVal.scvVec([delegated(payer.publicKey())]), map([[addr(policy), guardParams]])],
+    constructorArgs: [
+      xdr.ScVal.scvVec([delegated(payer.publicKey())]),
+      map([[addr(policy), guardParams]]),
+    ],
   }),
   "deploy account",
 );
@@ -271,7 +294,16 @@ const addRuleArgs = [
 ];
 let holdRule = -1;
 await step("payer approves 200 ARRT hold (add_context_rule)", async () => {
-  const r = await invokeAsAccount(ops, account, payer, 0, account, "add_context_rule", addRuleArgs, "hold");
+  const r = await invokeAsAccount(
+    ops,
+    account,
+    payer,
+    0,
+    account,
+    "add_context_rule",
+    addRuleArgs,
+    "hold",
+  );
   holdRule = scValToNative(r.ret!).id;
   return r;
 });
@@ -279,13 +311,33 @@ console.log("held_total", await readCall(ops, policy, "held_total", [addr(accoun
 
 // 2. Merchant captures 140 of 200
 await step("merchant captures 140 ARRT", () =>
-  invokeAsAccount(ops, account, merchant, holdRule, token, "transfer",
-    [addr(account), addr(merchant.publicKey()), i128(140n * U)], "capture"),
+  invokeAsAccount(
+    ops,
+    account,
+    merchant,
+    holdRule,
+    token,
+    "transfer",
+    [addr(account), addr(merchant.publicKey()), i128(140n * U)],
+    "capture",
+  ),
 );
 // 3. Merchant tries to capture 61 more (only 60 left)
-await step("merchant over-capture 61 ARRT", () =>
-  invokeAsAccount(ops, account, merchant, holdRule, token, "transfer",
-    [addr(account), addr(merchant.publicKey()), i128(61n * U)], "overcapture"), true);
+await step(
+  "merchant over-capture 61 ARRT",
+  () =>
+    invokeAsAccount(
+      ops,
+      account,
+      merchant,
+      holdRule,
+      token,
+      "transfer",
+      [addr(account), addr(merchant.publicKey()), i128(61n * U)],
+      "overcapture",
+    ),
+  true,
+);
 
 // 4. Payer spends through execute within free balance (860 - 60 held = 800 free)
 const execArgs = (amount: bigint) => [
@@ -297,15 +349,43 @@ await step("payer execute transfer 800 ARRT (free balance)", () =>
   invokeAsAccount(ops, account, payer, 0, account, "execute", execArgs(800n * U), "spend ok"),
 );
 // 5. Payer tries to dip into the held 60
-await step("payer execute transfer 1 ARRT below held", () =>
-  invokeAsAccount(ops, account, payer, 0, account, "execute", execArgs(1n * U), "spend held"), true);
+await step(
+  "payer execute transfer 1 ARRT below held",
+  () => invokeAsAccount(ops, account, payer, 0, account, "execute", execArgs(1n * U), "spend held"),
+  true,
+);
 // 6. Payer direct transfer while held
-await step("payer direct transfer while held", () =>
-  invokeAsAccount(ops, account, payer, 0, token, "transfer",
-    [addr(account), addr(shop.publicKey()), i128(1n * U)], "direct"), true);
+await step(
+  "payer direct transfer while held",
+  () =>
+    invokeAsAccount(
+      ops,
+      account,
+      payer,
+      0,
+      token,
+      "transfer",
+      [addr(account), addr(shop.publicKey()), i128(1n * U)],
+      "direct",
+    ),
+  true,
+);
 // 7. Payer tries to remove the hold rule
-await step("payer removes active hold rule", () =>
-  invokeAsAccount(ops, account, payer, 0, account, "remove_context_rule", [u32(holdRule)], "remove"), true);
+await step(
+  "payer removes active hold rule",
+  () =>
+    invokeAsAccount(
+      ops,
+      account,
+      payer,
+      0,
+      account,
+      "remove_context_rule",
+      [u32(holdRule)],
+      "remove",
+    ),
+  true,
+);
 // 8. Merchant releases the rest
 await step("merchant releases remaining 60 ARRT", () =>
   submit(merchant, invokeOp(policy, "release", [addr(account), u32(holdRule)]), "release"),
@@ -316,8 +396,19 @@ await step("payer execute transfer 60 ARRT after release", () =>
   invokeAsAccount(ops, account, payer, 0, account, "execute", execArgs(60n * U), "spend released"),
 );
 await step("payer removes released hold rule", () =>
-  invokeAsAccount(ops, account, payer, 0, account, "remove_context_rule", [u32(holdRule)], "cleanup"),
+  invokeAsAccount(
+    ops,
+    account,
+    payer,
+    0,
+    account,
+    "remove_context_rule",
+    [u32(holdRule)],
+    "cleanup",
+  ),
 );
 
 console.log("\nRESULTS");
-console.log(JSON.stringify({ token, policy, account, merchant: merchant.publicKey(), log }, null, 2));
+console.log(
+  JSON.stringify({ token, policy, account, merchant: merchant.publicKey(), log }, null, 2),
+);

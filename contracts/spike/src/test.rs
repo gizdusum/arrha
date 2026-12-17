@@ -85,7 +85,12 @@ fn payload_hash(e: &Env, nonce: i64, i: &SorobanAuthorizedInvocation) -> BytesN<
     e.crypto().sha256(&Bytes::from_slice(e, &xdr)).to_bytes()
 }
 
-fn entry(addr: &Address, nonce: i64, sig: ScVal, root: SorobanAuthorizedInvocation) -> SorobanAuthorizationEntry {
+fn entry(
+    addr: &Address,
+    nonce: i64,
+    sig: ScVal,
+    root: SorobanAuthorizedInvocation,
+) -> SorobanAuthorizationEntry {
     SorobanAuthorizationEntry {
         credentials: SorobanCredentials::Address(SorobanAddressCredentials {
             address: addr.into(),
@@ -121,7 +126,9 @@ impl T {
         let token = e.register_stellar_asset_contract_v2(issuer).address();
 
         let signers: Vec<Signer> = vec![&e, Signer::Delegated(payer.clone())];
-        let guard = InstallParams::Guard(GuardParams { token: token.clone() });
+        let guard = InstallParams::Guard(GuardParams {
+            token: token.clone(),
+        });
         let policies: Map<Address, Val> = map![&e, (policy.clone(), guard.into_val(&e))];
         let account = e.register(kit::WASM, (signers, policies));
 
@@ -129,7 +136,16 @@ impl T {
         StellarAssetClient::new(&e, &token).mint(&account, &1_000);
         e.set_auths(&[]);
 
-        T { e, account, payer, merchant, other_merchant, token, policy, nonce: core::cell::Cell::new(1) }
+        T {
+            e,
+            account,
+            payer,
+            merchant,
+            other_merchant,
+            token,
+            policy,
+            nonce: core::cell::Cell::new(1),
+        }
     }
 
     fn next_nonce(&self) -> i64 {
@@ -143,7 +159,10 @@ impl T {
         let e = &self.e;
         let n = self.next_nonce();
         let s = Signer::Delegated(signer.clone());
-        let payload = AuthPayload { signers: map![e, (s, Bytes::new(e))], context_rule_ids: vec![e, rule_id] };
+        let payload = AuthPayload {
+            signers: map![e, (s, Bytes::new(e))],
+            context_rule_ids: vec![e, rule_id],
+        };
         let pre = AuthDigestPreimage {
             account: self.account.clone(),
             signature_payload: payload_hash(e, n, &root),
@@ -151,7 +170,12 @@ impl T {
         };
         e.set_auths(&[
             entry(&self.account, n, sv(e, payload), root),
-            entry(signer, n + 1, ScVal::Void, inv(&self.account, "__check_auth", std::vec![sv(e, pre)])),
+            entry(
+                signer,
+                n + 1,
+                ScVal::Void,
+                inv(&self.account, "__check_auth", std::vec![sv(e, pre)]),
+            ),
         ]);
     }
 
@@ -159,7 +183,10 @@ impl T {
     fn auth_unsigned(&self, rule_id: u32, root: SorobanAuthorizedInvocation) {
         let e = &self.e;
         let n = self.next_nonce();
-        let payload = AuthPayload { signers: Map::new(e), context_rule_ids: vec![e, rule_id] };
+        let payload = AuthPayload {
+            signers: Map::new(e),
+            context_rule_ids: vec![e, rule_id],
+        };
         e.set_auths(&[entry(&self.account, n, sv(e, payload), root)]);
     }
 
@@ -173,9 +200,18 @@ impl T {
         ArrhaPolicyClient::new(&self.e, &self.policy)
     }
 
-    fn transfer_inv(&self, from: &Address, to: &Address, amount: i128) -> SorobanAuthorizedInvocation {
+    fn transfer_inv(
+        &self,
+        from: &Address,
+        to: &Address,
+        amount: i128,
+    ) -> SorobanAuthorizedInvocation {
         let e = &self.e;
-        inv(&self.token, "transfer", std::vec![sv(e, from.clone()), sv(e, to.clone()), sv(e, amount)])
+        inv(
+            &self.token,
+            "transfer",
+            std::vec![sv(e, from.clone()), sv(e, to.clone()), sv(e, amount)],
+        )
     }
 
     /// Payer approves a hold: adds a CallContract(token) rule signed by the merchant.
@@ -184,7 +220,11 @@ impl T {
         let name = String::from_str(e, "hold");
         let ctype = kit::ContextRuleType::CallContract(self.token.clone());
         let signers: Vec<kit::Signer> = vec![e, kit::Signer::Delegated(merchant.clone())];
-        let params = InstallParams::Hold(HoldParams { token: self.token.clone(), merchant: merchant.clone(), amount });
+        let params = InstallParams::Hold(HoldParams {
+            token: self.token.clone(),
+            merchant: merchant.clone(),
+            amount,
+        });
         let policies: Map<Address, Val> = map![e, (self.policy.clone(), params.into_val(e))];
         let root = inv(
             &self.account,
@@ -198,12 +238,16 @@ impl T {
             ],
         );
         self.auth(&self.payer, 0, root);
-        self.acct().add_context_rule(&ctype, &name, &Some(valid_until), &signers, &policies).id
+        self.acct()
+            .add_context_rule(&ctype, &name, &Some(valid_until), &signers, &policies)
+            .id
     }
 
     fn capture(&self, signer: &Address, rule: u32, to: &Address, amount: i128) -> bool {
         self.auth(signer, rule, self.transfer_inv(&self.account, to, amount));
-        self.token().try_transfer(&self.account, to, &amount).is_ok()
+        self.token()
+            .try_transfer(&self.account, to, &amount)
+            .is_ok()
     }
 
     fn payer_transfer(&self, to: &Address, amount: i128) -> std::string::String {
@@ -217,7 +261,15 @@ impl T {
     fn payer_execute(&self, target: &Address, f: &str, args: Vec<Val>) -> std::string::String {
         let e = &self.e;
         let sym = Symbol::new(e, f);
-        let root = inv(&self.account, "execute", std::vec![sv(e, target.clone()), sv(e, sym.clone()), sv(e, args.clone())]);
+        let root = inv(
+            &self.account,
+            "execute",
+            std::vec![
+                sv(e, target.clone()),
+                sv(e, sym.clone()),
+                sv(e, args.clone())
+            ],
+        );
         self.auth(&self.payer, 0, root);
         match self.acct().try_execute(target, &sym, &args) {
             Ok(_) => "ok".into(),
@@ -260,7 +312,10 @@ fn s1_over_capture_rejected() {
     let rule = t.create_hold(&t.merchant, 200, 1_000);
     assert!(!t.capture(&t.merchant, rule, &t.merchant, 201));
     assert!(t.capture(&t.merchant, rule, &t.merchant, 150));
-    assert!(!t.capture(&t.merchant, rule, &t.merchant, 51), "sum of partial captures over limit");
+    assert!(
+        !t.capture(&t.merchant, rule, &t.merchant, 51),
+        "sum of partial captures over limit"
+    );
 }
 
 #[test]
@@ -292,7 +347,10 @@ fn s1_unsigned_capture_rejected() {
     let t = T::new();
     let rule = t.create_hold(&t.merchant, 200, 1_000);
     t.auth_unsigned(rule, t.transfer_inv(&t.account, &t.merchant, 10));
-    assert!(t.token().try_transfer(&t.account, &t.merchant, &10).is_err());
+    assert!(t
+        .token()
+        .try_transfer(&t.account, &t.merchant, &10)
+        .is_err());
 }
 
 #[test]
@@ -311,16 +369,31 @@ fn s1_replay_rejected() {
     // Build one auth set and submit it twice.
     let n = 9_001;
     let root = t.transfer_inv(&t.account, &t.merchant, 10);
-    let payload = AuthPayload { signers: map![e, (Signer::Delegated(t.merchant.clone()), Bytes::new(e))], context_rule_ids: vec![e, rule] };
-    let pre = AuthDigestPreimage { account: t.account.clone(), signature_payload: payload_hash(e, n, &root), context_rule_ids: vec![e, rule] };
+    let payload = AuthPayload {
+        signers: map![e, (Signer::Delegated(t.merchant.clone()), Bytes::new(e))],
+        context_rule_ids: vec![e, rule],
+    };
+    let pre = AuthDigestPreimage {
+        account: t.account.clone(),
+        signature_payload: payload_hash(e, n, &root),
+        context_rule_ids: vec![e, rule],
+    };
     let entries = [
         entry(&t.account, n, sv(e, payload), root),
-        entry(&t.merchant, n + 1, ScVal::Void, inv(&t.account, "__check_auth", std::vec![sv(e, pre)])),
+        entry(
+            &t.merchant,
+            n + 1,
+            ScVal::Void,
+            inv(&t.account, "__check_auth", std::vec![sv(e, pre)]),
+        ),
     ];
     e.set_auths(&entries);
     assert!(t.token().try_transfer(&t.account, &t.merchant, &10).is_ok());
     e.set_auths(&entries);
-    assert!(t.token().try_transfer(&t.account, &t.merchant, &10).is_err());
+    assert!(t
+        .token()
+        .try_transfer(&t.account, &t.merchant, &10)
+        .is_err());
 }
 
 #[test]
@@ -361,7 +434,10 @@ fn s2_direct_transfer_guard_balance_read() {
     let shop2 = Address::generate(&t2.e);
     let over = t2.payer_transfer(&shop2, 801);
     std::println!("S2 direct transfer below held (801): {over}");
-    assert_ne!(over, "ok", "guard must stop payer draining below held total");
+    assert_ne!(
+        over, "ok",
+        "guard must stop payer draining below held total"
+    );
 }
 
 #[test]
@@ -377,9 +453,27 @@ fn s2_execute_transfer_guard_balance_read() {
     t.create_hold(&t.merchant, 200, 1_000);
     let shop = Address::generate(&t.e);
     let e = &t.e;
-    let ok = t.payer_execute(&t.token, "transfer", vec![e, t.account.into_val(e), shop.into_val(e), 800i128.into_val(e)]);
+    let ok = t.payer_execute(
+        &t.token,
+        "transfer",
+        vec![
+            e,
+            t.account.into_val(e),
+            shop.into_val(e),
+            800i128.into_val(e),
+        ],
+    );
     std::println!("S2 execute transfer within free (800): {ok}");
-    let bad = t.payer_execute(&t.token, "transfer", vec![e, t.account.into_val(e), shop.into_val(e), 1i128.into_val(e)]);
+    let bad = t.payer_execute(
+        &t.token,
+        "transfer",
+        vec![
+            e,
+            t.account.into_val(e),
+            shop.into_val(e),
+            1i128.into_val(e),
+        ],
+    );
     std::println!("S2 execute transfer below held (+1): {bad}");
     assert_eq!(ok, "ok");
     assert_ne!(bad, "ok");
@@ -397,7 +491,12 @@ fn s3_payer_cannot_remove_active_hold_rule() {
     let t = T::new();
     let rule = t.create_hold(&t.merchant, 200, 1_000);
     let e = &t.e;
-    assert!(!self_call(&t, "remove_context_rule", std::vec![sv(e, rule)], || t.acct().try_remove_context_rule(&rule).is_ok()));
+    assert!(!self_call(
+        &t,
+        "remove_context_rule",
+        std::vec![sv(e, rule)],
+        || t.acct().try_remove_context_rule(&rule).is_ok()
+    ));
 }
 
 #[test]
@@ -406,10 +505,14 @@ fn s3_payer_cannot_shorten_hold() {
     let rule = t.create_hold(&t.merchant, 200, 1_000);
     let e = &t.e;
     let v = Some(150u32);
-    assert!(!self_call(&t, "update_context_rule_valid_until", std::vec![sv(e, rule), sv(e, v)], || t
-        .acct()
-        .try_update_context_rule_valid_until(&rule, &v)
-        .is_ok()));
+    assert!(!self_call(
+        &t,
+        "update_context_rule_valid_until",
+        std::vec![sv(e, rule), sv(e, v)],
+        || t.acct()
+            .try_update_context_rule_valid_until(&rule, &v)
+            .is_ok()
+    ));
 }
 
 #[test]
@@ -418,10 +521,12 @@ fn s3_payer_cannot_remove_guard_policy() {
     t.create_hold(&t.merchant, 200, 1_000);
     let e = &t.e;
     let pid = t.acct().get_policy_id(&t.policy);
-    assert!(!self_call(&t, "remove_policy", std::vec![sv(e, 0u32), sv(e, pid)], || t
-        .acct()
-        .try_remove_policy(&0, &pid)
-        .is_ok()));
+    assert!(!self_call(
+        &t,
+        "remove_policy",
+        std::vec![sv(e, 0u32), sv(e, pid)],
+        || t.acct().try_remove_policy(&0, &pid).is_ok()
+    ));
 }
 
 #[test]
@@ -434,7 +539,13 @@ fn s3_payer_cannot_add_unguarded_rule() {
     let signers: Vec<kit::Signer> = vec![e, kit::Signer::Delegated(t.payer.clone())];
     let none: Option<u32> = None;
     let policies: Map<Address, Val> = Map::new(e);
-    let args = std::vec![sv(e, ctype.clone()), sv(e, name.clone()), sv(e, none), sv(e, signers.clone()), sv(e, policies.clone())];
+    let args = std::vec![
+        sv(e, ctype.clone()),
+        sv(e, name.clone()),
+        sv(e, none),
+        sv(e, signers.clone()),
+        sv(e, policies.clone())
+    ];
     assert!(!self_call(&t, "add_context_rule", args, || t
         .acct()
         .try_add_context_rule(&ctype, &name, &none, &signers, &policies)
@@ -448,7 +559,15 @@ fn s3_payer_cannot_upgrade_while_held() {
     let e = &t.e;
     let hash = BytesN::from_array(e, &[7u8; 32]);
     let op = t.payer.clone();
-    t.auth(&t.payer, 0, inv(&t.account, "upgrade", std::vec![sv(e, hash.clone()), sv(e, op.clone())]));
+    t.auth(
+        &t.payer,
+        0,
+        inv(
+            &t.account,
+            "upgrade",
+            std::vec![sv(e, hash.clone()), sv(e, op.clone())],
+        ),
+    );
     let r = t.acct().try_upgrade(&hash, &op);
     std::println!("S3 upgrade while held: {r:?}");
     assert!(r.is_err());
@@ -460,7 +579,12 @@ fn s3_after_expiry_payer_can_remove_rule() {
     let rule = t.create_hold(&t.merchant, 200, 1_000);
     t.e.ledger().set_sequence_number(1_001);
     let e = &t.e;
-    assert!(self_call(&t, "remove_context_rule", std::vec![sv(e, rule)], || t.acct().try_remove_context_rule(&rule).is_ok()));
+    assert!(self_call(
+        &t,
+        "remove_context_rule",
+        std::vec![sv(e, rule)],
+        || t.acct().try_remove_context_rule(&rule).is_ok()
+    ));
 }
 
 #[test]
@@ -469,7 +593,11 @@ fn s3_payer_cannot_pick_hold_rule_for_self_calls() {
     let rule = t.create_hold(&t.merchant, 200, 1_000);
     let e = &t.e;
     // Payer is not a signer on the hold rule, and the rule type does not match.
-    t.auth(&t.payer, rule, inv(&t.account, "remove_context_rule", std::vec![sv(e, rule)]));
+    t.auth(
+        &t.payer,
+        rule,
+        inv(&t.account, "remove_context_rule", std::vec![sv(e, rule)]),
+    );
     assert!(t.acct().try_remove_context_rule(&rule).is_err());
 }
 
@@ -481,9 +609,21 @@ fn s4_approve_blocked_while_held() {
     t.create_hold(&t.merchant, 200, 1_000);
     let e = &t.e;
     let spender = Address::generate(e);
-    let root = inv(&t.token, "approve", std::vec![sv(e, t.account.clone()), sv(e, spender.clone()), sv(e, 1i128), sv(e, 500u32)]);
+    let root = inv(
+        &t.token,
+        "approve",
+        std::vec![
+            sv(e, t.account.clone()),
+            sv(e, spender.clone()),
+            sv(e, 1i128),
+            sv(e, 500u32)
+        ],
+    );
     t.auth(&t.payer, 0, root);
-    assert!(t.token().try_approve(&t.account, &spender, &1, &500).is_err());
+    assert!(t
+        .token()
+        .try_approve(&t.account, &spender, &1, &500)
+        .is_err());
 }
 
 #[test]
@@ -497,8 +637,14 @@ fn s4_drain_through_third_party_contract() {
     // The account authorizes the nested token.transfer (non-root authorization).
     t.auth(&t.payer, 0, t.transfer_inv(&t.account, &shop, 900));
     let r = DrainerClient::new(e, &drainer).try_drain(&t.token, &t.account, &shop, &900);
-    std::println!("S4 drain via third-party contract (900 of 1000, 200 held): {:?}", r.as_ref().map(|_| ()));
-    assert!(r.is_err(), "guard must catch the nested token.transfer context");
+    std::println!(
+        "S4 drain via third-party contract (900 of 1000, 200 held): {:?}",
+        r.as_ref().map(|_| ())
+    );
+    assert!(
+        r.is_err(),
+        "guard must catch the nested token.transfer context"
+    );
 }
 
 #[test]
@@ -508,10 +654,19 @@ fn s4_execute_into_third_party_contract() {
     let e = &t.e;
     let drainer = e.register(Drainer, ());
     let shop = Address::generate(e);
-    let args: Vec<Val> = vec![e, t.token.into_val(e), t.account.into_val(e), shop.into_val(e), 900i128.into_val(e)];
+    let args: Vec<Val> = vec![
+        e,
+        t.token.into_val(e),
+        t.account.into_val(e),
+        shop.into_val(e),
+        900i128.into_val(e),
+    ];
     let r = t.payer_execute(&drainer, "drain", args);
     std::println!("S4 execute → third-party → token.transfer (900): {r}");
-    assert_eq!(t.token().balance(&t.account) >= 200, true, "held funds must stay; result {r}");
+    assert!(
+        t.token().balance(&t.account) >= 200,
+        "held funds must stay; result {r}"
+    );
 }
 
 #[test]
@@ -554,17 +709,41 @@ fn s4_approve_blocked_even_without_hold() {
     let t = T::new();
     let e = &t.e;
     let spender = Address::generate(e);
-    let root = inv(&t.token, "approve", std::vec![sv(e, t.account.clone()), sv(e, spender.clone()), sv(e, 1i128), sv(e, 500u32)]);
+    let root = inv(
+        &t.token,
+        "approve",
+        std::vec![
+            sv(e, t.account.clone()),
+            sv(e, spender.clone()),
+            sv(e, 1i128),
+            sv(e, 500u32)
+        ],
+    );
     t.auth(&t.payer, 0, root);
-    assert!(t.token().try_approve(&t.account, &spender, &1, &500).is_err());
+    assert!(t
+        .token()
+        .try_approve(&t.account, &spender, &1, &500)
+        .is_err());
 }
 
-fn fake_capture_args(t: &T, rule: u32) -> (Val, Vec<Signer>, stellar_accounts::smart_account::ContextRule) {
+fn fake_capture_args(
+    t: &T,
+    rule: u32,
+) -> (
+    Val,
+    Vec<Signer>,
+    stellar_accounts::smart_account::ContextRule,
+) {
     let e = &t.e;
     let ctx = Context::Contract(soroban_sdk::auth::ContractContext {
         contract: t.token.clone(),
         fn_name: Symbol::new(e, "transfer"),
-        args: vec![e, t.account.into_val(e), t.merchant.into_val(e), 200i128.into_val(e)],
+        args: vec![
+            e,
+            t.account.into_val(e),
+            t.merchant.into_val(e),
+            200i128.into_val(e),
+        ],
     });
     let signers = vec![e, Signer::Delegated(t.merchant.clone())];
     let rule_val = t.acct().get_context_rule(&rule);
@@ -579,11 +758,21 @@ fn s4_payer_cannot_fake_capture_by_calling_policy_directly() {
     let rule = t.create_hold(&t.merchant, 200, 1_000);
     let e = &t.e;
     let (ctx, signers, rule_oz) = fake_capture_args(&t, rule);
-    let root = inv(&t.policy, "enforce", std::vec![
-        ScVal::try_from_val(e, &ctx).unwrap(), sv(e, signers.clone()), sv(e, rule_oz.clone()), sv(e, t.account.clone())]);
+    let root = inv(
+        &t.policy,
+        "enforce",
+        std::vec![
+            ScVal::try_from_val(e, &ctx).unwrap(),
+            sv(e, signers.clone()),
+            sv(e, rule_oz.clone()),
+            sv(e, t.account.clone())
+        ],
+    );
     t.auth(&t.payer, 0, root);
     let ctx_typed: Context = ctx.into_val(e);
-    let r = t.pol().try_enforce(&ctx_typed, &signers, &rule_oz, &t.account);
+    let r = t
+        .pol()
+        .try_enforce(&ctx_typed, &signers, &rule_oz, &t.account);
     assert!(r.is_err());
     assert_eq!(t.pol().held_total(&t.account), 200);
 }
@@ -594,7 +783,13 @@ fn s4_payer_cannot_fake_capture_through_execute() {
     let rule = t.create_hold(&t.merchant, 200, 1_000);
     let e = &t.e;
     let (ctx, signers, rule_oz) = fake_capture_args(&t, rule);
-    let args: Vec<Val> = vec![e, ctx, signers.into_val(e), rule_oz.into_val(e), t.account.into_val(e)];
+    let args: Vec<Val> = vec![
+        e,
+        ctx,
+        signers.into_val(e),
+        rule_oz.into_val(e),
+        t.account.into_val(e),
+    ];
     let r = t.payer_execute(&t.policy, "enforce", args);
     assert_ne!(r, "ok");
     assert_eq!(t.pol().held_total(&t.account), 200);
