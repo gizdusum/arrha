@@ -6,6 +6,7 @@ import {
   gateFromEnv,
   keyId,
   makeGuestLinkPass,
+  passOpens,
   newCode,
   normalizeCode,
   CODE_ALPHABET,
@@ -27,26 +28,49 @@ async function config(...codes: string[]): Promise<GateConfig> {
   return { hashes: await Promise.all(codes.map((c) => sha256Hex(c))), secret: SECRET };
 }
 
-test("the gate is off unless set to on, and fails closed when on without a sound setup", async () => {
+test("the gate is off only when unset or off; any other value is on, with a warning", async () => {
   assert.deepEqual(gateFromEnv({}), { on: false });
-  assert.deepEqual(gateFromEnv({ ARRHA_BETA_GATE: "off" }), { on: false });
+  assert.deepEqual(gateFromEnv({ ARRHA_BETA_GATE: "" }), { on: false });
+  assert.deepEqual(gateFromEnv({ ARRHA_BETA_GATE: " OFF " }), { on: false });
   const h = await sha256Hex("judge-1");
-  assert.equal(gateFromEnv({ ARRHA_BETA_GATE: "on", ARRHA_BETA_SECRET: SECRET }).on, true);
-  const empty = gateFromEnv({ ARRHA_BETA_GATE: "on", ARRHA_BETA_SECRET: SECRET });
+  const sound = { ARRHA_BETA_CODES: h, ARRHA_BETA_SECRET: SECRET, ARRHA_TRUSTED_PROXY_HOPS: "1" };
+  const on = gateFromEnv({ ...sound, ARRHA_BETA_GATE: "on" });
+  assert.ok(on.on && on.config !== null && on.warning === undefined);
+  for (const value of ["1", "true", "yes", "onn"]) {
+    const g = gateFromEnv({ ...sound, ARRHA_BETA_GATE: value });
+    assert.ok(g.on && g.config !== null, value);
+    assert.match(g.warning ?? "", /is not "on" or "off"; the gate is on/);
+  }
+});
+
+test("on without a sound setup fails closed", async () => {
+  const h = await sha256Hex("judge-1");
+  const base = { ARRHA_BETA_GATE: "on", ARRHA_TRUSTED_PROXY_HOPS: "1" };
+  const empty = gateFromEnv({ ...base, ARRHA_BETA_SECRET: SECRET });
   assert.ok(empty.on && empty.config === null);
-  const plain = gateFromEnv({
-    ARRHA_BETA_GATE: "on",
-    ARRHA_BETA_CODES: "judge-1",
-    ARRHA_BETA_SECRET: SECRET,
-  });
+  const plain = gateFromEnv({ ...base, ARRHA_BETA_CODES: "judge-1", ARRHA_BETA_SECRET: SECRET });
   assert.ok(plain.on && plain.config === null, "a plaintext code in the env is refused");
-  const short = gateFromEnv({
+  const short = gateFromEnv({ ...base, ARRHA_BETA_CODES: h, ARRHA_BETA_SECRET: "short" });
+  assert.ok(short.on && short.config === null);
+  // Without the proxy count every visitor behind nginx would share one unlock bucket.
+  for (const hops of [undefined, "", "many"]) {
+    const g = gateFromEnv({
+      ARRHA_BETA_GATE: "on",
+      ARRHA_BETA_CODES: h,
+      ARRHA_BETA_SECRET: SECRET,
+      ARRHA_TRUSTED_PROXY_HOPS: hops,
+    });
+    assert.ok(g.on && g.config === null && g.problem.includes("ARRHA_TRUSTED_PROXY_HOPS"), hops);
+  }
+  const noProxy = gateFromEnv({
     ARRHA_BETA_GATE: "on",
     ARRHA_BETA_CODES: h,
-    ARRHA_BETA_SECRET: "short",
+    ARRHA_BETA_SECRET: SECRET,
+    ARRHA_TRUSTED_PROXY_HOPS: "0",
   });
-  assert.ok(short.on && short.config === null);
+  assert.ok(noProxy.on && noProxy.config !== null, "0 is a deliberate answer");
   const ok = gateFromEnv({
+    ...base,
     ARRHA_BETA_GATE: " ON ",
     ARRHA_BETA_CODES: ` ${h.toUpperCase()} , ${await sha256Hex("judge-2")}`,
     ARRHA_BETA_SECRET: SECRET,
@@ -110,13 +134,23 @@ test("a pass is accepted only signed, unexpired and from a code still listed", a
   const c = await config("judge-42");
   const kid = keyId(c.hashes[0] ?? "");
   const token = await makePass(SECRET, "full", kid, NOW + 60);
-  assert.deepEqual(await readPass(token, c, NOW), { scope: "full", kid, expS: NOW + 60 });
+  assert.deepEqual(await readPass(token, c, NOW), {
+    scope: "full",
+    kid,
+    expS: NOW + 60,
+    requestId: null,
+  });
   // Expired.
   assert.equal(await readPass(token, c, NOW + 60), null);
   // Tampered: scope raised, expiry pushed, signature from another secret, garbage.
-  const guest = await makePass(SECRET, "guest", kid, NOW + 60);
-  const [, , , , sig] = guest.split(".");
-  assert.equal(await readPass(`v1.f.${kid}.${String(NOW + 60)}.${sig ?? ""}`, c, NOW), null);
+  const guest = await makePass(SECRET, "guest", kid, NOW + 60, "abc123def0");
+  const gsig = guest.split(".")[5] ?? "";
+  assert.equal(await readPass(`v1.f.${kid}.${String(NOW + 60)}.${gsig}`, c, NOW), null);
+  // A guest pass moved to another request.
+  assert.equal(await readPass(guest.replace("abc123def0", "zzz123def0"), c, NOW), null);
+  // A guest pass without its request (the old format) is not accepted.
+  assert.equal(await readPass(`v1.g.${kid}.${String(NOW + 60)}.${gsig}`, c, NOW), null);
+  await assert.rejects(makePass(SECRET, "guest", kid, NOW + 60));
   const [, , , , fullSig] = token.split(".");
   assert.equal(await readPass(`v1.f.${kid}.${String(NOW + 9999)}.${fullSig ?? ""}`, c, NOW), null);
   const other = await makePass("another-secret-another-secret-0123456", "full", kid, NOW + 60);
@@ -132,12 +166,34 @@ test("a pass is accepted only signed, unexpired and from a code still listed", a
 test("a guest pass opens what a guest needs and no more", async () => {
   const c = await config("judge-42");
   const kid = keyId(c.hashes[0] ?? "");
-  const guest = await readPass(await makePass(SECRET, "guest", kid, NOW + 60), c, NOW);
+  const guest = await readPass(
+    await makePass(SECRET, "guest", kid, NOW + 60, "abc123def0"),
+    c,
+    NOW,
+  );
   const full = await readPass(await makePass(SECRET, "full", kid, NOW + 60), c, NOW);
+  assert.equal(guest?.requestId, "abc123def0");
   assert.equal(allows(guest, "guest"), true);
   assert.equal(allows(guest, "full"), false);
   assert.equal(allows(full, "full"), true);
   assert.equal(allows(null, "guest"), false);
+
+  // Pages: the guest's own request, or the wallet with no request; never another request.
+  const q = (s: string) => new URLSearchParams(s);
+  const wallet = pathRule("/wallet");
+  const req = (id: string) => Buffer.from(JSON.stringify({ v: 1, id })).toString("base64url");
+  assert.equal(passOpens(guest, wallet, q("hold=abc123def0")), true);
+  assert.equal(passOpens(guest, wallet, q(`req=${req("abc123def0")}`)), true);
+  assert.equal(passOpens(guest, wallet, q("")), true);
+  assert.equal(passOpens(guest, wallet, q("hold=zzz123def0")), false);
+  assert.equal(passOpens(guest, wallet, q(`req=${req("zzz123def0")}`)), false);
+  assert.equal(passOpens(guest, wallet, q("req=garbage")), false);
+  assert.equal(passOpens(guest, pathRule("/merchant"), q("")), false);
+  assert.equal(passOpens(guest, pathRule("/api/relay"), q("")), true);
+  assert.equal(passOpens(guest, pathRule("/api/fystack/other"), q("")), false);
+  assert.equal(passOpens(full, wallet, q("hold=zzz123def0")), true);
+  assert.equal(passOpens(null, wallet, q("")), false);
+  assert.equal(passOpens(null, pathRule("/"), q("")), true);
 });
 
 test("a request link pass is bound to its request and ends with it, at most 48 h", async () => {
@@ -149,6 +205,7 @@ test("a request link pass is bound to its request and ends with it, at most 48 h
     scope: "guest",
     kid,
     expS: NOW + 3600,
+    requestId: "abc123def0",
   });
   assert.equal(await readGuestLinkPass(p, "zzz123def0", c, NOW), null, "another request");
   assert.equal(await readGuestLinkPass(p, "abc123def0", c, NOW + 3600), null, "request ended");
@@ -200,6 +257,8 @@ test("only the desk, the wallet and the APIs they call are gated", () => {
   assert.deepEqual(pathRule("/api/beta/unlock"), { kind: "public" });
   assert.deepEqual(pathRule("/api/fystack/webhook"), { kind: "public" });
   assert.deepEqual(pathRule("/api/health"), { kind: "public" });
+  assert.deepEqual(pathRule("/api/waitlist"), { kind: "public" });
+  assert.deepEqual(pathRule("/api/waitlistx"), { kind: "api", needs: "full" });
   assert.deepEqual(pathRule("/wallet"), { kind: "page", needs: "guest" });
   assert.deepEqual(pathRule("/merchant"), { kind: "page", needs: "full" });
   assert.deepEqual(pathRule("/merchantx"), { kind: "public" });

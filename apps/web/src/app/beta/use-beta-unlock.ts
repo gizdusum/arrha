@@ -21,9 +21,11 @@ export function useBetaUnlock() {
   useEffect(() => {
     let live = true;
     fetch("/api/beta/status", { cache: "no-store" })
-      .then(
-        (r) => r.json() as Promise<{ gate?: boolean; unlocked?: boolean; configured?: boolean }>,
-      )
+      .then(async (r) => {
+        // A refusal (nginx answering 403, a proxy error page) is an error, not "locked".
+        if (!r.ok) throw new Error(`status ${String(r.status)}`);
+        return (await r.json()) as { gate?: unknown; unlocked?: unknown; configured?: unknown };
+      })
       .then(
         (s) => {
           if (!live) return;
@@ -32,7 +34,12 @@ export function useBetaUnlock() {
           else setPhase(s.unlocked === true ? "unlocked" : "locked");
         },
         () => {
-          if (live) setPhase("locked");
+          if (!live) return;
+          // The code can still be entered; say why this browser may look locked.
+          setPhase("locked");
+          setError(
+            "Could not check whether this browser already has beta access. Enter your code, or reload to try again.",
+          );
         },
       );
     return () => {

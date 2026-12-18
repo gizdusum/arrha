@@ -76,6 +76,7 @@ export default defineConfig({
         ARRHA_BETA_GATE: "on",
         ARRHA_BETA_CODES: createHash("sha256").update(BETA_TEST_CODE).digest("hex"),
         ARRHA_BETA_SECRET: BETA_TEST_SECRET,
+        ARRHA_TRUSTED_PROXY_HOPS: "0",
         ARRHA_ALLOWED_ORIGINS: `http://localhost:${String(BETA_PORT)}`,
       },
     },

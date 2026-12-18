@@ -9,10 +9,12 @@
  * - Codes look like `ARRHA-K7M2QX`: the prefix, then 6 characters from an alphabet without
  *   look-alikes (no 0, O, 1, I, L). They are never stored: the server holds SHA-256 hashes of
  *   the canonical form (`normalizeCode`) in `ARRHA_BETA_CODES`.
- * - A pass is `v1.<scope>.<kid>.<exp>.<sig>`: scope `f` (full: desk, wallet, APIs) or `g`
- *   (guest: wallet and the APIs it calls), `kid` the first 16 hex characters of the code's
- *   hash, `exp` seconds since epoch, `sig` HMAC-SHA256 with `ARRHA_BETA_SECRET`. Removing a
- *   code's hash revokes every pass made from it, guest passes included.
+ * - A full pass is `v1.f.<kid>.<exp>.<sig>` (desk, wallet, APIs; only from a code): `kid` the
+ *   first 16 hex characters of the code's hash, `exp` seconds since epoch, `sig` HMAC-SHA256
+ *   with `ARRHA_BETA_SECRET`. A guest pass is `v1.g.<kid>.<exp>.<request id>.<sig>`: bound to
+ *   one request, it opens the wallet for that request (or with no request in the URL) and the
+ *   relay and faucet within a small budget per request (guest-budget.ts). Removing a code's
+ *   hash revokes every pass made from it, guest passes included.
  * - A guest link pass (`&p=` on a request link) is `g1.<kid>.<exp>.<sig>`, signed over the
  *   request id too, so it opens only that request's link.
  */
@@ -31,38 +33,57 @@ export interface GateConfig {
   readonly secret: string;
 }
 
-/** What the environment says about the gate. */
+/** What the environment says about the gate. `warning`: a value read as on, but not `on`. */
 export type GateState =
   | { readonly on: false }
-  | { readonly on: true; readonly config: GateConfig }
-  /** On, but the codes or the secret are missing or malformed: everything gated is refused. */
-  | { readonly on: true; readonly config: null; readonly problem: string };
+  | { readonly on: true; readonly config: GateConfig; readonly warning?: string }
+  /** On, but the setup is missing or malformed: everything gated is refused. */
+  | {
+      readonly on: true;
+      readonly config: null;
+      readonly problem: string;
+      readonly warning?: string;
+    };
 
 const HEX64 = /^[0-9a-f]{64}$/;
+const HOPS = /^\d{1,2}$/;
 
 /**
- * Reads `ARRHA_BETA_GATE`, `ARRHA_BETA_CODES` and `ARRHA_BETA_SECRET`. Off unless the gate is
- * exactly `on`; on with a bad setup fails closed.
+ * Reads `ARRHA_BETA_GATE`, `ARRHA_BETA_CODES`, `ARRHA_BETA_SECRET` and
+ * `ARRHA_TRUSTED_PROXY_HOPS`. Off only when the gate is unset, empty or `off`: any other value
+ * (`1`, `true`, a typo) is on, with a warning, so a deployed beta never opens by accident. On
+ * with a bad setup fails closed.
  */
 export function gateFromEnv(env: Readonly<Record<string, string | undefined>>): GateState {
-  if ((env.ARRHA_BETA_GATE ?? "").trim().toLowerCase() !== "on") return { on: false };
+  const value = (env.ARRHA_BETA_GATE ?? "").trim().toLowerCase();
+  if (value === "" || value === "off") return { on: false };
+  const warning =
+    value === "on"
+      ? undefined
+      : `ARRHA_BETA_GATE=${value.slice(0, 20)} is not "on" or "off"; the gate is on`;
+  const closed = (problem: string): GateState =>
+    warning === undefined
+      ? { on: true, config: null, problem }
+      : { on: true, config: null, problem, warning };
   const hashes = (env.ARRHA_BETA_CODES ?? "")
     .split(",")
     .map((h) => h.trim().toLowerCase())
     .filter((h) => h !== "");
   const secret = env.ARRHA_BETA_SECRET ?? "";
-  if (hashes.length === 0) return { on: true, config: null, problem: "ARRHA_BETA_CODES is empty" };
+  if (hashes.length === 0) return closed("ARRHA_BETA_CODES is empty");
   if (!hashes.every((h) => HEX64.test(h))) {
-    return {
-      on: true,
-      config: null,
-      problem: "ARRHA_BETA_CODES holds a value that is not SHA-256 hex",
-    };
+    return closed("ARRHA_BETA_CODES holds a value that is not SHA-256 hex");
   }
-  if (secret.length < 32) {
-    return { on: true, config: null, problem: "ARRHA_BETA_SECRET is shorter than 32 characters" };
+  if (secret.length < 32) return closed("ARRHA_BETA_SECRET is shorter than 32 characters");
+  // The wrong-code limit is per client address: without the proxy count every visitor behind
+  // nginx would share one address, and one bucket.
+  if (!HOPS.test((env.ARRHA_TRUSTED_PROXY_HOPS ?? "").trim())) {
+    return closed(
+      "ARRHA_TRUSTED_PROXY_HOPS must be set with the gate on (1 behind nginx, 0 with no proxy)",
+    );
   }
-  return { on: true, config: { hashes, secret } };
+  const config = { hashes, secret };
+  return warning === undefined ? { on: true, config } : { on: true, config, warning };
 }
 
 const enc = new TextEncoder();
@@ -177,29 +198,41 @@ async function verify(secret: string, message: string, sig: string): Promise<boo
   return crypto.subtle.verify("HMAC", await hmacKey(secret), bytes, enc.encode(message));
 }
 
-const SCOPE_CHAR: Record<Scope, string> = { full: "f", guest: "g" };
 const KID = /^[0-9a-f]{16}$/;
 const EXP = /^[1-9]\d{0,11}$/;
 
-const passMessage = (scope: string, kid: string, exp: string) =>
-  `arrha-beta.v1|pass|${scope}|${kid}|${exp}`;
+const passMessage = (scope: string, kid: string, exp: string, requestId?: string) =>
+  requestId === undefined
+    ? `arrha-beta.v1|pass|${scope}|${kid}|${exp}`
+    : `arrha-beta.v1|pass|${scope}|${kid}|${exp}|${requestId}`;
 
-/** A signed pass for the cookie. */
+/**
+ * A signed pass for the cookie. A guest pass names the one request it was opened for; a full
+ * pass names none (and comes only from a code: lib/beta/unlock.ts).
+ */
 export async function makePass(
   secret: string,
   scope: Scope,
   kid: string,
   expS: number,
+  requestId?: string,
 ): Promise<string> {
   const exp = String(Math.floor(expS));
-  const s = SCOPE_CHAR[scope];
-  return `v1.${s}.${kid}.${exp}.${await sign(secret, passMessage(s, kid, exp))}`;
+  if (scope === "full") {
+    return `v1.f.${kid}.${exp}.${await sign(secret, passMessage("f", kid, exp))}`;
+  }
+  if (requestId === undefined || !REQUEST_ID.test(requestId)) {
+    throw new Error("A guest pass needs the id of its request");
+  }
+  return `v1.g.${kid}.${exp}.${requestId}.${await sign(secret, passMessage("g", kid, exp, requestId))}`;
 }
 
 export interface Pass {
   readonly scope: Scope;
   readonly kid: string;
   readonly expS: number;
+  /** A guest pass's request; null for a full pass. */
+  readonly requestId: string | null;
 }
 
 /**
@@ -211,15 +244,29 @@ export async function readPass(
   config: GateConfig,
   nowS: number,
 ): Promise<Pass | null> {
-  if (token === undefined || token.length > 200) return null;
+  if (token === undefined || token.length > 300) return null;
   const parts = token.split(".");
-  if (parts.length !== 5) return null;
-  const [v, s, kid, exp, sig] = parts as [string, string, string, string, string];
-  if (v !== "v1" || (s !== "f" && s !== "g") || !KID.test(kid) || !EXP.test(exp)) return null;
-  if (!(await verify(config.secret, passMessage(s, kid, exp), sig))) return null;
+  let scope: Scope;
+  let message: string;
+  let requestId: string | null = null;
+  const [v, s, kid = "", exp = ""] = parts;
+  if (v !== "v1" || !KID.test(kid) || !EXP.test(exp)) return null;
+  if (s === "f" && parts.length === 5) {
+    scope = "full";
+    message = passMessage("f", kid, exp);
+  } else if (s === "g" && parts.length === 6) {
+    const rid = parts[4] ?? "";
+    if (!REQUEST_ID.test(rid)) return null;
+    scope = "guest";
+    requestId = rid;
+    message = passMessage("g", kid, exp, rid);
+  } else {
+    return null;
+  }
+  if (!(await verify(config.secret, message, parts[parts.length - 1] ?? ""))) return null;
   if (Number(exp) <= nowS) return null;
   if (!config.hashes.some((h) => keyId(h) === kid)) return null;
-  return { scope: s === "f" ? "full" : "guest", kid, expS: Number(exp) };
+  return { scope, kid, expS: Number(exp), requestId };
 }
 
 const guestMessage = (kid: string, exp: string, requestId: string) =>
@@ -262,7 +309,7 @@ export async function readGuestLinkPass(
   if (!(await verify(config.secret, guestMessage(kid, exp, requestId), sig))) return null;
   if (Number(exp) <= nowS || Number(exp) > nowS + GUEST_TTL_MAX_S) return null;
   if (!config.hashes.some((h) => keyId(h) === kid)) return null;
-  return { scope: "guest", kid, expS: Number(exp) };
+  return { scope: "guest", kid, expS: Number(exp), requestId };
 }
 
 /**
@@ -309,14 +356,20 @@ export function safeNext(next: string | null | undefined): string {
 export type PathRule =
   { readonly kind: "public" } | { readonly kind: "page" | "api"; readonly needs: Scope };
 
-const PUBLIC_API = [/^\/api\/beta(\/|$)/, /^\/api\/fystack\/webhook\/?$/, /^\/api\/health\/?$/];
+const PUBLIC_API = [
+  /^\/api\/beta(\/|$)/,
+  /^\/api\/fystack\/webhook\/?$/,
+  /^\/api\/health\/?$/,
+  // The landing's waitlist form (served by the waitlist service behind nginx).
+  /^\/api\/waitlist\/?$/,
+];
 const GUEST_API = [/^\/api\/relay\/?$/, /^\/api\/faucet\/?$/];
 const GUEST_PAGES = [/^\/wallet(\/|$)/];
 const FULL_PAGES = [/^\/merchant(\/|$)/, /^\/design-system(\/|$)/];
 
 /**
  * Which paths are gated. Public: the landing, `/beta`, `/404`, health, the Fystack webhook,
- * static files. Every other API route needs a pass: a new route is gated until listed here.
+ * the waitlist, static files. Every other API route needs a pass: a new route is gated until listed here.
  */
 export function pathRule(pathname: string): PathRule {
   if (pathname === "/api" || pathname.startsWith("/api/")) {
@@ -332,4 +385,17 @@ export function pathRule(pathname: string): PathRule {
 /** A full pass opens everything; a guest pass opens what a guest needs. */
 export function allows(pass: Pass | null, needs: Scope): boolean {
   return pass !== null && (pass.scope === "full" || needs === "guest");
+}
+
+/**
+ * Whether a pass opens this path with this query. A guest pass opens the wallet only for its
+ * own request, or with no request in the URL (the guest's own wallet); a link to another
+ * request needs that link's `&p=`.
+ */
+export function passOpens(pass: Pass | null, rule: PathRule, query: URLSearchParams): boolean {
+  if (rule.kind === "public") return true;
+  if (pass === null || !allows(pass, rule.needs)) return false;
+  if (pass.scope === "full" || rule.kind === "api") return true;
+  if (!query.has("hold") && !query.has("req")) return true;
+  return requestIdOf(query) === pass.requestId;
 }

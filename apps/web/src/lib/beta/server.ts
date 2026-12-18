@@ -14,7 +14,24 @@ import {
 
 /** The gate as the process environment sets it (deployed builds: /etc/arrha/app.env). */
 export function currentGate(): GateState {
-  return gateFromEnv(process.env);
+  const gate = gateFromEnv(process.env);
+  if (gate.on) logOnce(gate);
+  return gate;
+}
+
+const logged = new Set<string>();
+
+/** The gate's warning and setup problem, once per process (no codes or secrets in them). */
+function logOnce(gate: Extract<GateState, { on: true }>): void {
+  for (const line of [
+    gate.warning,
+    gate.config === null ? `beta gate refuses every gated path: ${gate.problem}` : undefined,
+  ]) {
+    if (line !== undefined && !logged.has(line)) {
+      logged.add(line);
+      console.warn(`[arrha] ${line}`);
+    }
+  }
 }
 
 export const nowS = () => Math.floor(Date.now() / 1000);
@@ -80,8 +97,18 @@ export function notConfiguredResponse(): Response {
  * must not open an API). Null when the request may go on.
  */
 export async function apiGate(req: Request, needs: Scope): Promise<Response | null> {
+  const access = await apiAccess(req, needs);
+  return "refused" in access ? access.refused : null;
+}
+
+/** As `apiGate`, also giving the pass that let the request in (null with the gate off). */
+export async function apiAccess(
+  req: Request,
+  needs: Scope,
+): Promise<{ readonly refused: Response } | { readonly pass: Pass | null }> {
   const gate = currentGate();
-  if (!gate.on) return null;
-  if (gate.config === null) return notConfiguredResponse();
-  return allows(await passOf(req, gate), needs) ? null : lockedResponse();
+  if (!gate.on) return { pass: null };
+  if (gate.config === null) return { refused: notConfiguredResponse() };
+  const pass = await passOf(req, gate);
+  return allows(pass, needs) ? { pass } : { refused: lockedResponse() };
 }

@@ -62,11 +62,14 @@ IP: `sudo journalctl -u arrha-waitlist -n 50 --no-pager`.
 
 ## 3. nginx
 
-Add both parts of `deploy/nginx-arrha-waitlist.conf`: the `limit_req_zone` line in the `http {}`
-context (for example `/etc/nginx/conf.d/arrha-limits.conf`) and the `location` blocks inside the
-arrha.app HTTPS `server {}` block. Then:
+Add the `limit_req_zone` line of `deploy/nginx-arrha-waitlist.conf` to the `http {}` context (for
+example `/etc/nginx/conf.d/arrha-limits.conf`). The `location` blocks are in
+`deploy/nginx-arrha-waitlist-locations.conf`: install it as a snippet and include it inside the
+arrha.app HTTPS `server {}` block (the staging app's site file includes it too). Then:
 
 ```bash
+sudo install -o root -g root -m 0644 deploy/nginx-arrha-waitlist-locations.conf /etc/nginx/snippets/arrha-waitlist-locations.conf
+# in the arrha.app HTTPS server block:  include /etc/nginx/snippets/arrha-waitlist-locations.conf;
 sudo nginx -t && sudo systemctl reload nginx
 ```
 

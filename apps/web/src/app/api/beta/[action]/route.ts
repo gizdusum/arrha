@@ -41,6 +41,9 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
 
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   const action = (await ctx.params).action;
+  if (action !== "lock" && action !== "unlock" && action !== "guest-pass") return notFound();
+  // Another site may not sign a visitor out, try codes or mint links (CSRF).
+  if (!sameOrigin(req)) return json(403, { error: "This origin may not call the beta API." });
   if (action === "lock") {
     return json(
       200,
@@ -48,8 +51,6 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       { "set-cookie": clearPassCookie() },
     );
   }
-  if (action !== "unlock" && action !== "guest-pass") return notFound();
-  if (!originAllowed(req)) return json(403, { error: "This origin may not call the beta API." });
 
   const gate = currentGate();
   if (!gate.on) {
@@ -105,13 +106,20 @@ function notFound(): Response {
   return json(404, { error: "Not found" });
 }
 
-/** Same origin list as the relay (`ARRHA_ALLOWED_ORIGINS`); no list or no Origin header: allowed. */
-function originAllowed(req: Request): boolean {
+/**
+ * A request from this site's own pages: `Sec-Fetch-Site` (browsers send it) is same-origin,
+ * and `Origin`, when sent, is in `ARRHA_ALLOWED_ORIGINS` or, with no list, this host. A
+ * request with neither header (curl, the smoke test) is not a browser making a cross-site call.
+ */
+function sameOrigin(req: Request): boolean {
+  const site = req.headers.get("sec-fetch-site");
+  if (site !== null && site !== "same-origin" && site !== "none") return false;
   const origin = req.headers.get("origin");
   if (origin === null) return true;
   try {
     const list = allowedOrigins(readEnv());
-    return list === undefined || list.includes(origin);
+    if (list !== undefined) return list.includes(origin);
+    return new URL(origin).host === req.headers.get("host");
   } catch {
     return false;
   }

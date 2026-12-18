@@ -4,10 +4,10 @@
  *
  * With the gate on, a page without a pass redirects to `/beta?next=<path>` and an API answers
  * 401 JSON. A request link's `&p=` guest pass opens `/wallet` for that request and becomes a
- * guest cookie. Rules: lib/beta/gate.ts (`pathRule`). The route handlers check again.
+ * guest cookie bound to that request. Rules: lib/beta/gate.ts (`pathRule`). The route handlers check again.
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { allows, makePass, pathRule, readGuestLinkPass, requestIdOf } from "@/lib/beta/gate.ts";
+import { makePass, passOpens, pathRule, readGuestLinkPass, requestIdOf } from "@/lib/beta/gate.ts";
 import {
   currentGate,
   lockedResponse,
@@ -28,16 +28,18 @@ export async function proxy(req: NextRequest): Promise<Response> {
     return rule.kind === "api" ? notConfiguredResponse() : toGate(req);
   }
 
+  const query = req.nextUrl.searchParams;
   const pass = await passOf(req, gate);
-  if (allows(pass, rule.needs)) return NextResponse.next();
+  if (passOpens(pass, rule, query)) return NextResponse.next();
 
-  // A guest opening a request link: the link's own pass, bound to that request.
+  // A guest opening a request link: the link's own pass, bound to that request. It becomes a
+  // guest cookie for that request only (replacing a guest cookie for another one).
   if (rule.kind === "page" && rule.needs === "guest") {
-    const query = req.nextUrl.searchParams;
-    const link = await readGuestLinkPass(query.get("p"), requestIdOf(query), gate.config, nowS());
-    if (link) {
+    const requestId = requestIdOf(query);
+    const link = await readGuestLinkPass(query.get("p"), requestId, gate.config, nowS());
+    if (link && requestId !== null) {
       const res = NextResponse.next();
-      const token = await makePass(gate.config.secret, "guest", link.kid, link.expS);
+      const token = await makePass(gate.config.secret, "guest", link.kid, link.expS, requestId);
       res.headers.append("set-cookie", passCookie(token, link.expS));
       return res;
     }

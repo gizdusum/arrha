@@ -40,12 +40,22 @@ test("locked: the landing is open, the desk and wallet redirect to /beta, APIs a
   expect((await request.get("/no-such-page", { maxRedirects: 0 })).status()).toBe(404);
 });
 
-test("the Fystack webhook route is never gated", async ({ request }) => {
-  const res = await request.post("/api/fystack/webhook", { data: {}, maxRedirects: 0 });
-  // Not 401 and not a redirect to /beta: whatever the route itself answers.
-  expect(res.status()).not.toBe(401);
-  expect(res.status()).not.toBe(307);
-  expect(res.headers().location).toBeUndefined();
+test("the Fystack webhook and the waitlist are never gated", async ({ request }) => {
+  for (const path of ["/api/fystack/webhook", "/api/waitlist"]) {
+    const res = await request.post(path, { data: {}, maxRedirects: 0 });
+    // Not 401 and not a redirect to /beta: whatever the route (or nginx) itself answers.
+    expect(res.status(), path).not.toBe(401);
+    expect(res.status(), path).not.toBe(307);
+    expect(res.headers().location, path).toBeUndefined();
+  }
+});
+
+test("another site cannot sign a visitor out or try codes", async ({ request }) => {
+  const crossSite = { origin: "https://evil.example", "sec-fetch-site": "cross-site" };
+  for (const action of ["lock", "unlock"]) {
+    const res = await request.post(`/api/beta/${action}`, { data: {}, headers: crossSite });
+    expect(res.status(), action).toBe(403);
+  }
 });
 
 test("a wrong code is refused; the right one unlocks and returns to next", async ({ page }) => {
@@ -109,7 +119,21 @@ test("a guest link from an unlocked desk opens on another device without a code"
   await guest.goto("/merchant");
   await expect(guest).toHaveURL(/\/beta\?next=%2Fmerchant$/);
 
-  // The pass is bound to its request: on another request id it opens nothing.
+  // The guest cookie is bound to that request: another request's link without its own pass
+  // goes to the code page.
+  await guest.goto("/wallet?hold=someotherid");
+  await expect(guest).toHaveURL(/\/beta\?next=%2Fwallet%3Fhold%3Dsomeotherid$/);
+  // And the link's guests share a small faucet budget (the relay call above used the relay's).
+  for (let i = 0; i < 2; i++) {
+    const res = await guest.request.post("/api/faucet", { data: {} });
+    expect(res.status()).not.toBe(401);
+    expect(res.status()).not.toBe(429);
+  }
+  const spent = await guest.request.post("/api/faucet", { data: {} });
+  expect(spent.status()).toBe(429);
+  expect(await spent.json()).toMatchObject({ reason: "BETA_GUEST_BUDGET" });
+
+  // The link pass is bound to its request: on another request id it opens nothing.
   const other = await browser.newContext();
   const stranger = await other.newPage();
   const p = new URL(link).searchParams.get("p") ?? "";

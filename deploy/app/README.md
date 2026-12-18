@@ -85,7 +85,9 @@ by the example. The policy id must equal `NEXT_PUBLIC_ARRHA_POLICY_ID` in `build
 
 With `ARRHA_BETA_GATE=on`, `/merchant`, `/wallet`, `/api/relay` and `/api/faucet` need a beta
 code (pages redirect to `/beta`, APIs answer 401). The landing, `/beta`, `/api/beta/*`,
-`/api/fystack/webhook`, health and static files stay open. Enforcement is in
+`/api/fystack/webhook`, `/api/waitlist`, health and static files stay open. Only an unset, empty
+or `off` value turns the gate off; any other value (`1`, `true`, a typo) turns it on and logs a
+warning, so a deployed beta is never left open by accident. Enforcement is in
 `apps/web/src/proxy.ts`; the rules are in `apps/web/src/lib/beta/gate.ts`.
 
 - Codes look like `ARRHA-K7M2QX`: `ARRHA-` and 6 characters from an alphabet without look-alikes
@@ -112,12 +114,22 @@ code (pages redirect to `/beta`, APIs answer 401). The landing, `/beta`, `/api/b
 - A pass lasts 30 days. Removing a code's hash revokes every pass made from it, including the
   guest links its desk shared (restart the service after editing `app.env`).
 - Request links from an unlocked desk carry `&p=`, a pass bound to that request that ends with
-  it (48 hours at most), so a guest's phone opens it without a code.
-- Wrong codes are limited to 10 per client address per 10 minutes, counted in the relay's
-  rate-limit store (`ARRHA_RELAY_DB`), behind `ARRHA_TRUSTED_PROXY_HOPS` proxies.
-- The gate on with no codes or no secret fails closed: every gated path is refused.
-- With the gate on, `smoke.sh` checks that it holds (pages redirect to `/beta`, APIs answer
-  `BETA_LOCKED`) and stops there: the relay behind it is not checked.
+  it (48 hours at most), so a guest's phone opens it without a code. It becomes a guest cookie
+  for that request only: the wallet for that request (or with no request in the URL), and the
+  relay and faucet within a budget per request link (30 relay calls and 2 faucet calls,
+  shared by everyone who opens the link). A full pass comes only from a code.
+- `ARRHA_TRUSTED_PROXY_HOPS` must be set with the gate on (`1` behind this nginx, `0` with no
+  proxy): wrong codes are limited to 10 per client address per 10 minutes, and without the
+  proxy count every visitor would share nginx's address and one bucket. Counted in the relay's
+  rate-limit store (`ARRHA_RELAY_DB`).
+- The gate on with no codes, no secret or no proxy count fails closed: every gated path is
+  refused, and the service log (`journalctl -u arrha-app`) names the problem once.
+- `smoke.sh` prints the gate's state. With the gate on it checks that it holds (pages redirect
+  to `/beta`, APIs answer `BETA_LOCKED`) and stops there: the relay behind it is not checked.
+- nginx: `GET /api/beta/status` has its own location (the rest of `/api/` is POST only), and
+  the site includes the waitlist's locations (`deploy/nginx-arrha-waitlist-locations.conf`,
+  installed as `/etc/nginx/snippets/arrha-waitlist-locations.conf`, see `deploy/README.md`) so
+  `/api/waitlist` reaches the waitlist service rather than this app.
 
 ## 3. Build and install a release
 

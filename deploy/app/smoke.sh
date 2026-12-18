@@ -13,9 +13,15 @@ fail() {
 
 # With the beta gate on (ARRHA_BETA_GATE=on) the desk and wallet send a visitor without a pass
 # to /beta and the APIs answer 401: check that the gate holds, then stop (the relay is behind it).
-if curl -s "$base/api/beta/status" | grep -q '"gate":true'; then
-  if curl -s "$base/api/beta/status" | grep -q '"configured":false'; then
-    fail "the beta gate is on but not set up: check ARRHA_BETA_CODES and ARRHA_BETA_SECRET"
+status="$(curl -s "$base/api/beta/status")"
+case "$status" in
+  *'"gate":true'*) echo "beta gate: on" ;;
+  *'"gate":false'*) echo "beta gate: off (ARRHA_BETA_GATE unset or off): /merchant and /wallet are open" ;;
+  *) fail "GET /api/beta/status answered unexpectedly: $status" ;;
+esac
+if printf %s "$status" | grep -q '"gate":true'; then
+  if printf %s "$status" | grep -q '"configured":false'; then
+    fail "the beta gate is on but not set up: check ARRHA_BETA_CODES, ARRHA_BETA_SECRET and ARRHA_TRUSTED_PROXY_HOPS (journalctl -u arrha-app names the problem)"
   fi
   for path in / /beta; do
     code="$(curl -s -o /dev/null -w '%{http_code}' "$base$path")"
