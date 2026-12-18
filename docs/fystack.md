@@ -26,6 +26,11 @@ in the next 12 ledgers, about 60 s), recorded in the desk as pending with its ha
 sent, and followed by hash until its outcome is certain: confirmed, failed, or expired (never
 included, so no USDC moved). A lost answer or a slow ledger leaves it pending, "Status unknown",
 and **Send** stays off until it resolves, also after a reload (`apps/web/src/lib/arrha/chain/payment.ts`).
+Several desk tabs share one record: "check pending, record pending, submit" runs under a cross-tab
+lock (`navigator.locks`, or a short localStorage lease where that is missing), the guard reads
+storage again right before signing, saves merge instead of overwrite, and other tabs update on the
+`storage` event. If the browser refuses storage, **Send** stays off with a clear message, since the
+reload protection would be lost.
 
 Then Fystack sees the deposit and calls the webhook; the desk shows **Received in Fystack
 wallet** next to the transaction link.
@@ -151,7 +156,9 @@ The desk panel is a build-time switch: `NEXT_PUBLIC_ARRHA_FYSTACK=on`. The relay
 
 - Unit: `apps/web/src/lib/fystack/settlements.test.ts`: payment outcome rules and the send
   flow: slow inclusion past 30 s, lookup errors after acceptance (stay pending, never "not
-  sent"), retry blocked while a payment is pending, a refusal removes the entry.
+  sent"), retry blocked while a payment is pending, a refusal removes the entry, two tabs sending at
+  once (one payment), storage that throws (nothing signed), a re-render mid-follow, and an e2e
+  with two desk pages in one browser context.
 - Unit: `apps/web/src/lib/fystack/handler.test.ts`: per-sender failure budget, verified-only
   global budget, streamed size cap, off or unset with an unreadable settings file, request signing, config (missing variables
   named, values never echoed, mock refused in production), webhook valid, invalid, missing,

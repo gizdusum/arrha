@@ -13,20 +13,27 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActionError, Address, MockBadge, TxLink } from "@/components/ui";
 import { formatUsdc, parseUsdc } from "@/lib/arrha";
 import { errorText } from "@/lib/arrha/action";
-import { type PaymentState, followPayment } from "@/lib/arrha/chain/payment";
+import type { PaymentState } from "@/lib/arrha/chain/payment";
 import {
+  Followers,
+  type LockLike,
+  SETTLEMENTS_KEY,
   type SentSettlement,
-  addSettlement,
+  SettlementBlocked,
+  StorageUnavailable,
+  crossTabLock,
   fetchFystackWallet,
   fetchSettlementStatus,
   loadSettlements,
   markReceived,
+  mockLookup,
   mockTxHash,
-  saveSettlements,
+  readSettlements,
   sendSettlement,
   setChainState,
   toFollowUp,
   unresolvedSettlement,
+  updateSettlements,
 } from "@/lib/fystack/settlements";
 import type { FystackWalletInfo } from "@/lib/fystack/types";
 import type { MerchantState } from "@/lib/merchant/use-merchant";
@@ -73,6 +80,13 @@ export function FystackSettlement({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [sent, setSent] = useState<SentSettlement[]>([]);
+  /** null until read; false if this browser's storage throws (then sending is off). */
+  const [storageOk, setStorageOk] = useState<boolean | null>(null);
+
+  /** Read, change, write the shared list (all tabs); throws if storage fails. */
+  const record = useCallback((f: (l: SentSettlement[]) => SentSettlement[]) => {
+    setSent(updateSettlements(window.localStorage, f));
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -82,18 +96,25 @@ export function FystackSettlement({
         (info) => live && setWallet({ kind: "ready", info }),
         (e: unknown) => live && setWallet({ kind: "error", message: errorText(e) }),
       )
-      .finally(() => live && setSent(loadSettlements(window.localStorage)));
+      .finally(() => {
+        if (!live) return;
+        try {
+          setSent(readSettlements(window.localStorage));
+          setStorageOk(true);
+        } catch {
+          setStorageOk(false);
+        }
+      });
+    // Another tab of this desk sent or resolved a payment.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SETTLEMENTS_KEY || e.key === null)
+        setSent(loadSettlements(window.localStorage));
+    };
+    window.addEventListener("storage", onStorage);
     return () => {
       live = false;
+      window.removeEventListener("storage", onStorage);
     };
-  }, []);
-
-  const update = useCallback((f: (l: SentSettlement[]) => SentSettlement[]) => {
-    setSent((list) => {
-      const next = f(list);
-      saveSettlements(window.localStorage, next);
-      return next;
-    });
   }, []);
 
   const info = wallet.kind === "ready" ? wallet.info : null;
@@ -113,42 +134,33 @@ export function FystackSettlement({
     );
   }, [info, onChain, mismatch]);
   useEffect(refreshChain, [refreshChain]);
-
-  // Payments whose outcome is not known (a slow ledger, a lost answer, a reload): follow them by
-  // hash until they resolve. Each is followed once at a time.
-  const following = useRef(new Set<string>());
-  const unresolvedKey = sent
-    .filter((s) => s.chain === "pending" && !s.mock)
-    .map((s) => s.txHash)
-    .join(",");
+  const refreshRef = useRef(refreshChain);
   useEffect(() => {
-    if (!unresolvedKey) return;
-    const run: { live: boolean } = { live: true };
-    for (const s of sent.filter((x) => unresolvedKey.split(",").includes(x.txHash))) {
-      if (following.current.has(s.txHash)) continue;
-      following.current.add(s.txHash);
-      void (async () => {
-        const m = await loadTestnetMerchant();
-        let state: PaymentState = "pending";
-        while (run.live && state === "pending") {
-          state = await followPayment(
-            () => (run.live ? m.lookupUsdc(s.txHash) : Promise.reject(new Error("closed"))),
-            s,
-          );
+    refreshRef.current = refreshChain;
+  }, [refreshChain]);
+
+  // Payments whose outcome is not known (a slow ledger, a lost answer, a reload, another tab):
+  // followed by hash until they resolve, by one long-lived follower set per panel.
+  const followersRef = useRef<Followers | null>(null);
+  const followers = useCallback((): Followers => {
+    followersRef.current ??= new Followers(
+      async (s) =>
+        s.mock ? mockLookup(s, new Date()) : (await loadTestnetMerchant()).lookupUsdc(s.txHash),
+      (hash, state) => {
+        try {
+          record((l) => setChainState(l, hash, state));
+        } catch {
+          // Storage failed: the next reload follows it again.
         }
-        following.current.delete(s.txHash);
-        if (state !== "pending") {
-          update((l) => setChainState(l, s.txHash, state));
-          refreshChain();
-        }
-      })().catch(() => following.current.delete(s.txHash));
-    }
-    return () => {
-      run.live = false;
-    };
-    // `sent` is read only for the hashes in `unresolvedKey`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unresolvedKey, update, refreshChain]);
+        refreshRef.current();
+      },
+    );
+    return followersRef.current;
+  }, [record]);
+  useEffect(() => {
+    followers().sync(sent);
+  }, [sent, followers]);
+  useEffect(() => () => followersRef.current?.stop(), []);
 
   // Ask the server whether Fystack reported each recent settlement.
   const pendingKey = toFollowUp(sent, new Date())
@@ -160,7 +172,14 @@ export function FystackSettlement({
     const tick = () => {
       for (const h of hashes) {
         fetchSettlementStatus(h).then(
-          (st) => st.received && update((l) => markReceived(l, h, st)),
+          (st) => {
+            if (!st.received) return;
+            try {
+              record((l) => markReceived(l, h, st));
+            } catch {
+              // Shown again on the next tick.
+            }
+          },
           () => undefined,
         );
       }
@@ -168,7 +187,7 @@ export function FystackSettlement({
     tick();
     const t = window.setInterval(tick, POLL_MS);
     return () => window.clearInterval(t);
-  }, [pendingKey, update]);
+  }, [pendingKey, record]);
 
   const send = async () => {
     if (!info) return;
@@ -186,69 +205,75 @@ export function FystackSettlement({
       return;
     }
     setBusy(true);
+    const step: { submitted: boolean } = { submitted: false };
     try {
-      if (isMock) {
-        await new Promise((r) => setTimeout(r, 400));
-        update((l) =>
-          addSettlement(l, {
-            txHash: mockTxHash(),
-            amount: a.toString(),
-            to: info.address,
-            sentAt: new Date().toISOString(),
-            mock: true,
-            chain: "confirmed",
-            submittedLedger: 0,
-            maxLedger: 0,
-            received: null,
-          }),
-        );
-        setAmount("");
-        return;
-      }
-      const m = await loadTestnetMerchant();
-      const step: { prepared: boolean } = { prepared: false };
-      try {
-        const out = await sendSettlement(
-          sent,
-          { amount: a, to: info.address },
-          {
-            prepare: async () => {
-              const p = await m.prepareUsdc(info.address, a, info.memo);
-              step.prepared = true;
-              return p;
-            },
-            submit: (xdr) => m.submitUsdc(xdr),
-            follow: (p) => {
-              following.current.add(p.hash);
-              return followPayment(() => m.lookupUsdc(p.hash), p).finally(() =>
-                following.current.delete(p.hash),
-              );
-            },
-            record: update,
-            now: () => new Date(),
+      const m = isMock ? null : await loadTestnetMerchant();
+      const locks = (navigator as Navigator & { locks?: LockLike }).locks;
+      const out = await sendSettlement(
+        { amount: a, to: info.address },
+        {
+          load: () => readSettlements(window.localStorage),
+          lock: crossTabLock("arrha.fystack-send", window.localStorage, locks),
+          prepare: async () =>
+            m
+              ? m.prepareUsdc(info.address, a, info.memo)
+              : { hash: mockTxHash(), xdr: "", submittedLedger: 0, maxLedger: 0 },
+          submit: (xdr) => {
+            step.submitted = true;
+            return m ? m.submitUsdc(xdr) : Promise.resolve("accepted");
           },
-        );
-        if (out.kind === "rejected") {
-          setFailure("The network refused the payment. Nothing was sent.");
-        } else {
-          setFailure(outcomeText(out.state, out.answerLost));
-          if (out.state === "confirmed") setAmount("");
-        }
-      } catch (e) {
-        // Before it was signed nothing left the desk; after that it is in the list as pending.
+          follow: (p) =>
+            followers().follow({
+              txHash: p.hash,
+              amount: a.toString(),
+              to: info.address,
+              sentAt: new Date().toISOString(),
+              mock: isMock,
+              chain: "pending",
+              submittedLedger: p.submittedLedger,
+              maxLedger: p.maxLedger,
+              received: null,
+            }),
+          record,
+          now: () => new Date(),
+          mock: isMock,
+        },
+      );
+      if (out.kind === "rejected") {
+        setFailure("The network refused the payment. Nothing was sent.");
+      } else {
+        setFailure(outcomeText(out.state, out.answerLost));
+        if (out.state === "confirmed") setAmount("");
+      }
+    } catch (e) {
+      if (e instanceof SettlementBlocked) {
         setFailure(
-          step.prepared ? `Status unknown: ${errorText(e)}` : `${errorText(e)} Nothing was sent.`,
+          "Another payment from this desk is still unconfirmed (maybe from another tab). Wait for it to resolve before sending again.",
+        );
+      } else if (e instanceof StorageUnavailable) {
+        setStorageOk(false);
+        setFailure(
+          step.submitted ? `Status unknown: ${e.message}` : `${e.message} Nothing was sent.`,
+        );
+      } else {
+        // Before it was sent nothing left the desk; after that it is in the list as pending.
+        setFailure(
+          step.submitted ? `Status unknown: ${errorText(e)}` : `${errorText(e)} Nothing was sent.`,
         );
       }
-      refreshChain();
     } finally {
       setBusy(false);
+      refreshChain();
     }
   };
 
   const open = unresolvedSettlement(sent);
   const blocked =
-    !info || mismatch || open !== null || (!isMock && (!onChain || trustline !== true));
+    !info ||
+    mismatch ||
+    open !== null ||
+    storageOk !== true ||
+    (!isMock && (!onChain || trustline !== true));
 
   return (
     <section className={styles.panel} aria-labelledby="fystack-title" data-testid="fystack-panel">
@@ -318,6 +343,11 @@ export function FystackSettlement({
               {busy ? "Sending…" : "Send to Fystack wallet"}
             </button>
           </form>
+          {storageOk === false && (
+            <p className={styles.badLine} data-testid="fystack-storage">
+              {new StorageUnavailable().message}
+            </p>
+          )}
           {open && (
             <p className={styles.waitLine} data-testid="fystack-unresolved">
               Waiting for the network on the last payment; sending again is off until it resolves.

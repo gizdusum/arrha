@@ -45,6 +45,8 @@ export interface FollowOptions {
   giveUpMs?: number;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** Checked before each lookup: true ends the follow at once with "pending". */
+  stopped?: () => boolean;
 }
 
 /**
@@ -63,6 +65,7 @@ export async function followPayment(
   const now = opts.now ?? Date.now;
   const start = now();
   for (;;) {
+    if (opts.stopped?.()) return "pending";
     try {
       const s = paymentState(await lookup(), b);
       if (s !== "pending") return s;

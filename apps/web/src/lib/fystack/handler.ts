@@ -38,11 +38,18 @@ export function sandboxAdapter(
   let wallet: { info: FystackWalletInfo; at: number } | null = null;
   let key: { hex: string; at: number } | null = null;
   let reading: Promise<FystackWalletInfo> | null = null;
-  const fetchKey = async (): Promise<string> => {
-    const hex = await client.webhookPublicKey(cfg.workspaceId);
-    key = { hex, at: now() };
-    return hex;
-  };
+  let keyReading: Promise<string> | null = null;
+  // Concurrent deliveries share one key read.
+  const fetchKey = (): Promise<string> =>
+    (keyReading ??= client
+      .webhookPublicKey(cfg.workspaceId)
+      .then((hex) => {
+        key = { hex, at: now() };
+        return hex;
+      })
+      .finally(() => {
+        keyReading = null;
+      }));
   return {
     walletInfo() {
       if (wallet && now() - wallet.at < WALLET_TTL_MS) return Promise.resolve(wallet.info);

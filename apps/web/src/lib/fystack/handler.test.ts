@@ -634,3 +634,27 @@ test("concurrent wallet reads share one Fystack request", async () => {
   await adapter.walletInfo();
   assert.equal(calls, 1);
 });
+
+test("concurrent webhook deliveries share one verification key read", async () => {
+  const sandbox = readFystackConfig({
+    ARRHA_FYSTACK_MODE: "sandbox",
+    ARRHA_FYSTACK_API_KEY: "k",
+    ARRHA_FYSTACK_API_SECRET: "s",
+    ARRHA_FYSTACK_WORKSPACE_ID: "33333333-3333-4333-8333-333333333333",
+    ARRHA_FYSTACK_WALLET_ID: MOCK_WALLET_ID,
+    ARRHA_FYSTACK_USDC_ASSET_ID: MOCK_USDC_ASSET_ID,
+  }) as Extract<ActiveConfig, { mode: "sandbox" }>;
+  let reads = 0;
+  const adapter = sandboxAdapter(sandbox, {
+    depositAddress: () => Promise.reject(new Error("unused")),
+    webhookPublicKey: () => {
+      reads++;
+      return new Promise((r) => setTimeout(() => r(mockCfg.webhookPublicKey), 10));
+    },
+  });
+  const ev = event();
+  const sig = signWebhook(ev);
+  const all = await Promise.all([1, 2, 3, 4].map(() => adapter.verifySignature(ev, sig)));
+  assert.deepEqual(all, [true, true, true, true]);
+  assert.equal(reads, 1);
+});

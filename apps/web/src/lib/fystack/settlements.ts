@@ -2,13 +2,20 @@
  * The desk's record of USDC it sent to its Fystack settlement wallet, kept in this browser's
  * localStorage, and the rules for following them up. Pure helpers plus one fetch; no Stellar SDK.
  */
-import type { PaymentBounds, PaymentState } from "../arrha/chain/payment.ts";
+import {
+  type FollowOptions,
+  type PaymentBounds,
+  type PaymentState,
+  type TxLookup,
+  followPayment,
+} from "../arrha/chain/payment.ts";
 import type { FystackSettlementStatus, FystackWalletInfo } from "./types.ts";
 
 /** The desk panel shows only with `NEXT_PUBLIC_ARRHA_FYSTACK=on` (read when the app is built). */
 export const FYSTACK_ON = process.env.NEXT_PUBLIC_ARRHA_FYSTACK === "on";
 
-const KEY = "arrha.fystack-settlements.v2";
+export const SETTLEMENTS_KEY = "arrha.fystack-settlements.v2";
+const KEY = SETTLEMENTS_KEY;
 /** Kept in the list; older ones drop off. */
 const MAX_KEPT = 20;
 /** How long the desk keeps asking whether Fystack saw a deposit. */
@@ -49,9 +56,28 @@ function isSent(v: unknown): v is SentSettlement {
   );
 }
 
-export function loadSettlements(store: Pick<Storage, "getItem">): SentSettlement[] {
+export class StorageUnavailable extends Error {
+  override name = "StorageUnavailable";
+  constructor() {
+    super(
+      "This browser's storage is not available, so the desk could not find an unconfirmed payment after a reload. Sending is off; allow site storage and reload.",
+    );
+  }
+}
+
+/**
+ * The stored list. Throws `StorageUnavailable` when storage itself cannot be read (callers
+ * that send must stop: fail closed); a stored value that does not parse reads as empty.
+ */
+export function readSettlements(store: Pick<Storage, "getItem">): SentSettlement[] {
+  let text: string | null;
   try {
-    const raw: unknown = JSON.parse(store.getItem(KEY) ?? "[]");
+    text = store.getItem(KEY);
+  } catch {
+    throw new StorageUnavailable();
+  }
+  try {
+    const raw: unknown = JSON.parse(text ?? "[]");
     return Array.isArray(raw)
       ? raw.filter(isSent).map((s) => ({ ...s, received: s.received ?? null }))
       : [];
@@ -60,8 +86,34 @@ export function loadSettlements(store: Pick<Storage, "getItem">): SentSettlement
   }
 }
 
+/** For display only: an unreadable store shows as empty. */
+export function loadSettlements(store: Pick<Storage, "getItem">): SentSettlement[] {
+  try {
+    return readSettlements(store);
+  } catch {
+    return [];
+  }
+}
+
 export function saveSettlements(store: Pick<Storage, "setItem">, list: SentSettlement[]): void {
-  store.setItem(KEY, JSON.stringify(list.slice(0, MAX_KEPT)));
+  try {
+    store.setItem(KEY, JSON.stringify(list.slice(0, MAX_KEPT)));
+  } catch {
+    throw new StorageUnavailable();
+  }
+}
+
+/**
+ * Read, change, write: the change applies to what is stored now, so another tab's records are
+ * kept, never overwritten by a stale copy. Returns the new list.
+ */
+export function updateSettlements(
+  store: Pick<Storage, "getItem" | "setItem">,
+  f: (list: SentSettlement[]) => SentSettlement[],
+): SentSettlement[] {
+  const next = f(readSettlements(store)).slice(0, MAX_KEPT);
+  saveSettlements(store, next);
+  return next;
 }
 
 /** Newest first; a hash already listed is not added twice. */
@@ -121,15 +173,21 @@ export interface PreparedSettlement extends PaymentBounds {
 }
 
 export interface SendDeps {
+  /** The stored list as it is now (all tabs); throws if storage cannot be read. */
+  load(): SentSettlement[];
+  /** Runs `fn` while no other tab of this desk runs it (`crossTabLock`). */
+  lock<T>(fn: () => Promise<T>): Promise<T>;
   /** Builds and signs; throws if it cannot (then nothing was sent). */
   prepare(): Promise<PreparedSettlement>;
   /** Sends; throws when the answer is lost (the payment may have been accepted). */
   submit(xdr: string): Promise<"accepted" | "rejected">;
   /** Follows the payment by hash until its outcome is certain, or gives up with "pending". */
   follow(p: PreparedSettlement): Promise<PaymentState>;
-  /** Applies a change to the stored list. */
+  /** Applies a change to the stored list (read, change, write); throws if it cannot be stored. */
   record(f: (list: SentSettlement[]) => SentSettlement[]): void;
   now(): Date;
+  /** MOCK: the offline demo's made-up payments. */
+  mock?: boolean;
 }
 
 export type SendOutcome =
@@ -137,44 +195,175 @@ export type SendOutcome =
   | { kind: "followed"; hash: string; state: PaymentState; answerLost: boolean };
 
 /**
- * One settlement payment, never paid twice by a retry: refused while another is unresolved; the
- * payment is recorded as pending (with its hash) before it is sent, so a lost answer, a slow
- * ledger or a reload still finds it; only a definite refusal removes it.
+ * One settlement payment, never paid twice by a retry or a second tab. Under a lock shared by
+ * the desk's tabs: the stored list is read again, a send is refused while any payment is
+ * unresolved, the payment is recorded as pending (with its hash) before it is sent, then sent.
+ * A lost answer, a slow ledger or a reload still finds it; only a definite refusal removes it.
+ * Storage that cannot be read or written stops the send before anything leaves.
  */
 export async function sendSettlement(
-  list: SentSettlement[],
   what: { amount: bigint; to: string },
   deps: SendDeps,
 ): Promise<SendOutcome> {
-  const open = unresolvedSettlement(list);
-  if (open) throw new SettlementBlocked(open.txHash);
-  const p = await deps.prepare();
-  deps.record((l) =>
-    addSettlement(l, {
-      txHash: p.hash,
-      amount: what.amount.toString(),
-      to: what.to,
-      sentAt: deps.now().toISOString(),
-      mock: false,
-      chain: "pending",
-      submittedLedger: p.submittedLedger,
-      maxLedger: p.maxLedger,
-      received: null,
-    }),
-  );
-  let answer: "accepted" | "rejected" | "lost";
-  try {
-    answer = await deps.submit(p.xdr);
-  } catch {
-    answer = "lost";
-  }
-  if (answer === "rejected") {
-    deps.record((l) => l.filter((s) => s.txHash !== p.hash));
-    return { kind: "rejected" };
-  }
+  const sent = await deps.lock(async () => {
+    const open = unresolvedSettlement(deps.load());
+    if (open) throw new SettlementBlocked(open.txHash);
+    const p = await deps.prepare();
+    deps.record((l) =>
+      addSettlement(l, {
+        txHash: p.hash,
+        amount: what.amount.toString(),
+        to: what.to,
+        sentAt: deps.now().toISOString(),
+        mock: deps.mock ?? false,
+        chain: "pending",
+        submittedLedger: p.submittedLedger,
+        maxLedger: p.maxLedger,
+        received: null,
+      }),
+    );
+    let answer: "accepted" | "rejected" | "lost";
+    try {
+      answer = await deps.submit(p.xdr);
+    } catch {
+      answer = "lost";
+    }
+    if (answer === "rejected") deps.record((l) => l.filter((s) => s.txHash !== p.hash));
+    return { p, answer };
+  });
+  if (sent.answer === "rejected") return { kind: "rejected" };
+  const { p, answer } = sent;
   const state = await deps.follow(p);
   deps.record((l) => setChainState(l, p.hash, state));
   return { kind: "followed", hash: p.hash, state, answerLost: answer === "lost" };
+}
+
+export interface LockLike {
+  request<T>(name: string, fn: () => Promise<T>): Promise<T>;
+}
+
+const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+interface Lease {
+  id?: unknown;
+  until?: unknown;
+}
+
+function readLease(store: Pick<Storage, "getItem">, key: string): Lease | null {
+  try {
+    return JSON.parse(store.getItem(key) ?? "null") as Lease | null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A lock shared by this desk's tabs: the Web Locks API where the browser has it, else a lease in
+ * localStorage (best effort: written, then read back to check it is ours; expires after
+ * `leaseMs` so a closed tab cannot hold it). Throws if it cannot be had within `waitMs`.
+ */
+export function crossTabLock(
+  name: string,
+  store: Pick<Storage, "getItem" | "setItem" | "removeItem">,
+  locks: LockLike | undefined,
+  opts: { leaseMs?: number; waitMs?: number; now?: () => number; sleep?: typeof sleepMs } = {},
+): <T>(fn: () => Promise<T>) => Promise<T> {
+  if (locks) return (fn) => locks.request(name, fn);
+  const leaseMs = opts.leaseMs ?? 60_000;
+  const waitMs = opts.waitMs ?? 15_000;
+  const now = opts.now ?? Date.now;
+  const sleep = opts.sleep ?? sleepMs;
+  const key = `${name}.lease`;
+  return async (fn) => {
+    const me = mockTxHash();
+    const start = now();
+    for (;;) {
+      const held = readLease(store, key);
+      if (!held || typeof held.until !== "number" || held.until <= now()) {
+        store.setItem(key, JSON.stringify({ id: me, until: now() + leaseMs }));
+        await sleep(20); // let a tab that wrote at the same moment be seen
+        if (readLease(store, key)?.id === me) break;
+      }
+      if (now() - start > waitMs) {
+        throw new Error("Another tab of this desk is sending; try again in a moment.");
+      }
+      await sleep(100);
+    }
+    try {
+      return await fn();
+    } finally {
+      if (readLease(store, key)?.id === me) store.removeItem(key);
+    }
+  };
+}
+
+/**
+ * Follows unresolved payments by hash until each resolves. Lives outside React's effect cycle,
+ * so a re-render never strands a payment. `follow` starts a follower for a pending payment (or
+ * joins the running one) and resolves with its final state; `sync` does the same for every
+ * pending payment in a list (idempotent); `stop` ends them all and forgets them, so a later
+ * `sync` starts afresh.
+ */
+export class Followers {
+  private readonly running = new Map<string, { stopped: boolean; done: Promise<PaymentState> }>();
+  private readonly lookup: (s: SentSettlement) => Promise<TxLookup>;
+  private readonly onResolved: (hash: string, state: PaymentState) => void;
+  private readonly opts: FollowOptions;
+
+  constructor(
+    lookup: (s: SentSettlement) => Promise<TxLookup>,
+    onResolved: (hash: string, state: PaymentState) => void,
+    opts: FollowOptions = {},
+  ) {
+    this.lookup = lookup;
+    this.onResolved = onResolved;
+    this.opts = opts;
+  }
+
+  isFollowing(hash: string): boolean {
+    return this.running.has(hash);
+  }
+
+  follow(s: SentSettlement): Promise<PaymentState> {
+    const existing = this.running.get(s.txHash);
+    if (existing) return existing.done;
+    const run: { stopped: boolean; done: Promise<PaymentState> } = {
+      stopped: false,
+      done: Promise.resolve<PaymentState>("pending"),
+    };
+    run.done = (async () => {
+      let state: PaymentState = "pending";
+      while (!run.stopped && state === "pending") {
+        state = await followPayment(() => this.lookup(s), s, {
+          ...this.opts,
+          stopped: () => run.stopped,
+        });
+      }
+      if (this.running.get(s.txHash) === run) this.running.delete(s.txHash);
+      if (!run.stopped && state !== "pending") this.onResolved(s.txHash, state);
+      return state;
+    })();
+    this.running.set(s.txHash, run);
+    return run.done;
+  }
+
+  sync(list: SentSettlement[]): void {
+    for (const s of list) if (s.chain === "pending") void this.follow(s);
+  }
+
+  stop(): void {
+    for (const run of this.running.values()) run.stopped = true;
+    this.running.clear();
+  }
+}
+
+/** MOCK: how long the offline demo's payments take to "land". */
+export const MOCK_CONFIRM_MS = 2_500;
+
+/** MOCK: the offline demo's network: a payment lands `MOCK_CONFIRM_MS` after it was sent. */
+export function mockLookup(s: SentSettlement, now: Date): TxLookup {
+  const landed = now.getTime() - new Date(s.sentAt).getTime() >= MOCK_CONFIRM_MS;
+  return { status: landed ? "SUCCESS" : "NOT_FOUND", latestLedger: 0, oldestLedger: 0 };
 }
 
 /** MOCK: a made-up transaction hash for the offline demo. */
