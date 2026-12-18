@@ -11,9 +11,13 @@ import { getChainReader } from "@/lib/arrha/chain/instances";
 import {
   keypairMerchantSigner,
   merchantReady,
-  payUsdc,
+  lookupPayment,
+  prepareUsdcPayment,
+  submitPayment,
   setupMerchantAccount,
 } from "@/lib/arrha/chain/merchant";
+import type { PreparedPayment } from "@/lib/arrha/chain/merchant";
+import type { TxLookup } from "@/lib/arrha/chain/payment";
 import { config } from "@/lib/arrha/config";
 import type { MerchantSigner } from "@/lib/arrha/types";
 
@@ -30,8 +34,12 @@ export interface TestnetMerchant {
   usdcBalance(): Promise<bigint>;
   /** Whether `address` can receive USDC (has the trustline). */
   canReceiveUsdc(address: string): Promise<boolean>;
-  /** Pays `amount` of the desk's own USDC to `to` (Fystack settlement); returns the tx hash. */
-  sendUsdc(to: string, amount: bigint, memo: string | null): Promise<string>;
+  /** Signs (does not send) a payment of the desk's own USDC to `to` (Fystack settlement). */
+  prepareUsdc(to: string, amount: bigint, memo: string | null): Promise<PreparedPayment>;
+  /** Sends a prepared payment (`submitPayment`). */
+  submitUsdc(xdr: string): Promise<"accepted" | "rejected">;
+  /** One look at a payment by hash. */
+  lookupUsdc(hash: string): Promise<TxLookup>;
 }
 
 function loadOrCreateKey(): Keypair {
@@ -55,8 +63,10 @@ export function testnetMerchant(): TestnetMerchant {
     setup: () => setupMerchantAccount(getChainReader(), kp, config.usdcAsset),
     usdcBalance: () => getChainReader().balance(kp.publicKey()),
     canReceiveUsdc: (address) => merchantReady(getChainReader(), address, config.usdcAsset),
-    sendUsdc: (to, amount, memo) =>
-      payUsdc(getChainReader(), kp, config.usdcAsset, to, amount, memo),
+    prepareUsdc: (to, amount, memo) =>
+      prepareUsdcPayment(getChainReader(), kp, config.usdcAsset, to, amount, memo),
+    submitUsdc: (xdr) => submitPayment(getChainReader(), xdr),
+    lookupUsdc: (hash) => lookupPayment(getChainReader(), hash),
   };
   return cached;
 }

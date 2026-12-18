@@ -113,12 +113,70 @@ export class SettlementStore {
   }
 }
 
+/**
+ * Request budgets. Webhook deliveries that fail the checks are counted against their sender
+ * only, so junk from a few addresses cannot use up the budget real deliveries run on; the global
+ * webhook budget counts verified deliveries only.
+ */
+export interface Limits {
+  /** Status reads: per client and global. */
+  read(req: Request): Promise<boolean>;
+  /** Before any check: false when this client has used up its attempts or its failures. */
+  webhookAttempt(req: Request): Promise<boolean>;
+  /** A delivery that failed (unsigned, bad signature, not JSON, too large). */
+  webhookFailed(req: Request): Promise<void>;
+  /** A delivery that passed the signature check: the global budget. */
+  webhookVerified(): Promise<boolean>;
+}
+
+/** The counter store the limits need (the relay's `MemoryRateLimitStore` fits). */
+export interface Counters {
+  hit(key: string, limit: number, windowMs: number, now: number): Promise<{ allowed: boolean }>;
+  count(key: string, now: number): Promise<number>;
+}
+
+export const LIMITS = {
+  windowMs: 60_000,
+  readPerClient: 120,
+  readGlobal: 2_000,
+  webhookAttemptsPerClient: 600,
+  webhookFailuresPerClient: 20,
+  webhookVerifiedGlobal: 600,
+} as const;
+
+export function createLimits(
+  store: Counters,
+  clientOf: (req: Request) => string,
+  now: () => number = Date.now,
+): Limits {
+  const w = LIMITS.windowMs;
+  const hit = async (key: string, limit: number) =>
+    (await store.hit(`fystack:${key}`, limit, w, now())).allowed;
+  return {
+    async read(req) {
+      return (
+        (await hit("read:global", LIMITS.readGlobal)) &&
+        (await hit(`read:ip:${clientOf(req)}`, LIMITS.readPerClient))
+      );
+    },
+    async webhookAttempt(req) {
+      const ip = clientOf(req);
+      const failures = await store.count(`fystack:webhook:bad:${ip}`, now());
+      if (failures >= LIMITS.webhookFailuresPerClient) return false;
+      return hit(`webhook:try:${ip}`, LIMITS.webhookAttemptsPerClient);
+    },
+    async webhookFailed(req) {
+      await hit(`webhook:bad:${clientOf(req)}`, Number.MAX_SAFE_INTEGER);
+    },
+    webhookVerified: () => hit("webhook:verified", LIMITS.webhookVerifiedGlobal),
+  };
+}
+
 export interface HandlerDeps {
   config: ActiveConfig;
   adapter: FystackAdapter;
   store: SettlementStore;
-  /** True if this request may go on; counted per client and globally. */
-  limit(kind: "read" | "webhook", req: Request): Promise<boolean>;
+  limits: Limits;
   now(): Date;
 }
 
@@ -150,10 +208,12 @@ export async function handleFystack(
   switch (route) {
     case "GET wallet":
     case "GET settlement":
-      if (!(await deps.limit("read", req))) return json({ error: "Too many requests" }, 429);
+      if (!(await deps.limits.read(req))) return json({ error: "Too many requests" }, 429);
       return route === "GET wallet" ? wallet(deps) : settlement(req, deps);
     case "POST webhook":
-      if (!(await deps.limit("webhook", req))) return json({ error: "Too many requests" }, 429);
+      if (!(await deps.limits.webhookAttempt(req))) {
+        return json({ error: "Too many requests" }, 429);
+      }
       return webhook(req, deps);
     default:
       return ["wallet", "settlement", "webhook"].includes(action)
@@ -180,30 +240,61 @@ function settlement(req: Request, deps: HandlerDeps): Response {
   return json(body);
 }
 
-async function webhook(req: Request, deps: HandlerDeps): Promise<Response> {
-  const declared = Number(req.headers.get("content-length") ?? "0");
-  if (declared > MAX_WEBHOOK_BYTES) return json({ error: "Too large" }, 413);
-  const text = await req.text();
-  if (Buffer.byteLength(text, "utf8") > MAX_WEBHOOK_BYTES) {
-    return json({ error: "Too large" }, 413);
+/**
+ * The body as text, read no further than `max` bytes; null if it is longer. The declared length
+ * is checked first, but never trusted: the stream itself is cut at the cap.
+ */
+export async function readCapped(req: Request, max: number): Promise<string | null> {
+  if (Number(req.headers.get("content-length") ?? "0") > max) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
   }
+  const all = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder("utf-8", { fatal: false }).decode(all);
+}
+
+async function webhook(req: Request, deps: HandlerDeps): Promise<Response> {
+  const refuse = async (body: unknown, status: number) => {
+    await deps.limits.webhookFailed(req);
+    return json(body, status);
+  };
+  const text = await readCapped(req, MAX_WEBHOOK_BYTES);
+  if (text === null) return refuse({ error: "Too large" }, 413);
   const sig = req.headers.get("x-webhook-signature")?.trim() ?? "";
-  if (!sig) return json({ error: "Unsigned" }, 401);
+  if (!sig) return refuse({ error: "Unsigned" }, 401);
 
   let event: unknown;
   try {
     event = JSON.parse(text);
   } catch {
-    return json({ error: "Not JSON" }, 400);
+    return refuse({ error: "Not JSON" }, 400);
   }
   let valid: boolean;
   try {
     valid = await deps.adapter.verifySignature(event, sig);
   } catch {
-    // The verification key could not be read: refuse, Fystack retries later.
+    // The verification key could not be read: refuse, Fystack retries later. Not the sender's
+    // fault, so not counted against it.
     return json({ error: "Cannot verify now" }, 503);
   }
-  if (!valid) return json({ error: "Bad signature" }, 401);
+  if (!valid) return refuse({ error: "Bad signature" }, 401);
+  if (!(await deps.limits.webhookVerified())) return json({ error: "Too many requests" }, 429);
 
   const env = webhookEnvelope.safeParse(event);
   if (!env.success) return json({ error: "Not a Fystack event" }, 400);

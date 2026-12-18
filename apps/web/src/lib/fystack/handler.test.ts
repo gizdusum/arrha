@@ -8,13 +8,19 @@ import {
   MOCK_DEPOSIT_ADDRESS,
   MOCK_USDC_ASSET_ID,
   MOCK_WALLET_ID,
+  fystackSettings,
   readFystackConfig,
 } from "./config.ts";
 import {
   type ActiveConfig,
   type FystackAdapter,
+  type Counters,
   type HandlerDeps,
+  LIMITS,
+  type Limits,
   MAX_WEBHOOK_BYTES,
+  createLimits,
+  readCapped,
   SettlementStore,
   handleFystack,
   mockAdapter,
@@ -42,12 +48,46 @@ const mockCfg = readFystackConfig({ ARRHA_FYSTACK_MODE: "mock" }) as Extract<
   { mode: "mock" }
 >;
 
+const yes = () => Promise.resolve(true);
+const OPEN: Limits = {
+  read: yes,
+  webhookAttempt: yes,
+  webhookFailed: () => Promise.resolve(),
+  webhookVerified: yes,
+};
+const no = () => Promise.resolve(false);
+const CLOSED: Limits = {
+  read: no,
+  webhookAttempt: no,
+  webhookFailed: () => Promise.resolve(),
+  webhookVerified: no,
+};
+
+/** Fixed-window counters in memory, shaped like the relay's store. */
+function counters(): Counters {
+  const m = new Map<string, { n: number; end: number }>();
+  return {
+    hit(key, limit, windowMs, now) {
+      let b = m.get(key);
+      if (!b || b.end <= now) b = { n: 0, end: now + windowMs };
+      if (b.n + 1 > limit) return Promise.resolve({ allowed: false });
+      b.n++;
+      m.set(key, b);
+      return Promise.resolve({ allowed: true });
+    },
+    count(key, now) {
+      const b = m.get(key);
+      return Promise.resolve(b && b.end > now ? b.n : 0);
+    },
+  };
+}
+
 function deps(over: Partial<HandlerDeps> = {}): HandlerDeps {
   return {
     config: mockCfg,
     adapter: mockAdapter(mockCfg),
     store: new SettlementStore(),
-    limit: () => Promise.resolve(true),
+    limits: OPEN,
     now: () => new Date("2026-12-19T10:00:00Z"),
     ...over,
   };
@@ -294,7 +334,7 @@ test("rate limited and oversized requests are refused before any check", async (
       return Promise.resolve(true);
     },
   };
-  const limited = deps({ adapter, limit: () => Promise.resolve(false) });
+  const limited = deps({ adapter, limits: CLOSED });
   const ev = event();
   assert.equal((await handleFystack("webhook", post(ev, "ab"), limited)).status, 429);
   assert.equal((await handleFystack("wallet", new Request(`${BASE}/wallet`), limited)).status, 429);
@@ -418,6 +458,9 @@ test("settlement list: add, persist, mark received, follow-up window", () => {
     to: MOCK_DEPOSIT_ADDRESS,
     sentAt: "2026-12-19T10:00:00Z",
     mock: false,
+    chain: "confirmed" as const,
+    submittedLedger: 100,
+    maxLedger: 112,
     received: null,
   };
   let list = addSettlement([], s);
@@ -430,7 +473,7 @@ test("settlement list: add, persist, mark received, follow-up window", () => {
   list = markReceived(list, TX, { received: true, amount: "12.5", at: "x" });
   assert.deepEqual(must(list[0]).received, { amount: "12.5", at: "x" });
   assert.equal(toFollowUp(list, new Date("2026-12-19T10:10:00Z")).length, 0);
-  mem.set("arrha.fystack-settlements.v1", '[{"txHash":"bad"}]');
+  mem.set("arrha.fystack-settlements.v2", '[{"txHash":"bad"}]');
   assert.deepEqual(loadSettlements(store), []);
 });
 
@@ -438,4 +481,94 @@ test("classic payment amounts keep 7 decimals", () => {
   assert.equal(classicAmount(125_000_000n), "12.5000000");
   assert.equal(classicAmount(1n), "0.0000001");
   assert.equal(classicAmount(10_000_000n), "1.0000000");
+});
+
+test("junk deliveries use their sender's budget, not the one real deliveries need", async () => {
+  const t = 1_000;
+  const from = (ip: string, r: Request) => {
+    r.headers.set("x-test-ip", ip);
+    return r;
+  };
+  const limits = createLimits(
+    counters(),
+    (r) => r.headers.get("x-test-ip") ?? "?",
+    () => t,
+  );
+  const d = deps({ limits });
+  const ev = event();
+  const bad = signWebhook(ev, "44".repeat(32));
+  // Many forged deliveries from a few addresses.
+  const statuses: number[] = [];
+  for (let i = 0; i < 3 * (LIMITS.webhookFailuresPerClient + 5); i++) {
+    const r = await handleFystack("webhook", from(`10.0.0.${String(i % 3)}`, post(ev, bad)), d);
+    statuses.push(r.status);
+  }
+  assert.ok(statuses.includes(401));
+  assert.equal(statuses.filter((s) => s === 429).length, 15);
+  // A junk sender over its failure budget is refused before any check.
+  const again = await handleFystack("webhook", from("10.0.0.1", post(ev, bad)), d);
+  assert.equal(again.status, 429);
+  // Fystack's real delivery from its own address still goes through.
+  const ok = await handleFystack("webhook", from("203.0.113.9", post(ev, signWebhook(ev))), d);
+  assert.equal(ok.status, 200);
+  assert.equal((await status(d)).received, true);
+});
+
+test("the global webhook budget counts verified deliveries only", async () => {
+  let verified = 0;
+  const limits: Limits = {
+    ...OPEN,
+    webhookVerified: () => {
+      verified++;
+      return Promise.resolve(true);
+    },
+  };
+  const d = deps({ limits });
+  const ev = event();
+  await handleFystack("webhook", post(ev, signWebhook(ev, "55".repeat(32))), d);
+  await handleFystack("webhook", post(ev, null), d);
+  assert.equal(verified, 0);
+  await handleFystack("webhook", post(ev, signWebhook(ev)), d);
+  assert.equal(verified, 1);
+});
+
+test("the body is cut at the cap while streaming, whatever content-length says", async () => {
+  let pulled = 0;
+  const chunk = new Uint8Array(16 * 1024).fill(0x61);
+  const endless = new ReadableStream<Uint8Array>({
+    pull(c) {
+      pulled++;
+      c.enqueue(chunk);
+    },
+  });
+  const req = new Request(`${BASE}/webhook`, {
+    method: "POST",
+    body: endless,
+    headers: { "x-webhook-signature": "ab" },
+    duplex: "half",
+  } as RequestInit);
+  assert.equal(await readCapped(req, MAX_WEBHOOK_BYTES), null);
+  assert.ok(pulled <= MAX_WEBHOOK_BYTES / chunk.byteLength + 2);
+
+  const small = new Request(`${BASE}/webhook`, { method: "POST", body: '{"a":1}' });
+  assert.equal(await readCapped(small, MAX_WEBHOOK_BYTES), '{"a":1}');
+  const lying = new Request(`${BASE}/webhook`, {
+    method: "POST",
+    body: "{}",
+    headers: { "content-length": String(MAX_WEBHOOK_BYTES + 1) },
+  });
+  assert.equal(await readCapped(lying, MAX_WEBHOOK_BYTES), null);
+});
+
+test("off or unset is off even when the settings file cannot be read", () => {
+  assert.deepEqual(fystackSettings(null, {}), { kind: "off" });
+  assert.deepEqual(fystackSettings(null, { ARRHA_FYSTACK_MODE: "off" }), { kind: "off" });
+  assert.deepEqual(fystackSettings({ ARRHA_FYSTACK_MODE: "off" }, {}), { kind: "off" });
+  // Asked for Fystack, but the file with its keys is unreadable: an error, never a guess.
+  assert.equal(fystackSettings(null, { ARRHA_FYSTACK_MODE: "sandbox" }).kind, "error");
+  // The process env wins over the file.
+  assert.deepEqual(fystackSettings({ ARRHA_FYSTACK_MODE: "mock" }, { ARRHA_FYSTACK_MODE: "off" }), {
+    kind: "off",
+  });
+  assert.equal(fystackSettings({ ARRHA_FYSTACK_MODE: "mock" }, {}).kind, "on");
 });

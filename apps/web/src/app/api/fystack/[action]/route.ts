@@ -10,12 +10,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { MINUTE_MS, MemoryRateLimitStore, clientIp, hitAll } from "@arrha/relay";
+import { MemoryRateLimitStore, clientIp } from "@arrha/relay";
 import { FystackClient } from "@/lib/fystack/client";
-import { FystackConfigError, parseEnvFile, readFystackConfig } from "@/lib/fystack/config";
+import { fystackSettings, parseEnvFile } from "@/lib/fystack/config";
 import {
   type HandlerDeps,
   SettlementStore,
+  createLimits,
   handleFystack,
   mockAdapter,
   sandboxAdapter,
@@ -25,71 +26,64 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const ENV_FILE = join(homedir(), ".arrha", "fystack.env");
-
-const LIMITS = {
-  read: { perIp: 120, global: 2_000 },
-  webhook: { perIp: 120, global: 600 },
-} as const;
+/** A broken setup is tried again after this long, not kept until restart. */
+const RETRY_BROKEN_MS = 30_000;
 
 type Built = { deps: HandlerDeps | null } | { error: string };
 
-const holder = globalThis as typeof globalThis & { __arrhaFystack?: Built };
+const holder = globalThis as typeof globalThis & {
+  __arrhaFystack?: { built: Built; at: number };
+};
 
 function build(): Built {
-  let fromFile: Record<string, string> = {};
+  let file: Record<string, string> | null = {};
   try {
     if (existsSync(/* turbopackIgnore: true */ ENV_FILE)) {
-      fromFile = parseEnvFile(readFileSync(/* turbopackIgnore: true */ ENV_FILE, "utf8"));
+      file = parseEnvFile(readFileSync(/* turbopackIgnore: true */ ENV_FILE, "utf8"));
     }
   } catch {
-    return { error: "~/.arrha/fystack.env could not be read" };
+    file = null;
   }
-  try {
-    const config = readFystackConfig({ ...fromFile, ...process.env });
-    if (config.mode === "off") return { deps: null };
-    const adapter =
-      config.mode === "mock"
-        ? mockAdapter(config)
-        : sandboxAdapter(
-            config,
-            new FystackClient({ apiKey: config.apiKey, apiSecret: config.apiSecret }),
-          );
-    const limits = new MemoryRateLimitStore(20_000);
-    const deps: HandlerDeps = {
+  const settings = fystackSettings(file, process.env);
+  if (settings.kind === "off") return { deps: null };
+  if (settings.kind === "error") return { error: settings.message };
+  const config = settings.config;
+  if (config.mode === "off") return { deps: null };
+  const adapter =
+    config.mode === "mock"
+      ? mockAdapter(config)
+      : sandboxAdapter(
+          config,
+          new FystackClient({ apiKey: config.apiKey, apiSecret: config.apiSecret }),
+        );
+  return {
+    deps: {
       config,
       adapter,
       store: new SettlementStore(),
       now: () => new Date(),
-      async limit(kind, req) {
-        const l = LIMITS[kind];
-        const ip = clientIp(req, config.trustedProxyHops);
-        const r = await hitAll(
-          limits,
-          [
-            { key: `fystack:${kind}:global`, limit: l.global, windowMs: MINUTE_MS },
-            { key: `fystack:${kind}:ip:${ip}`, limit: l.perIp, windowMs: MINUTE_MS },
-          ],
-          Date.now(),
-        );
-        return r.ok;
-      },
-    };
-    return { deps };
-  } catch (e) {
-    // Config errors name variables, never values.
-    return { error: e instanceof FystackConfigError ? e.message : "Fystack settings are invalid" };
-  }
+      limits: createLimits(new MemoryRateLimitStore(20_000), (req) =>
+        clientIp(req, config.trustedProxyHops),
+      ),
+    },
+  };
 }
 
 function deps(): Built {
-  holder.__arrhaFystack ??= build();
-  return holder.__arrhaFystack;
+  const now = Date.now();
+  const cached = holder.__arrhaFystack;
+  if (cached && (!("error" in cached.built) || now - cached.at < RETRY_BROKEN_MS)) {
+    return cached.built;
+  }
+  const built = build();
+  holder.__arrhaFystack = { built, at: now };
+  if ("error" in built) console.error(`[fystack] settlement is unavailable: ${built.error}`);
+  return built;
 }
 
 async function serve(req: Request, ctx: { params: Promise<{ action: string }> }) {
   const built = deps();
   if ("error" in built) {
-    console.error(`[fystack] settlement is off: ${built.error}`);
     return Response.json({ error: "Fystack settlement is not configured" }, { status: 503 });
   }
   return handleFystack((await ctx.params).action, req, built.deps);

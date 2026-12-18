@@ -51,6 +51,12 @@ const depositAddress = z.object({
   memo: z.string().max(28).nullish(),
 });
 
+const walletRow = z.looseObject({
+  id: z.string(),
+  name: z.string().optional(),
+  wallet_type: z.string().optional(),
+  wallet_purpose: z.string().optional(),
+});
 const createdWallet = z.object({ wallet_id: z.string(), status: z.string() });
 const webhookKey = z.object({ public_key: z.string().regex(/^[0-9a-fA-F]{64}$/) });
 const assetRow = z.looseObject({
@@ -132,7 +138,31 @@ export class FystackClient {
     return { address: data.address, memo: data.memo ?? null };
   }
 
-  /** A new wallet. "standard" is ready at once; MPC wallets take 7 to 15 s. */
+  /** The workspace's wallets (read only). */
+  async listWallets(
+    workspaceId: string,
+  ): Promise<{ id: string; name: string; type: string; purpose: string }[]> {
+    const data = await this.request(
+      "GET",
+      `/workspaces/${encodeURIComponent(workspaceId)}/wallets`,
+    );
+    const rows = Array.isArray(data) ? data : [];
+    return rows.flatMap((r) => {
+      const p = walletRow.safeParse(r);
+      return p.success
+        ? [
+            {
+              id: p.data.id,
+              name: p.data.name ?? "",
+              type: p.data.wallet_type ?? "",
+              purpose: p.data.wallet_purpose ?? "",
+            },
+          ]
+        : [];
+    });
+  }
+
+  /** A new wallet (needs a key with write access; the desk never calls this). "standard" is ready at once; MPC wallets take 7 to 15 s. */
   async createWallet(name: string): Promise<{ walletId: string; status: string }> {
     const data = createdWallet.parse(
       await this.request("POST", "/wallets", {

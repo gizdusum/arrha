@@ -30,6 +30,7 @@ import {
 } from "@stellar/stellar-sdk";
 import type { CaptureAuthInput, MerchantSigner, SignedCall } from "../types.ts";
 import { ChainError } from "./errors.ts";
+import type { PaymentBounds, TxLookup } from "./payment.ts";
 import type { ChainReader } from "./reader.ts";
 
 /** How long merchant signatures stay valid, in ledgers (about 5 minutes; the relay wants > 5). */
@@ -209,24 +210,39 @@ export function classicAmount(stroops: bigint): string {
   return `${s.slice(0, -7)}.${s.slice(-7)}`;
 }
 
+/** How many ledgers a settlement payment may wait for inclusion (about 60 s). */
+export const PAYMENT_LEDGERS = 12;
+
+/** A signed payment not yet sent: its hash and bounds are known before anything leaves. */
+export interface PreparedPayment extends PaymentBounds {
+  hash: string;
+  /** Signed envelope, base64 XDR. */
+  xdr: string;
+}
+
 /**
  * A plain USDC payment from the merchant's own account to `to` (the Fystack settlement wallet),
  * signed by the merchant key; the merchant pays the fee. It can only move the merchant's own
- * balance: guest funds stay in the guest's wallet under the hold rule. Returns the tx hash.
+ * balance: guest funds stay in the guest's wallet under the hold rule. Built and signed only;
+ * `submitPayment` sends it. It can land only up to `maxLedger` (ledger bounds).
  */
-export async function payUsdc(
+export async function prepareUsdcPayment(
   reader: ChainReader,
   kp: Keypair,
   asset: { code: string; issuer: string },
   to: string,
   amount: bigint,
   memo: string | null,
-): Promise<string> {
+): Promise<PreparedPayment> {
   if (amount <= 0n) throw new ChainError("PAYMENT_FAILED", "Amount must be greater than zero");
   if (!/^G[A-Z2-7]{55}$/.test(to) || to === kp.publicKey()) {
     throw new ChainError("PAYMENT_FAILED", "Not a settlement account");
   }
-  const account = await reader.server.getAccount(kp.publicKey());
+  const [account, latest] = await Promise.all([
+    reader.server.getAccount(kp.publicKey()),
+    reader.latestLedger(),
+  ]);
+  const maxLedger = latest + PAYMENT_LEDGERS;
   let b = new TransactionBuilder(account, {
     fee: "1000",
     networkPassphrase: reader.cfg.networkPassphrase,
@@ -238,16 +254,36 @@ export async function payUsdc(
     }),
   );
   if (memo) b = b.addMemo(Memo.text(memo));
-  const tx = b.setTimeout(60).build();
+  const tx = b.setLedgerbounds(0, maxLedger).setTimeout(120).build();
   tx.sign(kp);
+  return {
+    hash: Array.from(tx.hash(), (b: number) => b.toString(16).padStart(2, "0")).join(""),
+    xdr: tx.toEnvelope().toXdr("base64"),
+    submittedLedger: latest,
+    maxLedger,
+  };
+}
+
+/**
+ * Sends a prepared payment. "rejected": the network refused it and it will never land.
+ * Throws when the answer is lost: the payment may or may not have been accepted.
+ */
+export async function submitPayment(
+  reader: ChainReader,
+  xdrB64: string,
+): Promise<"accepted" | "rejected"> {
+  const tx = TransactionBuilder.fromXdr(xdrB64, reader.cfg.networkPassphrase);
   const sent = await reader.server.sendTransaction(tx);
-  if (sent.status === "ERROR")
-    throw new ChainError("PAYMENT_FAILED", "The network rejected the payment");
-  const res = await reader.server.pollTransaction(sent.hash, { attempts: 30 });
-  if (res.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
-    throw new ChainError("PAYMENT_FAILED", `The payment ${res.status.toLowerCase()}`);
-  }
-  return sent.hash;
+  return sent.status === "PENDING" || sent.status === "DUPLICATE" ? "accepted" : "rejected";
+}
+
+/** One look at a payment by hash, with the ledger range the RPC keeps. */
+export async function lookupPayment(reader: ChainReader, hash: string): Promise<TxLookup> {
+  const r = await reader.server.getTransaction(hash);
+  const S = rpc.Api.GetTransactionStatus;
+  const status =
+    r.status === S.SUCCESS ? "SUCCESS" : r.status === S.FAILED ? "FAILED" : "NOT_FOUND";
+  return { status, latestLedger: r.latestLedger, oldestLedger: r.oldestLedger };
 }
 
 /** True once the merchant has a trustline to the asset (and so can receive captures). */

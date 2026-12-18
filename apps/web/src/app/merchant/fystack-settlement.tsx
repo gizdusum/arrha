@@ -9,10 +9,11 @@
  * desk key from the desk's own balance; guest funds are never touched (docs/fystack.md).
  * Shown only with NEXT_PUBLIC_ARRHA_FYSTACK=on.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActionError, Address, MockBadge, TxLink } from "@/components/ui";
 import { formatUsdc, parseUsdc } from "@/lib/arrha";
 import { errorText } from "@/lib/arrha/action";
+import { type PaymentState, followPayment } from "@/lib/arrha/chain/payment";
 import {
   type SentSettlement,
   addSettlement,
@@ -22,7 +23,10 @@ import {
   markReceived,
   mockTxHash,
   saveSettlements,
+  sendSettlement,
+  setChainState,
   toFollowUp,
+  unresolvedSettlement,
 } from "@/lib/fystack/settlements";
 import type { FystackWalletInfo } from "@/lib/fystack/types";
 import type { MerchantState } from "@/lib/merchant/use-merchant";
@@ -38,6 +42,22 @@ type WalletState =
 
 const loadTestnetMerchant = () =>
   import("@/lib/merchant/testnet-merchant").then((m) => m.testnetMerchant());
+
+/** What the desk says after following a payment it just sent. */
+function outcomeText(state: PaymentState, answerLost: boolean): string | null {
+  switch (state) {
+    case "confirmed":
+      return null;
+    case "failed":
+      return "The payment failed on chain; no USDC moved.";
+    case "expired":
+      return "The payment was not included in time; no USDC moved. You can send again.";
+    case "pending":
+      return `Status unknown${answerLost ? " (the network's answer was lost)" : ""}: the payment may still land. The desk keeps checking it; sending again is off until it resolves.`;
+    case "unknown":
+      return "The network no longer shows whether the payment landed; check the transaction link.";
+  }
+}
 
 export function FystackSettlement({
   merchant,
@@ -94,6 +114,42 @@ export function FystackSettlement({
   }, [info, onChain, mismatch]);
   useEffect(refreshChain, [refreshChain]);
 
+  // Payments whose outcome is not known (a slow ledger, a lost answer, a reload): follow them by
+  // hash until they resolve. Each is followed once at a time.
+  const following = useRef(new Set<string>());
+  const unresolvedKey = sent
+    .filter((s) => s.chain === "pending" && !s.mock)
+    .map((s) => s.txHash)
+    .join(",");
+  useEffect(() => {
+    if (!unresolvedKey) return;
+    const run: { live: boolean } = { live: true };
+    for (const s of sent.filter((x) => unresolvedKey.split(",").includes(x.txHash))) {
+      if (following.current.has(s.txHash)) continue;
+      following.current.add(s.txHash);
+      void (async () => {
+        const m = await loadTestnetMerchant();
+        let state: PaymentState = "pending";
+        while (run.live && state === "pending") {
+          state = await followPayment(
+            () => (run.live ? m.lookupUsdc(s.txHash) : Promise.reject(new Error("closed"))),
+            s,
+          );
+        }
+        following.current.delete(s.txHash);
+        if (state !== "pending") {
+          update((l) => setChainState(l, s.txHash, state));
+          refreshChain();
+        }
+      })().catch(() => following.current.delete(s.txHash));
+    }
+    return () => {
+      run.live = false;
+    };
+    // `sent` is read only for the hashes in `unresolvedKey`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unresolvedKey, update, refreshChain]);
+
   // Ask the server whether Fystack reported each recent settlement.
   const pendingKey = toFollowUp(sent, new Date())
     .map((s) => s.txHash)
@@ -131,34 +187,68 @@ export function FystackSettlement({
     }
     setBusy(true);
     try {
-      let txHash: string;
       if (isMock) {
         await new Promise((r) => setTimeout(r, 400));
-        txHash = mockTxHash();
-      } else {
-        const m = await loadTestnetMerchant();
-        txHash = await m.sendUsdc(info.address, a, info.memo);
+        update((l) =>
+          addSettlement(l, {
+            txHash: mockTxHash(),
+            amount: a.toString(),
+            to: info.address,
+            sentAt: new Date().toISOString(),
+            mock: true,
+            chain: "confirmed",
+            submittedLedger: 0,
+            maxLedger: 0,
+            received: null,
+          }),
+        );
+        setAmount("");
+        return;
       }
-      update((l) =>
-        addSettlement(l, {
-          txHash,
-          amount: a.toString(),
-          to: info.address,
-          sentAt: new Date().toISOString(),
-          mock: isMock,
-          received: null,
-        }),
-      );
-      setAmount("");
+      const m = await loadTestnetMerchant();
+      const step: { prepared: boolean } = { prepared: false };
+      try {
+        const out = await sendSettlement(
+          sent,
+          { amount: a, to: info.address },
+          {
+            prepare: async () => {
+              const p = await m.prepareUsdc(info.address, a, info.memo);
+              step.prepared = true;
+              return p;
+            },
+            submit: (xdr) => m.submitUsdc(xdr),
+            follow: (p) => {
+              following.current.add(p.hash);
+              return followPayment(() => m.lookupUsdc(p.hash), p).finally(() =>
+                following.current.delete(p.hash),
+              );
+            },
+            record: update,
+            now: () => new Date(),
+          },
+        );
+        if (out.kind === "rejected") {
+          setFailure("The network refused the payment. Nothing was sent.");
+        } else {
+          setFailure(outcomeText(out.state, out.answerLost));
+          if (out.state === "confirmed") setAmount("");
+        }
+      } catch (e) {
+        // Before it was signed nothing left the desk; after that it is in the list as pending.
+        setFailure(
+          step.prepared ? `Status unknown: ${errorText(e)}` : `${errorText(e)} Nothing was sent.`,
+        );
+      }
       refreshChain();
-    } catch (e) {
-      setFailure(`${errorText(e)} Nothing was sent.`);
     } finally {
       setBusy(false);
     }
   };
 
-  const blocked = !info || mismatch || (!isMock && (!onChain || trustline !== true));
+  const open = unresolvedSettlement(sent);
+  const blocked =
+    !info || mismatch || open !== null || (!isMock && (!onChain || trustline !== true));
 
   return (
     <section className={styles.panel} aria-labelledby="fystack-title" data-testid="fystack-panel">
@@ -228,6 +318,11 @@ export function FystackSettlement({
               {busy ? "Sending…" : "Send to Fystack wallet"}
             </button>
           </form>
+          {open && (
+            <p className={styles.waitLine} data-testid="fystack-unresolved">
+              Waiting for the network on the last payment; sending again is off until it resolves.
+            </p>
+          )}
           <ActionError message={failure} />
         </div>
       )}
@@ -242,9 +337,15 @@ export function FystackSettlement({
                   mock tx {s.txHash.slice(0, 8)}
                 </code>
               ) : (
-                <TxLink hash={s.txHash} />
+                <TxLink hash={s.txHash} pending={s.chain === "pending"} />
               )}
-              {s.received ? (
+              {s.chain === "pending" ? (
+                <span className={styles.waitLine}>Status unknown; checking the network</span>
+              ) : s.chain === "failed" || s.chain === "expired" ? (
+                <span className={styles.badLine}>Not sent: no USDC moved</span>
+              ) : s.chain === "unknown" ? (
+                <span className={styles.meta}>Could not confirm; check the transaction</span>
+              ) : s.received ? (
                 <span className={styles.okLine} data-testid="fystack-received">
                   Received in Fystack wallet
                 </span>

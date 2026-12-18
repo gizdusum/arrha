@@ -133,6 +133,30 @@ export function readFystackConfig(env: Record<string, string | undefined>): Fyst
   };
 }
 
+/**
+ * The settings to use: the file (`null` when it exists but cannot be read) under the process
+ * env. Off or unset means off whatever state the file is in; an unreadable file only matters
+ * when the mode asks for Fystack.
+ */
+export function fystackSettings(
+  file: Record<string, string> | null,
+  env: Record<string, string | undefined>,
+): { kind: "off" } | { kind: "error"; message: string } | { kind: "on"; config: FystackConfig } {
+  const merged = { ...(file ?? {}), ...env };
+  const mode = merged.ARRHA_FYSTACK_MODE?.trim() ?? "";
+  if (mode === "" || mode === "off") return { kind: "off" };
+  if (file === null) return { kind: "error", message: "~/.arrha/fystack.env could not be read" };
+  try {
+    const config = readFystackConfig(merged);
+    return config.mode === "off" ? { kind: "off" } : { kind: "on", config };
+  } catch (e) {
+    return {
+      kind: "error",
+      message: e instanceof FystackConfigError ? e.message : "Fystack settings are invalid",
+    };
+  }
+}
+
 /** `KEY=value` lines; `#` comments; surrounding quotes dropped. */
 export function parseEnvFile(text: string): Record<string, string> {
   const out: Record<string, string> = {};
