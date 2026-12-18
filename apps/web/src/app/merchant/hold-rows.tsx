@@ -28,6 +28,7 @@ import {
 import { errorText } from "@/lib/arrha/action";
 import { useHoldBackend } from "@/lib/arrha/react";
 import {
+  AnnouncedOnce,
   type MoneyAction,
   barAmounts,
   confirmInput,
@@ -39,6 +40,7 @@ import {
   remainingOf,
   timeLeft,
   txEvents,
+  verificationNotice,
 } from "@/lib/merchant/desk";
 import styles from "./desk.module.css";
 
@@ -500,17 +502,21 @@ function ChainDetails({ hold }: { hold: HoldRecord }) {
   );
 }
 
+/** Verified holds already announced on this page load. */
+const announcedChecks = new AnnouncedOnce();
+
 /** Whether the hold passed the merchant-side checks (docs/threat-model.md). */
 function Verification({ hold, isMock }: { hold: HoldRecord; isMock: boolean }) {
   const announce = useAnnounce();
   const v = hold.verification;
-  const state = isMock ? "mock" : v.state;
-  // Say it once when the chain check settles (C-05).
+  // Say it once per hold state when the chain check settles (C-05); polls and remounts of
+  // the row stay quiet.
+  const notice = isMock ? null : verificationNotice(hold);
+  const noticeKey = notice?.key ?? null;
+  const noticeText = notice?.text ?? "";
   useEffect(() => {
-    if (state === "verified") {
-      announce(`${hold.reference || "The hold"} is verified on chain. Capture is open.`);
-    }
-  }, [announce, state, hold.reference]);
+    if (noticeKey !== null && announcedChecks.first(noticeKey)) announce(noticeText);
+  }, [announce, noticeKey, noticeText]);
   if (isMock) {
     return (
       <p className={styles.verifyMock} data-testid="verification">

@@ -284,3 +284,29 @@ export function failureCopy(
     next: "Try again. If it keeps failing, reload the page.",
   };
 }
+
+/**
+ * What the desk says through the page's live region when a hold's chain check settles as
+ * verified (audit C-05), and a key for that exact hold state, so a poll or a remount of the
+ * row does not say it again. Null when there is nothing to announce: a failed check is shown
+ * as an alert on the row itself, and an unchecked one is still on its way.
+ */
+export function verificationNotice(h: HoldRecord): { key: string; text: string } | null {
+  if (h.status !== "active" || h.verification.state !== "verified") return null;
+  return {
+    key: `${h.id}|${h.authorized}|${h.captured}|verified`,
+    text: `${h.reference || "The hold"} is verified on chain. Capture is open.`,
+  };
+}
+
+/** Remembers which announcements were made, for this page load. */
+export class AnnouncedOnce {
+  private readonly said = new Set<string>();
+
+  /** True the first time a key is seen. */
+  first(key: string): boolean {
+    if (this.said.has(key)) return false;
+    this.said.add(key);
+    return true;
+  }
+}

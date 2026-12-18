@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { HoldRecord } from "../arrha/types.ts";
 import {
+  AnnouncedOnce,
   barAmounts,
   confirmInput,
   endsSoon,
@@ -14,6 +15,7 @@ import {
   remainingOf,
   timeLeft,
   txEvents,
+  verificationNotice,
 } from "./desk.ts";
 
 const M = "GMERCHANT";
@@ -243,4 +245,31 @@ test("errors say what happened, whether money moved and what to do (C-04)", () =
     0n,
   );
   assert.match(cancel.next, /release it/);
+});
+
+test("a verified hold is announced once per state; failed and unchecked are not", () => {
+  const verified = hold({
+    id: "r1",
+    status: "active",
+    reference: "Room 204",
+    verification: { state: "verified", at: "2026-12-20T10:00:00Z" },
+  });
+  const notice = verificationNotice(verified);
+  assert.ok(notice);
+  assert.equal(notice.text, "Room 204 is verified on chain. Capture is open.");
+  const once = new AnnouncedOnce();
+  assert.equal(once.first(notice.key), true);
+  // A poll that returns the same hold, or the row mounting again, stays quiet.
+  assert.equal(once.first(verificationNotice({ ...verified })?.key ?? ""), false);
+  // After a partial capture the check runs again, and its result is said again.
+  const after = verificationNotice({ ...verified, captured: 5n });
+  assert.ok(after);
+  assert.equal(once.first(after.key), true);
+
+  assert.equal(
+    verificationNotice({ ...verified, verification: { state: "failed", reason: "x" } }),
+    null,
+  );
+  assert.equal(verificationNotice({ ...verified, verification: { state: "unchecked" } }), null);
+  assert.equal(verificationNotice({ ...verified, status: "captured" }), null);
 });

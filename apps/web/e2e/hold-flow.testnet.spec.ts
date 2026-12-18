@@ -143,6 +143,10 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   const hold = page.getByTestId("merchant-hold").filter({ hasText: "Room 204" }).first();
   await expect(hold).toContainText("Held", CHAIN_STEP);
   await expect(hold.getByTestId("verification")).toContainText("Verified on chain", CHAIN_STEP);
+  // The settled check is read out through the page's one polite live region (audit C-05).
+  const live = page.getByRole("status").and(page.getByTestId("live-region"));
+  await expect(live).toHaveAttribute("aria-live", "polite");
+  await expect(live).toContainText("Room 204 is verified on chain. Capture is open.");
 
   // Partial capture: 5 of 20, keep the rest held.
   await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("5");

@@ -19,9 +19,7 @@ import { type ChainHold, chainHoldStatus } from "./reader.ts";
 import { chainId } from "./records.ts";
 import type { RelayResult } from "./relay-client.ts";
 import { verifyErrorCode, verifyMessage } from "./verify.ts";
-
-/** How long a verification result is reused before the chain is read again. */
-const VERIFY_TTL_MS = 20_000;
+import { holdStateKey, VerificationCache } from "./verify-cache.ts";
 
 /** A hold to act on, and what this browser knows of its request. */
 export interface HoldTarget {
@@ -42,12 +40,13 @@ export class MerchantOps {
   private readonly d: BackendDeps;
   private readonly session: ChainSession;
   private readonly now: () => Date;
-  private readonly verified = new Map<string, { at: number; result: HoldVerification }>();
+  private readonly verified: VerificationCache;
 
   constructor(d: BackendDeps, session: ChainSession, now: () => Date) {
     this.d = d;
     this.session = session;
     this.now = now;
+    this.verified = new VerificationCache(() => this.now().getTime());
   }
 
   /** Captures `amount`; returns once the hold shows it. */
@@ -75,7 +74,7 @@ export class MerchantOps {
         `Not captured: ${verifyMessage(check.reason)}`,
       );
     }
-    this.verified.delete(chainId(account, ruleId));
+    this.verified.forget(chainId(account, ruleId));
     const before = check.hold.captured;
 
     let res: RelayResult;
@@ -119,17 +118,22 @@ export class MerchantOps {
     return this.submitRelease(merchant, account, ruleId);
   }
 
-  /** Whether an active hold passes the merchant-side checks (cached briefly). */
+  /**
+   * Whether an active hold passes the merchant-side checks. A passed check is reused while the
+   * hold's on-chain state is unchanged (`verify-cache.ts`); a failed one is checked again.
+   */
   async verification(
     account: string,
     hold: ChainHold,
     latest: number,
     requestAmount: bigint | null,
   ): Promise<HoldVerification> {
-    if (chainHoldStatus(hold, latest) !== "active") return { state: "unchecked" };
+    const status = chainHoldStatus(hold, latest);
+    if (status !== "active") return { state: "unchecked" };
     const key = chainId(account, hold.rule_id);
-    const cached = this.verified.get(key);
-    if (cached && this.now().getTime() - cached.at < VERIFY_TTL_MS) return cached.result;
+    const stateKey = holdStateKey(hold, status, requestAmount);
+    const cached = this.verified.get(key, stateKey);
+    if (cached) return cached;
     const r = await this.d.verifier.verifyHold({
       account,
       ruleId: hold.rule_id,
@@ -139,7 +143,7 @@ export class MerchantOps {
     const result: HoldVerification = r.ok
       ? { state: "verified", at: this.now().toISOString() }
       : { state: "failed", reason: verifyMessage(r.reason) };
-    this.verified.set(key, { at: this.now().getTime(), result });
+    this.verified.put(key, stateKey, result);
     return result;
   }
 
@@ -152,7 +156,7 @@ export class MerchantOps {
       () => this.d.merchantCalls.release(merchant, account, ruleId),
       "merchant",
     );
-    this.verified.delete(chainId(account, ruleId));
+    this.verified.forget(chainId(account, ruleId));
     await this.session.confirm(res.hash, res.status);
     const after = await this.d.reads.getHold(account, ruleId);
     if (!after?.released) {

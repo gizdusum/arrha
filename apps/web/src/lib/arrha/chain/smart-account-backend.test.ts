@@ -477,6 +477,65 @@ test("the merchant lists holds found by events, verified on chain", async () => 
   });
 });
 
+test("a passed check is reused while the hold is unchanged; a failed one is checked again", async () => {
+  const chain = new FakeChain();
+  const guest = new SmartAccountHoldBackend(chain.deps());
+  const deps = chain.deps(memoryStore());
+  const merchantSide = new SmartAccountHoldBackend({
+    ...deps,
+    reads: {
+      ...deps.reads,
+      holdCreatedEvents: () =>
+        Promise.resolve({ events: [{ account: PAYER, ruleId: 1 }], latestLedger: chain.ledger }),
+    },
+  });
+  const req = await requested(merchantSide);
+  await guest.openSharedRequest(new URLSearchParams(merchantSide.shareQuery(req)));
+  await guest.approveHold(req.id, chain.payer());
+  const listed = async () => {
+    const [h] = await merchantSide.listHolds({ merchant: MERCHANT });
+    assert.ok(h);
+    return h;
+  };
+
+  // Hit: polls and the row's own read reuse the passed check.
+  assert.equal((await listed()).verification.state, "verified");
+  const afterFirst = chain.verifyCalls.length;
+  assert.equal((await listed()).verification.state, "verified");
+  assert.equal((await merchantSide.getHold(req.id))?.verification.state, "verified");
+  assert.equal(chain.verifyCalls.length, afterFirst);
+
+  // A capture runs its own check first, and changes the hold, so the state after it is
+  // checked once more (by the capture's own read back); later polls reuse that.
+  await merchantSide.capture(
+    { holdId: req.id, amount: 5n * USDC, final: false },
+    merchantSigner(MERCHANT),
+  );
+  assert.equal(chain.verifyCalls.length, afterFirst + 2);
+  const afterCapture = chain.verifyCalls.length;
+  assert.equal((await listed()).verification.state, "verified");
+  assert.equal(chain.verifyCalls.length, afterCapture);
+
+  // A change on chain that did not go through this desk also counts.
+  const h = chain.holds.get(1);
+  assert.ok(h);
+  h.captured += 1n * USDC;
+  await listed();
+  assert.equal(chain.verifyCalls.length, afterCapture + 1);
+
+  // A failed check is never kept, and never turns back into "verified" from the cache.
+  chain.verifyResult = { ok: false, reason: "RULE_SIGNERS_MISMATCH", detail: "guard off" };
+  h.captured += 1n * USDC;
+  const failed = { state: "failed", reason: verifyMessage("RULE_SIGNERS_MISMATCH") };
+  assert.deepEqual((await listed()).verification, failed);
+  assert.deepEqual((await listed()).verification, failed);
+  assert.equal(chain.verifyCalls.length, afterCapture + 3);
+
+  // Once the chain passes it again, so does the desk.
+  chain.verifyResult = null;
+  assert.equal((await listed()).verification.state, "verified");
+});
+
 test("two tabs of one browser do not overwrite each other", async () => {
   const chain = new FakeChain();
   const store = memoryStore();
