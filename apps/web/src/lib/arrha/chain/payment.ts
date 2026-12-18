@@ -76,3 +76,67 @@ export async function followPayment(
     await sleep(pollMs);
   }
 }
+
+/** How long one payment RPC call may take before the desk gives up on its answer. */
+export const PAYMENT_RPC_TIMEOUT_MS = 15_000;
+
+export class RpcTimeout extends Error {
+  override name = "RpcTimeout";
+  constructor(ms: number) {
+    super(`The network did not answer within ${String(Math.round(ms / 1000))} s.`);
+  }
+}
+
+/**
+ * `p`, or `RpcTimeout` once `ms` have passed. The call itself is not cancelled: callers treat a
+ * timeout exactly like a lost answer (before sending: nothing sent; after: status unknown).
+ */
+export function withTimeout<T>(p: Promise<T>, ms = PAYMENT_RPC_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new RpcTimeout(ms)), ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
+const RANK: Record<PaymentState, number> = {
+  pending: 0,
+  unknown: 1,
+  confirmed: 2,
+  failed: 2,
+  expired: 2,
+};
+
+/**
+ * The state to keep when `next` arrives for a payment now in `current`: states only move forward
+ * (pending, then unknown, then a certain outcome). A tab that stopped following ("pending") or
+ * gave up ("unknown") never undoes what another tab already found.
+ */
+export function advanceState(current: PaymentState, next: PaymentState): PaymentState {
+  return RANK[next] > RANK[current] ? next : current;
+}
+
+/**
+ * A second look at a payment whose outcome was "unknown" (the RPC no longer keeps the ledgers it
+ * could have landed in). It resolves only on proof: found on chain ("confirmed" or "failed"), or
+ * the sender's account sequence still below the payment's own after its last ledger has passed,
+ * so the payment can never be included ("expired"). Anything else stays "unknown".
+ */
+export function recheckPayment(
+  l: TxLookup,
+  b: PaymentBounds & { sequence?: string },
+  accountSequence: string | null,
+): PaymentState {
+  if (l.status === "SUCCESS") return "confirmed";
+  if (l.status === "FAILED") return "failed";
+  if (
+    l.latestLedger > b.maxLedger &&
+    b.sequence !== undefined &&
+    accountSequence !== null &&
+    BigInt(accountSequence) < BigInt(b.sequence)
+  ) {
+    return "expired";
+  }
+  const state = paymentState(l, b);
+  return state === "pending" ? "unknown" : state;
+}

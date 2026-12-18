@@ -30,7 +30,25 @@ Several desk tabs share one record: "check pending, record pending, submit" runs
 lock (`navigator.locks`, or a short localStorage lease where that is missing), the guard reads
 storage again right before signing, saves merge instead of overwrite, and other tabs update on the
 `storage` event. If the browser refuses storage, **Send** stays off with a clear message, since the
-reload protection would be lost.
+reload protection would be lost. Signing and sending each give up after 15 s (a hung RPC
+cannot hold the lock; a timeout while sending counts as a lost answer and stays pending), a tab
+waiting for the lock gives up after 15 s too, the localStorage lease is renewed while held, and a
+payment's state only moves forward, so a tab closed mid-send never undoes another tab's result.
+
+A payment whose outcome is "unknown" (the RPC no longer keeps the ledgers it could have landed in)
+may still have landed, so it blocks a new send too. The desk shows its transaction link and two
+ways out. **Check again** resolves it only on proof from the chain: found ("confirmed" or
+"failed"), or the desk account's sequence number still below the payment's own after its last
+ledger, so it can never land ("expired"). Or the merchant ticks "I checked this transaction and it
+did not land. If it did, a new payment pays the Fystack wallet twice." and presses **Allow a new
+payment**; that acknowledgement is stored with the record. The tick belongs to one transaction and is cleared by
+**Check again**; the re-check and the acknowledgement are written under the same cross-tab lock.
+
+A stored list that does not parse, or holds any record the desk did not write, fails closed too:
+it may hide an unresolved payment, so **Send** is off, the value is never overwritten, and a copy
+is kept under `arrha.fystack-settlements.v2.unreadable`. Only after the merchant ticks that they
+checked the desk's recent payments does **Keep it aside and start a new list** clear it (after the
+copy is written and read back).
 
 Then Fystack sees the deposit and calls the webhook; the desk shows **Received in Fystack
 wallet** next to the transaction link.

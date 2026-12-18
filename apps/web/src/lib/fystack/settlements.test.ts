@@ -2,24 +2,36 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   type PaymentBounds,
+  type PaymentState,
+  RpcTimeout,
   type TxLookup,
+  advanceState,
   followPayment,
+  recheckPayment,
   paymentState,
+  withTimeout,
 } from "../arrha/chain/payment.ts";
 import {
   Followers,
+  LockBusy,
   MOCK_CONFIRM_MS,
   type PreparedSettlement,
   type SendDeps,
   type SentSettlement,
+  SETTLEMENTS_KEY,
   SettlementBlocked,
+  StorageCorrupt,
   StorageUnavailable,
+  UNREADABLE_KEY,
+  acknowledgeUnknown,
   addSettlement,
   crossTabLock,
+  keepUnreadable,
   loadSettlements,
   mockLookup,
   readSettlements,
   sendSettlement,
+  setAsideUnreadable,
   setChainState,
   toFollowUp,
   unresolvedSettlement,
@@ -269,8 +281,8 @@ test("storage that throws stops the send before anything is signed or sent", asy
   assert.deepEqual(loadSettlements(store), []); // a display read never throws
 });
 
-test("once the pending payment resolves, sending is allowed again", async () => {
-  for (const state of ["expired", "failed", "confirmed", "unknown"] as const) {
+test("once the pending payment resolves for certain, sending is allowed again", async () => {
+  for (const state of ["expired", "failed", "confirmed"] as const) {
     const t = tab(memoryStorage(), { follow: () => Promise.resolve(state) });
     await sendSettlement(WHAT, t.deps);
     assert.equal(unresolvedSettlement(t.list()), null, state);
@@ -288,6 +300,174 @@ test("a failure while signing records nothing", async () => {
   const t = tab(memoryStorage(), { prepare: () => Promise.reject(new Error("account not found")) });
   await assert.rejects(sendSettlement(WHAT, t.deps), /account not found/);
   assert.equal(t.list().length, 0);
+});
+
+// --- "unknown" payments ------------------------------------------------------------------
+
+test("an 'unknown' payment blocks a new send: it may have landed", async () => {
+  const store = memoryStorage();
+  await sendSettlement(WHAT, tab(store, { follow: () => Promise.resolve("unknown") }).deps);
+  const again = tab(store);
+  await assert.rejects(
+    sendSettlement(WHAT, again.deps),
+    (e: unknown) =>
+      e instanceof SettlementBlocked &&
+      e.state === "unknown" &&
+      e.txHash === PREP.hash &&
+      e.message.includes("may have landed"),
+  );
+  assert.equal(again.calls.prepare, 0);
+});
+
+test("the merchant's acknowledgement is the only way past 'unknown' without proof", async () => {
+  const store = memoryStorage();
+  await sendSettlement(WHAT, tab(store, { follow: () => Promise.resolve("unknown") }).deps);
+  // Acknowledging a pending payment does nothing: the network is still deciding.
+  const stored = readSettlements(store)[0];
+  assert.ok(stored);
+  const pendingOnly = acknowledgeUnknown([{ ...stored, chain: "pending" }], PREP.hash);
+  assert.equal(pendingOnly[0]?.acknowledged, undefined);
+  updateSettlements(store, (l) => acknowledgeUnknown(l, PREP.hash));
+  assert.equal(unresolvedSettlement(readSettlements(store)), null);
+  // It survives storage and another state write, and a new payment can go.
+  updateSettlements(store, (l) => setChainState(l, PREP.hash, "pending"));
+  assert.equal(readSettlements(store)[0]?.acknowledged, true);
+  const next = tab(store, {
+    prepare: () => Promise.resolve({ ...PREP, hash: "f".repeat(64) }),
+  });
+  assert.equal((await sendSettlement(WHAT, next.deps)).kind, "followed");
+});
+
+test("the transaction's sequence number is stored with the record", async () => {
+  const t = tab(memoryStorage(), {
+    prepare: () => Promise.resolve({ ...PREP, sequence: "4242" }),
+  });
+  await sendSettlement(WHAT, t.deps);
+  assert.equal(t.list()[0]?.sequence, "4242");
+});
+
+test("re-checking an 'unknown' payment resolves only on proof from the chain", () => {
+  const rec = { submittedLedger: 100, maxLedger: 112, sequence: "500" };
+  const gone = { latestLedger: 900_000, oldestLedger: 800_000 }; // the RPC lost those ledgers
+  // Found: the chain says what happened.
+  assert.equal(recheckPayment({ status: "SUCCESS", ...gone }, rec, null), "confirmed");
+  assert.equal(recheckPayment({ status: "FAILED", ...gone }, rec, null), "failed");
+  // Not found, past the bound, and the account never reached the payment's sequence: it cannot land.
+  assert.equal(recheckPayment({ status: "NOT_FOUND", ...gone }, rec, "499"), "expired");
+  // Account sequence at or past the payment's: it may have been this payment. No proof.
+  assert.equal(recheckPayment({ status: "NOT_FOUND", ...gone }, rec, "500"), "unknown");
+  assert.equal(recheckPayment({ status: "NOT_FOUND", ...gone }, rec, "731"), "unknown");
+  // No sequence known (older record, or the account could not be read): no proof.
+  const { sequence: _drop, ...noSeq } = rec;
+  assert.equal(recheckPayment({ status: "NOT_FOUND", ...gone }, noSeq, "1"), "unknown");
+  assert.equal(recheckPayment({ status: "NOT_FOUND", ...gone }, rec, null), "unknown");
+  // Before the bound has passed, a low sequence proves nothing yet.
+  assert.equal(
+    recheckPayment({ status: "NOT_FOUND", latestLedger: 110, oldestLedger: 1 }, rec, "499"),
+    "unknown",
+  );
+});
+
+test("a proven outcome replaces 'unknown' and unblocks; nothing replaces a proven outcome", () => {
+  const base: SentSettlement = {
+    txHash: PREP.hash,
+    amount: "1",
+    to: WHAT.to,
+    sentAt: "2026-12-19T10:00:00Z",
+    mock: false,
+    chain: "unknown",
+    ...B,
+    received: null,
+  };
+  for (const proof of ["confirmed", "failed", "expired"] as const) {
+    const l = setChainState([base], PREP.hash, proof);
+    assert.equal(l[0]?.chain, proof);
+    assert.equal(unresolvedSettlement(l), null);
+    assert.equal(setChainState(l, PREP.hash, "unknown")[0]?.chain, proof);
+  }
+});
+
+const STORED_OK = {
+  txHash: PREP.hash,
+  amount: "1",
+  to: WHAT.to,
+  sentAt: "2026-12-19T10:00:00Z",
+  mock: false,
+  chain: "unknown",
+  submittedLedger: 1,
+  maxLedger: 2,
+  received: null,
+};
+
+test("a stored list that cannot be trusted fails closed: it never reads as empty", () => {
+  const bad = [
+    "{not json",
+    JSON.stringify({ not: "a list" }),
+    JSON.stringify([STORED_OK, { ...STORED_OK, txHash: "1".repeat(64), sequence: "12a" }]),
+    JSON.stringify([STORED_OK, { ...STORED_OK, txHash: "2".repeat(64), acknowledged: "yes" }]),
+    JSON.stringify([STORED_OK, { ...STORED_OK, txHash: "short" }]),
+    JSON.stringify([{ ...STORED_OK, chain: "landed" }]),
+  ];
+  for (const raw of bad) {
+    const store = memoryStorage();
+    store.setItem(SETTLEMENTS_KEY, raw);
+    assert.throws(
+      () => readSettlements(store),
+      (e: unknown) => e instanceof StorageCorrupt && e.raw === raw,
+      raw,
+    );
+    assert.deepEqual(loadSettlements(store), []); // display only
+  }
+  const store = memoryStorage();
+  store.setItem(SETTLEMENTS_KEY, JSON.stringify([STORED_OK]));
+  assert.equal(readSettlements(store).length, 1);
+  assert.deepEqual(readSettlements(memoryStorage()), []); // nothing stored yet is fine
+});
+
+test("an unreadable list blocks the send and is never overwritten", async () => {
+  const store = memoryStorage();
+  // A pending payment's record, damaged: it must still stop a second payment.
+  const raw = JSON.stringify([{ ...STORED_OK, chain: "pending", amount: "1.5" }]);
+  store.setItem(SETTLEMENTS_KEY, raw);
+  const t = tab(store);
+  await assert.rejects(sendSettlement(WHAT, t.deps), StorageCorrupt);
+  assert.deepEqual(t.calls, { prepare: 0, submit: 0, follow: 0 });
+  assert.throws(() => updateSettlements(store, (l) => l), StorageCorrupt);
+  assert.equal(store.getItem(SETTLEMENTS_KEY), raw);
+});
+
+test("an unreadable list is kept aside, and a different one never replaces that copy", () => {
+  const store = memoryStorage();
+  assert.equal(
+    keepUnreadable(store, "first", () => 7),
+    UNREADABLE_KEY,
+  );
+  assert.equal(
+    keepUnreadable(store, "first", () => 8),
+    UNREADABLE_KEY,
+  ); // same value: no copy
+  assert.equal(
+    keepUnreadable(store, "second", () => 9),
+    `${UNREADABLE_KEY}.9`,
+  );
+  assert.equal(store.getItem(UNREADABLE_KEY), "first");
+  assert.equal(store.getItem(`${UNREADABLE_KEY}.9`), "second");
+});
+
+test("setting an unreadable list aside keeps it first, and refuses if it changed", () => {
+  const store = memoryStorage();
+  store.setItem(SETTLEMENTS_KEY, "{broken");
+  assert.throws(() => setAsideUnreadable(store, "{other"), /changed meanwhile/);
+  assert.equal(store.getItem(SETTLEMENTS_KEY), "{broken");
+  assert.equal(setAsideUnreadable(store, "{broken"), UNREADABLE_KEY);
+  assert.equal(store.getItem(UNREADABLE_KEY), "{broken");
+  assert.deepEqual(readSettlements(store), []);
+  // Where the copy cannot be written, nothing is removed.
+  const full = memoryStorage();
+  full.setItem(SETTLEMENTS_KEY, "{broken");
+  const noWrite = { ...full, setItem: () => undefined };
+  assert.throws(() => setAsideUnreadable(noWrite, "{broken"), StorageUnavailable);
+  assert.equal(full.getItem(SETTLEMENTS_KEY), "{broken");
 });
 
 // --- crossTabLock -------------------------------------------------------------------------
@@ -326,7 +506,7 @@ test("a lease left by a closed tab expires", async () => {
 test("the Web Locks API is used when the browser has it", async () => {
   const names: string[] = [];
   const locks = {
-    request<T>(name: string, fn: () => Promise<T>) {
+    request<T>(name: string, _o: { signal: AbortSignal }, fn: () => Promise<T>) {
       names.push(name);
       return fn();
     },
@@ -334,6 +514,219 @@ test("the Web Locks API is used when the browser has it", async () => {
   const lock = crossTabLock("arrha.fystack-send", memoryStorage(), locks);
   assert.equal(await lock(() => Promise.resolve(1)), 1);
   assert.deepEqual(names, ["arrha.fystack-send"]);
+});
+
+/**
+ * Web Locks as the browser does it: one holder at a time, waiters queue, and a waiter whose signal
+ * aborts leaves the queue with an AbortError.
+ */
+function fakeWebLocks() {
+  let tail: Promise<void> = Promise.resolve();
+  return {
+    request<T>(_name: string, o: { signal: AbortSignal }, fn: () => Promise<T>): Promise<T> {
+      const before = tail;
+      let release = (): void => undefined;
+      tail = new Promise<void>((r) => (release = r));
+      return new Promise<T>((resolve, reject) => {
+        const abort = () => {
+          release();
+          reject(new DOMException("aborted", "AbortError"));
+        };
+        o.signal.addEventListener("abort", abort, { once: true });
+        void before.then(() => {
+          if (o.signal.aborted) return;
+          o.signal.removeEventListener("abort", abort);
+          fn().then(resolve, reject).finally(release);
+        });
+      });
+    },
+  };
+}
+
+test("a hung holder under Web Locks: the next tab gives up after waitMs, nothing sent", async () => {
+  const locks = fakeWebLocks();
+  const lockA = crossTabLock("s", memoryStorage(), locks, { waitMs: 30 });
+  const lockB = crossTabLock("s", memoryStorage(), locks, { waitMs: 30 });
+  void lockA(() => new Promise<never>(() => undefined)); // a tab whose RPC never answers
+  const ran = { b: false };
+  await assert.rejects(
+    lockB(() => ((ran.b = true), Promise.resolve())),
+    LockBusy,
+  );
+  assert.equal(ran.b, false);
+});
+
+test("Web Locks: a holder's own error is passed on, not read as 'busy'", async () => {
+  const lock = crossTabLock("s", memoryStorage(), fakeWebLocks(), { waitMs: 30 });
+  await assert.rejects(
+    lock(() => Promise.reject(new Error("boom"))),
+    /boom/,
+  );
+  assert.equal(await lock(() => Promise.resolve("next")), "next");
+});
+
+/**
+ * localStorage as several tabs see it: each tab sees its own write at once; writes reach one
+ * shared store `lag` ms later and every tab sees the store's value `lag` ms after that.
+ */
+function laggedStorage(lagMs: number) {
+  const views: Map<string, string>[] = [];
+  const backend = new Map<string, string | null>();
+  const later = (f: () => void) => setTimeout(f, lagMs);
+  const publish = (k: string, v: string | null) =>
+    later(() => {
+      backend.set(k, v);
+      later(() => {
+        const now = backend.get(k) ?? null;
+        for (const view of views) {
+          if (now === null) view.delete(k);
+          else view.set(k, now);
+        }
+      });
+    });
+  return () => {
+    const own = new Map<string, string>();
+    views.push(own);
+    return {
+      getItem: (k: string) => own.get(k) ?? null,
+      setItem: (k: string, v: string) => (own.set(k, v), publish(k, v)),
+      removeItem: (k: string) => (own.delete(k), publish(k, null)),
+    };
+  };
+}
+
+test("the lease fallback with storage that reaches other tabs late: one holder at a time", async () => {
+  for (let round = 0; round < 15; round++) {
+    const tabStore = laggedStorage(3); // well under the 20 ms the lock waits before reading back
+    let inside = 0;
+    let most = 0;
+    let done = 0;
+    const work = (store: ReturnType<ReturnType<typeof laggedStorage>>) =>
+      crossTabLock("l", store, undefined, { waitMs: 2_000 })(async () => {
+        inside++;
+        most = Math.max(most, inside);
+        await new Promise((r) => setTimeout(r, 5));
+        inside--;
+        done++;
+      });
+    await Promise.all([work(tabStore()), work(tabStore()), work(tabStore())]);
+    assert.equal(most, 1, `round ${String(round)}`);
+    assert.equal(done, 3);
+  }
+});
+
+test("a slow holder keeps its lease: another tab cannot take it while fn runs", async () => {
+  const store = memoryStorage();
+  const opts = { leaseMs: 30, waitMs: 1_000 };
+  const order: string[] = [];
+  const a = crossTabLock(
+    "l",
+    store,
+    undefined,
+    opts,
+  )(async () => {
+    order.push("a in");
+    await new Promise((r) => setTimeout(r, 150)); // five lease lengths
+    order.push("a out");
+  });
+  await new Promise((r) => setTimeout(r, 40));
+  const b = crossTabLock(
+    "l",
+    store,
+    undefined,
+    opts,
+  )(() => (order.push("b in"), Promise.resolve()));
+  await Promise.all([a, b]);
+  assert.deepEqual(order, ["a in", "a out", "b in"]);
+});
+
+test("lease renewal is compare-and-set: once lost it is never written again", async () => {
+  const store = memoryStorage();
+  const writes: string[] = [];
+  const spy = {
+    getItem: (k: string) => store.getItem(k),
+    setItem: (k: string, v: string) => {
+      writes.push(v);
+      store.setItem(k, v);
+    },
+    removeItem: (k: string) => store.removeItem(k),
+  };
+  await crossTabLock("l", spy, undefined, { leaseMs: 15 })(async () => {
+    await new Promise((r) => setTimeout(r, 12)); // renewed at least once while ours
+    store.setItem("l.lease", JSON.stringify({ id: "other", until: Date.now() + 60_000 }));
+    const before = writes.length;
+    await new Promise((r) => setTimeout(r, 40)); // several renewal ticks
+    assert.equal(writes.length, before);
+  });
+  assert.ok(writes.length >= 2);
+});
+
+test("a holder whose lease was taken over does not remove the new holder's lease", async () => {
+  const store = memoryStorage();
+  await crossTabLock("l", store, undefined, { leaseMs: 30 })(async () => {
+    // A frozen tab: another tab took the lease meanwhile.
+    store.setItem("l.lease", JSON.stringify({ id: "other", until: Date.now() + 60_000 }));
+    await new Promise((r) => setTimeout(r, 40)); // a renewal tick passes: it must not reclaim
+  });
+  assert.equal((JSON.parse(store.getItem("l.lease") ?? "{}") as { id?: string }).id, "other");
+});
+
+// --- timeouts and forward-only state --------------------------------------------------------
+
+test("withTimeout: answers in time pass through, hung calls end with RpcTimeout", async () => {
+  assert.equal(await withTimeout(Promise.resolve(7), 20), 7);
+  await assert.rejects(withTimeout(new Promise(() => undefined), 20), RpcTimeout);
+});
+
+test("signing that hangs gives up, records nothing and frees the lock", async () => {
+  const store = memoryStorage();
+  const lock = crossTabLock("s", store, undefined, { sleep: tick });
+  const hung = tab(store, { lock, timeoutMs: 20, prepare: () => new Promise(() => undefined) });
+  await assert.rejects(sendSettlement(WHAT, hung.deps), RpcTimeout);
+  assert.equal(hung.calls.submit, 0);
+  assert.equal(readSettlements(store).length, 0);
+  const next = tab(store, { lock });
+  assert.equal((await sendSettlement(WHAT, next.deps)).kind, "followed");
+});
+
+test("sending that hangs is a lost answer: pending, followed, lock freed", async () => {
+  const store = memoryStorage();
+  const followed = { n: 0 };
+  const t = tab(store, {
+    timeoutMs: 20,
+    submit: () => new Promise(() => undefined),
+    follow: () => (followed.n++, Promise.resolve("pending")),
+  });
+  const out = await sendSettlement(WHAT, t.deps);
+  assert.deepEqual(out, { kind: "followed", hash: PREP.hash, state: "pending", answerLost: true });
+  assert.equal(followed.n, 1);
+  assert.equal(unresolvedSettlement(t.list())?.txHash, PREP.hash);
+});
+
+test("payment state only moves forward", () => {
+  const all: PaymentState[] = ["pending", "unknown", "confirmed", "failed", "expired"];
+  for (const final of ["confirmed", "failed", "expired"] as const) {
+    for (const next of all) assert.equal(advanceState(final, next), final, `${final}<-${next}`);
+    assert.equal(advanceState("pending", final), final);
+    assert.equal(advanceState("unknown", final), final);
+  }
+  assert.equal(advanceState("pending", "unknown"), "unknown");
+  assert.equal(advanceState("unknown", "pending"), "unknown");
+});
+
+test("a tab unmounted mid-send never undoes another tab's 'confirmed'", async () => {
+  const store = memoryStorage();
+  const t = tab(store, {
+    // While this tab follows, another tab sees the payment land; then this one is unmounted
+    // and its follower stops with "pending".
+    follow: (p) => {
+      updateSettlements(store, (l) => setChainState(l, p.hash, "confirmed"));
+      return Promise.resolve("pending");
+    },
+  });
+  await sendSettlement(WHAT, t.deps);
+  assert.equal(t.list()[0]?.chain, "confirmed");
+  assert.equal(unresolvedSettlement(t.list()), null);
 });
 
 // --- Followers ----------------------------------------------------------------------------

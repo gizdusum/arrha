@@ -7,7 +7,10 @@ import {
   type PaymentBounds,
   type PaymentState,
   type TxLookup,
+  PAYMENT_RPC_TIMEOUT_MS,
+  advanceState,
   followPayment,
+  withTimeout,
 } from "../arrha/chain/payment.ts";
 import type { FystackSettlementStatus, FystackWalletInfo } from "./types.ts";
 
@@ -29,8 +32,15 @@ export interface SentSettlement {
   sentAt: string;
   /** MOCK: not on chain; the hash is made up. */
   mock: boolean;
-  /** What the network says of the payment (`followPayment`); "pending" blocks a new send. */
+  /**
+   * What the network says of the payment (`followPayment`). "pending" blocks a new send, and so
+   * does "unknown" (it may have landed) until it is proven or the merchant acknowledges it.
+   */
   chain: PaymentState;
+  /** The transaction's sequence number, to prove later that it can no longer land. */
+  sequence?: string;
+  /** "unknown" only: the merchant checked it and chose to allow a new payment anyway. */
+  acknowledged?: boolean;
   /** Ledger bounds of the payment, to tell "not yet" from "never" after a reload. */
   submittedLedger: number;
   maxLedger: number;
@@ -52,7 +62,9 @@ function isSent(v: unknown): v is SentSettlement {
     typeof o.chain === "string" &&
     ["confirmed", "failed", "expired", "pending", "unknown"].includes(o.chain) &&
     typeof o.submittedLedger === "number" &&
-    typeof o.maxLedger === "number"
+    typeof o.maxLedger === "number" &&
+    (o.sequence === undefined || (typeof o.sequence === "string" && /^\d+$/.test(o.sequence))) &&
+    (o.acknowledged === undefined || typeof o.acknowledged === "boolean")
   );
 }
 
@@ -66,8 +78,28 @@ export class StorageUnavailable extends Error {
 }
 
 /**
- * The stored list. Throws `StorageUnavailable` when storage itself cannot be read (callers
- * that send must stop: fail closed); a stored value that does not parse reads as empty.
+ * The stored list is there but cannot be trusted: it does not parse, or a record in it is not
+ * one the desk wrote. It may hold an unresolved payment, so sending stops (fail closed) and the
+ * value is never overwritten; `keepUnreadable` copies it aside.
+ */
+export class StorageCorrupt extends Error {
+  override name = "StorageCorrupt";
+  readonly raw: string;
+  constructor(raw: string) {
+    super(
+      `This desk's record of sent settlements could not be read, so an unconfirmed payment in it might be missed. Sending is off. Its contents are kept under "${UNREADABLE_KEY}".`,
+    );
+    this.raw = raw;
+  }
+}
+
+/** Where an unreadable list is kept aside (never overwritten by a different value). */
+export const UNREADABLE_KEY = `${SETTLEMENTS_KEY}.unreadable`;
+
+/**
+ * The stored list. Throws `StorageUnavailable` when storage itself cannot be read, and
+ * `StorageCorrupt` when what is stored does not parse or holds a record the desk did not write.
+ * Either way callers that send or save must stop: fail closed.
  */
 export function readSettlements(store: Pick<Storage, "getItem">): SentSettlement[] {
   let text: string | null;
@@ -76,17 +108,50 @@ export function readSettlements(store: Pick<Storage, "getItem">): SentSettlement
   } catch {
     throw new StorageUnavailable();
   }
+  if (text === null) return [];
+  let raw: unknown;
   try {
-    const raw: unknown = JSON.parse(text ?? "[]");
-    return Array.isArray(raw)
-      ? raw.filter(isSent).map((s) => ({ ...s, received: s.received ?? null }))
-      : [];
+    raw = JSON.parse(text);
   } catch {
-    return [];
+    throw new StorageCorrupt(text);
   }
+  if (!Array.isArray(raw) || !raw.every(isSent)) throw new StorageCorrupt(text);
+  return raw.map((s) => ({ ...s, received: s.received ?? null }));
 }
 
-/** For display only: an unreadable store shows as empty. */
+/**
+ * Copies an unreadable list aside under `UNREADABLE_KEY` (or, if that already holds a different
+ * value, under a key with the time), and returns the key it is under. Does not touch the list.
+ */
+export function keepUnreadable(
+  store: Pick<Storage, "getItem" | "setItem">,
+  raw: string,
+  now: () => number = Date.now,
+): string {
+  const existing = store.getItem(UNREADABLE_KEY);
+  if (existing === raw) return UNREADABLE_KEY;
+  const key = existing === null ? UNREADABLE_KEY : `${UNREADABLE_KEY}.${String(now())}`;
+  store.setItem(key, raw);
+  if (store.getItem(key) !== raw) throw new StorageUnavailable();
+  return key;
+}
+
+/**
+ * The merchant's deliberate way past an unreadable list, after checking the desk's recent
+ * payments themselves: the value is kept aside first (`keepUnreadable`), and only then is the
+ * list cleared. Refuses if the list changed meanwhile or reads fine.
+ */
+export function setAsideUnreadable(
+  store: Pick<Storage, "getItem" | "setItem" | "removeItem">,
+  raw: string,
+): string {
+  if (store.getItem(KEY) !== raw) throw new Error("The record changed meanwhile; reload.");
+  const key = keepUnreadable(store, raw);
+  store.removeItem(KEY);
+  return key;
+}
+
+/** For display only: an unreadable store shows as empty (sending is off then, see above). */
 export function loadSettlements(store: Pick<Storage, "getItem">): SentSettlement[] {
   try {
     return readSettlements(store);
@@ -149,25 +214,50 @@ export function setChainState(
   txHash: string,
   chain: PaymentState,
 ): SentSettlement[] {
-  return list.map((s) => (s.txHash === txHash ? { ...s, chain } : s));
+  return list.map((s) => (s.txHash === txHash ? { ...s, chain: advanceState(s.chain, chain) } : s));
 }
 
-/** A payment whose outcome is not known yet: no new send until it resolves. */
+/**
+ * A payment that may still have landed: no new send while one exists. "pending" until the
+ * network decides; "unknown" until a re-check proves the outcome (`recheckPayment`) or the
+ * merchant deliberately acknowledges it (`acknowledgeUnknown`).
+ */
 export function unresolvedSettlement(list: SentSettlement[]): SentSettlement | null {
-  return list.find((s) => s.chain === "pending") ?? null;
+  return (
+    list.find((s) => s.chain === "pending" || (s.chain === "unknown" && s.acknowledged !== true)) ??
+    null
+  );
+}
+
+/**
+ * The merchant's explicit "I checked this transaction; allow a new payment". Only for an
+ * "unknown" payment: a pending one is still being decided by the network.
+ */
+export function acknowledgeUnknown(list: SentSettlement[], txHash: string): SentSettlement[] {
+  return list.map((s) =>
+    s.txHash === txHash && s.chain === "unknown" ? { ...s, acknowledged: true } : s,
+  );
 }
 
 export class SettlementBlocked extends Error {
   override name = "SettlementBlocked";
   readonly txHash: string;
-  constructor(txHash: string) {
-    super(`Payment ${txHash} is not resolved yet; wait for it before sending again.`);
+  readonly state: PaymentState;
+  constructor(txHash: string, state: PaymentState = "pending") {
+    super(
+      state === "unknown"
+        ? `Payment ${txHash} may have landed (its outcome is unknown); check it before sending again.`
+        : `Payment ${txHash} is not resolved yet; wait for it before sending again.`,
+    );
     this.txHash = txHash;
+    this.state = state;
   }
 }
 
 export interface PreparedSettlement extends PaymentBounds {
   hash: string;
+  /** The transaction's sequence number (absent for the offline demo). */
+  sequence?: string;
   /** Signed envelope, base64 XDR. */
   xdr: string;
 }
@@ -188,6 +278,8 @@ export interface SendDeps {
   now(): Date;
   /** MOCK: the offline demo's made-up payments. */
   mock?: boolean;
+  /** Longest wait for `prepare` and for `submit`, so a hung RPC cannot hold the lock. */
+  timeoutMs?: number;
 }
 
 export type SendOutcome =
@@ -199,7 +291,9 @@ export type SendOutcome =
  * the desk's tabs: the stored list is read again, a send is refused while any payment is
  * unresolved, the payment is recorded as pending (with its hash) before it is sent, then sent.
  * A lost answer, a slow ledger or a reload still finds it; only a definite refusal removes it.
- * Storage that cannot be read or written stops the send before anything leaves.
+ * Storage that cannot be read or written stops the send before anything leaves. Signing and
+ * sending each give up after `timeoutMs`, so the lock is never held for long. The final state is
+ * recorded only forward: a tab that stopped following never undoes another tab's outcome.
  */
 export async function sendSettlement(
   what: { amount: bigint; to: string },
@@ -207,8 +301,10 @@ export async function sendSettlement(
 ): Promise<SendOutcome> {
   const sent = await deps.lock(async () => {
     const open = unresolvedSettlement(deps.load());
-    if (open) throw new SettlementBlocked(open.txHash);
-    const p = await deps.prepare();
+    if (open) throw new SettlementBlocked(open.txHash, open.chain);
+    const timeoutMs = deps.timeoutMs ?? PAYMENT_RPC_TIMEOUT_MS;
+    // A hung RPC must not keep the lock (other tabs wait on it): give up, nothing sent yet.
+    const p = await withTimeout(deps.prepare(), timeoutMs);
     deps.record((l) =>
       addSettlement(l, {
         txHash: p.hash,
@@ -219,12 +315,14 @@ export async function sendSettlement(
         chain: "pending",
         submittedLedger: p.submittedLedger,
         maxLedger: p.maxLedger,
+        ...(p.sequence === undefined ? {} : { sequence: p.sequence }),
         received: null,
       }),
     );
     let answer: "accepted" | "rejected" | "lost";
     try {
-      answer = await deps.submit(p.xdr);
+      // A timeout here is a lost answer: the payment stays pending and is followed by hash.
+      answer = await withTimeout(deps.submit(p.xdr), timeoutMs);
     } catch {
       answer = "lost";
     }
@@ -239,7 +337,14 @@ export async function sendSettlement(
 }
 
 export interface LockLike {
-  request<T>(name: string, fn: () => Promise<T>): Promise<T>;
+  request<T>(name: string, options: { signal: AbortSignal }, fn: () => Promise<T>): Promise<T>;
+}
+
+export class LockBusy extends Error {
+  override name = "LockBusy";
+  constructor() {
+    super("Another tab of this desk is sending; try again in a moment.");
+  }
 }
 
 const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -259,8 +364,9 @@ function readLease(store: Pick<Storage, "getItem">, key: string): Lease | null {
 
 /**
  * A lock shared by this desk's tabs: the Web Locks API where the browser has it, else a lease in
- * localStorage (best effort: written, then read back to check it is ours; expires after
- * `leaseMs` so a closed tab cannot hold it). Throws if it cannot be had within `waitMs`.
+ * localStorage (best effort: written, then read back to check it is ours; renewed while held and
+ * expiring `leaseMs` after the last renewal, so a closed tab cannot hold it). Either way it gives
+ * up with `LockBusy` if it cannot be had within `waitMs`.
  */
 export function crossTabLock(
   name: string,
@@ -268,30 +374,57 @@ export function crossTabLock(
   locks: LockLike | undefined,
   opts: { leaseMs?: number; waitMs?: number; now?: () => number; sleep?: typeof sleepMs } = {},
 ): <T>(fn: () => Promise<T>) => Promise<T> {
-  if (locks) return (fn) => locks.request(name, fn);
   const leaseMs = opts.leaseMs ?? 60_000;
   const waitMs = opts.waitMs ?? 15_000;
+  if (locks) {
+    return async (fn) => {
+      const give = new AbortController();
+      const timer = setTimeout(() => give.abort(), waitMs);
+      const got: { lock: boolean } = { lock: false };
+      try {
+        return await locks.request(name, { signal: give.signal }, () => {
+          got.lock = true;
+          clearTimeout(timer);
+          return fn();
+        });
+      } catch (e) {
+        if (!got.lock && give.signal.aborted) throw new LockBusy();
+        throw e;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+  }
   const now = opts.now ?? Date.now;
   const sleep = opts.sleep ?? sleepMs;
   const key = `${name}.lease`;
+  const write = (id: string) => store.setItem(key, JSON.stringify({ id, until: now() + leaseMs }));
   return async (fn) => {
     const me = mockTxHash();
     const start = now();
     for (;;) {
       const held = readLease(store, key);
       if (!held || typeof held.until !== "number" || held.until <= now()) {
-        store.setItem(key, JSON.stringify({ id: me, until: now() + leaseMs }));
+        write(me);
         await sleep(20); // let a tab that wrote at the same moment be seen
         if (readLease(store, key)?.id === me) break;
       }
-      if (now() - start > waitMs) {
-        throw new Error("Another tab of this desk is sending; try again in a moment.");
-      }
+      if (now() - start > waitMs) throw new LockBusy();
       await sleep(100);
     }
+    // Renew while `fn` runs, so a slow call never lets another tab in. Compare and set: renew
+    // only while the lease is still ours, read it back, and stop for good once it is not.
+    const renew = setInterval(
+      () => {
+        if (readLease(store, key)?.id === me) write(me);
+        if (readLease(store, key)?.id !== me) clearInterval(renew);
+      },
+      Math.max(1, Math.floor(leaseMs / 3)),
+    );
     try {
       return await fn();
     } finally {
+      clearInterval(renew);
       if (readLease(store, key)?.id === me) store.removeItem(key);
     }
   };

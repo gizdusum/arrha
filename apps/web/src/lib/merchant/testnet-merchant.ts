@@ -11,6 +11,7 @@ import { getChainReader } from "@/lib/arrha/chain/instances";
 import {
   keypairMerchantSigner,
   merchantReady,
+  accountSequence,
   lookupPayment,
   prepareUsdcPayment,
   submitPayment,
@@ -40,6 +41,8 @@ export interface TestnetMerchant {
   submitUsdc(xdr: string): Promise<"accepted" | "rejected">;
   /** One look at a payment by hash. */
   lookupUsdc(hash: string): Promise<TxLookup>;
+  /** This desk account's current sequence number. */
+  sequence(): Promise<string>;
 }
 
 function loadOrCreateKey(): Keypair {
@@ -67,6 +70,7 @@ export function testnetMerchant(): TestnetMerchant {
       prepareUsdcPayment(getChainReader(), kp, config.usdcAsset, to, amount, memo),
     submitUsdc: (xdr) => submitPayment(getChainReader(), xdr),
     lookupUsdc: (hash) => lookupPayment(getChainReader(), hash),
+    sequence: () => accountSequence(getChainReader(), kp.publicKey()),
   };
   return cached;
 }

@@ -30,7 +30,7 @@ import {
 } from "@stellar/stellar-sdk";
 import type { CaptureAuthInput, MerchantSigner, SignedCall } from "../types.ts";
 import { ChainError } from "./errors.ts";
-import type { PaymentBounds, TxLookup } from "./payment.ts";
+import { type PaymentBounds, type TxLookup, withTimeout } from "./payment.ts";
 import type { ChainReader } from "./reader.ts";
 
 /** How long merchant signatures stay valid, in ledgers (about 5 minutes; the relay wants > 5). */
@@ -216,6 +216,8 @@ export const PAYMENT_LEDGERS = 12;
 /** A signed payment not yet sent: its hash and bounds are known before anything leaves. */
 export interface PreparedPayment extends PaymentBounds {
   hash: string;
+  /** The transaction's sequence number: once the account is past it, it can never land. */
+  sequence: string;
   /** Signed envelope, base64 XDR. */
   xdr: string;
 }
@@ -259,6 +261,7 @@ export async function prepareUsdcPayment(
   return {
     hash: Array.from(tx.hash(), (b: number) => b.toString(16).padStart(2, "0")).join(""),
     xdr: tx.toEnvelope().toXdr("base64"),
+    sequence: tx.sequence,
     submittedLedger: latest,
     maxLedger,
   };
@@ -266,7 +269,8 @@ export async function prepareUsdcPayment(
 
 /**
  * Sends a prepared payment. "rejected": the network refused it and it will never land.
- * Throws when the answer is lost: the payment may or may not have been accepted.
+ * Throws when the answer is lost: the payment may or may not have been accepted. (The caller,
+ * `sendSettlement`, also gives up after 15 s and treats that the same way.)
  */
 export async function submitPayment(
   reader: ChainReader,
@@ -279,7 +283,7 @@ export async function submitPayment(
 
 /** One look at a payment by hash, with the ledger range the RPC keeps. */
 export async function lookupPayment(reader: ChainReader, hash: string): Promise<TxLookup> {
-  const r = await reader.server.getTransaction(hash);
+  const r = await withTimeout(reader.server.getTransaction(hash));
   const S = rpc.Api.GetTransactionStatus;
   const status =
     r.status === S.SUCCESS ? "SUCCESS" : r.status === S.FAILED ? "FAILED" : "NOT_FOUND";
@@ -304,4 +308,9 @@ export async function merchantReady(
   } catch {
     return false;
   }
+}
+
+/** The account's current sequence number (to prove an old payment can no longer land). */
+export async function accountSequence(reader: ChainReader, address: string): Promise<string> {
+  return (await withTimeout(reader.server.getAccount(address))).sequenceNumber();
 }
