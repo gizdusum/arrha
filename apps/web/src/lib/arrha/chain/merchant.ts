@@ -216,6 +216,8 @@ export const PAYMENT_LEDGERS = 12;
 /** A signed payment not yet sent: its hash and bounds are known before anything leaves. */
 export interface PreparedPayment extends PaymentBounds {
   hash: string;
+  /** The transaction's sequence number: once the account is past it, it can never land. */
+  sequence: string;
   /** Signed envelope, base64 XDR. */
   xdr: string;
 }
@@ -238,9 +240,10 @@ export async function prepareUsdcPayment(
   if (!/^G[A-Z2-7]{55}$/.test(to) || to === kp.publicKey()) {
     throw new ChainError("PAYMENT_FAILED", "Not a settlement account");
   }
-  const [account, latest] = await withTimeout(
-    Promise.all([reader.server.getAccount(kp.publicKey()), reader.latestLedger()]),
-  );
+  const [account, latest] = await Promise.all([
+    reader.server.getAccount(kp.publicKey()),
+    reader.latestLedger(),
+  ]);
   const maxLedger = latest + PAYMENT_LEDGERS;
   let b = new TransactionBuilder(account, {
     fee: "1000",
@@ -258,6 +261,7 @@ export async function prepareUsdcPayment(
   return {
     hash: Array.from(tx.hash(), (b: number) => b.toString(16).padStart(2, "0")).join(""),
     xdr: tx.toEnvelope().toXdr("base64"),
+    sequence: tx.sequence,
     submittedLedger: latest,
     maxLedger,
   };
@@ -265,15 +269,15 @@ export async function prepareUsdcPayment(
 
 /**
  * Sends a prepared payment. "rejected": the network refused it and it will never land.
- * Throws when the answer is lost or does not come within 15 s: the payment may or may not have
- * been accepted.
+ * Throws when the answer is lost: the payment may or may not have been accepted. (The caller,
+ * `sendSettlement`, also gives up after 15 s and treats that the same way.)
  */
 export async function submitPayment(
   reader: ChainReader,
   xdrB64: string,
 ): Promise<"accepted" | "rejected"> {
   const tx = TransactionBuilder.fromXdr(xdrB64, reader.cfg.networkPassphrase);
-  const sent = await withTimeout(reader.server.sendTransaction(tx));
+  const sent = await reader.server.sendTransaction(tx);
   return sent.status === "PENDING" || sent.status === "DUPLICATE" ? "accepted" : "rejected";
 }
 
@@ -304,4 +308,9 @@ export async function merchantReady(
   } catch {
     return false;
   }
+}
+
+/** The account's current sequence number (to prove an old payment can no longer land). */
+export async function accountSequence(reader: ChainReader, address: string): Promise<string> {
+  return (await withTimeout(reader.server.getAccount(address))).sequenceNumber();
 }

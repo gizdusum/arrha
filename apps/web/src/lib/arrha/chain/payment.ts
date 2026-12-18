@@ -115,3 +115,28 @@ const RANK: Record<PaymentState, number> = {
 export function advanceState(current: PaymentState, next: PaymentState): PaymentState {
   return RANK[next] > RANK[current] ? next : current;
 }
+
+/**
+ * A second look at a payment whose outcome was "unknown" (the RPC no longer keeps the ledgers it
+ * could have landed in). It resolves only on proof: found on chain ("confirmed" or "failed"), or
+ * the sender's account sequence still below the payment's own after its last ledger has passed,
+ * so the payment can never be included ("expired"). Anything else stays "unknown".
+ */
+export function recheckPayment(
+  l: TxLookup,
+  b: PaymentBounds & { sequence?: string },
+  accountSequence: string | null,
+): PaymentState {
+  if (l.status === "SUCCESS") return "confirmed";
+  if (l.status === "FAILED") return "failed";
+  if (
+    l.latestLedger > b.maxLedger &&
+    b.sequence !== undefined &&
+    accountSequence !== null &&
+    BigInt(accountSequence) < BigInt(b.sequence)
+  ) {
+    return "expired";
+  }
+  const state = paymentState(l, b);
+  return state === "pending" ? "unknown" : state;
+}

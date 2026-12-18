@@ -41,3 +41,25 @@
   font-size: var(--fs-sm, 0.875rem);
   color: var(--muted);
 }
+
+/* An "unknown" payment: re-check, or the merchant's deliberate way out. */
+.unknown {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-2, 8px);
+  padding: var(--sp-3, 12px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 8px);
+}
+
+.unknown p {
+  margin: 0;
+}
+
+.risk {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2, 8px);
+  font-size: var(--fs-sm, 0.875rem);
+  color: var(--muted);
+}

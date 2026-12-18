@@ -100,3 +100,66 @@ test("two desk tabs cannot both pay: one payment, the other tab waits", async ({
   await b.getByLabel("Amount to settle (USDC)").fill("4");
   await expect(b.getByRole("button", { name: "Send to Fystack wallet" })).toBeEnabled();
 });
+
+/** Puts one mock settlement whose outcome is "unknown" in the desk's storage, then reloads. */
+async function seedUnknown(page: Page, txHash: string) {
+  await page.goto("/merchant");
+  await page.evaluate((hash) => {
+    window.localStorage.setItem(
+      "arrha.fystack-settlements.v2",
+      JSON.stringify([
+        {
+          txHash: hash,
+          amount: "70000000",
+          to: "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+          sentAt: new Date(Date.now() - 600_000).toISOString(),
+          mock: true,
+          chain: "unknown",
+          submittedLedger: 0,
+          maxLedger: 0,
+          received: null,
+        },
+      ]),
+    );
+  }, txHash);
+  await page.reload();
+  const panel = page.getByTestId("fystack-panel");
+  await expect(panel.getByTestId("fystack-address")).toBeVisible();
+  return panel;
+}
+
+test("an 'unknown' payment blocks sending until the chain proves it", async ({ page }) => {
+  const panel = await seedUnknown(page, "a1".repeat(32));
+  const unknown = panel.getByTestId("fystack-unknown");
+  await expect(unknown).toContainText("7.00 USDC may have landed");
+  await panel.getByLabel("Amount to settle (USDC)").fill("2");
+  await expect(panel.getByRole("button", { name: "Send to Fystack wallet" })).toBeDisabled();
+
+  // The (mock) chain finds it: proven, so the block lifts and nothing asks to send again.
+  await unknown.getByRole("button", { name: "Check again" }).click();
+  await expect(unknown).toHaveCount(0);
+  await expect(panel.getByTestId("fystack-settlement")).toContainText("waiting for Fystack");
+  await expect(panel.getByRole("button", { name: "Send to Fystack wallet" })).toBeEnabled();
+});
+
+test("an 'unknown' payment: a new send only after a deliberate acknowledgement", async ({
+  page,
+}) => {
+  const panel = await seedUnknown(page, "b2".repeat(32));
+  const unknown = panel.getByTestId("fystack-unknown");
+  const allow = unknown.getByRole("button", { name: "Allow a new payment" });
+  await expect(allow).toBeDisabled();
+  await unknown
+    .getByLabel(/did not land\. If it did, a new payment pays the Fystack wallet twice/)
+    .check();
+  await allow.click();
+
+  await expect(unknown).toHaveCount(0);
+  await expect(panel.getByTestId("fystack-settlement")).toContainText("you allowed a new payment");
+  await panel.getByLabel("Amount to settle (USDC)").fill("2");
+  await panel.getByRole("button", { name: "Send to Fystack wallet" }).click();
+  await expect(panel.getByTestId("fystack-settlement")).toHaveCount(2);
+  // The acknowledgement survives a reload.
+  await page.reload();
+  await expect(page.getByTestId("fystack-unknown")).toHaveCount(0);
+});

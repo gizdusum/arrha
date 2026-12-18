@@ -32,8 +32,15 @@ export interface SentSettlement {
   sentAt: string;
   /** MOCK: not on chain; the hash is made up. */
   mock: boolean;
-  /** What the network says of the payment (`followPayment`); "pending" blocks a new send. */
+  /**
+   * What the network says of the payment (`followPayment`). "pending" blocks a new send, and so
+   * does "unknown" (it may have landed) until it is proven or the merchant acknowledges it.
+   */
   chain: PaymentState;
+  /** The transaction's sequence number, to prove later that it can no longer land. */
+  sequence?: string;
+  /** "unknown" only: the merchant checked it and chose to allow a new payment anyway. */
+  acknowledged?: boolean;
   /** Ledger bounds of the payment, to tell "not yet" from "never" after a reload. */
   submittedLedger: number;
   maxLedger: number;
@@ -55,7 +62,9 @@ function isSent(v: unknown): v is SentSettlement {
     typeof o.chain === "string" &&
     ["confirmed", "failed", "expired", "pending", "unknown"].includes(o.chain) &&
     typeof o.submittedLedger === "number" &&
-    typeof o.maxLedger === "number"
+    typeof o.maxLedger === "number" &&
+    (o.sequence === undefined || (typeof o.sequence === "string" && /^\d+$/.test(o.sequence))) &&
+    (o.acknowledged === undefined || typeof o.acknowledged === "boolean")
   );
 }
 
@@ -155,22 +164,47 @@ export function setChainState(
   return list.map((s) => (s.txHash === txHash ? { ...s, chain: advanceState(s.chain, chain) } : s));
 }
 
-/** A payment whose outcome is not known yet: no new send until it resolves. */
+/**
+ * A payment that may still have landed: no new send while one exists. "pending" until the
+ * network decides; "unknown" until a re-check proves the outcome (`recheckPayment`) or the
+ * merchant deliberately acknowledges it (`acknowledgeUnknown`).
+ */
 export function unresolvedSettlement(list: SentSettlement[]): SentSettlement | null {
-  return list.find((s) => s.chain === "pending") ?? null;
+  return (
+    list.find((s) => s.chain === "pending" || (s.chain === "unknown" && s.acknowledged !== true)) ??
+    null
+  );
+}
+
+/**
+ * The merchant's explicit "I checked this transaction; allow a new payment". Only for an
+ * "unknown" payment: a pending one is still being decided by the network.
+ */
+export function acknowledgeUnknown(list: SentSettlement[], txHash: string): SentSettlement[] {
+  return list.map((s) =>
+    s.txHash === txHash && s.chain === "unknown" ? { ...s, acknowledged: true } : s,
+  );
 }
 
 export class SettlementBlocked extends Error {
   override name = "SettlementBlocked";
   readonly txHash: string;
-  constructor(txHash: string) {
-    super(`Payment ${txHash} is not resolved yet; wait for it before sending again.`);
+  readonly state: PaymentState;
+  constructor(txHash: string, state: PaymentState = "pending") {
+    super(
+      state === "unknown"
+        ? `Payment ${txHash} may have landed (its outcome is unknown); check it before sending again.`
+        : `Payment ${txHash} is not resolved yet; wait for it before sending again.`,
+    );
     this.txHash = txHash;
+    this.state = state;
   }
 }
 
 export interface PreparedSettlement extends PaymentBounds {
   hash: string;
+  /** The transaction's sequence number (absent for the offline demo). */
+  sequence?: string;
   /** Signed envelope, base64 XDR. */
   xdr: string;
 }
@@ -214,7 +248,7 @@ export async function sendSettlement(
 ): Promise<SendOutcome> {
   const sent = await deps.lock(async () => {
     const open = unresolvedSettlement(deps.load());
-    if (open) throw new SettlementBlocked(open.txHash);
+    if (open) throw new SettlementBlocked(open.txHash, open.chain);
     const timeoutMs = deps.timeoutMs ?? PAYMENT_RPC_TIMEOUT_MS;
     // A hung RPC must not keep the lock (other tabs wait on it): give up, nothing sent yet.
     const p = await withTimeout(deps.prepare(), timeoutMs);
@@ -228,6 +262,7 @@ export async function sendSettlement(
         chain: "pending",
         submittedLedger: p.submittedLedger,
         maxLedger: p.maxLedger,
+        ...(p.sequence === undefined ? {} : { sequence: p.sequence }),
         received: null,
       }),
     );
@@ -324,10 +359,12 @@ export function crossTabLock(
       if (now() - start > waitMs) throw new LockBusy();
       await sleep(100);
     }
-    // Renew while `fn` runs, so a slow call never lets another tab in; stop renewing if lost.
+    // Renew while `fn` runs, so a slow call never lets another tab in. Compare and set: renew
+    // only while the lease is still ours, read it back, and stop for good once it is not.
     const renew = setInterval(
       () => {
         if (readLease(store, key)?.id === me) write(me);
+        if (readLease(store, key)?.id !== me) clearInterval(renew);
       },
       Math.max(1, Math.floor(leaseMs / 3)),
     );

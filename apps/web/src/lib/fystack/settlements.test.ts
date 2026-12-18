@@ -7,6 +7,7 @@ import {
   type TxLookup,
   advanceState,
   followPayment,
+  recheckPayment,
   paymentState,
   withTimeout,
 } from "../arrha/chain/payment.ts";
@@ -19,6 +20,7 @@ import {
   type SentSettlement,
   SettlementBlocked,
   StorageUnavailable,
+  acknowledgeUnknown,
   addSettlement,
   crossTabLock,
   loadSettlements,
@@ -274,8 +276,8 @@ test("storage that throws stops the send before anything is signed or sent", asy
   assert.deepEqual(loadSettlements(store), []); // a display read never throws
 });
 
-test("once the pending payment resolves, sending is allowed again", async () => {
-  for (const state of ["expired", "failed", "confirmed", "unknown"] as const) {
+test("once the pending payment resolves for certain, sending is allowed again", async () => {
+  for (const state of ["expired", "failed", "confirmed"] as const) {
     const t = tab(memoryStorage(), { follow: () => Promise.resolve(state) });
     await sendSettlement(WHAT, t.deps);
     assert.equal(unresolvedSettlement(t.list()), null, state);
@@ -293,6 +295,118 @@ test("a failure while signing records nothing", async () => {
   const t = tab(memoryStorage(), { prepare: () => Promise.reject(new Error("account not found")) });
   await assert.rejects(sendSettlement(WHAT, t.deps), /account not found/);
   assert.equal(t.list().length, 0);
+});
+
+// --- "unknown" payments ------------------------------------------------------------------
+
+test("an 'unknown' payment blocks a new send: it may have landed", async () => {
+  const store = memoryStorage();
+  await sendSettlement(WHAT, tab(store, { follow: () => Promise.resolve("unknown") }).deps);
+  const again = tab(store);
+  await assert.rejects(
+    sendSettlement(WHAT, again.deps),
+    (e: unknown) =>
+      e instanceof SettlementBlocked &&
+      e.state === "unknown" &&
+      e.txHash === PREP.hash &&
+      e.message.includes("may have landed"),
+  );
+  assert.equal(again.calls.prepare, 0);
+});
+
+test("the merchant's acknowledgement is the only way past 'unknown' without proof", async () => {
+  const store = memoryStorage();
+  await sendSettlement(WHAT, tab(store, { follow: () => Promise.resolve("unknown") }).deps);
+  // Acknowledging a pending payment does nothing: the network is still deciding.
+  const stored = readSettlements(store)[0];
+  assert.ok(stored);
+  const pendingOnly = acknowledgeUnknown([{ ...stored, chain: "pending" }], PREP.hash);
+  assert.equal(pendingOnly[0]?.acknowledged, undefined);
+  updateSettlements(store, (l) => acknowledgeUnknown(l, PREP.hash));
+  assert.equal(unresolvedSettlement(readSettlements(store)), null);
+  // It survives storage and another state write, and a new payment can go.
+  updateSettlements(store, (l) => setChainState(l, PREP.hash, "pending"));
+  assert.equal(readSettlements(store)[0]?.acknowledged, true);
+  const next = tab(store, {
+    prepare: () => Promise.resolve({ ...PREP, hash: "f".repeat(64) }),
+  });
+  assert.equal((await sendSettlement(WHAT, next.deps)).kind, "followed");
+});
+
+test("the transaction's sequence number is stored with the record", async () => {
+  const t = tab(memoryStorage(), {
+    prepare: () => Promise.resolve({ ...PREP, sequence: "4242" }),
+  });
+  await sendSettlement(WHAT, t.deps);
+  assert.equal(t.list()[0]?.sequence, "4242");
+});
+
+test("re-checking an 'unknown' payment resolves only on proof from the chain", () => {
+  const rec = { submittedLedger: 100, maxLedger: 112, sequence: "500" };
+  const gone = { latestLedger: 900_000, oldestLedger: 800_000 }; // the RPC lost those ledgers
+  // Found: the chain says what happened.
+  assert.equal(recheckPayment({ status: "SUCCESS", ...gone }, rec, null), "confirmed");
+  assert.equal(recheckPayment({ status: "FAILED", ...gone }, rec, null), "failed");
+  // Not found, past the bound, and the account never reached the payment's sequence: it cannot land.
+  assert.equal(recheckPayment({ status: "NOT_FOUND", ...gone }, rec, "499"), "expired");
+  // Account sequence at or past the payment's: it may have been this payment. No proof.
+  assert.equal(recheckPayment({ status: "NOT_FOUND", ...gone }, rec, "500"), "unknown");
+  assert.equal(recheckPayment({ status: "NOT_FOUND", ...gone }, rec, "731"), "unknown");
+  // No sequence known (older record, or the account could not be read): no proof.
+  const { sequence: _drop, ...noSeq } = rec;
+  assert.equal(recheckPayment({ status: "NOT_FOUND", ...gone }, noSeq, "1"), "unknown");
+  assert.equal(recheckPayment({ status: "NOT_FOUND", ...gone }, rec, null), "unknown");
+  // Before the bound has passed, a low sequence proves nothing yet.
+  assert.equal(
+    recheckPayment({ status: "NOT_FOUND", latestLedger: 110, oldestLedger: 1 }, rec, "499"),
+    "unknown",
+  );
+});
+
+test("a proven outcome replaces 'unknown' and unblocks; nothing replaces a proven outcome", () => {
+  const base: SentSettlement = {
+    txHash: PREP.hash,
+    amount: "1",
+    to: WHAT.to,
+    sentAt: "2026-12-19T10:00:00Z",
+    mock: false,
+    chain: "unknown",
+    ...B,
+    received: null,
+  };
+  for (const proof of ["confirmed", "failed", "expired"] as const) {
+    const l = setChainState([base], PREP.hash, proof);
+    assert.equal(l[0]?.chain, proof);
+    assert.equal(unresolvedSettlement(l), null);
+    assert.equal(setChainState(l, PREP.hash, "unknown")[0]?.chain, proof);
+  }
+});
+
+test("stored records with a bad sequence or acknowledgement are dropped", () => {
+  const store = memoryStorage();
+  const ok = {
+    txHash: PREP.hash,
+    amount: "1",
+    to: WHAT.to,
+    sentAt: "2026-12-19T10:00:00Z",
+    mock: false,
+    chain: "unknown",
+    submittedLedger: 1,
+    maxLedger: 2,
+    received: null,
+  };
+  store.setItem(
+    "arrha.fystack-settlements.v2",
+    JSON.stringify([
+      ok,
+      { ...ok, txHash: "1".repeat(64), sequence: "12a" },
+      { ...ok, txHash: "2".repeat(64), acknowledged: "yes" },
+    ]),
+  );
+  assert.deepEqual(
+    readSettlements(store).map((s) => s.txHash),
+    [PREP.hash],
+  );
 });
 
 // --- crossTabLock -------------------------------------------------------------------------
@@ -463,6 +577,27 @@ test("a slow holder keeps its lease: another tab cannot take it while fn runs", 
   )(() => (order.push("b in"), Promise.resolve()));
   await Promise.all([a, b]);
   assert.deepEqual(order, ["a in", "a out", "b in"]);
+});
+
+test("lease renewal is compare-and-set: once lost it is never written again", async () => {
+  const store = memoryStorage();
+  const writes: string[] = [];
+  const spy = {
+    getItem: (k: string) => store.getItem(k),
+    setItem: (k: string, v: string) => {
+      writes.push(v);
+      store.setItem(k, v);
+    },
+    removeItem: (k: string) => store.removeItem(k),
+  };
+  await crossTabLock("l", spy, undefined, { leaseMs: 15 })(async () => {
+    await new Promise((r) => setTimeout(r, 12)); // renewed at least once while ours
+    store.setItem("l.lease", JSON.stringify({ id: "other", until: Date.now() + 60_000 }));
+    const before = writes.length;
+    await new Promise((r) => setTimeout(r, 40)); // several renewal ticks
+    assert.equal(writes.length, before);
+  });
+  assert.ok(writes.length >= 2);
 });
 
 test("a holder whose lease was taken over does not remove the new holder's lease", async () => {
