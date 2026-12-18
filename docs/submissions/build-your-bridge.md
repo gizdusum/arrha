@@ -1,6 +1,6 @@
 # Build Your Bridge submission (draft)
 
-Draft of 19 Dec 2026. Not submitted. Each section is one form field, ready to paste. The submission form itself is only visible after sign-in, so the field names below follow the project cards on the public Projects tab ("What does it do?", track, team) and are **not confirmed against the real form**. Placeholders in angle brackets are filled in by the owner in the form; no login or code is stored in this repository.
+Draft of 19 Dec 2026. Not submitted. Each section is one form field, ready to paste. The submission form itself is only visible after sign-in, so the field names below follow the project cards on the public Projects tab ("What does it do?", track, team) and are **not confirmed against the real form**. Placeholders in angle brackets are filled in by the owner in the form; no login is stored in this repository. The judges' beta code is written in the README (Judges).
 
 ## Project name
 
@@ -43,9 +43,21 @@ The hold policy pays every capture to the hold's merchant key, so a capture cann
 
 The deposit address is read through the Fystack API on the server (a read-only Viewer key is enough). Fystack's `deposit.confirmed` webhook is checked fail-closed with its signature, is idempotent, and is rate and size limited. Only the configured wallet and the USDC asset are accepted. The payment is built with ledger bounds and tracked by hash, so a retry cannot pay twice. Design and settings: `docs/fystack.md`.
 
-**Proof (Stellar testnet, 19 Dec 2026):** the desk sent 0.5 USDC to the Fystack wallet `GDY23KDBC3CH3QLEDBXSMAYPDO6AHMS6WQXK4JJXRTVMH42QW2C5MYPO` in transaction [`2d26be3c…69013`](https://stellar.expert/explorer/testnet/tx/2d26be3cdafc391a545b931295d68fa4293826fa4955f26820799ba242469013) (ledger 6321668). Fystack's webhook reached `https://staging.arrha.app/api/fystack/webhook` on 19 Dec 2026 at 01:13:29 Istanbul time, the signature verified, and the answer was HTTP 200.
+**Proof 1, first delivery (Stellar testnet, 19 Dec 2026):** the desk sent 0.5 USDC to the Fystack wallet `GDY23KDBC3CH3QLEDBXSMAYPDO6AHMS6WQXK4JJXRTVMH42QW2C5MYPO` in transaction [`2d26be3c…69013`](https://stellar.expert/explorer/testnet/tx/2d26be3cdafc391a545b931295d68fa4293826fa4955f26820799ba242469013) (ledger 6321668). Fystack's webhook reached `https://staging.arrha.app/api/fystack/webhook` at 01:13:29 Istanbul time, the signature verified, and the answer was HTTP 200. This payment was made from the desk's own balance, not from a capture.
 
-Limits: Fystack sandbox only, no real funds. The USDC trustline and wallet were made by hand in the Fystack dashboard. The webhook state lives in server memory and resets when the server restarts. A full end-to-end run from guest hold to Fystack webhook with a captured hold is **<OWNER: confirm whether the proof transaction was a capture payout or a plain desk balance; the transaction itself is a desk to Fystack payment>**.
+**Proof 2, full run from hold to Fystack (Stellar testnet, 19 Dec 2026, 01:34 to 01:37 Istanbul time):** the guest's passkey was a **virtual WebAuthn authenticator in a headless browser**, not a phone. Fees were paid by the fee sponsor.
+
+| Step                                                 | Transaction                                                                                                                    |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Guest wallet deployed by the factory                 | [`13d0dca2…5ca8`](https://stellar.expert/explorer/testnet/tx/13d0dca281c941a82b0b7dbfe80ea336bd08f8ed6f5b86634dc598f0a9bd5ca8) |
+| Guest approves a 5 USDC hold                         | [`1a80b553…4200`](https://stellar.expert/explorer/testnet/tx/1a80b553753bd2daff20fe5ba3cc18b83057e87bc8706c36dfe6f5cdeb454200) |
+| Desk captures 2 USDC                                 | [`a71ce224…5fae`](https://stellar.expert/explorer/testnet/tx/a71ce224da399ceb748729a9b9ce76a2b0bf9b768ba7e6bec8236fff8a3c5fae) |
+| Desk releases the remaining 3 USDC                   | [`e22dcc1e…3863`](https://stellar.expert/explorer/testnet/tx/e22dcc1e36a67d13db27c4069f67515cd4368035b9e3f630af05481caf233863) |
+| Desk sends the captured 2 USDC to the Fystack wallet | [`7bf95c56…ba34`](https://stellar.expert/explorer/testnet/tx/7bf95c56cefe178d598c95cebef25aaf9edd0d05f6a60bde66905d254484ba34) |
+
+Fystack's signed Deposit Confirmed webhook reached staging at 01:36:57 Istanbul time, the signature verified and the answer was HTTP 200. Staging's settlement endpoint then reported the payment as received, amount 2. Each transaction above was checked on Horizon testnet as successful.
+
+Limits: Fystack sandbox only, no real funds. The USDC trustline and the Fystack wallet were made by hand in the Fystack dashboard. The webhook record lives in server memory and resets when the server restarts. Proof 2 used a virtual authenticator; the real iPhone passkey run is the one in the next section, without Fystack.
 
 ## Proof on Stellar testnet
 
@@ -71,7 +83,7 @@ An over-capture (16 USDC when 15 are left) is refused by the network; this is co
 
 ## Demo
 
-- Live demo: https://staging.arrha.app (staging: login `<STAGING LOGIN>`, beta code `<BETA CODE>`)
+- Live demo: https://staging.arrha.app (staging: login `<STAGING LOGIN>`, beta code: see README (Judges))
 - Hotel stay, step by step: on `/merchant` press "Set up the front desk" and "Create hold request"; open the link on a phone (or another tab), "Create wallet with passkey", "Approve hold"; back on the desk the hold shows "Verified on chain"; capture part of it, then "Release all". With the Fystack panel on, "Send to Fystack wallet" follows a capture.
 - Run it yourself from a clean clone: `pnpm demo` starts the app on testnet at http://localhost:3100 (README, "How to run").
 - Demo video: `<VIDEO URL, or remove this line if there is none>`
@@ -98,6 +110,6 @@ One builder: gizdusum, based in Istanbul, Türkiye. Stellar Passport profile: `<
 
 ## Ecosystem tools used
 
-Passkey smart wallets (Smart Account Kit 0.11.1 account contract with WebAuthn signers), and Fystack (sponsored track). Reflector, escrow infrastructure and ZK are not used. <OWNER: confirm whether the Smart Account Kit counts as "Passkey Kit / Smart Wallets" for the two-tool bonus before claiming it.>
+Passkey smart wallets (Smart Account Kit account contract with WebAuthn signers) and Fystack (sponsored track). We do not use the separate Passkey Kit library. Reflector, escrow infrastructure and ZK are not used.
 
 Built on Stellar.
