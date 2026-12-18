@@ -166,7 +166,7 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   // Over-capture: 16 > 15 left. The network refuses it, nothing moves.
   await expect(hold.getByTestId("verification")).toContainText("Verified on chain", CHAIN_STEP);
   await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("16");
-  await hold.getByRole("button", { name: "Capture", exact: true }).click();
+  await hold.getByRole("button", { name: "Try anyway (will be refused)", exact: true }).click();
   await expect(hold.getByTestId("confirm-action")).toContainText("more than the 15.00 left");
   await hold.getByRole("button", { name: "Capture 16.00", exact: true }).click();
   const overCapture = hold.getByTestId("chain-progress");

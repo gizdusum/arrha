@@ -53,6 +53,7 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
   const approved = status === "active";
   const closed = !isOpen(hold);
   const canShare = typeof navigator !== "undefined" && "share" in navigator;
+  const isMock = backend?.isMock === true;
 
   return (
     <section
@@ -91,6 +92,19 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
 
       {!approved && !closed && (
         <>
+          {/* In the offline demo a phone cannot open this browser's localhost link, and another
+              browser does not have the request: lead with this tab's guest (A2-41). */}
+          {isMock && link && (
+            <a
+              className={`btn btn-primary ${styles.guestLink}`}
+              href={link}
+              target="_blank"
+              rel="noopener"
+              data-testid="open-as-guest"
+            >
+              Open as guest in a new tab
+            </a>
+          )}
           {qr === "failed" ? (
             <p className={`${styles.qr} ${styles.qrFailed}`} role="alert">
               Could not draw the QR code. Share the link instead.
@@ -113,6 +127,12 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
             </button>
           ) : (
             <div className={styles.qr} aria-hidden="true" />
+          )}
+          {isMock && qr && qr !== "failed" && (
+            <p className={styles.formNote}>
+              The QR works on the testnet build. Here it points at this computer, which a phone
+              cannot open.
+            </p>
           )}
           <div className={styles.shareActions}>
             {qr && qr !== "failed" && (
@@ -142,8 +162,8 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
             <CopyButton text={link} />
           </div>
           <p className={styles.formNote}>
-            {backend?.isMock
-              ? "Mock: open the link in another tab of this browser."
+            {isMock
+              ? "Offline demo: the link opens only in this browser, where the request is kept."
               : "The link carries the request. The guest opens it on any phone and approves with a passkey on Stellar testnet."}
           </p>
         </>

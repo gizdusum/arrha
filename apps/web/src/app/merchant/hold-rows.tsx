@@ -204,10 +204,16 @@ export function OpenRow({
       </div>
 
       <p className={styles.meta}>
-        <span className={soon ? styles.soon : undefined} title={formatDate(hold.expiresAt)}>
-          {hold.status === "requested" ? "Request valid for " : ""}
-          {timeLeft(hold.expiresAt, now)}
+        <span className={soon ? styles.soon : undefined} data-testid="time-left">
+          {timeLeft(hold.expiresAt, now, hold.status === "requested" ? "request" : "hold")}
         </span>
+        {/* The exact end, on screen for touch and keyboard users too (A2-39). */}
+        {new Date(hold.expiresAt) > now && (
+          <span>
+            {" "}
+            · until <time dateTime={hold.expiresAt}>{formatDate(hold.expiresAt)}</time>
+          </span>
+        )}
         {hold.status === "active" && hold.captured > 0n && (
           <span>
             {" "}
@@ -391,13 +397,14 @@ function CaptureForm({
         Release the rest
       </label>
       <div className={styles.actions}>
+        {/* Over the cap the network refuses it; say so on the button itself (A2-36). */}
         <button
-          className="btn btn-primary"
+          className={over ? "btn" : "btn btn-primary"}
           type="submit"
           disabled={!canCapture}
-          aria-describedby={canCapture ? undefined : `${id}-locked`}
+          aria-describedby={canCapture ? `${id}-help` : `${id}-locked`}
         >
-          Capture
+          {over ? "Try anyway (will be refused)" : "Capture"}
         </button>
         <button className="btn btn-ghost" type="button" onClick={() => onAsk({ kind: "release" })}>
           Release all
@@ -438,7 +445,7 @@ export function ClosedRow({
         </div>
         <p className={styles.rowAmountMuted}>
           {formatUsdc(hold.authorized)}
-          <span> USDC asked</span>
+          <span> USDC requested</span>
         </p>
       </div>
       <p className={styles.outcome} data-testid="outcome">

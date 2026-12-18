@@ -160,7 +160,7 @@ test("a failed capture shows an error and moves no funds", async ({ page, contex
   await expect(
     hold.getByText("More than the 200.00 left. The network will refuse it."),
   ).toBeVisible();
-  await hold.getByRole("button", { name: "Capture", exact: true }).click();
+  await hold.getByRole("button", { name: "Try anyway (will be refused)", exact: true }).click();
   await expect(hold.getByTestId("confirm-action")).toContainText(
     "The hold contract will refuse it",
   );
@@ -249,6 +249,14 @@ test("merchant desk: a request is listed at once and its QR stays reachable afte
   await expect(page.getByRole("heading", { name: "Show this to the guest" })).toBeFocused();
   const row = page.getByTestId("merchant-hold").filter({ hasText: "Room 512" });
   await expect(row).toContainText("Waiting for guest");
+  // Time left reads as a sentence, with the exact end on screen (A2-33, A2-39).
+  await expect(row.getByTestId("time-left")).toHaveText(
+    /^\d+ days?( \d+ h)? left to approve$|^\d+ h( \d+ min)? left to approve$/,
+  );
+  await expect(row).not.toContainText("valid for");
+  await expect(row).toContainText(/· until \d{2} [A-Z][a-z]{2}/);
+  // The offline demo leads with a guest tab, not a QR a phone cannot open (A2-41).
+  await expect(page.getByTestId("open-as-guest")).toHaveAttribute("href", /\/wallet\?hold=/);
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(page.getByTestId("share-card")).toHaveCount(0);
   await row.getByRole("button", { name: "Show QR", exact: true }).click();
@@ -340,3 +348,34 @@ async function setHidden(page: Page, hidden: boolean) {
     document.dispatchEvent(new Event("visibilitychange"));
   }, hidden);
 }
+
+test("merchant desk: typing in the amount field keeps focus when an open hold appears", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/merchant");
+  const skip = page.getByTestId("skip-to-holds");
+  await expect(skip).toHaveText("Go to open holds");
+  const amount = page.getByLabel("Amount (USDC)", { exact: true });
+  await amount.fill("");
+  await amount.pressSequentially("12");
+
+  // Another tab of this desk creates a request; this tab's list picks it up.
+  const other = await context.newPage();
+  await other.goto("/merchant");
+  await other.getByLabel("Reference", { exact: true }).fill("Room 9");
+  await other.getByLabel("Amount (USDC)", { exact: true }).fill("40");
+  await other.getByRole("button", { name: "Create hold request", exact: true }).click();
+  await other.close();
+
+  await expect(page.getByTestId("merchant-hold").filter({ hasText: "Room 9" })).toBeVisible();
+  await expect(skip).toHaveText("Go to open holds (1)");
+  // The form was not moved or remounted: focus and the typed value stay (A2-38).
+  await expect(amount).toBeFocused();
+  await page.keyboard.type("5");
+  await expect(amount).toHaveValue("125");
+  // The skip link leads to the holds.
+  await skip.click();
+  await expect(page.getByRole("heading", { name: /^Open holds/ })).toBeFocused();
+});
