@@ -536,6 +536,93 @@ test("a passed check is reused while the hold is unchanged; a failed one is chec
   assert.equal((await listed()).verification.state, "verified");
 });
 
+test("capture checks the chain again even when the desk shows a reused pass", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  assert.equal((await b.getHold(req.id))?.verification.state, "verified");
+  assert.equal((await b.getHold(req.id))?.verification.state, "verified");
+  const calls = chain.verifyCalls.length;
+  const submitted = chain.submitted.length;
+  chain.verifyResult = { ok: false, reason: "NOT_FACTORY_ACCOUNT", detail: "not vouched" };
+  await assert.rejects(
+    b.capture({ holdId: req.id, amount: 5n * USDC, final: false }, merchant),
+    /not created by the Arrha wallet factory/,
+  );
+  assert.equal(chain.verifyCalls.length, calls + 1);
+  assert.equal(chain.submitted.length, submitted);
+});
+
+test("a hold near its end is checked on every read", async () => {
+  const chain = new FakeChain();
+  // The ledger clock is read again after 30 s; let that pass between reads.
+  let t = NOW.getTime();
+  const tick = () => {
+    t += 31_000;
+  };
+  const b = new SmartAccountHoldBackend({ ...chain.deps(), now: () => new Date(t) });
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  await b.getHold(req.id);
+  const calls = chain.verifyCalls.length;
+  tick();
+  await b.getHold(req.id);
+  assert.equal(chain.verifyCalls.length, calls);
+  const h = chain.holds.get(1);
+  assert.ok(h);
+  // 140 ledgers left: still a pass for the SDK, but too close to its 120-ledger margin to reuse.
+  chain.ledger = h.valid_until - 140;
+  tick();
+  await b.getHold(req.id);
+  tick();
+  await b.getHold(req.id);
+  assert.equal(chain.verifyCalls.length, calls + 2);
+  // Inside the margin the SDK refuses it, and the desk says so at once.
+  chain.ledger = h.valid_until - 100;
+  tick();
+  chain.verifyResult = { ok: false, reason: "HOLD_EXPIRES_TOO_SOON", detail: "100 left" };
+  assert.deepEqual((await b.getHold(req.id))?.verification, {
+    state: "failed",
+    reason: verifyMessage("HOLD_EXPIRES_TOO_SOON"),
+  });
+});
+
+test("a slow pass that lands after a newer failure is not kept", async () => {
+  const chain = new FakeChain();
+  const deps = chain.deps();
+  let releaseSlow: (() => void) | null = null;
+  let call = 0;
+  const b = new SmartAccountHoldBackend({
+    ...deps,
+    verifier: {
+      verifyHold: async (i) => {
+        call++;
+        if (call === 1) {
+          // The poll's check: started first, answers last, and passes.
+          await new Promise<void>((resolve) => (releaseSlow = resolve));
+          return deps.verifier.verifyHold(i);
+        }
+        if (call === 2) return { ok: false, reason: "RULE_SIGNERS_MISMATCH", detail: "changed" };
+        return deps.verifier.verifyHold(i);
+      },
+    },
+  });
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  call = 0;
+  const slow = b.getHold(req.id);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(releaseSlow);
+  const newer = await b.getHold(req.id);
+  assert.equal(newer?.verification.state, "failed");
+  (releaseSlow as () => void)();
+  assert.equal((await slow)?.verification.state, "verified");
+  // The next read checks the chain again instead of reusing the stale pass.
+  await b.getHold(req.id);
+  assert.equal(call, 3);
+});
+
 test("two tabs of one browser do not overwrite each other", async () => {
   const chain = new FakeChain();
   const store = memoryStore();

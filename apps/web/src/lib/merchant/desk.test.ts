@@ -252,19 +252,23 @@ test("a verified hold is announced once per state; failed and unchecked are not"
     id: "r1",
     status: "active",
     reference: "Room 204",
+    validUntilLedger: 5000,
     verification: { state: "verified", at: "2026-12-20T10:00:00Z" },
   });
   const notice = verificationNotice(verified);
   assert.ok(notice);
   assert.equal(notice.text, "Room 204 is verified on chain. Capture is open.");
   const once = new AnnouncedOnce();
-  assert.equal(once.first(notice.key), true);
+  assert.equal(once.first("r1", notice.key), true);
   // A poll that returns the same hold, or the row mounting again, stays quiet.
-  assert.equal(once.first(verificationNotice({ ...verified })?.key ?? ""), false);
+  assert.equal(once.first("r1", verificationNotice({ ...verified })?.key ?? ""), false);
   // After a partial capture the check runs again, and its result is said again.
   const after = verificationNotice({ ...verified, captured: 5n });
   assert.ok(after);
-  assert.equal(once.first(after.key), true);
+  assert.equal(once.first("r1", after.key), true);
+  // Another end ledger or merchant is another state.
+  assert.notEqual(verificationNotice({ ...verified, validUntilLedger: 6000 })?.key, notice.key);
+  assert.notEqual(verificationNotice({ ...verified, merchant: "GOTHER" })?.key, notice.key);
 
   assert.equal(
     verificationNotice({ ...verified, verification: { state: "failed", reason: "x" } }),
@@ -272,4 +276,21 @@ test("a verified hold is announced once per state; failed and unchecked are not"
   );
   assert.equal(verificationNotice({ ...verified, verification: { state: "unchecked" } }), null);
   assert.equal(verificationNotice({ ...verified, status: "captured" }), null);
+});
+
+test("verified, failed, verified again with the same amounts is announced again", () => {
+  const once = new AnnouncedOnce();
+  assert.equal(once.first("r1", "k"), true);
+  assert.equal(once.first("r1", "k"), false);
+  once.forget("r1");
+  assert.equal(once.first("r1", "k"), true);
+});
+
+test("the announced set keeps one entry per hold and stays bounded", () => {
+  const once = new AnnouncedOnce();
+  for (let i = 0; i < AnnouncedOnce.LIMIT + 50; i++) once.first(`h${String(i)}`, "k");
+  assert.equal(once.size, AnnouncedOnce.LIMIT);
+  // The oldest holds were dropped first; the newest are still known.
+  assert.equal(once.first("h0", "k"), true);
+  assert.equal(once.first(`h${String(AnnouncedOnce.LIMIT + 49)}`, "k"), false);
 });

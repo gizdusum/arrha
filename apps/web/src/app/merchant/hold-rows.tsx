@@ -514,9 +514,13 @@ function Verification({ hold, isMock }: { hold: HoldRecord; isMock: boolean }) {
   const notice = isMock ? null : verificationNotice(hold);
   const noticeKey = notice?.key ?? null;
   const noticeText = notice?.text ?? "";
+  const failed = !isMock && v.state === "failed";
   useEffect(() => {
-    if (noticeKey !== null && announcedChecks.first(noticeKey)) announce(noticeText);
-  }, [announce, noticeKey, noticeText]);
+    if (failed) announcedChecks.forget(hold.id);
+    else if (noticeKey !== null && announcedChecks.first(hold.id, noticeKey)) {
+      announce(noticeText);
+    }
+  }, [announce, failed, hold.id, noticeKey, noticeText]);
   if (isMock) {
     return (
       <p className={styles.verifyMock} data-testid="verification">

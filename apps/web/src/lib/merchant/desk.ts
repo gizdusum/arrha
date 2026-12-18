@@ -294,19 +294,37 @@ export function failureCopy(
 export function verificationNotice(h: HoldRecord): { key: string; text: string } | null {
   if (h.status !== "active" || h.verification.state !== "verified") return null;
   return {
-    key: `${h.id}|${h.authorized}|${h.captured}|verified`,
+    key: [h.merchant, h.authorized, h.captured, h.validUntilLedger ?? "-", "verified"].join("|"),
     text: `${h.reference || "The hold"} is verified on chain. Capture is open.`,
   };
 }
 
-/** Remembers which announcements were made, for this page load. */
+/**
+ * Which verified state was last announced for each hold, for this page load. One entry per
+ * hold, and at most {@link AnnouncedOnce.LIMIT} holds (the oldest is dropped first).
+ */
 export class AnnouncedOnce {
-  private readonly said = new Set<string>();
+  static readonly LIMIT = 200;
+  private readonly said = new Map<string, string>();
 
-  /** True the first time a key is seen. */
-  first(key: string): boolean {
-    if (this.said.has(key)) return false;
-    this.said.add(key);
+  /** True when this state of the hold was not the last one announced. */
+  first(holdId: string, key: string): boolean {
+    if (this.said.get(holdId) === key) return false;
+    this.said.delete(holdId);
+    this.said.set(holdId, key);
+    if (this.said.size > AnnouncedOnce.LIMIT) {
+      const oldest = this.said.keys().next();
+      if (!oldest.done) this.said.delete(oldest.value);
+    }
     return true;
+  }
+
+  /** After a failed check: the next pass of the hold is announced again. */
+  forget(holdId: string): void {
+    this.said.delete(holdId);
+  }
+
+  get size(): number {
+    return this.said.size;
   }
 }
