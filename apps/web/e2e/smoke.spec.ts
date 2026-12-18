@@ -4,8 +4,9 @@ import { addVirtualAuthenticator } from "./helpers/webauthn";
 test("landing links to both personas", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Card-style holds");
-  await expect(page.getByRole("link", { name: "Open the merchant console" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open the guest wallet" })).toBeVisible();
+  // The hero and the closing band both carry the two links (audit A2-13).
+  await expect(page.getByRole("link", { name: "Open the merchant console" })).toHaveCount(2);
+  await expect(page.getByRole("link", { name: "Open the guest wallet" }).first()).toBeVisible();
   await expect(page.getByText("Built on Stellar")).toBeVisible();
 });
 

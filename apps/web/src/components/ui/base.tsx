@@ -1,15 +1,31 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { HoldStatus } from "@/lib/arrha/types";
 import { useAnnounce } from "./live-region";
+import { formatDateTime, type TimeOptions } from "./time";
 
 export { errorText } from "@/lib/arrha/action";
 
 /** Marks anything not backed by the chain yet. Listed in docs/LIMITATIONS.md. */
-export function MockBadge({ title = "Mock: not on chain yet" }: { title?: string }) {
+/**
+ * The orchid "Mock" mark. Use it once per screen, next to behaviour that differs from the real
+ * app. `quiet` is for repeated marks (one per row or receipt): muted, no orchid, so the mock
+ * colour does not compete with the amber primary (audit A2-08).
+ */
+export function MockBadge({
+  title = "Mock: not on chain yet",
+  quiet = false,
+}: {
+  title?: string;
+  quiet?: boolean;
+}) {
   return (
-    <span className="badge badge-mock" title={title} data-testid="mock-badge">
+    <span
+      className={quiet ? "badge badge-mock-quiet" : "badge badge-mock"}
+      title={title}
+      data-testid="mock-badge"
+    >
       Mock
     </span>
   );
@@ -122,14 +138,34 @@ export function Address({
 }: {
   value: string;
   full?: boolean;
-  /** What the address is, for the button's name: "Copy merchant address". */
+  /** What the address is, for the buttons' names: "Copy merchant address", "Show full merchant address". */
   label?: string;
 }) {
   const { state, copy } = useCopy(value, label.charAt(0).toUpperCase() + label.slice(1));
+  // G-08: the short form hides the middle; a tap shows the whole address in place, because a
+  // `title` tooltip never shows on touch.
+  const [open, setOpen] = useState(false);
   const short = value.length > 14 ? `${value.slice(0, 6)}…${value.slice(-6)}` : value;
+  const expandable = !full && short !== value;
+  const cls = ["address", full && "address-full", open && "address-open"].filter(Boolean).join(" ");
   return (
-    <span className={full ? "address address-full" : "address"} data-testid="address">
-      <code title={value}>{full ? value : short}</code>
+    <span className={cls} data-testid="address">
+      {expandable ? (
+        <button
+          type="button"
+          className="address-reveal"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          data-testid="address-reveal"
+        >
+          <span className="sr-only">{open ? `Hide full ${label}: ` : `Show full ${label}: `}</span>
+          <code className="address-text" title={value}>
+            {open ? value : short}
+          </code>
+        </button>
+      ) : (
+        <code title={value}>{full ? value : short}</code>
+      )}
       <button
         type="button"
         className={`icon-btn copy-btn copy-btn-${state}`}
@@ -173,11 +209,21 @@ export function Card({
   );
 }
 
-export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+const never = () => () => undefined;
+
+/**
+ * False on the server and during hydration, true after: for content that depends on the
+ * reader's clock or zone, which a server render would get wrong.
+ */
+export function useMounted(): boolean {
+  return useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
+}
+
+/** The UI kit's date: one format for the whole app (time.ts, audit A2-06). */
+export function formatDate(iso: string, opts?: TimeOptions): string {
+  return formatDateTime(iso, opts);
 }

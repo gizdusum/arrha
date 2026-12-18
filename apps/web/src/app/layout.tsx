@@ -44,7 +44,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <main className="page" id="main" tabIndex={-1}>
             {children}
           </main>
-          <footer className="footer">Built on Stellar · Testnet only · No real funds</footer>
+          <footer className="footer">
+            <span>Built on Stellar</span>
+            <span>Testnet only</span>
+            <span>No real funds</span>
+          </footer>
         </LiveRegionProvider>
       </body>
     </html>

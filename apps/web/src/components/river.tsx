@@ -128,7 +128,11 @@ function draw(cx: CanvasRenderingContext2D, w: number, h: number, lights: Light[
   }
 }
 
-export function River({ avoid }: { avoid?: string }) {
+/**
+ * `activeWhile`: a selector for the part of the page the river belongs to. Once it scrolls out
+ * of view the river keeps one still frame instead of drawing 60 times a second (audit A2-46).
+ */
+export function River({ avoid, activeWhile }: { avoid?: string; activeWhile?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -142,6 +146,7 @@ export function River({ avoid }: { avoid?: string }) {
     let lights: Light[] = [];
     let frame = 0;
     let last = 0;
+    let inView = true;
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -177,7 +182,7 @@ export function River({ avoid }: { avoid?: string }) {
     // Animate only while visible, allowed and not paused; otherwise leave one still frame.
     const sync = () => {
       stop();
-      if (motion.matches || document.hidden || getMotion() !== "running")
+      if (motion.matches || document.hidden || !inView || getMotion() !== "running")
         draw(cx, width, height, lights, last);
       else frame = requestAnimationFrame(tick);
     };
@@ -193,14 +198,23 @@ export function River({ avoid }: { avoid?: string }) {
     document.addEventListener("visibilitychange", sync);
     motion.addEventListener("change", sync);
     const unsubscribe = subscribeMotion(sync);
+    const anchor = activeWhile ? document.querySelector(activeWhile) : null;
+    const observer = anchor
+      ? new IntersectionObserver(([entry]) => {
+          inView = entry?.isIntersecting ?? true;
+          sync();
+        })
+      : null;
+    if (anchor) observer?.observe(anchor);
     return () => {
+      observer?.disconnect();
       unsubscribe();
       stop();
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", sync);
       motion.removeEventListener("change", sync);
     };
-  }, [avoid]);
+  }, [avoid, activeWhile]);
 
   return <canvas ref={ref} className="river" aria-hidden="true" />;
 }

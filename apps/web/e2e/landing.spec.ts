@@ -5,7 +5,32 @@ test("the hero shows the hold bar above the fold with a legend", async ({ page }
   await page.goto("/");
   const panel = page.getByTestId("hold-flow-demo");
   await expect(panel).toBeInViewport({ ratio: 1 });
-  await expect(panel.locator(".hold-bar-legend").first()).toContainText("Captured");
+  await expect(panel.getByTestId("flow-bar")).toBeVisible();
+  await expect(panel.locator(".flow-legend .flow-p3")).toContainText("Captured");
+});
+
+test("the bar morphs with transforms and the words never blank (A2-11)", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const names = await page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter((a) => a instanceof CSSAnimation)
+      .map((a) => a.animationName),
+  );
+  expect(names).toEqual(expect.arrayContaining(["flow-held", "flow-captured", "flow-released"]));
+  // Sample the loop: some phase of the event text is always at least half visible.
+  const darkest = await page.evaluate(async () => {
+    const phases = [...document.querySelectorAll(".flow-event .flow-phase")];
+    let min = 1;
+    for (let i = 0; i < 40; i++) {
+      const best = Math.max(...phases.map((p) => Number(getComputedStyle(p).opacity)));
+      min = Math.min(min, best);
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    return min;
+  });
+  expect(darkest).toBeGreaterThanOrEqual(0.45);
 });
 
 test("the landing loop can be paused and played again", async ({ page }) => {

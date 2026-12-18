@@ -14,10 +14,24 @@ import {
   type ChainStep,
 } from "@/components/ui";
 import { parseUsdc } from "@/lib/arrha/amount";
+import { Tokens } from "./tokens";
 
 const u = parseUsdc;
 const HASH = "84cc6590a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293affee";
 const STEPS: ChainStep[] = ["signing", "submitted", "confirming", "confirmed", "failed"];
+const VARIANTS = [
+  ["Primary", "btn btn-primary"],
+  ["Secondary", "btn"],
+  ["Ghost", "btn btn-ghost"],
+] as const;
+const STATES = ["Rest", "Hover", "Focus", "Pressed", "Disabled"] as const;
+const FORCE: Record<(typeof STATES)[number], string | undefined> = {
+  Rest: undefined,
+  Hover: "hover",
+  Focus: "focus",
+  Pressed: "active",
+  Disabled: undefined,
+};
 
 function Section({
   id,
@@ -122,25 +136,52 @@ export function DesignSystem() {
         <p className="muted">Every shared component in every state. Not served in production.</p>
       </header>
 
+      <Section id="tokens" title="Tokens">
+        <Tokens />
+      </Section>
+
       <Section id="mock-banner" title="MockBanner">
         <MockBanner />
       </Section>
 
       <Section id="buttons" title="Buttons">
-        <div className="ds-row">
-          <button type="button" className="btn btn-primary">
-            Approve hold
-          </button>
-          <button type="button" className="btn">
-            Secondary
-          </button>
-          <button type="button" className="btn btn-ghost">
-            Ghost
-          </button>
-          <button type="button" className="btn btn-primary" disabled>
-            Disabled
-          </button>
-        </div>
+        <p className="muted small">
+          Every variant in every state (audit A2-43). Hover, focus and pressed are forced here with
+          data-force; disabled is one look for all three: flat, a solid quiet border, muted text. A
+          dashed border means mock, never disabled.
+        </p>
+        <table className="ds-states">
+          <thead>
+            <tr>
+              <td />
+              {STATES.map((st) => (
+                <th key={st} scope="col">
+                  {st}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {VARIANTS.map(([name, cls]) => (
+              <tr key={name}>
+                <th scope="row">{name}</th>
+                {STATES.map((st) => (
+                  <td key={st}>
+                    <button
+                      type="button"
+                      className={cls}
+                      disabled={st === "Disabled"}
+                      data-force={FORCE[st]}
+                      tabIndex={-1}
+                    >
+                      {name === "Primary" ? "Approve hold" : name}
+                    </button>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </Section>
 
       <Section id="address" title="Address">

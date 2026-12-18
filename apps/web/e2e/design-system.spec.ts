@@ -41,6 +41,7 @@ test("the top bar stays on one row on a phone", async ({ page }) => {
 test("design system page renders every component", async ({ page }) => {
   await page.goto("/design-system");
   for (const id of [
+    "tokens",
     "mock-banner",
     "buttons",
     "address",
@@ -137,4 +138,74 @@ test("on the mock backend chain progress never mentions Stellar", async ({ page 
     .filter({ hasText: "offline demo" });
   await expect(mock.first()).toBeVisible();
   for (const el of await mock.all()) await expect(el).not.toContainText(/Stellar|on chain/);
+});
+
+test("the tokens section reads the live palette with contrast ratios (A2-42)", async ({ page }) => {
+  await openDesignSystem(page);
+  const tokens = page.getByTestId("ds-tokens");
+  await expect(tokens).toContainText("--amber");
+  await expect(tokens).toContainText("#f2a541 8.9:1");
+  await expect(tokens).toContainText("--dur-sheet");
+  await expect(tokens).toContainText("240ms");
+});
+
+test("every button variant is shown in every state, disabled solid (A2-43)", async ({ page }) => {
+  await openDesignSystem(page);
+  const table = page.getByTestId("ds-buttons").locator(".ds-states");
+  await expect(table.locator("tbody tr")).toHaveCount(3);
+  await expect(table.locator("tbody tr").first().locator("button")).toHaveCount(5);
+  // One look for every variant: same fill, border and text colour.
+  const looks = await table.locator("button:disabled").evaluateAll((bs) =>
+    bs.map((b) => {
+      const c = getComputedStyle(b);
+      return [c.backgroundColor, c.borderTopStyle, c.borderTopColor, c.color, c.opacity].join();
+    }),
+  );
+  expect(looks).toHaveLength(3);
+  expect(new Set(looks).size).toBe(1);
+  expect(looks[0]).toContain("solid");
+});
+
+test("dashed borders mean mock and nothing else (A2-09)", async ({ page }) => {
+  await openDesignSystem(page);
+  const dashed = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("body *")]
+      .filter((el) => getComputedStyle(el).borderTopStyle === "dashed")
+      .filter((el) => !el.closest(".badge-mock, .mock-banner"))
+      .map((el) => el.className),
+  );
+  expect(dashed).toEqual([]);
+});
+
+test("an ending receipt has a neutral mark, not the capture check (A2-40)", async ({ page }) => {
+  await openDesignSystem(page);
+  const receipts = page.getByTestId("ds-receipt");
+  const mark = (kind: string) =>
+    receipts
+      .locator(`.receipt-${kind} .receipt-mark`)
+      .first()
+      .evaluate((el) => {
+        const a = getComputedStyle(el, "::after");
+        return { transform: a.transform, bg: a.backgroundColor, border: a.borderRightWidth };
+      });
+  const capture = await mark("capture");
+  expect(capture.transform).not.toBe("none");
+  for (const kind of ["decline", "cancel", "expire", "remove"]) {
+    if ((await receipts.locator(`.receipt-${kind}`).count()) === 0) continue;
+    const m = await mark(kind);
+    expect(m.transform).toBe("none");
+    expect(m.border).toBe("0px");
+  }
+});
+
+test("a short address opens in place to the full value (G-08)", async ({ page }) => {
+  await openDesignSystem(page);
+  const reveal = page.getByTestId("ds-address").getByTestId("address-reveal");
+  await expect(reveal).toHaveAttribute("aria-expanded", "false");
+  await expect(reveal).toHaveAccessibleName(/^Show full merchant address: GAI2MV/);
+  await reveal.click();
+  await expect(reveal).toHaveAttribute("aria-expanded", "true");
+  await expect(reveal).toContainText("GAI2MVH2XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX5L34");
+  const box = await reveal.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
 });

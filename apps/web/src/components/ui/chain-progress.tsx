@@ -85,7 +85,7 @@ export function ChainProgress({
       </p>
       <div className="chain-foot">
         {mock ? (
-          <span className="badge badge-mock">Mock</span>
+          <span className="mock-note">Offline demo</span>
         ) : txHash ? (
           <TxLink hash={txHash} pending={step !== "confirmed"} />
         ) : null}

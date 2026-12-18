@@ -5,6 +5,12 @@
  * Voice: say what happened, whether money moved, and what to do next. Never print raw browser
  * error text. Never "earn", "yield" or "interest". No em dash.
  */
+import {
+  formatDateTime,
+  formatDeadline,
+  formatTime,
+  type TimeOptions,
+} from "../../components/ui/time.ts";
 import { formatUsdc } from "../../lib/arrha/amount.ts";
 import {
   HoldError,
@@ -13,14 +19,14 @@ import {
   type TransferRecord,
 } from "../../lib/arrha/types.ts";
 
-/** "21 Dec, 10:00": the same format as `formatDate` in the UI kit. */
-export function when(iso: string): string {
-  return new Date(iso).toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+/** "21 Dec, 10:00", with the year when it is not this year: the app's one format (time.ts). */
+export function when(iso: string, opts?: TimeOptions): string {
+  return formatDateTime(iso, opts);
+}
+
+/** A hold's end, where the deadline is the point: "21 Dec, 10:00 GMT+3" (audit G-07). */
+export function until(iso: string, opts?: Omit<TimeOptions, "zone">): string {
+  return formatDeadline(iso, opts);
 }
 
 const usdc = (a: Amount) => `${formatUsdc(a)} USDC`;
@@ -31,18 +37,23 @@ export function shortAddress(a: string): string {
 }
 
 /** W-01: the request in one sentence, shown before and after sign-in. */
-export function requestSentence(h: Pick<HoldRecord, "merchantName" | "authorized" | "expiresAt">) {
-  return `${h.merchantName} asks to hold ${usdc(h.authorized)} until ${when(h.expiresAt)}.`;
+export function requestSentence(
+  h: Pick<HoldRecord, "merchantName" | "authorized" | "expiresAt">,
+  time?: Omit<TimeOptions, "zone">,
+) {
+  return `${h.merchantName} asks to hold ${usdc(h.authorized)} until ${until(h.expiresAt, time)}.`;
 }
 
 /** The limits of a hold, in plain words, for the approval sheet. */
 export function holdLimits(
   h: Pick<HoldRecord, "authorized" | "expiresAt">,
   onChain: boolean,
+  time?: Omit<TimeOptions, "zone">,
 ): { cap: string; until: string; note: string } {
+  const end = until(h.expiresAt, time);
   return {
     cap: `Up to ${usdc(h.authorized)}`,
-    until: onChain ? `${when(h.expiresAt)}, or a little earlier` : when(h.expiresAt),
+    until: onChain ? `${end}, or a little earlier` : end,
     note: onChain
       ? "The money stays in your wallet until the merchant takes some of it. Whatever they do not take is free again when they release it or the hold ends. The network counts time in ledgers, so the hold can end a few seconds early."
       : "The money stays in your wallet until the merchant takes some of it. Whatever they do not take is free again when they release it or the hold ends.",
@@ -154,11 +165,12 @@ export function isHeldRefusal(e: unknown): boolean {
 export function heldRefusal(
   free: Amount,
   active: readonly Pick<HoldRecord, "merchantName" | "authorized" | "captured" | "expiresAt">[],
+  time?: Omit<TimeOptions, "zone">,
 ): { title: string; detail: string; moved: string } {
   const holds = active
     .map((h) => ({ name: h.merchantName, left: h.authorized - h.captured, until: h.expiresAt }))
     .filter((h) => h.left > 0n);
-  const parts = holds.map((h) => `${usdc(h.left)} for ${h.name} until ${when(h.until)}`);
+  const parts = holds.map((h) => `${usdc(h.left)} for ${h.name} until ${when(h.until, time)}`);
   return {
     title: `You can send up to ${usdc(free)}.`,
     detail:
@@ -281,7 +293,7 @@ export function updatedAgo(updatedAt: number, now: number): string {
   if (s < 5) return "Updated just now";
   if (s < 60) return `Updated ${String(s)} s ago`;
   if (s < 3600) return `Updated ${String(Math.floor(s / 60))} min ago`;
-  return `Updated at ${new Date(updatedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+  return `Updated at ${formatTime(updatedAt)}`;
 }
 
 /** What the history says about the sends read (W-10); null when there is nothing to say. */

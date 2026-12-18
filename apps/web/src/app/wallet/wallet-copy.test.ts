@@ -18,6 +18,8 @@ import {
 
 const u = parseUsdc;
 const EXPIRES = "2026-12-21T10:00:00.000Z";
+/** Dates are pinned: the result must not depend on the machine's zone or on the year it runs. */
+const TIME = { now: new Date("2026-12-18T12:00:00Z"), timeZone: "Europe/Istanbul" };
 
 function hold(over: Partial<HoldRecord> = {}): HoldRecord {
   return {
@@ -50,11 +52,12 @@ const notAllowed = () => {
 };
 
 test("the request reads as one sentence with merchant, amount and end", () => {
-  assert.match(
-    requestSentence(hold()),
-    /^Hotel Galata asks to hold 200\.00 USDC until 21 Dec, \d\d:\d\d\.$/,
+  assert.equal(
+    requestSentence(hold(), TIME),
+    "Hotel Galata asks to hold 200.00 USDC until 21 Dec, 13:00 GMT+3.",
   );
-  const l = holdLimits(hold(), true);
+  const l = holdLimits(hold(), true, TIME);
+  assert.equal(l.until, "21 Dec, 13:00 GMT+3, or a little earlier");
   assert.equal(l.cap, "Up to 200.00 USDC");
   assert.match(l.until, /or a little earlier$/);
   assert.doesNotMatch(holdLimits(hold(), false).note, /ledger/);
@@ -102,9 +105,9 @@ test("every failure says whether money moved", () => {
 });
 
 test("the refused over-held send names the limit, the holds and that nothing moved", () => {
-  const r = heldRefusal(u("300"), [hold({ status: "active", authorized: u("200") })]);
+  const r = heldRefusal(u("300"), [hold({ status: "active", authorized: u("200") })], TIME);
   assert.equal(r.title, "You can send up to 300.00 USDC.");
-  assert.match(r.detail, /^The rest is held: 200\.00 USDC for Hotel Galata until 21 Dec/);
+  assert.match(r.detail, /^The rest is held: 200\.00 USDC for Hotel Galata until 21 Dec, 13:00\.$/);
   assert.match(r.moved, /^Nothing moved\./);
   const two = heldRefusal(u("1"), [
     hold({ authorized: u("20"), captured: u("5") }),

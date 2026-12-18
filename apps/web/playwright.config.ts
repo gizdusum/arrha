@@ -13,6 +13,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
+    // Dates print in the reader's zone; pin it so no spec depends on the machine's.
+    timezoneId: "Europe/Istanbul",
   },
   // WebAuthn virtual authenticators are a CDP feature: Chromium only.
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
