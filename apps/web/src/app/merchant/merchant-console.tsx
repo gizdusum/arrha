@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActionError, Address, MockBanner, useAnnounce } from "@/components/ui";
 import { formatUsdc, type HoldRecord } from "@/lib/arrha";
@@ -12,6 +13,9 @@ import styles from "./desk.module.css";
 import { ClosedRow, type DeskReceipt, OpenRow } from "./hold-rows";
 import { NewRequest } from "./new-request";
 import { ShareCard } from "./share-card";
+
+/** Testnet only: preload hints for the chain code (see chain-preload.tsx). */
+const ChainPreload = dynamic(() => import("./chain-preload"));
 
 /** Closed holds shown before "Show all". */
 const CLOSED_PREVIEW = 5;
@@ -177,6 +181,7 @@ export function MerchantConsole() {
 
   return (
     <div className={styles.desk}>
+      {config.backend === "smart-account" && <ChainPreload />}
       <header className={styles.head}>
         <div>
           <h1>Front desk</h1>

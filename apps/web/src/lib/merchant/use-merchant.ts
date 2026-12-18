@@ -31,9 +31,32 @@ export type MerchantState =
       setup: () => void;
     };
 
+interface ReadinessCheck {
+  merchant: Promise<TestnetMerchant>;
+  /** Rejects too when the merchant code fails to load. */
+  ready: Promise<boolean>;
+}
+
+// Loaded with import(): the key and its signer need the Stellar SDK, which the mock never loads.
+function startCheck(): ReadinessCheck {
+  const merchant = import("./testnet-merchant").then(({ testnetMerchant }) => testnetMerchant());
+  return { merchant, ready: merchant.then((m) => m.checkReady()) };
+}
+
+/**
+ * On testnet the first check starts as soon as this module runs, before React hydrates: the desk
+ * preloads the chunks (app/merchant/chain-preload.tsx), so the account read can start as soon as
+ * they arrive instead of after hydration. The first desk to mount takes it; later mounts check
+ * again, so a desk set up since then never sees a stale answer.
+ */
+let early: ReadinessCheck | null = null;
+if (config.backend === "smart-account" && typeof window !== "undefined") {
+  early = startCheck();
+  early.ready.catch(() => undefined);
+}
+
 export function useMerchant(): MerchantState {
   const onChain = config.backend === "smart-account";
-  // Loaded with import(): the key and its signer need the Stellar SDK, which the mock never loads.
   const [merchant, setMerchant] = useState<TestnetMerchant | null>(null);
   const [ready, setReady] = useState<boolean | null>(null);
   const [settingUp, setSettingUp] = useState(false);
@@ -42,20 +65,22 @@ export function useMerchant(): MerchantState {
   useEffect(() => {
     if (!onChain) return;
     let live = true;
-    import("./testnet-merchant")
-      .then(({ testnetMerchant }) => {
-        const m = testnetMerchant();
+    const check = early ?? startCheck();
+    early = null;
+    check.merchant.then(
+      (m) => {
         if (live) setMerchant(m);
-        return m.checkReady();
-      })
-      .then(
-        (ok) => {
-          if (live) setReady(ok);
-        },
-        (e: unknown) => {
-          if (live) setError(errorText(e));
-        },
-      );
+      },
+      () => undefined, // reported through `ready`
+    );
+    check.ready.then(
+      (ok) => {
+        if (live) setReady(ok);
+      },
+      (e: unknown) => {
+        if (live) setError(errorText(e));
+      },
+    );
     return () => {
       live = false;
     };
