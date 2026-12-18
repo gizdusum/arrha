@@ -51,10 +51,13 @@ export class FystackConfigError extends Error {
  */
 export const MOCK_WEBHOOK_PUBLIC_KEY =
   "41edf03b0f4d7e267232a3790d79c1590f356251333f4ded3908df2208d171e6";
-/** MOCK: placeholder Fystack wallet and deposit address; nothing is sent there. */
+/**
+ * MOCK: placeholder Fystack wallet, asset and deposit address; nothing is sent there. Chosen to
+ * look fake (zero ids, the all-zero Stellar key) so they are never taken for live values.
+ */
 export const MOCK_WALLET_ID = "00000000-0000-4000-8000-00000000f157";
 export const MOCK_USDC_ASSET_ID = "00000000-0000-4000-8000-0000000005dc";
-export const MOCK_DEPOSIT_ADDRESS = "GDBZUDOGMN5AQZHOCROFTHWUQUZI56HZOOMNNJBQ3ICBHBOHVEWTOGNQ";
+export const MOCK_DEPOSIT_ADDRESS = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
 const hex32 = /^[0-9a-f]{64}$/i;
 

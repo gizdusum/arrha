@@ -78,16 +78,21 @@ not used: it has no Stellar address type yet and pulls in EVM and Solana librari
 Server settings are read from `~/.arrha/fystack.env` (git-ignored, on the owner's machine) with
 the process env on top. Never commit that file.
 
-| Variable                           | Needed for | Value                                                                                   |
-| ---------------------------------- | ---------- | --------------------------------------------------------------------------------------- |
-| `ARRHA_FYSTACK_MODE`               | all        | `off` (default), `mock` (CI, offline demo; refused in production) or `sandbox`          |
-| `ARRHA_FYSTACK_API_KEY`            | sandbox    | API key from the Fystack sandbox dashboard (Developers, API keys)                       |
-| `ARRHA_FYSTACK_API_SECRET`         | sandbox    | Its HMAC secret (shown once when the key is made)                                       |
-| `ARRHA_FYSTACK_WORKSPACE_ID`       | sandbox    | Workspace id (UUID), from the sandbox dashboard                                         |
-| `ARRHA_FYSTACK_WALLET_ID`          | sandbox    | The settlement wallet (UUID), made in the Fystack dashboard; `fystack:setup` lists them |
-| `ARRHA_FYSTACK_USDC_ASSET_ID`      | sandbox    | Fystack's asset id for USDC on Stellar testnet: `e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b`  |
-| `ARRHA_FYSTACK_WEBHOOK_PUBLIC_KEY` | optional   | Pin the webhook verification key (hex); unset reads it from the API                     |
-| `ARRHA_FYSTACK_WEBHOOK_SCHEME`     | optional   | `ed25519` (default, documented) or `hmac` (`@fystack/sdk` 0.2.0)                        |
+| Variable                           | Needed for | Value                                                                                              |
+| ---------------------------------- | ---------- | -------------------------------------------------------------------------------------------------- |
+| `ARRHA_FYSTACK_MODE`               | all        | `off` (default), `mock` (CI, offline demo; refused in production) or `sandbox`                     |
+| `ARRHA_FYSTACK_API_KEY`            | sandbox    | API key from the Fystack sandbox dashboard (Developers, API keys)                                  |
+| `ARRHA_FYSTACK_API_SECRET`         | sandbox    | Its HMAC secret (shown once when the key is made)                                                  |
+| `ARRHA_FYSTACK_WORKSPACE_ID`       | sandbox    | Workspace id (UUID), from the sandbox dashboard                                                    |
+| `ARRHA_FYSTACK_WALLET_ID`          | sandbox    | The settlement wallet (UUID), made in the Fystack dashboard; `fystack:setup` lists them            |
+| `ARRHA_FYSTACK_USDC_ASSET_ID`      | sandbox    | Fystack's asset id for USDC on Stellar testnet: `e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b` (see below) |
+| `ARRHA_FYSTACK_WEBHOOK_PUBLIC_KEY` | optional   | Pin the webhook verification key (hex); unset reads it from the API                                |
+| `ARRHA_FYSTACK_WEBHOOK_SCHEME`     | optional   | `ed25519` (default, documented) or `hmac` (`@fystack/sdk` 0.2.0)                                   |
+
+The asset id looks like a placeholder but is the real one: Fystack's sandbox returns it for "USDC,
+USD Coin (Stellar testnet)", issuer `GBBD47IF…LLFLA5`, network "Stellar Testnet", from both the
+signed and the public `GET /assets` (checked 18 Dec 2026). Test fixtures use all-zero ids and the
+all-zero Stellar key instead, so they cannot be mistaken for live values.
 
 Settings are read again 30 s after a failure (not kept until a restart). With the mode off or
 unset the routes answer 404 even if the settings file cannot be read.

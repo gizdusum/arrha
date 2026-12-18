@@ -307,7 +307,7 @@ test("signed events for another wallet, asset or address, or other events, chang
   for (const ev of [
     event({ walletId: "11111111-1111-4111-8111-111111111111" }),
     event({ assetId: "22222222-2222-4222-8222-222222222222", id: "d2" }),
-    event({ toAddress: "GD4BVKSEUKL2AINU6ENPUJZ3Q5DCMPABUF2WTSBZVC33CBWJZBWYCA2L", id: "d3" }),
+    event({ toAddress: "GD7777777777777777777777777777777777777777777777777773DB", id: "d3" }),
     { ...event({ id: "d4" }), event: "withdrawal.executed" },
   ]) {
     const r = await handleFystack("webhook", post(ev, signWebhook(ev)), d);

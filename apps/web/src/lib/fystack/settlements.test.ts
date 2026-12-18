@@ -102,7 +102,7 @@ function harness(over: Partial<SendDeps> = {}) {
 
 const WHAT = {
   amount: 125_000_000n,
-  to: "GDBZUDOGMN5AQZHOCROFTHWUQUZI56HZOOMNNJBQ3ICBHBOHVEWTOGNQ",
+  to: "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
 };
 
 test("a confirmed send is recorded with its hash and bounds", async () => {

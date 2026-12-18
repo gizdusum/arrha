@@ -42,7 +42,7 @@ export function depositEvent(o: {
       amount: o.amount ?? "12.5",
       status: "confirmed",
       tx_hash: o.txHash,
-      from_address: "GD4BVKSEUKL2AINU6ENPUJZ3Q5DCMPABUF2WTSBZVC33CBWJZBWYCA2L",
+      from_address: "GD7777777777777777777777777777777777777777777777777773DB",
       to_address: o.toAddress,
       asset_id: o.assetId,
       wallet_id: o.walletId,
