@@ -32,16 +32,19 @@ export const FACTORY_WASM_HASH = "1179ee0f17667be798cb00841c3a04a1e4ae9a647638ed
  */
 export const DEFAULT_FEE_CEILING_STROOPS = 2_500_000;
 /**
- * 0.45 XLM: `factory.deploy` (kit wallet + guard + the factory's record) measured 3,564,429,
- * 3,564,430 and 3,570,195 stroops on testnet (17 Dec 2026); ~25 % margin over the highest.
+ * 0.6 XLM: `factory.deploy` (kit wallet + guard + the factory's record) offered 3.78 to 3.83M
+ * stroops on 17 Dec 2026 and simulated at 4,174,943 on 18 Dec (testnet rent rises with the
+ * network's state size: +9 % in a day); ~44 % margin over the latest. It does not cover the
+ * factory's own once-a-day TTL extension (about 0.575 XLM a day of rent, paid by the first
+ * call after it falls due): keep the factory's TTL up with `pnpm --filter @arrha/relay
+ * ttl:extend` (scripts/ttl-extend.ts), or the first deploy each day is refused.
  */
-export const DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS = 4_500_000;
+export const DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS = 6_000_000;
 /**
- * 0.5 XLM: hold approval (`add_context_rule` installing the Arrha policy) measured up to
- * 3,930,000 stroops offered (3,420,000 charged) in the web app's testnet run (17 Dec 2026);
- * ~25 % margin.
+ * 0.65 XLM: hold approval (`add_context_rule` installing the Arrha policy) offered up to
+ * 4,270,365 stroops on 17 Dec 2026 and 4,662,762 (4,053,213 charged) on 18 Dec; ~39 % margin.
  */
-export const DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS = 5_000_000;
+export const DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS = 6_500_000;
 
 const feeCap = z.number().int().positive().max(100_000_000);
 /** The kit signs auth entries for latest + 720 ledgers (~1 h); allow a little slack, no more. */
@@ -270,7 +273,7 @@ function formatIssues(error: z.ZodError): string {
  *
  * @example
  * ```ts
- * feeCeilings({}).addHold; // 5_000_000
+ * feeCeilings({}).addHold; // 6_500_000
  * feeCeilings({ ARRHA_FEE_CEILING_STROOPS: 1_000_000 }).capture; // 1_000_000
  * ```
  */
@@ -296,7 +299,7 @@ export function feeCeilings(env: RelayEnv): RelayConfig["feeCeilings"] {
  * @example
  * ```ts
  * const config = loadConfig(readEnv());
- * config.feeCeilings.addHold; // 5_000_000 unless ARRHA_FEE_CEILING_ADD_HOLD_STROOPS is set
+ * config.feeCeilings.addHold; // 6_500_000 unless ARRHA_FEE_CEILING_ADD_HOLD_STROOPS is set
  * ```
  */
 export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
@@ -322,9 +325,9 @@ export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
       globalPerHour: env.ARRHA_RELAY_GLOBAL_PER_HOUR ?? 120,
       walletCreationsPerHour: env.ARRHA_RELAY_WALLETS_PER_HOUR ?? 20,
       failuresPerMinute: env.ARRHA_RELAY_FAILURES_PER_MINUTE ?? 30,
-      // 50 XLM. At the ceilings (worst case) that is 100 hold approvals, 111 wallet
-      // deployments or 200 ordinary calls a day; at measured fees (0.34 XLM per approval,
-      // 0.357 per deployment) about 145 approvals or 140 deployments.
+      // 50 XLM. At the ceilings (worst case) that is 76 hold approvals, 83 wallet
+      // deployments or 200 ordinary calls a day; at 18 Dec's fees (0.405 XLM charged per
+      // approval, about 0.36 per deployment) about 120 approvals or 135 deployments.
       feeBudgetStroopsPerDay: env.ARRHA_SPONSOR_FEE_BUDGET_STROOPS_PER_DAY ?? 500_000_000,
     },
     faucet: {

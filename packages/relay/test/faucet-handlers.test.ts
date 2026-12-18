@@ -490,8 +490,8 @@ describe("config", () => {
     );
     assert.equal(c.feeCeilings.capture, DEFAULT_FEE_CEILING_STROOPS);
     assert.equal(DEFAULT_FEE_CEILING_STROOPS, 2_500_000);
-    assert.equal(c.feeCeilings.addHold, 5_000_000);
-    assert.equal(c.feeCeilings.createWallet, 4_500_000);
+    assert.equal(c.feeCeilings.addHold, 6_500_000);
+    assert.equal(c.feeCeilings.createWallet, 6_000_000);
     assert.equal(c.maxAuthLedgers, 1_000);
     assert.equal(c.usdcSacId, "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA");
   });

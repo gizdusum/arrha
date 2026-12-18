@@ -319,7 +319,7 @@ describe("sponsorCall", () => {
     }
   });
 
-  it("default ceilings: hold approval at 0.39 XLM passes, at 0.6 XLM is refused", async () => {
+  it("default ceilings: hold approval at 18 Dec's 0.466 XLM passes, at 0.66 XLM is refused", async () => {
     const defaults = testConfig({ ...cfg, feeCeilings: feeCeilings({}) });
     const run = async (fee: number): Promise<string> => {
       const n = new FakeNetwork(defaults);
@@ -328,14 +328,32 @@ describe("sponsorCall", () => {
       const r = await sponsorCall(dec(addHoldRule(defaults, n.wallet())), meta, d);
       return r.ok ? "ALLOWED" : r.reason;
     };
-    assert.equal(await run(3_900_000), "ALLOWED");
-    assert.equal(await run(6_000_000), "FEE_OVER_CEILING");
+    assert.equal(await run(4_662_762), "ALLOWED");
+    assert.equal(await run(6_600_000), "FEE_OVER_CEILING");
+  });
+
+  it("default ceilings: wallet creation at 18 Dec's 0.4175 XLM passes; with the factory's TTL catch-up (0.90 XLM) it is refused with a readable message", async () => {
+    const defaults = testConfig({ ...cfg, feeCeilings: feeCeilings({}) });
+    const run = async (fee: number) => {
+      const n = new FakeNetwork(defaults);
+      n.minResourceFee = String(fee - 100);
+      const d = { ...deps, config: defaults, network: n, queue: new SponsorLane() };
+      return sponsorCall(dec(createWallet(defaults)), meta, d);
+    };
+    const ok = await run(4_174_943);
+    assert.ok(ok.ok);
+    const over = await run(9_026_402);
+    assert.ok(!over.ok);
+    assert.equal(over.reason, "FEE_OVER_CEILING");
+    assert.match(over.detail ?? "", /createWallet: fee 9026302 \(resource\) over ceiling 6000000/);
+    assert.match(over.message, /^Network fees are high right now/);
   });
 
   it("default ceilings: wallet creation fits its measured cost, ordinary calls keep 0.25 XLM", () => {
     const c = feeCeilings({});
     assert.equal(c.createWallet, DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS);
-    assert.ok(c.createWallet >= 3_570_195 * 1.25, "25 % over the measured 3,570,195 stroops");
+    assert.ok(c.createWallet >= 4_174_943 * 1.4, "40 % over the 4,174,943 stroops of 18 Dec");
+    assert.ok(c.addHold >= 4_662_762 * 1.35, "35 % over the 4,662,762 stroops of 18 Dec");
     assert.equal(c.addHold, DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS);
     for (const k of ["capture", "execute", "release", "removeRule", "faucetTransfer"] as const) {
       assert.equal(c[k], DEFAULT_FEE_CEILING_STROOPS);

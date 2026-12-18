@@ -1,0 +1,61 @@
+# Daily TTL upkeep of the shared Arrha contracts on testnet (arrha-policy, arrha-factory):
+# extends their instance and code entries, paid by the testnet fee sponsor, so the policy is
+# never archived and wallet deployments never carry the factory's own TTL extension.
+# Started by arrha-ttl-extend.timer; runs once and exits. Install: see deploy/app/README.md.
+# Refusals (cost over --max-xlm) and failures exit 1 with one line in the journal:
+#   journalctl -u arrha-ttl-extend -n 20 --no-pager
+[Unit]
+Description=Arrha testnet TTL upkeep (arrha-policy, arrha-factory)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=arrha
+Group=arrha
+WorkingDirectory=/srv/arrha/apps/app/tools/relay
+# The same sponsor secret and relay settings as arrha-app (root:arrha 0640, never in git).
+EnvironmentFile=/etc/arrha/app.env
+Environment=NODE_ENV=production
+# At most 5 XLM a run. A daily run costs about 2.2 XLM (18 Dec 2026); a refusal means the
+# timer missed days or rent rose: run it by hand with a higher --max-xlm (README).
+ExecStart=/usr/bin/node --experimental-strip-types --no-warnings scripts/ttl-extend.ts --send --max-xlm 5
+TimeoutStartSec=5min
+
+# Files: reads the release, writes nothing. ProtectHome hides any ~/.arrha/testnet.env.
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+
+# Network: outbound HTTPS to the Stellar testnet RPC only; it binds nothing. Link-local
+# addresses (cloud metadata services) stay closed.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=169.254.0.0/16
+SocketBindDeny=any
+
+# Kernel and process surface (as arrha-app).
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+MemoryMax=256M
+TasksMax=32

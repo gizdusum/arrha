@@ -289,10 +289,13 @@ async function prepareAndSend(
   if (!rpc.Api.isSimulationSuccess(sim)) return deny("SIMULATION_ERROR");
 
   const ceiling = BigInt(cfg.feeCeilings[allowed.action]);
-  if (BigInt(sim.minResourceFee) > ceiling)
-    return deny("FEE_OVER_CEILING", `resource fee ${sim.minResourceFee}`);
+  // The fee offered is the simulated resource fee plus a fixed 100-stroop inclusion bid (the
+  // builder's `fee`), with no fee bump: the ceiling bounds exactly what the sponsor can pay.
+  const over = (fee: string) =>
+    deny("FEE_OVER_CEILING", `${allowed.action}: fee ${fee} over ceiling ${ceiling.toString()}`);
+  if (BigInt(sim.minResourceFee) > ceiling) return over(`${sim.minResourceFee} (resource)`);
   const prepared = rpc.assembleTransaction(tx, sim).build();
-  if (BigInt(prepared.fee) > ceiling) return deny("FEE_OVER_CEILING", `fee ${prepared.fee}`);
+  if (BigInt(prepared.fee) > ceiling) return over(prepared.fee);
 
   if (!matchesCheckedCall(prepared, allowed)) return deny("ASSEMBLY_MISMATCH");
 
