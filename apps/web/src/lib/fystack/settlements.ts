@@ -78,8 +78,28 @@ export class StorageUnavailable extends Error {
 }
 
 /**
- * The stored list. Throws `StorageUnavailable` when storage itself cannot be read (callers
- * that send must stop: fail closed); a stored value that does not parse reads as empty.
+ * The stored list is there but cannot be trusted: it does not parse, or a record in it is not
+ * one the desk wrote. It may hold an unresolved payment, so sending stops (fail closed) and the
+ * value is never overwritten; `keepUnreadable` copies it aside.
+ */
+export class StorageCorrupt extends Error {
+  override name = "StorageCorrupt";
+  readonly raw: string;
+  constructor(raw: string) {
+    super(
+      `This desk's record of sent settlements could not be read, so an unconfirmed payment in it might be missed. Sending is off. Its contents are kept under "${UNREADABLE_KEY}".`,
+    );
+    this.raw = raw;
+  }
+}
+
+/** Where an unreadable list is kept aside (never overwritten by a different value). */
+export const UNREADABLE_KEY = `${SETTLEMENTS_KEY}.unreadable`;
+
+/**
+ * The stored list. Throws `StorageUnavailable` when storage itself cannot be read, and
+ * `StorageCorrupt` when what is stored does not parse or holds a record the desk did not write.
+ * Either way callers that send or save must stop: fail closed.
  */
 export function readSettlements(store: Pick<Storage, "getItem">): SentSettlement[] {
   let text: string | null;
@@ -88,17 +108,50 @@ export function readSettlements(store: Pick<Storage, "getItem">): SentSettlement
   } catch {
     throw new StorageUnavailable();
   }
+  if (text === null) return [];
+  let raw: unknown;
   try {
-    const raw: unknown = JSON.parse(text ?? "[]");
-    return Array.isArray(raw)
-      ? raw.filter(isSent).map((s) => ({ ...s, received: s.received ?? null }))
-      : [];
+    raw = JSON.parse(text);
   } catch {
-    return [];
+    throw new StorageCorrupt(text);
   }
+  if (!Array.isArray(raw) || !raw.every(isSent)) throw new StorageCorrupt(text);
+  return raw.map((s) => ({ ...s, received: s.received ?? null }));
 }
 
-/** For display only: an unreadable store shows as empty. */
+/**
+ * Copies an unreadable list aside under `UNREADABLE_KEY` (or, if that already holds a different
+ * value, under a key with the time), and returns the key it is under. Does not touch the list.
+ */
+export function keepUnreadable(
+  store: Pick<Storage, "getItem" | "setItem">,
+  raw: string,
+  now: () => number = Date.now,
+): string {
+  const existing = store.getItem(UNREADABLE_KEY);
+  if (existing === raw) return UNREADABLE_KEY;
+  const key = existing === null ? UNREADABLE_KEY : `${UNREADABLE_KEY}.${String(now())}`;
+  store.setItem(key, raw);
+  if (store.getItem(key) !== raw) throw new StorageUnavailable();
+  return key;
+}
+
+/**
+ * The merchant's deliberate way past an unreadable list, after checking the desk's recent
+ * payments themselves: the value is kept aside first (`keepUnreadable`), and only then is the
+ * list cleared. Refuses if the list changed meanwhile or reads fine.
+ */
+export function setAsideUnreadable(
+  store: Pick<Storage, "getItem" | "setItem" | "removeItem">,
+  raw: string,
+): string {
+  if (store.getItem(KEY) !== raw) throw new Error("The record changed meanwhile; reload.");
+  const key = keepUnreadable(store, raw);
+  store.removeItem(KEY);
+  return key;
+}
+
+/** For display only: an unreadable store shows as empty (sending is off then, see above). */
 export function loadSettlements(store: Pick<Storage, "getItem">): SentSettlement[] {
   try {
     return readSettlements(store);

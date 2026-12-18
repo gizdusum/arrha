@@ -18,15 +18,20 @@ import {
   type PreparedSettlement,
   type SendDeps,
   type SentSettlement,
+  SETTLEMENTS_KEY,
   SettlementBlocked,
+  StorageCorrupt,
   StorageUnavailable,
+  UNREADABLE_KEY,
   acknowledgeUnknown,
   addSettlement,
   crossTabLock,
+  keepUnreadable,
   loadSettlements,
   mockLookup,
   readSettlements,
   sendSettlement,
+  setAsideUnreadable,
   setChainState,
   toFollowUp,
   unresolvedSettlement,
@@ -382,31 +387,87 @@ test("a proven outcome replaces 'unknown' and unblocks; nothing replaces a prove
   }
 });
 
-test("stored records with a bad sequence or acknowledgement are dropped", () => {
+const STORED_OK = {
+  txHash: PREP.hash,
+  amount: "1",
+  to: WHAT.to,
+  sentAt: "2026-12-19T10:00:00Z",
+  mock: false,
+  chain: "unknown",
+  submittedLedger: 1,
+  maxLedger: 2,
+  received: null,
+};
+
+test("a stored list that cannot be trusted fails closed: it never reads as empty", () => {
+  const bad = [
+    "{not json",
+    JSON.stringify({ not: "a list" }),
+    JSON.stringify([STORED_OK, { ...STORED_OK, txHash: "1".repeat(64), sequence: "12a" }]),
+    JSON.stringify([STORED_OK, { ...STORED_OK, txHash: "2".repeat(64), acknowledged: "yes" }]),
+    JSON.stringify([STORED_OK, { ...STORED_OK, txHash: "short" }]),
+    JSON.stringify([{ ...STORED_OK, chain: "landed" }]),
+  ];
+  for (const raw of bad) {
+    const store = memoryStorage();
+    store.setItem(SETTLEMENTS_KEY, raw);
+    assert.throws(
+      () => readSettlements(store),
+      (e: unknown) => e instanceof StorageCorrupt && e.raw === raw,
+      raw,
+    );
+    assert.deepEqual(loadSettlements(store), []); // display only
+  }
   const store = memoryStorage();
-  const ok = {
-    txHash: PREP.hash,
-    amount: "1",
-    to: WHAT.to,
-    sentAt: "2026-12-19T10:00:00Z",
-    mock: false,
-    chain: "unknown",
-    submittedLedger: 1,
-    maxLedger: 2,
-    received: null,
-  };
-  store.setItem(
-    "arrha.fystack-settlements.v2",
-    JSON.stringify([
-      ok,
-      { ...ok, txHash: "1".repeat(64), sequence: "12a" },
-      { ...ok, txHash: "2".repeat(64), acknowledged: "yes" },
-    ]),
+  store.setItem(SETTLEMENTS_KEY, JSON.stringify([STORED_OK]));
+  assert.equal(readSettlements(store).length, 1);
+  assert.deepEqual(readSettlements(memoryStorage()), []); // nothing stored yet is fine
+});
+
+test("an unreadable list blocks the send and is never overwritten", async () => {
+  const store = memoryStorage();
+  // A pending payment's record, damaged: it must still stop a second payment.
+  const raw = JSON.stringify([{ ...STORED_OK, chain: "pending", amount: "1.5" }]);
+  store.setItem(SETTLEMENTS_KEY, raw);
+  const t = tab(store);
+  await assert.rejects(sendSettlement(WHAT, t.deps), StorageCorrupt);
+  assert.deepEqual(t.calls, { prepare: 0, submit: 0, follow: 0 });
+  assert.throws(() => updateSettlements(store, (l) => l), StorageCorrupt);
+  assert.equal(store.getItem(SETTLEMENTS_KEY), raw);
+});
+
+test("an unreadable list is kept aside, and a different one never replaces that copy", () => {
+  const store = memoryStorage();
+  assert.equal(
+    keepUnreadable(store, "first", () => 7),
+    UNREADABLE_KEY,
   );
-  assert.deepEqual(
-    readSettlements(store).map((s) => s.txHash),
-    [PREP.hash],
+  assert.equal(
+    keepUnreadable(store, "first", () => 8),
+    UNREADABLE_KEY,
+  ); // same value: no copy
+  assert.equal(
+    keepUnreadable(store, "second", () => 9),
+    `${UNREADABLE_KEY}.9`,
   );
+  assert.equal(store.getItem(UNREADABLE_KEY), "first");
+  assert.equal(store.getItem(`${UNREADABLE_KEY}.9`), "second");
+});
+
+test("setting an unreadable list aside keeps it first, and refuses if it changed", () => {
+  const store = memoryStorage();
+  store.setItem(SETTLEMENTS_KEY, "{broken");
+  assert.throws(() => setAsideUnreadable(store, "{other"), /changed meanwhile/);
+  assert.equal(store.getItem(SETTLEMENTS_KEY), "{broken");
+  assert.equal(setAsideUnreadable(store, "{broken"), UNREADABLE_KEY);
+  assert.equal(store.getItem(UNREADABLE_KEY), "{broken");
+  assert.deepEqual(readSettlements(store), []);
+  // Where the copy cannot be written, nothing is removed.
+  const full = memoryStorage();
+  full.setItem(SETTLEMENTS_KEY, "{broken");
+  const noWrite = { ...full, setItem: () => undefined };
+  assert.throws(() => setAsideUnreadable(noWrite, "{broken"), StorageUnavailable);
+  assert.equal(full.getItem(SETTLEMENTS_KEY), "{broken");
 });
 
 // --- crossTabLock -------------------------------------------------------------------------

@@ -41,7 +41,14 @@ ways out. **Check again** resolves it only on proof from the chain: found ("conf
 "failed"), or the desk account's sequence number still below the payment's own after its last
 ledger, so it can never land ("expired"). Or the merchant ticks "I checked this transaction and it
 did not land. If it did, a new payment pays the Fystack wallet twice." and presses **Allow a new
-payment**; that acknowledgement is stored with the record.
+payment**; that acknowledgement is stored with the record. The tick belongs to one transaction and is cleared by
+**Check again**; the re-check and the acknowledgement are written under the same cross-tab lock.
+
+A stored list that does not parse, or holds any record the desk did not write, fails closed too:
+it may hide an unresolved payment, so **Send** is off, the value is never overwritten, and a copy
+is kept under `arrha.fystack-settlements.v2.unreadable`. Only after the merchant ticks that they
+checked the desk's recent payments does **Keep it aside and start a new list** clear it (after the
+copy is written and read back).
 
 Then Fystack sees the deposit and calls the webhook; the desk shows **Received in Fystack
 wallet** next to the transaction link.

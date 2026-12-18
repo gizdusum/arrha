@@ -20,18 +20,20 @@ import {
   SETTLEMENTS_KEY,
   type SentSettlement,
   SettlementBlocked,
+  StorageCorrupt,
   StorageUnavailable,
   LockBusy,
   crossTabLock,
   fetchFystackWallet,
   fetchSettlementStatus,
-  loadSettlements,
   markReceived,
   mockLookup,
   mockTxHash,
   readSettlements,
   sendSettlement,
   acknowledgeUnknown,
+  keepUnreadable,
+  setAsideUnreadable,
   setChainState,
   toFollowUp,
   unresolvedSettlement,
@@ -68,6 +70,34 @@ function outcomeText(state: PaymentState, answerLost: boolean): string | null {
   }
 }
 
+type StorageHealth =
+  | { kind: "ok"; list: SentSettlement[] }
+  | { kind: "unavailable" }
+  | { kind: "corrupt"; raw: string };
+
+/** What is stored now, and whether it can be trusted for sending. Never throws. */
+function storageHealth(store: Storage): StorageHealth {
+  try {
+    return { kind: "ok", list: readSettlements(store) };
+  } catch (e) {
+    if (e instanceof StorageCorrupt) {
+      try {
+        keepUnreadable(store, e.raw);
+      } catch {
+        // Could not copy it aside: it stays where it is, untouched, and sending stays off.
+      }
+      return { kind: "corrupt", raw: e.raw };
+    }
+    return { kind: "unavailable" };
+  }
+}
+
+/** The lock shared by this desk's tabs for anything that decides whether a payment may go. */
+function sendLock() {
+  const locks = (navigator as Navigator & { locks?: LockLike }).locks;
+  return crossTabLock("arrha.fystack-send", window.localStorage, locks);
+}
+
 export function FystackSettlement({
   merchant,
   isMock,
@@ -82,15 +112,32 @@ export function FystackSettlement({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
-  const [riskAccepted, setRiskAccepted] = useState(false);
+  /** The txHash whose double-pay risk the merchant ticked: a different open payment is unticked. */
+  const [riskFor, setRiskFor] = useState<string | null>(null);
+  const [setAsideRisk, setSetAsideRisk] = useState(false);
   const [sent, setSent] = useState<SentSettlement[]>([]);
-  /** null until read; false if this browser's storage throws (then sending is off). */
-  const [storageOk, setStorageOk] = useState<boolean | null>(null);
+  /** null until read. Sending is off unless "ok": storage throws, or the stored list is unreadable. */
+  const [storage, setStorage] = useState<StorageHealth | null>(null);
 
-  /** Read, change, write the shared list (all tabs); throws if storage fails. */
-  const record = useCallback((f: (l: SentSettlement[]) => SentSettlement[]) => {
-    setSent(updateSettlements(window.localStorage, f));
+  /** Reads the shared list and how healthy it is; never throws. */
+  const reload = useCallback(() => {
+    const h = storageHealth(window.localStorage);
+    setStorage(h);
+    setSent(h.kind === "ok" ? h.list : []);
   }, []);
+
+  /** Read, change, write the shared list (all tabs); throws (and writes nothing) if it cannot. */
+  const record = useCallback(
+    (f: (l: SentSettlement[]) => SentSettlement[]) => {
+      try {
+        setSent(updateSettlements(window.localStorage, f));
+      } catch (e) {
+        reload();
+        throw e;
+      }
+    },
+    [reload],
+  );
 
   useEffect(() => {
     let live = true;
@@ -101,25 +148,18 @@ export function FystackSettlement({
         (e: unknown) => live && setWallet({ kind: "error", message: errorText(e) }),
       )
       .finally(() => {
-        if (!live) return;
-        try {
-          setSent(readSettlements(window.localStorage));
-          setStorageOk(true);
-        } catch {
-          setStorageOk(false);
-        }
+        if (live) reload();
       });
     // Another tab of this desk sent or resolved a payment.
     const onStorage = (e: StorageEvent) => {
-      if (e.key === SETTLEMENTS_KEY || e.key === null)
-        setSent(loadSettlements(window.localStorage));
+      if (e.key === SETTLEMENTS_KEY || e.key === null) reload();
     };
     window.addEventListener("storage", onStorage);
     return () => {
       live = false;
       window.removeEventListener("storage", onStorage);
     };
-  }, []);
+  }, [reload]);
 
   const info = wallet.kind === "ready" ? wallet.info : null;
   // The offline demo sends only to the mock wallet; the testnet desk only to a sandbox one.
@@ -212,12 +252,11 @@ export function FystackSettlement({
     const step: { submitted: boolean } = { submitted: false };
     try {
       const m = isMock ? null : await loadTestnetMerchant();
-      const locks = (navigator as Navigator & { locks?: LockLike }).locks;
       const out = await sendSettlement(
         { amount: a, to: info.address },
         {
           load: () => readSettlements(window.localStorage),
-          lock: crossTabLock("arrha.fystack-send", window.localStorage, locks),
+          lock: sendLock(),
           prepare: async () =>
             m
               ? m.prepareUsdc(info.address, a, info.memo)
@@ -258,8 +297,8 @@ export function FystackSettlement({
         );
       } else if (e instanceof LockBusy) {
         setFailure(`${e.message} Nothing was sent.`);
-      } else if (e instanceof StorageUnavailable) {
-        setStorageOk(false);
+      } else if (e instanceof StorageUnavailable || e instanceof StorageCorrupt) {
+        reload();
         setFailure(
           step.submitted ? `Status unknown: ${e.message}` : `${e.message} Nothing was sent.`,
         );
@@ -281,6 +320,7 @@ export function FystackSettlement({
   const recheck = async (s: SentSettlement) => {
     setChecking(true);
     setFailure(null);
+    setRiskFor(null); // whatever the answer, the merchant decides again from it
     try {
       let next: PaymentState;
       if (s.mock) {
@@ -290,7 +330,11 @@ export function FystackSettlement({
         const [l, seq] = await Promise.all([m.lookupUsdc(s.txHash), m.sequence()]);
         next = recheckPayment(l, s, seq);
       }
-      record((l) => setChainState(l, s.txHash, next));
+      // Under the send lock: never interleaves with another tab's "check pending, send".
+      await sendLock()(() => {
+        record((l) => setChainState(l, s.txHash, next));
+        return Promise.resolve();
+      });
       if (next === "unknown") {
         setFailure(
           "Still no proof either way. Check the transaction link; if it did not land, you can allow a new payment below.",
@@ -304,20 +348,39 @@ export function FystackSettlement({
   };
 
   // The merchant's deliberate way out, after checking the transaction themselves.
-  const allowAgain = (s: SentSettlement) => {
+  const allowAgain = async (s: SentSettlement) => {
     try {
-      record((l) => acknowledgeUnknown(l, s.txHash));
-      setRiskAccepted(false);
+      await sendLock()(() => {
+        record((l) => acknowledgeUnknown(l, s.txHash));
+        return Promise.resolve();
+      });
       setFailure(null);
     } catch (e) {
       setFailure(errorText(e));
+    } finally {
+      setRiskFor(null);
+    }
+  };
+
+  // An unreadable list: the merchant's deliberate way past it, kept aside first, never lost.
+  const setAside = async (raw: string) => {
+    try {
+      const key = await sendLock()(() =>
+        Promise.resolve(setAsideUnreadable(window.localStorage, raw)),
+      );
+      setFailure(`The unreadable record is kept under "${key}". A new list was started.`);
+    } catch (e) {
+      setFailure(errorText(e));
+    } finally {
+      setSetAsideRisk(false);
+      reload();
     }
   };
   const blocked =
     !info ||
     mismatch ||
     open !== null ||
-    storageOk !== true ||
+    storage?.kind !== "ok" ||
     (!isMock && (!onChain || trustline !== true));
 
   return (
@@ -388,10 +451,34 @@ export function FystackSettlement({
               {busy ? "Sending…" : "Send to Fystack wallet"}
             </button>
           </form>
-          {storageOk === false && (
+          {storage?.kind === "unavailable" && (
             <p className={styles.badLine} data-testid="fystack-storage">
               {new StorageUnavailable().message}
             </p>
+          )}
+          {storage?.kind === "corrupt" && (
+            <div className={own.unknown} data-testid="fystack-corrupt">
+              <p className={styles.badLine} data-testid="fystack-storage">
+                {new StorageCorrupt(storage.raw).message}
+              </p>
+              <label className={own.risk}>
+                <input
+                  type="checkbox"
+                  checked={setAsideRisk}
+                  onChange={(e) => setSetAsideRisk(e.target.checked)}
+                />
+                I checked this desk&rsquo;s recent payments to the Fystack wallet. If one is still
+                unconfirmed, a new payment may pay twice.
+              </label>
+              <button
+                type="button"
+                className="btn"
+                disabled={!setAsideRisk}
+                onClick={() => void setAside(storage.raw)}
+              >
+                Keep it aside and start a new list
+              </button>
+            </div>
           )}
           {open?.chain === "pending" && (
             <p className={styles.waitLine} data-testid="fystack-unresolved">
@@ -422,8 +509,8 @@ export function FystackSettlement({
               <label className={own.risk}>
                 <input
                   type="checkbox"
-                  checked={riskAccepted}
-                  onChange={(e) => setRiskAccepted(e.target.checked)}
+                  checked={riskFor === open.txHash}
+                  onChange={(e) => setRiskFor(e.target.checked ? open.txHash : null)}
                 />
                 I checked this transaction and it did not land. If it did, a new payment pays the
                 Fystack wallet twice.
@@ -431,8 +518,8 @@ export function FystackSettlement({
               <button
                 type="button"
                 className="btn"
-                disabled={!riskAccepted}
-                onClick={() => allowAgain(open)}
+                disabled={riskFor !== open.txHash}
+                onClick={() => void allowAgain(open)}
               >
                 Allow a new payment
               </button>
