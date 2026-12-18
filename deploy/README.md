@@ -90,22 +90,11 @@ log off there and in its named error locations, and sends their error log to
 `/var/log/nginx/arrha-waitlist.error.log` at `crit`, a level that per-request messages with a
 client IP never reach (the file normally stays empty). The notice says the logs of page visits
 are kept for at most 14 days: check the arrha.app access log rotation
-(`/etc/logrotate.d/nginx`, or a per-site `access_log`) matches, or change the notice. Rotate the
-Arrha error log the same way, for example in `/etc/logrotate.d/arrha-waitlist`:
-
-```
-/var/log/nginx/arrha-waitlist.error.log {
-    daily
-    rotate 14
-    missingok
-    notifempty
-    compress
-    sharedscripts
-    postrotate
-        [ -s /run/nginx.pid ] && kill -USR1 "$(cat /run/nginx.pid)"
-    endscript
-}
-```
+(`/etc/logrotate.d/nginx`, or a per-site `access_log`) matches, or change the notice. On Ubuntu
+the stock `/etc/logrotate.d/nginx` rotates every `/var/log/nginx/*.log` daily and keeps 14, which
+already covers the Arrha error log. Do not add a second logrotate file for a log under
+`/var/log/nginx/`: logrotate rejects the duplicate entry and then skips the whole nginx file, so
+no site's nginx logs rotate. Add one only for a log written outside that folder.
 
 ## 4. Static site
 

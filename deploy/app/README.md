@@ -147,22 +147,10 @@ address and each IPv6 /64 as one client, so a host rotating through its /64 is h
 
 Logs: nginx writes `/var/log/nginx/arrha-staging.access.log` without request bodies or query
 strings (hold links carry the hold in the query). The service logs to journald:
-`sudo journalctl -u arrha-app -n 50 --no-pager`. Rotate the two Arrha staging logs like the
-waitlist's, in `/etc/logrotate.d/arrha-staging`:
-
-```
-/var/log/nginx/arrha-staging.access.log /var/log/nginx/arrha-staging.error.log {
-    daily
-    rotate 14
-    missingok
-    notifempty
-    compress
-    sharedscripts
-    postrotate
-        [ -s /run/nginx.pid ] && kill -USR1 "$(cat /run/nginx.pid)"
-    endscript
-}
-```
+`sudo journalctl -u arrha-app -n 50 --no-pager`. Both Arrha staging logs live in
+`/var/log/nginx/`, so the stock `/etc/logrotate.d/nginx` (daily, keep 14) rotates them. Do not add
+an Arrha logrotate file for them: a duplicate entry makes logrotate skip the nginx file, and then
+no site's nginx logs rotate. Check with `sudo logrotate -d /etc/logrotate.conf`.
 
 ## Update
 
