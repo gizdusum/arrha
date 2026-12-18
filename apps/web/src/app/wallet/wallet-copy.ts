@@ -311,24 +311,54 @@ export function slotsNote(used: number, max: number): string | null {
 }
 
 /**
- * A2-23: free funds below the amount, said before the guest tries, with the way out. On testnet
- * the fix is the faucet; the demo wallet cannot be topped up.
+ * A2-23: free funds below the amount, said before the guest tries, with the way out. The
+ * testnet faucet is offered only while it can still help (once per wallet); otherwise the
+ * honest next step is to decline or ask for less.
  */
-export function shortfallText(free: Amount, amount: Amount, onChain: boolean): string {
+export type ShortfallWay = "faucet" | "stuck" | "demo";
+
+export function shortfallWay(s: {
+  onChain: boolean;
+  passkey: boolean;
+  dripped: boolean;
+  faucetFailed: boolean;
+}): ShortfallWay {
+  if (!s.onChain) return "demo";
+  return s.passkey && !s.dripped && !s.faucetFailed ? "faucet" : "stuck";
+}
+
+export function shortfallText(
+  free: Amount,
+  amount: Amount,
+  merchantName: string,
+  way: ShortfallWay,
+): string {
   const base = `You have ${usdc(free)} free; this hold needs ${formatUsdc(amount)}.`;
-  return onChain
-    ? `${base} Get test USDC first, then approve.`
-    : `${base} The demo wallet starts with 500.00 USDC and cannot be topped up, so this request cannot be approved here.`;
+  const out = `Decline it, or ask ${merchantName} for a smaller amount.`;
+  switch (way) {
+    case "faucet":
+      return `${base} Get test USDC first, then approve.`;
+    case "stuck":
+      return `${base} This wallet cannot cover it now. ${out}`;
+    case "demo":
+      return `${base} The demo wallet starts with 500.00 USDC and cannot be topped up. ${out}`;
+  }
 }
 
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+/** The address as sent: trimmed and upper-case. */
+export function normalAddress(input: string): string {
+  return input.trim().toUpperCase();
+}
 
 /**
  * A2-32: a Stellar account (G…) or contract (C…) address, checked like StrKey: 56 base32
  * characters, the right version byte and a CRC16-XModem checksum. Null when it is fine.
  */
 export function addressProblem(input: string): string | null {
-  const s = input.trim();
+  // StrKey is upper-case base32; a pasted lower-case address is the same address.
+  const s = normalAddress(input);
   if (s === "") return "Enter the address to send to.";
   if (!/^[GC]/.test(s)) return "A Stellar address starts with G or C.";
   if (s.length !== 56 || !/^[A-Z2-7]+$/.test(s)) {

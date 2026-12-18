@@ -12,7 +12,13 @@ import { requireBackend } from "@/components/use-action";
 import { HOLD_TOKEN, formatUsdc, parseUsdc, type HoldRecord, type PayerSigner } from "@/lib/arrha";
 import { useHoldBackend } from "@/lib/arrha/react";
 import { useChainAction } from "./use-chain-action";
-import { addressProblem, heldRefusal, isHeldRefusal, shortAddress } from "./wallet-copy";
+import {
+  addressProblem,
+  heldRefusal,
+  normalAddress,
+  isHeldRefusal,
+  shortAddress,
+} from "./wallet-copy";
 
 /**
  * Payer spend, collapsed behind "Send USDC" (audit W-06). Always routed through the account's
@@ -65,7 +71,7 @@ export function SendPanel({
     setSent(null);
     setRefused(null);
     let value = 0n;
-    const target = to.trim();
+    const target = normalAddress(to);
     void run(
       async (track) => {
         value = parseUsdc(amount);

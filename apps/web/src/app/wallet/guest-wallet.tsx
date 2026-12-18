@@ -26,7 +26,14 @@ import { SendPanel } from "./send-panel";
 import { useChainAction } from "./use-chain-action";
 import { Freshness } from "./freshness";
 import { WalletHistory } from "./wallet-history";
-import { cannotCreateText, closedRequestText, shortfallText, slotsNote, when } from "./wallet-copy";
+import {
+  cannotCreateText,
+  closedRequestText,
+  shortfallText,
+  shortfallWay,
+  slotsNote,
+  when,
+} from "./wallet-copy";
 import styles from "./wallet.module.css";
 
 /**
@@ -241,12 +248,13 @@ function SignedIn({
   const receiptRef = useRef<HTMLDivElement>(null);
   const focusId = linked?.id ?? null;
 
+  // Requests answered on this page leave at once, before the next snapshot drops them: a
+  // second Decline or Approve on an answered request could only fail or prompt again.
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
+  const open = requests.filter((h) => !answered.has(h.id));
   const current =
-    requests.find((h) => h.id === picked) ??
-    requests.find((h) => h.id === focusId) ??
-    requests[0] ??
-    null;
-  const others = requests.filter((h) => h.id !== current?.id);
+    open.find((h) => h.id === picked) ?? open.find((h) => h.id === focusId) ?? open[0] ?? null;
+  const others = open.filter((h) => h.id !== current?.id);
   const active = mine.filter((h) => h.status === "active");
   const closed = mine.filter((h) => h.ruleId !== null && CLOSED.has(h.status));
   // A2-25: a closed request this wallet answered is already under its holds and history; the
@@ -301,7 +309,10 @@ function SignedIn({
             chainSigner={chainSigner}
             free={balances?.available ?? null}
             held={balances?.held ?? null}
-            onDone={setOutcome}
+            onDone={(r) => {
+              setAnswered((prev) => new Set(prev).add(current.id));
+              setOutcome(r);
+            }}
             titleRef={titleRef}
           />
         </div>
@@ -478,6 +489,7 @@ function Approval({
   const { state, run } = useChainAction();
   const [declining, setDeclining] = useState(false);
   const [declineError, setDeclineError] = useState<string | null>(null);
+  const [askedFaucet, setAskedFaucet] = useState(false);
   const approvedTx = (rec: HoldRecord) =>
     mock ? null : (rec.events.find((e) => e.kind === "approved")?.txHash ?? null);
 
@@ -530,21 +542,30 @@ function Approval({
     );
   };
 
+  // A2-23: the faucet is offered only while it can still help. It serves a wallet once, so
+  // after it sent or refused (also after a reload, when the relay refuses a second drip) the
+  // honest next step is to decline or ask for less, not a button that can only fail.
+  const faucetFailed = askedFaucet && wallet.busy === null && !wallet.dripped;
+  const way = shortfallWay({
+    onChain: !mock,
+    passkey: wallet.session?.mode === "passkey",
+    dripped: wallet.dripped,
+    faucetFailed,
+  });
   const shortfall =
-    free !== null && free < hold.authorized ? shortfallText(free, hold.authorized, !mock) : null;
-  // Testnet: with a shortfall the faucet is the way forward, so it is the primary (A2-23).
+    free !== null && free < hold.authorized
+      ? shortfallText(free, hold.authorized, hold.merchantName, way)
+      : null;
   const topUp =
-    shortfall !== null && !mock && wallet.session?.mode === "passkey"
+    shortfall !== null && way === "faucet"
       ? {
-          label:
-            wallet.busy === "drip"
-              ? "Asking the faucet…"
-              : wallet.dripped
-                ? "Test USDC sent"
-                : "Get test USDC",
+          label: wallet.busy === "drip" ? "Asking the faucet…" : "Get test USDC",
           busy: wallet.busy !== null,
-          done: wallet.dripped,
-          run: wallet.drip,
+          done: false,
+          run: () => {
+            setAskedFaucet(true);
+            wallet.drip();
+          },
         }
       : null;
   const after =

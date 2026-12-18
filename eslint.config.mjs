@@ -34,6 +34,7 @@ export default tseslint
         "**/dist/**",
         "**/.next/**",
         "**/.next-testnet/**",
+        "**/.next-mock/**",
         "**/next-env.d.ts",
         "**/playwright-report/**",
         "**/test-results/**",

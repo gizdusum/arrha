@@ -78,7 +78,8 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await expect(guest.getByTestId("send-to-error")).toContainText("checksum");
   await expect(to).toBeFocused();
   await expect(to).toHaveAttribute("aria-invalid", "true");
-  await to.fill(FRIEND);
+  // A2-32: pasted in lower case, it is the same address, sent upper-case.
+  await to.fill(FRIEND.toLowerCase());
   await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("301");
   await guest.getByRole("button", { name: "Send", exact: true }).click();
   const refused = guest.getByTestId("send-refused");
@@ -94,6 +95,7 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   // The send is in the history as a signed row (W-10), and the figures say how fresh they are.
   await expect(guest.getByTestId("history-send")).toHaveCount(1);
   await expect(guest.getByTestId("history-send")).toContainText("−100.00");
+  await expect(guest.getByTestId("history-send")).toContainText("You sent to GB6JZE…HZLCH");
   await expect(guest.getByTestId("balances-updated")).toHaveText(/^Updated (just now|\d+ s ago)$/);
 
   // The guest tab goes to the background: nothing is read while it is hidden (C-06).
@@ -154,8 +156,10 @@ test("a known shortfall turns Approve off and says it once (A2-23)", async ({ pa
   const guest = await requestAndOpen(page, context, "600");
   const request = guest.getByTestId("wallet-request").first();
   await expect(request.getByTestId("sheet-shortfall")).toHaveText(
-    "You have 500.00 USDC free; this hold needs 600.00. The demo wallet starts with 500.00 USDC and cannot be topped up, so this request cannot be approved here.",
+    "You have 500.00 USDC free; this hold needs 600.00. The demo wallet starts with 500.00 USDC and cannot be topped up. Decline it, or ask Hotel Galata, front desk for a smaller amount.",
   );
+  // No top-up button that can only fail: the way out is Decline.
+  await expect(request.getByRole("button", { name: /test USDC/ })).toHaveCount(0);
   const approve = request.getByRole("button", { name: "Approve hold", exact: true });
   await expect(approve).toBeDisabled();
   await expect(approve).not.toHaveClass(/btn-primary/);
@@ -164,6 +168,41 @@ test("a known shortfall turns Approve off and says it once (A2-23)", async ({ pa
   await expect(request.getByRole("button", { name: "Decline", exact: true })).toBeEnabled();
   await expect(guest.getByRole("heading", { name: "Active holds (0)", exact: true })).toBeVisible();
 });
+
+test("an answered request leaves at once, before the next read (no second Decline or Approve)", async ({
+  page,
+  context,
+}) => {
+  const guest = await requestAndOpen(page, context, "70");
+  await requestAndOpenSecond(page, guest, "40");
+  // Hidden: no reads, so only the answer itself can remove the sheet.
+  await setHidden(guest, true);
+  const sheet = guest.getByTestId("wallet-request").first();
+  await expect(sheet).toContainText("70.00");
+  await sheet.getByRole("button", { name: "Decline", exact: true }).click();
+  await sheet.getByRole("button", { name: "Decline request", exact: true }).click();
+  await expect(guest.getByTestId("wallet-receipt")).toContainText("You declined the request.");
+  // The next open request takes its place; the declined one cannot be answered again.
+  await expect(guest.getByTestId("wallet-request")).toHaveCount(1);
+  await expect(guest.getByTestId("wallet-request")).toContainText("40.00");
+  await guest
+    .getByTestId("wallet-request")
+    .getByRole("button", { name: "Approve hold", exact: true })
+    .click();
+  await expect(guest.getByTestId("wallet-receipt")).toContainText("Held 40.00 USDC");
+  await expect(guest.getByTestId("wallet-request")).toHaveCount(0);
+  await expect(guest.locator("main [role=alert]")).toHaveCount(0);
+});
+
+/** A second request from the merchant, seen by an already open wallet. */
+async function requestAndOpenSecond(page: Page, guest: Page, amount: string) {
+  await page.goto("/merchant");
+  await page.getByLabel("Amount (USDC)", { exact: true }).fill(amount);
+  await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+  await page.getByTestId("share-link").waitFor();
+  await guest.reload();
+  await expect(guest.getByText("Also waiting for you (1)")).toBeVisible();
+}
 
 test("a failed capture shows an error and moves no funds", async ({ page, context }) => {
   const guest = await requestAndOpen(page, context, "200");

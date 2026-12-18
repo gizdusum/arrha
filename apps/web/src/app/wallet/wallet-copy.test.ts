@@ -10,7 +10,9 @@ import {
   addressProblem,
   closedRequestText,
   historyGroups,
+  normalAddress,
   shortfallText,
+  shortfallWay,
   slotsNote,
   holdLimits,
   isPasskeyCancel,
@@ -210,17 +212,36 @@ test("the hold limit is said only near it", () => {
   assert.match(slotsNote(14, 14) ?? "", /^Your wallet is full/);
 });
 
-test("a known shortfall says the way out for each build", () => {
+test("a known shortfall says the way out, and offers the faucet only while it can help", () => {
+  const way = (o: Partial<Parameters<typeof shortfallWay>[0]>) =>
+    shortfallWay({ onChain: true, passkey: true, dripped: false, faucetFailed: false, ...o });
+  assert.equal(way({}), "faucet");
+  assert.equal(way({ dripped: true }), "stuck");
+  assert.equal(way({ faucetFailed: true }), "stuck");
+  assert.equal(way({ onChain: false }), "demo");
   assert.equal(
-    shortfallText(u("310"), u("900"), true),
+    shortfallText(u("310"), u("900"), "Hotel Galata", "faucet"),
     "You have 310.00 USDC free; this hold needs 900.00. Get test USDC first, then approve.",
   );
-  assert.match(shortfallText(u("500"), u("600"), false), /demo wallet starts with 500\.00 USDC/);
+  assert.equal(
+    shortfallText(u("310"), u("900"), "Hotel Galata", "stuck"),
+    "You have 310.00 USDC free; this hold needs 900.00. This wallet cannot cover it now. Decline it, or ask Hotel Galata for a smaller amount.",
+  );
+  assert.match(
+    shortfallText(u("500"), u("600"), "Hotel Galata", "demo"),
+    /cannot be topped up\. Decline it, or ask Hotel Galata for a smaller amount\.$/,
+  );
 });
 
 test("send addresses are checked like StrKey before the passkey prompt", () => {
   assert.equal(addressProblem("GB6JZEEI2ANVXSO3FOBG7FOC5AVUCFL7X6TXHFFGIJQ5NO52JNNHZLCH"), null);
   assert.equal(addressProblem(" CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR "), null);
+  // Pasted in lower case: the same address.
+  assert.equal(addressProblem("gb6jzeei2anvxso3fobg7foc5avucfl7x6txhffgijq5no52jnnhzlch"), null);
+  assert.equal(
+    normalAddress(" gb6jzeei2anvxso3fobg7foc5avucfl7x6txhffgijq5no52jnnhzlch "),
+    "GB6JZEEI2ANVXSO3FOBG7FOC5AVUCFL7X6TXHFFGIJQ5NO52JNNHZLCH",
+  );
   assert.equal(addressProblem(""), "Enter the address to send to.");
   assert.equal(addressProblem("SB6JZ"), "A Stellar address starts with G or C.");
   assert.match(addressProblem("GB6JZEEI") ?? "", /56 letters/);
