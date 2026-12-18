@@ -6,6 +6,9 @@ import {
   gateFromEnv,
   keyId,
   makeGuestLinkPass,
+  newCode,
+  normalizeCode,
+  CODE_ALPHABET,
   makePass,
   matchCode,
   pathRule,
@@ -52,18 +55,54 @@ test("the gate is off unless set to on, and fails closed when on without a sound
   assert.equal(ok.config.hashes[0], h);
 });
 
-test("a code matches its hash trimmed and in any case; anything else does not", async () => {
-  const c = await config("judge-42", "other-code");
-  const kid = keyId(await sha256Hex("judge-42"));
-  assert.equal(await matchCode("judge-42", c.hashes), kid);
-  assert.equal(await matchCode("  JUDGE-42 \n", c.hashes), kid);
-  assert.equal(await matchCode("judge-43", c.hashes), null);
+test("codes are normalized: spaces, case and the hyphen do not matter", () => {
+  for (const typed of [
+    "ARRHA-K7M2QX",
+    " arrha-k7m2qx ",
+    "ARRHAK7M2QX",
+    "arrha k7m2qx",
+    "A R R H A - K 7 M 2 Q X",
+    "\tarrha-K7m2qx\n",
+  ]) {
+    assert.equal(normalizeCode(typed), "ARRHA-K7M2QX", JSON.stringify(typed));
+  }
+  // Not the format: kept as typed (upper case, no spaces), so it matches no code.
+  assert.equal(normalizeCode("judge 42"), "JUDGE42");
+  assert.equal(normalizeCode("ARRHA-K7M2Q"), "ARRHA-K7M2Q");
+  assert.equal(normalizeCode("ARRHA--K7M2QX"), "ARRHA--K7M2QX");
+  // Look-alikes are not in the alphabet, so a code with them is not canonical.
+  assert.equal(normalizeCode("arrha-o0i1lx"), "ARRHA-O0I1LX");
+});
+
+test("new codes follow the format, from the unambiguous alphabet, uniformly", () => {
+  for (let i = 0; i < 200; i++) {
+    const c = newCode();
+    assert.match(c, /^ARRHA-[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
+    assert.equal(normalizeCode(c), c);
+  }
+  assert.equal(CODE_ALPHABET.length, 31);
+  assert.doesNotMatch(CODE_ALPHABET, /[0O1IL]/);
+  // Bytes at or above 248 (= 8 x 31) are skipped, so no character is favoured.
+  const bytes = [255, 250, 248, 0, 30, 31, 62, 247, 1];
+  assert.equal(
+    newCode(() => Uint8Array.from(bytes)),
+    "ARRHA-A9AA9B",
+  );
+});
+
+test("a code matches its hash in any typed form; anything else does not", async () => {
+  const c = await config("ARRHA-K7M2QX", "ARRHA-ZZZZZZ");
+  const kid = keyId(await sha256Hex("ARRHA-K7M2QX"));
+  assert.equal(await matchCode("ARRHA-K7M2QX", c.hashes), kid);
+  assert.equal(await matchCode("  arrha k7m2qx \n", c.hashes), kid);
+  assert.equal(await matchCode("ARRHAK7M2QX", c.hashes), kid);
+  assert.equal(await matchCode("ARRHA-K7M2QY", c.hashes), null);
   assert.equal(await matchCode("", c.hashes), null);
   assert.equal(await matchCode("x".repeat(500), c.hashes), null);
-  // The same value as the deploy one-liner: printf %s judge-42 | sha256sum
+  // The same value as the deploy one-liner: printf %s ARRHA-K7M2QX | sha256sum
   assert.equal(
-    await sha256Hex("judge-42"),
-    "d32e74f2d2bec1388e6c0f56e9dac67f2494841e28755a5fd824b53b67505699",
+    await sha256Hex("ARRHA-K7M2QX"),
+    "fdb0b216a0e3d7ed206d00853a6699a91eaa963dda86f98e771e35dcbf94efa5",
   );
 });
 

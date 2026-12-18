@@ -51,3 +51,6 @@ scripts/demo-video/out/
 
 # Fystack sandbox credentials (docs/fystack.md): never commit
 fystack.env
+
+# Beta codes (pnpm beta:code writes them to ~/.arrha, never here)
+beta-codes.txt

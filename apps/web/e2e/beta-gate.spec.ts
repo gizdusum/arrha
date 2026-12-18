@@ -59,8 +59,9 @@ test("a wrong code is refused; the right one unlocks and returns to next", async
   await expect(code).toBeFocused();
   await expect(page).toHaveURL(/\/beta/);
 
-  // Trimmed and in any case.
-  await code.fill(`  ${BETA_TEST_CODE.toUpperCase()} `);
+  // The format is shown; typed loosely (lower case, no hyphen, spaces) it still works.
+  await expect(code).toHaveAttribute("placeholder", "ARRHA-XXXXXX");
+  await code.fill(`  ${BETA_TEST_CODE.toLowerCase().replace("-", " ")} `);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(page).toHaveURL(/\/merchant$/);
   await expect(page.getByRole("heading", { name: "Front desk", exact: true })).toBeVisible();
@@ -69,7 +70,7 @@ test("a wrong code is refused; the right one unlocks and returns to next", async
   expect(cookie?.httpOnly).toBe(true);
   expect(cookie?.secure).toBe(true);
   expect(cookie?.sameSite).toBe("Lax");
-  expect(cookie?.value).not.toContain(BETA_TEST_CODE.toLowerCase());
+  expect(cookie?.value.toUpperCase()).not.toContain(BETA_TEST_CODE.slice(6));
 
   // The APIs now let the request through to the relay (which refuses the empty body itself).
   const res = await page.request.post("/api/faucet", { data: {} });

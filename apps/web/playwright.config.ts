@@ -8,7 +8,7 @@ const FYSTACK_PORT = Number(process.env.E2E_FYSTACK_PORT ?? 3102);
 const BETA_PORT = Number(process.env.E2E_BETA_PORT ?? 3103);
 
 /** Test-only values: this code and secret open nothing but the local e2e server. */
-export const BETA_TEST_CODE = "Judge-E2E-2026";
+export const BETA_TEST_CODE = "ARRHA-E2ETST";
 const BETA_TEST_SECRET = "e2e-only-beta-secret-not-used-anywhere-else";
 
 export default defineConfig({
@@ -74,7 +74,7 @@ export default defineConfig({
         ARRHA_FYSTACK_MODE: "off",
         NEXT_DIST_DIR: ".next-beta",
         ARRHA_BETA_GATE: "on",
-        ARRHA_BETA_CODES: createHash("sha256").update(BETA_TEST_CODE.toLowerCase()).digest("hex"),
+        ARRHA_BETA_CODES: createHash("sha256").update(BETA_TEST_CODE).digest("hex"),
         ARRHA_BETA_SECRET: BETA_TEST_SECRET,
         ARRHA_ALLOWED_ORIGINS: `http://localhost:${String(BETA_PORT)}`,
       },

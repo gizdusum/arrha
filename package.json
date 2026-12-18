@@ -11,6 +11,7 @@
     "demo": "pnpm install --frozen-lockfile && node --experimental-strip-types --no-warnings packages/relay/scripts/demo.ts",
     "demo:offline": "pnpm install --frozen-lockfile && node --experimental-strip-types --no-warnings packages/relay/scripts/demo.ts --offline",
     "dev": "pnpm --filter @arrha/web dev",
+    "beta:code": "node --experimental-strip-types --no-warnings apps/web/scripts/beta-code.ts",
     "agent-budget": "pnpm --filter @arrha/agent-budget start",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",

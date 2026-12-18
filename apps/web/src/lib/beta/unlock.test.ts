@@ -8,11 +8,11 @@ const SECRET = "test-secret-test-secret-test-secret-0123";
 const NOW = 1_800_000_000_000;
 
 test("a right code gets a 30-day pass and gives its try back; wrong codes are limited per IP", async () => {
-  const config = { hashes: [await sha256Hex("judge-42")], secret: SECRET };
+  const config = { hashes: [await sha256Hex("ARRHA-K7M2QX")], secret: SECRET };
   const store = new MemoryRateLimitStore();
   const deps = { store, ip: "1.2.3.4", config, nowMs: NOW };
 
-  const ok = await tryUnlock("Judge-42", deps);
+  const ok = await tryUnlock("arrha k7m2qx", deps);
   assert.ok(ok.ok);
   assert.equal(ok.expS, NOW / 1000 + 30 * 86400);
   assert.equal((await readPass(ok.token, config, NOW / 1000))?.scope, "full");
@@ -21,10 +21,10 @@ test("a right code gets a 30-day pass and gives its try back; wrong codes are li
   for (let i = 0; i < UNLOCK_TRIES; i++) {
     assert.deepEqual(await tryUnlock("wrong", deps), { ok: false, status: 401 });
   }
-  const limited = await tryUnlock("judge-42", deps);
+  const limited = await tryUnlock("ARRHA-K7M2QX", deps);
   assert.ok(!limited.ok && limited.status === 429, "even the right code waits");
   assert.equal(limited.retryAfterS, UNLOCK_WINDOW_MS / 1000);
   // Another address is not affected; the window ends.
-  assert.ok((await tryUnlock("judge-42", { ...deps, ip: "5.6.7.8" })).ok);
-  assert.ok((await tryUnlock("judge-42", { ...deps, nowMs: NOW + UNLOCK_WINDOW_MS })).ok);
+  assert.ok((await tryUnlock("ARRHA-K7M2QX", { ...deps, ip: "5.6.7.8" })).ok);
+  assert.ok((await tryUnlock("ARRHA-K7M2QX", { ...deps, nowMs: NOW + UNLOCK_WINDOW_MS })).ok);
 });

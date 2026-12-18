@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef } from "react";
 import { ActionError, Card } from "@/components/ui";
+import { CODE_FORMAT } from "@/lib/beta/gate.ts";
 import { useBetaUnlock } from "./use-beta-unlock";
 
 /** The beta code form: plain kit components; the logic is in use-beta-unlock.ts. */
@@ -57,8 +58,10 @@ export function BetaForm() {
           id={`${id}-code`}
           ref={input}
           name="code"
+          placeholder={CODE_FORMAT}
+          autoCorrect="off"
           autoComplete="off"
-          autoCapitalize="none"
+          autoCapitalize="characters"
           spellCheck={false}
           required
           aria-invalid={error !== null}

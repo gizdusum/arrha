@@ -88,12 +88,23 @@ code (pages redirect to `/beta`, APIs answer 401). The landing, `/beta`, `/api/b
 `/api/fystack/webhook`, health and static files stay open. Enforcement is in
 `apps/web/src/proxy.ts`; the rules are in `apps/web/src/lib/beta/gate.ts`.
 
-- `ARRHA_BETA_CODES`: comma-separated SHA-256 hex hashes of the codes, never the codes. A code
-  is matched trimmed and in lower case, so hash it the same way. `read -rs` keeps it off the
-  screen and out of the shell history:
+- Codes look like `ARRHA-K7M2QX`: `ARRHA-` and 6 characters from an alphabet without look-alikes
+  (no 0, O, 1, I, L). Make one on your own machine, not the server:
 
   ```bash
-  read -rs CODE; printf %s "$CODE" | tr '[:upper:]' '[:lower:]' | sha256sum | cut -d' ' -f1; unset CODE
+  pnpm beta:code --label judges
+  ```
+
+  It prints the code once and its hash, and appends `label, code, created date` to
+  `~/.arrha/beta-codes.txt` (mode 600, outside the repository). Never commit a code.
+
+- `ARRHA_BETA_CODES`: comma-separated SHA-256 hex hashes of the codes, never the codes. A typed
+  code is trimmed, upper-cased, freed of spaces and given its hyphen back before it is hashed, so
+  hash the canonical form. To hash an existing code by hand, `read -rs` keeps it off the screen
+  and out of the shell history:
+
+  ```bash
+  read -rs CODE; printf %s "$CODE" | sha256sum | cut -d' ' -f1; unset CODE
   ```
 
 - `ARRHA_BETA_SECRET`: the key that signs the pass cookie and guest link passes, at least 32

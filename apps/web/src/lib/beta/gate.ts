@@ -6,8 +6,9 @@
  * Access control for a testnet beta, not a security boundary for funds: every money movement
  * is still signed by the payer's passkey and checked on chain (docs/LIMITATIONS.md).
  *
- * - Codes are never stored: the server holds SHA-256 hashes of the normalized code (trimmed,
- *   lower case) in `ARRHA_BETA_CODES`.
+ * - Codes look like `ARRHA-K7M2QX`: the prefix, then 6 characters from an alphabet without
+ *   look-alikes (no 0, O, 1, I, L). They are never stored: the server holds SHA-256 hashes of
+ *   the canonical form (`normalizeCode`) in `ARRHA_BETA_CODES`.
  * - A pass is `v1.<scope>.<kid>.<exp>.<sig>`: scope `f` (full: desk, wallet, APIs) or `g`
  *   (guest: wallet and the APIs it calls), `kid` the first 16 hex characters of the code's
  *   hash, `exp` seconds since epoch, `sig` HMAC-SHA256 with `ARRHA_BETA_SECRET`. Removing a
@@ -25,7 +26,7 @@ export const GUEST_TTL_MAX_S = 48 * 3600;
 export type Scope = "full" | "guest";
 
 export interface GateConfig {
-  /** SHA-256 hex of each valid code (normalized), lower case. */
+  /** SHA-256 hex (lower-case hex digits) of each valid code in its canonical form. */
   readonly hashes: readonly string[];
   readonly secret: string;
 }
@@ -70,9 +71,39 @@ function hex(bytes: ArrayBuffer): string {
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** The code as hashed: trimmed and lower case, so "  Judge-42 " and "judge-42" are the same. */
+export const CODE_PREFIX = "ARRHA-";
+/** Upper case letters and digits without 0/O, 1/I/L: 31 characters, nothing to misread. */
+export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export const CODE_LENGTH = 6;
+/** The field placeholder: the format, not a code. */
+export const CODE_FORMAT = "ARRHA-XXXXXX";
+
+const CANONICAL = new RegExp(`^ARRHA-?([${CODE_ALPHABET}]{${String(CODE_LENGTH)}})$`);
+
+/**
+ * The code as hashed: spaces anywhere removed, upper case, and the prefix's hyphen put back,
+ * so " arrha k7m2qx" and "ARRHAK7M2QX" are "ARRHA-K7M2QX". Anything else keeps its letters
+ * as typed (upper case, no spaces) and simply matches no code.
+ */
 export function normalizeCode(code: string): string {
-  return code.trim().toLowerCase();
+  const compact = code.replace(/\s+/g, "").toUpperCase();
+  const m = CANONICAL.exec(compact);
+  return m ? `${CODE_PREFIX}${m[1] ?? ""}` : compact;
+}
+
+/** A new random code, uniform over the alphabet (rejection sampling). */
+export function newCode(
+  random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n)),
+): string {
+  const limit = 256 - (256 % CODE_ALPHABET.length);
+  let out = "";
+  while (out.length < CODE_LENGTH) {
+    for (const b of random(16)) {
+      if (b < limit && out.length < CODE_LENGTH)
+        out += CODE_ALPHABET.charAt(b % CODE_ALPHABET.length);
+    }
+  }
+  return `${CODE_PREFIX}${out}`;
 }
 
 export async function sha256Hex(text: string): Promise<string> {
