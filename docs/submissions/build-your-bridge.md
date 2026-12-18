@@ -1,0 +1,103 @@
+# Build Your Bridge submission (draft)
+
+Draft of 19 Dec 2026. Not submitted. Each section is one form field, ready to paste. The submission form itself is only visible after sign-in, so the field names below follow the project cards on the public Projects tab ("What does it do?", track, team) and are **not confirmed against the real form**. Placeholders in angle brackets are filled in by the owner in the form; no login or code is stored in this repository.
+
+## Project name
+
+Arrha
+
+## Tracks
+
+1. Build your Bridge (main track), area: Payments & Remittances.
+2. Stellar Payments with Fystack & Gaian (sponsored track), Fystack only.
+
+## One-line description
+
+Card-style holds for USDC on Stellar: the guest approves with a passkey, the merchant captures only what was used, the rest is released. Built on Stellar. Testnet only.
+
+## What does it do?
+
+Some payments only know their final amount at the end: a hotel stay, a rental, a charging session. Cards solve this with a hold: authorize now, capture the real amount later, release the rest. Plain stablecoin payments have no such step, so a merchant either asks for the full amount up front or takes a risk.
+
+Arrha adds the hold to USDC on Stellar testnet without moving the guest's money. At check-in the front desk asks for a hold of 20 USDC. The guest opens a link on a phone, creates a wallet with a passkey (no seed phrase) and approves the hold with that passkey. The 20 USDC stay in the guest's own wallet, reserved by a rule on the wallet for that merchant and until an expiry ledger. At check-out the desk captures what the stay cost, for example 5 USDC. The desk cannot capture more than the guest approved, cannot capture after the expiry, and cannot capture to any other address. The desk then releases the rest, or it frees itself at expiry. While the hold is active, the guest cannot spend the held amount either: a send that would dip into it is refused.
+
+Every hold needs the payer's own passkey signature. Nothing is charged automatically.
+
+In the sponsored track, the desk can send the captured USDC on to a Fystack MPC settlement wallet. Fystack's signed Deposit Confirmed webhook then marks the payment "Received in Fystack wallet" on the desk.
+
+## How it works and what we built
+
+- **Contracts (Soroban, Rust):** `arrha-policy` holds the rules for hold and guard roles. `arrha-factory` deploys guest wallets with the guard already installed and answers whether it made a given wallet. Wallets run the Smart Account Kit 0.11.1 account contract.
+- **Merchant SDK (`@arrha/sdk`):** `verifyHold` checks on chain that a hold is real before the merchant relies on it (it fails closed), plus builders for hold approval, capture and release, and an error decoder.
+- **Web app:** a merchant console (the front desk) and a guest wallet with passkey sign-in, a fee sponsor and a test USDC faucet, so a guest needs no XLM.
+- **Tests:** 107 contract tests, including over-capture, capture after expiry, replay, wrong merchant, a payer draining funds during a hold, and removing a hold rule or the guard. Details: `docs/threat-model.md`.
+
+Stellar features used: Soroban smart accounts, passkey (WebAuthn) signers, Stellar Asset Contract USDC, fee sponsorship, and Soroban events for indexing.
+
+## Fystack integration (sponsored track)
+
+The hold policy pays every capture to the hold's merchant key, so a capture cannot go straight to another address. The desk therefore settles in two steps:
+
+1. **Capture** under the hold rule, from the guest's wallet to the desk account.
+2. **Send to Fystack wallet:** a plain USDC payment from the desk account to the deposit address of a Fystack MPC wallet. The desk presses the button; nothing is automatic. Guest funds are never touched by this step.
+
+The deposit address is read through the Fystack API on the server (a read-only Viewer key is enough). Fystack's `deposit.confirmed` webhook is checked fail-closed with its signature, is idempotent, and is rate and size limited. Only the configured wallet and the USDC asset are accepted. The payment is built with ledger bounds and tracked by hash, so a retry cannot pay twice. Design and settings: `docs/fystack.md`.
+
+**Proof (Stellar testnet, 19 Dec 2026):** the desk sent 0.5 USDC to the Fystack wallet `GDY23KDBC3CH3QLEDBXSMAYPDO6AHMS6WQXK4JJXRTVMH42QW2C5MYPO` in transaction [`2d26be3c…69013`](https://stellar.expert/explorer/testnet/tx/2d26be3cdafc391a545b931295d68fa4293826fa4955f26820799ba242469013) (ledger 6321668). Fystack's webhook reached `https://staging.arrha.app/api/fystack/webhook` on 19 Dec 2026 at 01:13:29 Istanbul time, the signature verified, and the answer was HTTP 200.
+
+Limits: Fystack sandbox only, no real funds. The USDC trustline and wallet were made by hand in the Fystack dashboard. The webhook state lives in server memory and resets when the server restarts. A full end-to-end run from guest hold to Fystack webhook with a captured hold is **<OWNER: confirm whether the proof transaction was a capture payout or a plain desk balance; the transaction itself is a desk to Fystack payment>**.
+
+## Proof on Stellar testnet
+
+Contracts (testnet, `docs/testnet.md`):
+
+| Contract                                        | ID                                                         |
+| ----------------------------------------------- | ---------------------------------------------------------- |
+| arrha-policy                                    | `CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY` |
+| arrha-factory                                   | `CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B` |
+| testnet USDC (Stellar Asset Contract, external) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
+
+Real passkey run on staging, 18 Dec 2026 (by our own account the guest used an iPhone passkey and the merchant a second device; the chain shows the signatures, not the devices):
+
+| Step                                           | Transaction                                                                                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Wallet created by the factory, guard installed | [`81cea874…75a8`](https://stellar.expert/explorer/testnet/tx/81cea874e44c40fbb4ab69dd9abcc3132b00971aa85d51184e50dd213c2375a8)  |
+| Guest approves a 20 USDC hold (passkey)        | [`f526b817…3b7a`](https://stellar.expert/explorer/testnet/tx/f526b817ae2fce6aed81b12356080efaf29c5966d7236b11940e9b43adee3b7a)  |
+| Merchant captures 5 USDC, 15 stay held         | [`84cc6590…23fd`](https://stellar.expert/explorer/testnet/tx/84cc65905e0905269dd8c8035dd633d79b9ca6eea8d9cebb3fc69d08956523fd)  |
+| Merchant releases the remaining 15 USDC        | [`9fab8ae0…d823`](https://stellar.expert/explorer/testnet/tx/9fab8ae0e80b63e9c1e16cb3655259d23cdbba41afa429bd0a5d2054c77dd823)  |
+| Desk sends 0.5 USDC to the Fystack wallet      | [`2d26be3c…69013`](https://stellar.expert/explorer/testnet/tx/2d26be3cdafc391a545b931295d68fa4293826fa4955f26820799ba242469013) |
+
+An over-capture (16 USDC when 15 are left) is refused by the network; this is covered by the tests and by the testnet run in `docs/testnet.md`.
+
+## Demo
+
+- Live demo: https://staging.arrha.app (staging: login `<STAGING LOGIN>`, beta code `<BETA CODE>`)
+- Hotel stay, step by step: on `/merchant` press "Set up the front desk" and "Create hold request"; open the link on a phone (or another tab), "Create wallet with passkey", "Approve hold"; back on the desk the hold shows "Verified on chain"; capture part of it, then "Release all". With the Fystack panel on, "Send to Fystack wallet" follows a capture.
+- Run it yourself from a clean clone: `pnpm demo` starts the app on testnet at http://localhost:3100 (README, "How to run").
+- Demo video: `<VIDEO URL, or remove this line if there is none>`
+
+## Repository
+
+https://github.com/gizdusum/arrha (public by submission; license Apache-2.0). The README explains what it does, how to run it, contract IDs and transaction hashes. Limits: `docs/LIMITATIONS.md`.
+
+## Team
+
+One builder: gizdusum, based in Istanbul, Türkiye. Stellar Passport profile: `<PASSPORT PROFILE LINK>`.
+
+## What is not done (honest limits)
+
+- **Testnet only.** No mainnet, no real funds, **no audit**.
+- **Mock by default.** `pnpm dev` alone runs a mock backend with nothing on chain; `pnpm demo` and the staging site use testnet. Mock screens carry a "Mock" badge.
+- The merchant desk key is a testnet key created in the browser and kept in its local storage. Hold requests travel in the link and are unsigned, so the merchant name is not verified.
+- The faucet and fee sponsor are testnet helpers. Their rate limits live in memory.
+- The guest wallet opens only in the browser that created it. One passkey per wallet.
+- A token issuer can claw back or freeze a balance; Arrha cannot prevent that.
+- While anything is held, the wallet can only spend through its guarded path, and `approve` is always disabled.
+- Expiry is counted in ledgers (about 5 seconds each), not clock time.
+- The hotel is a demo. Other uses listed in the README are examples; none is built.
+
+## Ecosystem tools used
+
+Passkey smart wallets (Smart Account Kit 0.11.1 account contract with WebAuthn signers), and Fystack (sponsored track). Reflector, escrow infrastructure and ZK are not used. <OWNER: confirm whether the Smart Account Kit counts as "Passkey Kit / Smart Wallets" for the two-tool bonus before claiming it.>
+
+Built on Stellar.
