@@ -65,7 +65,7 @@ export function receiptText(r: ReceiptInput): ReceiptText {
         return {
           title,
           detail: guest
-            ? `${formatUsdc(r.released)} came back to you. Nothing is held now.`
+            ? `${formatUsdc(r.released)} is free again in your wallet. Nothing is held now.`
             : `${formatUsdc(r.released)} released to ${other}. The hold is closed.`,
         };
       }

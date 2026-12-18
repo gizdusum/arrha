@@ -78,8 +78,58 @@ sudo grep -c '^ARRHA_SPONSOR_SECRET=S' /etc/arrha/app.env   # expect: 1
 rm ~/.arrha/testnet.env
 ```
 
-`ARRHA_TRUSTED_PROXY_HOPS=1` and `ARRHA_ALLOWED_ORIGINS=https://staging.arrha.app` are already set
-by the example. The policy id must equal `NEXT_PUBLIC_ARRHA_POLICY_ID` in `build.env`.
+`ARRHA_TRUSTED_PROXY_HOPS=1` and `ARRHA_ALLOWED_ORIGINS=https://staging.arrha.app,https://arrha.app`
+are already set by the example (without an origin listed, the beta unlock answers 403 there). The policy id must equal `NEXT_PUBLIC_ARRHA_POLICY_ID` in `build.env`.
+
+### Beta access gate
+
+With `ARRHA_BETA_GATE=on`, `/merchant`, `/wallet`, `/api/relay` and `/api/faucet` need a beta
+code (pages redirect to `/beta`, APIs answer 401). The landing, `/beta`, `/api/beta/*`,
+`/api/fystack/webhook`, `/api/waitlist`, health and static files stay open. Only an unset, empty
+or `off` value turns the gate off; any other value (`1`, `true`, a typo) turns it on and logs a
+warning, so a deployed beta is never left open by accident. Enforcement is in
+`apps/web/src/proxy.ts`; the rules are in `apps/web/src/lib/beta/gate.ts`.
+
+- Codes look like `ARRHA-K7M2QX`: `ARRHA-` and 6 characters from an alphabet without look-alikes
+  (no 0, O, 1, I, L). Make one on your own machine, not the server:
+
+  ```bash
+  pnpm beta:code --label judges
+  ```
+
+  It prints the code once and its hash, and appends `label, code, created date` to
+  `~/.arrha/beta-codes.txt` (mode 600, outside the repository). Never commit a code.
+
+- `ARRHA_BETA_CODES`: comma-separated SHA-256 hex hashes of the codes, never the codes. A typed
+  code is trimmed, upper-cased, freed of spaces and given its hyphen back before it is hashed, so
+  hash the canonical form. To hash an existing code by hand, `read -rs` keeps it off the screen
+  and out of the shell history:
+
+  ```bash
+  read -rs CODE; printf %s "$CODE" | sha256sum | cut -d' ' -f1; unset CODE
+  ```
+
+- `ARRHA_BETA_SECRET`: the key that signs the pass cookie and guest link passes, at least 32
+  characters: `openssl rand -hex 32`. Changing it signs everyone out.
+- A pass lasts 30 days. Removing a code's hash revokes every pass made from it, including the
+  guest links its desk shared (restart the service after editing `app.env`).
+- Request links from an unlocked desk carry `&p=`, a pass bound to that request that ends with
+  it (48 hours at most), so a guest's phone opens it without a code. It becomes a guest cookie
+  for that request only: the wallet for that request (or with no request in the URL), and the
+  relay and faucet within a budget per request link (30 relay calls and 2 faucet calls,
+  shared by everyone who opens the link). A full pass comes only from a code.
+- `ARRHA_TRUSTED_PROXY_HOPS` must be set with the gate on (`1` behind this nginx, `0` with no
+  proxy): wrong codes are limited to 10 per client address per 10 minutes, and without the
+  proxy count every visitor would share nginx's address and one bucket. Counted in the relay's
+  rate-limit store (`ARRHA_RELAY_DB`).
+- The gate on with no codes, no secret or no proxy count fails closed: every gated path is
+  refused, and the service log (`journalctl -u arrha-app`) names the problem once.
+- `smoke.sh` prints the gate's state. With the gate on it checks that it holds (pages redirect
+  to `/beta`, APIs answer `BETA_LOCKED`) and stops there: the relay behind it is not checked.
+- nginx: `GET /api/beta/status` has its own location (the rest of `/api/` is POST only), and
+  the site includes the waitlist's locations (`deploy/nginx-arrha-waitlist-locations.conf`,
+  installed as `/etc/nginx/snippets/arrha-waitlist-locations.conf`, see `deploy/README.md`) so
+  `/api/waitlist` reaches the waitlist service rather than this app.
 
 ## 3. Build and install a release
 
@@ -211,8 +261,8 @@ releases by hand when they are no longer needed (`sudo rm -rf
 ## Launch on arrha.app (later, owner's decision)
 
 Passkeys are made for the relying party `arrha.app` (`NEXT_PUBLIC_WEBAUTHN_RP_ID` in `build.env`),
-so wallets created on staging keep working on arrha.app. At launch: add `https://arrha.app` to
-`ARRHA_ALLOWED_ORIGINS`, serve the app from the arrha.app server block (same proxy settings and
+so wallets created on staging keep working on arrha.app. At launch: keep `https://arrha.app` in
+`ARRHA_ALLOWED_ORIGINS` (the example lists it), serve the app from the arrha.app server block (same proxy settings and
 headers), keep the waitlist's `/api/waitlist` location there, and drop basic auth.
 
 ## Removal

@@ -77,6 +77,8 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   await page.getByLabel("Amount (USDC)", { exact: true }).fill("20");
   await page.getByRole("combobox").selectOption({ label: "1 hour (demo)" });
   await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+  // The link waits for its beta guest pass (none when the gate is off).
+  await expect(page.getByTestId("share-link")).toHaveValue(/\/wallet\?/);
   const link = await page.getByTestId("share-link").inputValue();
   expect(link).toContain("/wallet?req=");
 

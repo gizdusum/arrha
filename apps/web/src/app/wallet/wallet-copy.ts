@@ -198,7 +198,7 @@ export function closedOutcome(
       : `Released in full. Nothing was taken.`;
   }
   if (back <= 0n) return `${h.merchantName} took ${usdc(h.captured)}.`;
-  return `${h.merchantName} took ${usdc(h.captured)}; ${formatUsdc(back)} came back to you.`;
+  return `${h.merchantName} took ${usdc(h.captured)}; ${formatUsdc(back)} is free again in your wallet.`;
 }
 
 /** One history row: what happened and the signed amount (W-10). */

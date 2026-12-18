@@ -139,7 +139,7 @@ describe("receipt", () => {
       counterparty: "Hotel Galata",
     });
     assert.equal(r.title, "Hotel Galata captured 140.00 USDC.");
-    assert.equal(r.detail, "60.00 came back to you. Nothing is held now.");
+    assert.equal(r.detail, "60.00 is free again in your wallet. Nothing is held now.");
     const a = receiptText({
       kind: "approve",
       perspective: "guest",

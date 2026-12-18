@@ -6,6 +6,7 @@ dist/
 .next-testnet/
 .next-mock/
 .next-fystack/
+.next-beta/
 out/
 coverage/
 *.tsbuildinfo
@@ -50,3 +51,6 @@ scripts/demo-video/out/
 
 # Fystack sandbox credentials (docs/fystack.md): never commit
 fystack.env
+
+# Beta codes (pnpm beta:code writes them to ~/.arrha, never here)
+beta-codes.txt

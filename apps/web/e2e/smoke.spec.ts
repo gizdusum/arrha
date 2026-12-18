@@ -47,6 +47,8 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await expect(page.getByLabel("Amount (USDC)", { exact: true })).toHaveValue("200");
   await page.getByLabel("Amount (USDC)", { exact: true }).fill("200");
   await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+  // The link waits for its beta guest pass (none when the gate is off).
+  await expect(page.getByTestId("share-link")).toHaveValue(/\/wallet\?/);
   const link = await page.getByTestId("share-link").inputValue();
   expect(link).toContain("/wallet?hold=");
 
@@ -146,6 +148,8 @@ async function requestAndOpen(page: Page, context: BrowserContext, amount: strin
   await page.goto("/merchant");
   await page.getByLabel("Amount (USDC)", { exact: true }).fill(amount);
   await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+  // The link waits for its beta guest pass (none when the gate is off).
+  await expect(page.getByTestId("share-link")).toHaveValue(/\/wallet\?/);
   const link = await page.getByTestId("share-link").inputValue();
   const guest = await context.newPage();
   await guest.goto(link);

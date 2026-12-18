@@ -132,7 +132,7 @@ test("closed holds say what was taken and what came back", () => {
   );
   assert.equal(
     closedOutcome(hold({ status: "captured", captured: u("140") })),
-    "Hotel Galata took 140.00 USDC; 60.00 came back to you.",
+    "Hotel Galata took 140.00 USDC; 60.00 is free again in your wallet.",
   );
   assert.equal(closedOutcome(hold({ status: "released" })), "Released in full. Nothing was taken.");
   assert.match(closedOutcome(hold({ status: "expired" })), /^Expired\. Nothing was taken/);

@@ -11,6 +11,40 @@ fail() {
   exit 1
 }
 
+# With the beta gate on (ARRHA_BETA_GATE=on) the desk and wallet send a visitor without a pass
+# to /beta and the APIs answer 401: check that the gate holds, then stop (the relay is behind it).
+status="$(curl -s "$base/api/beta/status")"
+case "$status" in
+  *'"gate":true'*) echo "beta gate: on" ;;
+  *'"gate":false'*) echo "beta gate: off (ARRHA_BETA_GATE unset or off): /merchant and /wallet are open" ;;
+  *) fail "GET /api/beta/status answered unexpectedly: $status" ;;
+esac
+if printf %s "$status" | grep -q '"gate":true'; then
+  if printf %s "$status" | grep -q '"configured":false'; then
+    fail "the beta gate is on but not set up: check ARRHA_BETA_CODES, ARRHA_BETA_SECRET and ARRHA_TRUSTED_PROXY_HOPS (journalctl -u arrha-app names the problem)"
+  fi
+  for path in / /beta; do
+    code="$(curl -s -o /dev/null -w '%{http_code}' "$base$path")"
+    [ "$code" = 200 ] || fail "GET $path answered $code"
+  done
+  for path in /merchant /wallet; do
+    loc="$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$base$path")"
+    case "$loc" in
+      "307 "*"/beta?next="*) ;;
+      *) fail "GET $path without a beta pass answered: $loc" ;;
+    esac
+  done
+  for endpoint in faucet relay; do
+    body="$(curl -s -X POST -H 'content-type: application/json' -d '{"smoke":true}' "$base/api/$endpoint")"
+    case "$body" in
+      *BETA_LOCKED*) ;;
+      *) fail "/api/$endpoint without a beta pass answered: $body" ;;
+    esac
+  done
+  echo "OK: beta gate on and holding; pages and APIs behind it were not checked ($base)"
+  exit 0
+fi
+
 for path in / /merchant /wallet; do
   code="$(curl -s -o /dev/null -w '%{http_code}' "$base$path")"
   [ "$code" = 200 ] || fail "GET $path answered $code"
