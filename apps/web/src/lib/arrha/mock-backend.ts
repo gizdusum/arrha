@@ -36,6 +36,8 @@ import {
   type TxResult,
 } from "./types.ts";
 
+export { mockMerchantSigner } from "./mock-merchant.ts";
+
 /** MOCK: every payer starts with this much test USDC (7 decimals), per token. */
 export const MOCK_STARTING_BALANCE: Amount = 500n * 10_000_000n;
 
@@ -345,15 +347,6 @@ export class MockHoldBackend implements HoldBackend {
       this.state = emptyState();
     }
   }
-}
-
-/** A merchant signer for the mock: carries the address, signs nothing. */
-export function mockMerchantSigner(address: string): MerchantSigner {
-  return {
-    address,
-    authorizeCapture: () => Promise.reject(new Error("Mock merchant cannot sign")),
-    signAuthEntry: () => Promise.reject(new Error("Mock merchant cannot sign")),
-  };
 }
 
 function spentKey(account: string, token: string): string {
