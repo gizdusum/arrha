@@ -663,7 +663,7 @@ code {
   opacity: 1;
 }
 
-/* The morphing bar: a dashed outline is the requested 200; three segments move inside it with
+/* The morphing bar: a hollow outline is the requested 200; three segments move inside it with
    transform only. Captured fills the left 70%, held and released share the right 30%. The resting
    look (no motion, or stopped) is the final phase: 140 captured, 60 released. */
 .flow-bar-wrap {
@@ -675,7 +675,7 @@ code {
   position: relative;
   display: block;
   height: 28px;
-  border: 1px dashed var(--control);
+  border: 1px solid var(--control);
   border-radius: var(--r-chip);
   overflow: hidden;
 }
@@ -723,7 +723,7 @@ code {
 }
 
 .hold-bar-swatch-requested {
-  border: 1px dashed var(--control);
+  border: 1px solid var(--control);
 }
 
 .flow-event {
@@ -1023,7 +1023,7 @@ code {
 
 /* Bar segments, on the global 12 s clock: 0-25% requested, 25-50% held, 50-75% captured,
    75-100% released. Each change takes 0.6 s (5%) with ease-in-out, since the bar is already on
-   screen; everything clears over the last 0.36 s, back to the dashed outline. */
+   screen; everything clears over the last 0.36 s, back to the hollow outline. */
 @keyframes flow-held {
   0%,
   25% {
@@ -1314,12 +1314,6 @@ select:focus-visible,
   background: transparent;
   border-color: var(--line-strong);
   color: var(--muted);
-}
-
-.btn-ghost:disabled {
-  background: transparent;
-  border-color: transparent;
-  opacity: 0.6;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -2066,9 +2060,12 @@ select:focus-visible,
   border-color: var(--control);
 }
 
+/* Dashed borders mean mock and nothing else (A2-09): cancelled is a hollow pill with a
+   strike through its word, so it still differs from declined without colour. */
 .pill-cancelled {
-  border-color: var(--control);
-  border-style: dashed;
+  border-color: var(--line-strong);
+  text-decoration: line-through;
+  text-decoration-color: var(--control);
 }
 
 .pill,
@@ -2332,11 +2329,20 @@ select:focus-visible,
   background: var(--released-bg);
 }
 
+/* A2-40: an ending is not a success. Decline, cancel, expire and remove carry a neutral bar,
+   never the sea-glass check of a capture, on the desk and in the wallet alike. */
 .receipt-decline .receipt-mark::after,
 .receipt-cancel .receipt-mark::after,
 .receipt-expire .receipt-mark::after,
 .receipt-remove .receipt-mark::after {
-  border-color: var(--muted);
+  left: 5px;
+  top: 9px;
+  width: 10px;
+  height: 2px;
+  border: 0;
+  border-radius: 1px;
+  background: var(--muted);
+  transform: none;
 }
 
 .receipt-approve {

@@ -37,18 +37,23 @@ export function shortAddress(a: string): string {
 }
 
 /** W-01: the request in one sentence, shown before and after sign-in. */
-export function requestSentence(h: Pick<HoldRecord, "merchantName" | "authorized" | "expiresAt">) {
-  return `${h.merchantName} asks to hold ${usdc(h.authorized)} until ${until(h.expiresAt)}.`;
+export function requestSentence(
+  h: Pick<HoldRecord, "merchantName" | "authorized" | "expiresAt">,
+  time?: Omit<TimeOptions, "zone">,
+) {
+  return `${h.merchantName} asks to hold ${usdc(h.authorized)} until ${until(h.expiresAt, time)}.`;
 }
 
 /** The limits of a hold, in plain words, for the approval sheet. */
 export function holdLimits(
   h: Pick<HoldRecord, "authorized" | "expiresAt">,
   onChain: boolean,
+  time?: Omit<TimeOptions, "zone">,
 ): { cap: string; until: string; note: string } {
+  const end = until(h.expiresAt, time);
   return {
     cap: `Up to ${usdc(h.authorized)}`,
-    until: onChain ? `${until(h.expiresAt)}, or a little earlier` : until(h.expiresAt),
+    until: onChain ? `${end}, or a little earlier` : end,
     note: onChain
       ? "The money stays in your wallet until the merchant takes some of it. Whatever they do not take is free again when they release it or the hold ends. The network counts time in ledgers, so the hold can end a few seconds early."
       : "The money stays in your wallet until the merchant takes some of it. Whatever they do not take is free again when they release it or the hold ends.",
@@ -160,11 +165,12 @@ export function isHeldRefusal(e: unknown): boolean {
 export function heldRefusal(
   free: Amount,
   active: readonly Pick<HoldRecord, "merchantName" | "authorized" | "captured" | "expiresAt">[],
+  time?: Omit<TimeOptions, "zone">,
 ): { title: string; detail: string; moved: string } {
   const holds = active
     .map((h) => ({ name: h.merchantName, left: h.authorized - h.captured, until: h.expiresAt }))
     .filter((h) => h.left > 0n);
-  const parts = holds.map((h) => `${usdc(h.left)} for ${h.name} until ${when(h.until)}`);
+  const parts = holds.map((h) => `${usdc(h.left)} for ${h.name} until ${when(h.until, time)}`);
   return {
     title: `You can send up to ${usdc(free)}.`,
     detail:

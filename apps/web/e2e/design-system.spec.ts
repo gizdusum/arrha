@@ -154,8 +154,47 @@ test("every button variant is shown in every state, disabled solid (A2-43)", asy
   const table = page.getByTestId("ds-buttons").locator(".ds-states");
   await expect(table.locator("tbody tr")).toHaveCount(3);
   await expect(table.locator("tbody tr").first().locator("button")).toHaveCount(5);
-  for (const b of await table.locator("button:disabled").all()) {
-    await expect(b).toHaveCSS("border-top-style", "solid");
+  // One look for every variant: same fill, border and text colour.
+  const looks = await table.locator("button:disabled").evaluateAll((bs) =>
+    bs.map((b) => {
+      const c = getComputedStyle(b);
+      return [c.backgroundColor, c.borderTopStyle, c.borderTopColor, c.color, c.opacity].join();
+    }),
+  );
+  expect(looks).toHaveLength(3);
+  expect(new Set(looks).size).toBe(1);
+  expect(looks[0]).toContain("solid");
+});
+
+test("dashed borders mean mock and nothing else (A2-09)", async ({ page }) => {
+  await openDesignSystem(page);
+  const dashed = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("body *")]
+      .filter((el) => getComputedStyle(el).borderTopStyle === "dashed")
+      .filter((el) => !el.closest(".badge-mock, .mock-banner"))
+      .map((el) => el.className),
+  );
+  expect(dashed).toEqual([]);
+});
+
+test("an ending receipt has a neutral mark, not the capture check (A2-40)", async ({ page }) => {
+  await openDesignSystem(page);
+  const receipts = page.getByTestId("ds-receipt");
+  const mark = (kind: string) =>
+    receipts
+      .locator(`.receipt-${kind} .receipt-mark`)
+      .first()
+      .evaluate((el) => {
+        const a = getComputedStyle(el, "::after");
+        return { transform: a.transform, bg: a.backgroundColor, border: a.borderRightWidth };
+      });
+  const capture = await mark("capture");
+  expect(capture.transform).not.toBe("none");
+  for (const kind of ["decline", "cancel", "expire", "remove"]) {
+    if ((await receipts.locator(`.receipt-${kind}`).count()) === 0) continue;
+    const m = await mark(kind);
+    expect(m.transform).toBe("none");
+    expect(m.border).toBe("0px");
   }
 });
 

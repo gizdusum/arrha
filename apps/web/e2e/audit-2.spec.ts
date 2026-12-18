@@ -65,12 +65,16 @@ test("A2-17: the landing never says the rest is released automatically", async (
   await expect(page.locator("main")).not.toContainText(/released automatically/i);
 });
 
-test("A2-14: the landing shows the wallet's real approval sheet, inert", async ({ page }) => {
-  await page.goto("/");
-  const preview = page.getByTestId("approval-preview");
-  await preview.scrollIntoViewIfNeeded();
-  await expect(preview.locator(".sheet-amount")).toContainText("200.00");
-  // The zone is printed with the deadline (G-07).
-  await expect(preview.locator(".sheet-terms")).toContainText(/GMT|UTC/);
-  await expect(preview.locator(".phone")).toHaveAttribute("inert", "");
+test.describe("in a pinned zone", () => {
+  test.use({ timezoneId: "Asia/Kolkata" });
+  test("A2-14: the landing shows the wallet's real approval sheet, inert", async ({ page }) => {
+    await page.goto("/");
+    const preview = page.getByTestId("approval-preview");
+    await preview.scrollIntoViewIfNeeded();
+    await expect(preview.locator(".sheet-amount")).toContainText("200.00");
+    // The zone is printed with the deadline (G-07).
+    // The deadline carries its offset (G-07), never an ambiguous name such as IST.
+    await expect(preview.locator(".sheet-terms")).toContainText(/11:00 GMT\+5:30/);
+    await expect(preview.locator(".phone")).toHaveAttribute("inert", "");
+  });
 });

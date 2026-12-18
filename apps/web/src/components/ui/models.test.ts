@@ -252,6 +252,19 @@ it("dates: one 24-hour format, the year only when it differs, the zone for deadl
     formatDeadline("2026-12-21T07:00:00Z", { now, timeZone: "America/New_York" }),
     "21 Dec, 02:00 GMT-5",
   );
+  // Always an offset, never an ambiguous abbreviation such as IST or CET.
+  assert.equal(
+    formatDeadline("2026-12-21T07:00:00Z", { now, timeZone: "Asia/Kolkata" }),
+    "21 Dec, 12:30 GMT+5:30",
+  );
+  assert.equal(
+    formatDeadline("2026-12-21T07:00:00Z", { now, timeZone: "Europe/Berlin" }),
+    "21 Dec, 08:00 GMT+1",
+  );
+  assert.match(
+    formatDeadline("2026-12-21T07:00:00Z", { now, timeZone: "Europe/London" }),
+    /^21 Dec, 07:00 GMT(\+0)?$/,
+  );
   assert.equal(formatTime("2026-12-18T19:24:00Z", { timeZone: "Europe/Istanbul" }), "22:24");
   assert.equal(formatDateTime("not a date"), "");
 });

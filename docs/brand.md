@@ -212,13 +212,14 @@ chrome. Amounts are `Amount` (bigint, 7 decimals) and formatted with `formatUsdc
 - **Buttons** (`.btn`, `.btn-primary`, `.btn-ghost`): 44px high, press scales to 0.98 in
   `--dur-press`, a 2px amber focus ring with a 2px offset, hover only on fine pointers. Ghost
   has a `--line-strong` hairline so it reads as a button. Disabled is one look for every
-  variant: `--raised` fill, a solid `--line-strong` border, `--muted` text (ghost: no fill or
-  border, 0.6 opacity). A dashed border means mock and nothing else (A2-09, A2-43). The
+  variant, ghost included: `--raised` fill, a solid `--line-strong` border, `--muted` text.
+  A dashed border means mock and nothing else (A2-09, A2-43): the requested outline of a hold
+  bar is solid, and a cancelled pill is hollow with its word struck through. The
   design-system page shows each variant at rest, hover, focus, pressed and disabled.
 - **Dates** (`components/ui/time.ts`): one format for the whole app (A2-06, G-07). 24-hour
   en-GB in the reader's zone, "21 Dec, 10:00"; the year only when it is not this year, "3 Jan
-  2027, 10:00"; the zone only where a deadline is the point, "21 Dec, 10:00 GMT+3"
-  (`formatDeadline`: approval terms, chain details). Receipts show the time alone,
+  2027, 10:00"; the zone only where a deadline is the point, "21 Dec, 10:00 GMT+3",
+  always as an offset (`shortOffset`, so "GMT+5:30", never "IST") (`formatDeadline`: approval terms, chain details). Receipts show the time alone,
   `formatTime`: "22:24". `formatDate` in the kit and `when`/`until` in the wallet copy wrap
   these. Content that depends on the reader's clock renders after `useMounted()`.
 
@@ -277,14 +278,15 @@ The outcome of a money action, in place: what moved, then what did not.
 | `counterparty` | `string`                                                                                         | Merchant name, "the guest" or a short address   |
 | `txHash`       | `string \| null`                                                                                 | A "View tx" link                                |
 | `at`           | ISO string                                                                                       | Shown as a time                                 |
-| `mock`         | `boolean`                                                                                        | Mock chip instead of a tx link                  |
+| `mock`         | `boolean`                                                                                        | "Offline demo" instead of a tx link             |
 | `onDismiss`    | `() => void`                                                                                     | Adds a dismiss button                           |
 | `announce`     | `boolean`, default true                                                                          | Read it out when it appears                     |
 
 Examples: merchant capture "Captured 140.00 USDC." / "60.00 released to the guest. The hold is
 closed."; guest approve "Held 200.00 USDC for Hotel Galata." / "The money is still in your
-wallet. Nothing was sent." The mark is sea for money that moved, amber for a new hold and grey
-for closed-without-moving (decline, cancel, expire, remove). `receiptText(input)` gives the two
+wallet. Nothing was sent." The mark is a sea check for money that moved, an amber check for a
+new hold, and a grey bar, never a check, for closed-without-moving (decline, cancel, expire,
+remove), on the desk and in the wallet alike (A2-40). `receiptText(input)` gives the two
 sentences for history rows or toasts.
 
 ### HoldBar

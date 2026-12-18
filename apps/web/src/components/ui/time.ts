@@ -42,7 +42,7 @@ export function formatDateTime(at: string | number | Date, opts: TimeOptions = {
     minute: "2-digit",
     hourCycle: "h23",
     timeZone,
-    timeZoneName: zone ? "short" : undefined,
+    timeZoneName: zone ? "shortOffset" : undefined,
   }).format(date);
 }
 
