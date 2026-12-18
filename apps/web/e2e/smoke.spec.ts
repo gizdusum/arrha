@@ -347,3 +347,34 @@ async function setHidden(page: Page, hidden: boolean) {
     document.dispatchEvent(new Event("visibilitychange"));
   }, hidden);
 }
+
+test("merchant desk: typing in the amount field keeps focus when an open hold appears", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/merchant");
+  const skip = page.getByTestId("skip-to-holds");
+  await expect(skip).toHaveText("Go to open holds");
+  const amount = page.getByLabel("Amount (USDC)", { exact: true });
+  await amount.fill("");
+  await amount.pressSequentially("12");
+
+  // Another tab of this desk creates a request; this tab's list picks it up.
+  const other = await context.newPage();
+  await other.goto("/merchant");
+  await other.getByLabel("Reference", { exact: true }).fill("Room 9");
+  await other.getByLabel("Amount (USDC)", { exact: true }).fill("40");
+  await other.getByRole("button", { name: "Create hold request", exact: true }).click();
+  await other.close();
+
+  await expect(page.getByTestId("merchant-hold").filter({ hasText: "Room 9" })).toBeVisible();
+  await expect(skip).toHaveText("Go to open holds (1)");
+  // The form was not moved or remounted: focus and the typed value stay (A2-38).
+  await expect(amount).toBeFocused();
+  await page.keyboard.type("5");
+  await expect(amount).toHaveValue("125");
+  // The skip link leads to the holds.
+  await skip.click();
+  await expect(page.getByRole("heading", { name: /^Open holds/ })).toBeFocused();
+});

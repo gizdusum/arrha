@@ -83,9 +83,8 @@ export function MerchantConsole() {
   const listLoading = address !== null && !chain.loaded && holds.length === 0;
   const closedShown = showAllClosed ? closed : closed.slice(0, CLOSED_PREVIEW);
 
-  const holdsFirst = open.length > 0 && sharedLive === null;
   const leftColumn = (
-    <div key="left" className={styles.left}>
+    <div className={styles.left}>
       {sharedLive && (
         <ShareCard key={sharedLive.id} hold={sharedLive} onDone={() => setShared(null)} />
       )}
@@ -96,10 +95,10 @@ export function MerchantConsole() {
     </div>
   );
   const rightColumn = (
-    <div key="right" className={styles.right}>
+    <div className={styles.right}>
       <section className={styles.panel} aria-labelledby="open-title">
         <header className={styles.panelHead}>
-          <h2 id="open-title">
+          <h2 id="open-title" tabIndex={-1} className={styles.focusTarget}>
             Open holds <span className={styles.count}>{open.length}</span>
           </h2>
           {chain.loaded && !listError && (
@@ -194,12 +193,19 @@ export function MerchantConsole() {
       {merchant.kind === "testnet" && merchant.ready !== true ? (
         <FirstRun merchant={merchant} />
       ) : (
-        <div className={styles.columns}>
-          {/* With holds open and nothing being shared, the holds come first in reading and tab
-              order, so a phone opens on what needs a capture (A2-38). The grid keeps the request
-              on the left on wide screens. */}
-          {holdsFirst ? [rightColumn, leftColumn] : [leftColumn, rightColumn]}
-        </div>
+        <>
+          {/* On a phone the request form comes first, so a skip link leads to the holds (A2-38).
+              The DOM order never changes: moving a column could take focus out of a field the
+              merchant is typing in. Always rendered on narrow screens, so nothing shifts when a
+              hold appears; only its count changes. */}
+          <a href="#open-title" className={styles.skipToHolds} data-testid="skip-to-holds">
+            Go to open holds{open.length > 0 ? ` (${String(open.length)})` : ""}
+          </a>
+          <div className={styles.columns}>
+            {leftColumn}
+            {rightColumn}
+          </div>
+        </>
       )}
     </div>
   );

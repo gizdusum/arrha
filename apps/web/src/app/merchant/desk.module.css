@@ -52,10 +52,7 @@
 }
 
 /* The request and share card stay in reach while the holds list scrolls. */
-/* Placed by column, so the request stays on the left whichever comes first in the DOM. */
 .left {
-  grid-column: 1;
-  grid-row: 1;
   position: sticky;
   top: calc(var(--sp-4, 16px) + 72px);
   display: grid;
@@ -63,8 +60,6 @@
 }
 
 .right {
-  grid-column: 2;
-  grid-row: 1;
   display: grid;
   gap: var(--sp-6, 24px);
   min-width: 0;
@@ -531,6 +526,23 @@
 }
 
 /* The button is the whole 44 px target (A2-37); the pill inside it is drawn by ::before. */
+/* Shown only on narrow screens, where the form sits above the holds (A2-38). */
+.skipToHolds {
+  display: none;
+  align-items: center;
+  min-height: var(--tap, 44px);
+  margin-bottom: var(--sp-2, 8px);
+  color: var(--amber);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+.skipToHolds:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+  border-radius: var(--r-chip, 6px);
+}
+
 /* A link styled as the share card's main button. */
 .guestLink {
   text-decoration: none;
@@ -658,10 +670,8 @@
   .columns {
     grid-template-columns: minmax(0, 1fr);
   }
-  .left,
-  .right {
-    grid-column: auto;
-    grid-row: auto;
+  .skipToHolds {
+    display: flex;
   }
   .left {
     position: static;
