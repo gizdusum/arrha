@@ -69,16 +69,31 @@ test("two desk tabs cannot both pay: one payment, the other tab waits", async ({
   await a.getByLabel("Amount to settle (USDC)").fill("3");
   await b.getByLabel("Amount to settle (USDC)").fill("4");
 
-  // Both press Send at the same moment, before either tab has heard of the other's payment.
-  await Promise.all([
-    a.getByRole("button", { name: "Send to Fystack wallet" }).click(),
-    b.getByRole("button", { name: "Send to Fystack wallet" }).click(),
-  ]);
+  // Both tabs submit at the same moment. A click is not enough: once tab A's pending record
+  // reaches tab B (the storage event), B's button is disabled and Playwright's click waits until
+  // A's payment has landed, and then a second payment is rightly allowed. Submitting the forms
+  // directly bypasses the button, so this exercises the real guard: the cross-tab lock and the
+  // re-read of storage before signing.
+  await Promise.all(
+    [a, b].map((panel) =>
+      panel.evaluate((el) => {
+        el.querySelector("form")?.requestSubmit();
+      }),
+    ),
+  );
 
-  // Exactly one payment, seen by both tabs; the other tab says why it did not send.
+  // Exactly one payment, seen by both tabs, and it is still unresolved: both sends were decided
+  // while it was pending, so the other tab was refused, not allowed after it landed.
   for (const panel of [a, b]) {
     await expect(panel.getByTestId("fystack-settlement")).toHaveCount(1);
   }
+  const stored = await a.evaluate(
+    () =>
+      JSON.parse(window.localStorage.getItem("arrha.fystack-settlements.v2") ?? "[]") as {
+        chain: string;
+      }[],
+  );
+  expect(stored.map((s) => s.chain)).toEqual(["pending"]);
   const refusal = "Another payment from this desk is still unconfirmed";
   await expect
     .poll(async () => (await a.getByText(refusal).count()) + (await b.getByText(refusal).count()))
