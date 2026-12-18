@@ -39,11 +39,15 @@ function BetaFormView({
   const [value, setValue] = useState("");
   // A code of the wrong shape is said here, without asking the server.
   const [shape, setShape] = useState<string | null>(null);
+  // Only an answer to a submit marks the field and takes focus. An error on load (the status
+  // check refused) is said under the field but never pulls focus or scrolls the page to it.
+  const [submitted, setSubmitted] = useState(false);
   const message = shape ?? error;
+  const invalid = shape !== null || (submitted && error !== null);
   // A refused code: back to the field, which was disabled while it was checked.
   useEffect(() => {
-    if (message) input.current?.focus();
-  }, [message]);
+    if (invalid) input.current?.focus();
+  }, [invalid, message]);
 
   if (phase === "gate-off" || phase === "unlocked") {
     return (
@@ -86,6 +90,7 @@ function BetaFormView({
           e.preventDefault();
           const problem = codeProblem(value);
           setShape(problem);
+          setSubmitted(true);
           if (problem) return;
           const code = completeCode(value);
           setValue(code);
@@ -112,7 +117,7 @@ function BetaFormView({
             autoCapitalize="characters"
             spellCheck={false}
             required
-            aria-invalid={message !== null}
+            aria-invalid={invalid}
             aria-describedby={message ? `${id}-hint ${id}-error` : `${id}-hint`}
             disabled={phase === "busy"}
           />

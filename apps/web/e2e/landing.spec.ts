@@ -164,6 +164,20 @@ test.describe("beta gate on", () => {
     await expect(err).toBeHidden();
   });
 
+  test("a refused status check is said without marking the field or moving focus", async ({
+    page,
+  }) => {
+    await page.unroute("**/api/beta/status");
+    await page.route("**/api/beta/status", (route) => route.fulfill({ status: 403, body: "" }));
+    await page.goto("/");
+    const card = page.getByTestId("beta-code");
+    await expect(card.getByTestId("action-error")).toContainText("Could not check");
+    const field = card.getByRole("textbox", { name: "Beta code" });
+    await expect(field).toHaveAttribute("aria-invalid", "false");
+    await expect(field).not.toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
   test("the 404 sends its ways in through the beta page", async ({ page }) => {
     await page.goto("/no-such-page");
     await expect(page.getByTestId("beta-cta")).toHaveAttribute("href", "/beta");
