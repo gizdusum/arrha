@@ -167,8 +167,26 @@ The desk panel is a build-time switch: `NEXT_PUBLIC_ARRHA_FYSTACK=on`. The relay
 - Found on the way: Fystack refuses a signature it has already seen ("Request signature already
   used", 401), and two identical requests in the same second sign the same. The client now
   gives each identical request its own second, and concurrent wallet reads share one request.
-- **Not yet verified:** a real webhook delivery to `/api/fystack/webhook`. The run was local, so
-  Fystack had no URL to call; it needs the webhook registered against a public host.
+- A real webhook delivery could not be tested in this run: it was local, so Fystack had no URL to
+  call. See the staging run below.
+
+## Staging run with the webhook, 19 Dec 2026 (Istanbul)
+
+- The webhook was registered for `https://staging.arrha.app/api/fystack/webhook` (nginx lets
+  `POST` to that path past the staging basic auth, nothing else).
+- The staging desk's **Send to Fystack wallet** paid 0.5 USDC from desk account
+  `GDTUYPYJ…NKC65` to the Fystack deposit address `GDY23KDB…C5MYPO`: tx
+  [`2d26be3cdafc391a545b931295d68fa4293826fa4955f26820799ba242469013`](https://stellar.expert/explorer/testnet/tx/2d26be3cdafc391a545b931295d68fa4293826fa4955f26820799ba242469013),
+  ledger 6321668, 01:13:15 Istanbul on 19 Dec (22:13:15 UTC on 18 Dec). Checked on Horizon
+  testnet: one payment, Circle testnet USDC, successful.
+- Fystack delivered **Deposit Confirmed** for that transaction to
+  `https://staging.arrha.app/api/fystack/webhook` at 01:13:29 Istanbul. The app verified the
+  Ed25519 signature (the default scheme) and answered 200, and
+  `GET /api/fystack/settlement?tx=2d26be3c…42469013` then returned `{ "received": true }`, so the
+  desk row showed **Received in Fystack wallet**. This confirms the canonical form and the
+  signature scheme against a real delivery.
+- The receipt itself lives only in the server's memory: a restart of the staging service forgets
+  it, and the repository keeps no copy of the delivery. The payment stays checkable on chain.
 
 ## Tests
 

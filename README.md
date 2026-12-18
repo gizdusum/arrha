@@ -18,7 +18,7 @@ Example uses. None of these integrations is built; the demo is the hotel check-i
 - **Services:** hourly consulting, repairs, installation.
 - **Reservations:** a restaurant or event no-show guarantee.
 
-> **Status: work in progress.** Built during Stellar Hacks: Full Orbit (14–29 Dec 2026). Testnet only, no real funds.
+> **Status: work in progress.** Built during Stellar Hacks: Full Orbit (14–29 Dec 2026). Stellar testnet only, no real funds. The contracts are tested but **not audited**.
 
 ## What works today
 
@@ -117,8 +117,7 @@ part of it, then **Release all**. Each money action asks for a confirmation firs
 receipt with its stellar.expert transaction link.
 
 The local demo is not gated: `pnpm demo` and `pnpm demo:offline` open `/merchant` and `/wallet`
-directly, with no beta code. Only a deployed build that sets `ARRHA_BETA_GATE=on` asks for one
-([`deploy/app/README.md`](deploy/app/README.md), "Beta access gate").
+directly, with no beta code (see Beta access).
 
 ### Offline demo (mock backend)
 
@@ -153,6 +152,20 @@ key. To check the app `pnpm demo` started, run the testnet spec against it:
 clean-clone run, with its transactions, is in
 [`docs/submission-readiness.md`](docs/submission-readiness.md).
 
+### Beta access (hosted demo)
+
+The hosted demo is a testnet beta behind a beta access gate: `/merchant`, `/wallet` and the
+relay and faucet APIs ask for a beta code (`ARRHA-` and six characters) and then keep a signed
+cookie for 30 days. Judges get a code in the submission form. A request link shared from an
+unlocked desk opens the wallet for that one request without a code, for at most 48 hours and
+within a small relay and faucet budget for that link.
+
+The gate is access control for a testnet beta, not what protects funds: every hold is still
+approved by the payer's passkey and enforced on chain. It is off unless a deployment sets
+`ARRHA_BETA_GATE=on`, so local runs (`pnpm demo`, `pnpm demo:offline`) and CI need no code.
+Setup, code generation and revocation: [`deploy/app/README.md`](deploy/app/README.md), "Beta
+access gate". What it does not cover: [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
+
 ### Holding page and waitlist
 
 The arrha.app holding page and its early-access waitlist: `pnpm --filter @arrha/holding build:site` builds the static site into `apps/holding/dist/` (privacy contact `hello@arrha.app`, overridable with `ARRHA_PRIVACY_CONTACT`); `ARRHA_WAITLIST_DB=./waitlist.db ARRHA_WAITLIST_PORT=8790 pnpm --filter @arrha/waitlist start` runs the service on `127.0.0.1`. Server setup is in `deploy/README.md`.
@@ -178,11 +191,17 @@ limited.
 
 Stellar testnet and the Fystack sandbox only, off by default (`ARRHA_FYSTACK_MODE`,
 `NEXT_PUBLIC_ARRHA_FYSTACK`); a mock adapter runs it in CI with no Fystack account. The
-runtime needs only a read-only (Viewer) Fystack key. Sandbox run on 18 Dec 2026: "Send to
-Fystack wallet" tx
-[`ec027d10…2803a563`](https://stellar.expert/explorer/testnet/tx/ec027d108f39c5cf848da1dbf535bc7685cf54cdf17e21ea5dab01432803a563),
-seen by Fystack in the wallet's USDC balance; a real webhook delivery is not verified yet. Design,
-settings and the sandbox run: [`docs/fystack.md`](docs/fystack.md).
+runtime needs only a read-only (Viewer) Fystack key.
+
+Proof on staging, 19 Dec 2026 (Istanbul): the desk's **Send to Fystack wallet** paid 0.5 testnet
+USDC to the Fystack wallet's deposit address in tx
+[`2d26be3c…42469013`](https://stellar.expert/explorer/testnet/tx/2d26be3cdafc391a545b931295d68fa4293826fa4955f26820799ba242469013),
+and 14 seconds later Fystack delivered its signed **Deposit Confirmed** webhook to staging's
+`/api/fystack/webhook`. The app verified the Ed25519 signature and answered 200, and the desk
+showed **Received in Fystack wallet** (`/api/fystack/settlement` returned `received: true`). The
+payment can be checked on chain; the webhook receipt is kept only in the server's memory and is
+lost on a restart.
+Design, settings and both sandbox runs: [`docs/fystack.md`](docs/fystack.md).
 
 ## Quality
 
@@ -203,7 +222,9 @@ pnpm check   # Prettier + rustfmt, ESLint, clippy -D warnings, typecheck, unit t
 ## Testnet deployments
 
 Built from this repository's `main`; the deployed wasm matches a fresh `pnpm contracts:build`
-byte for byte (checked 17 Dec 2026). Details, older deployments and every transaction:
+byte for byte (checked 17 Dec 2026). On 19 Dec 2026 both contracts were live on testnet with
+these wasm hashes, and every transaction hash in this README and `docs/testnet.md` was found on
+Horizon testnet. Details, older deployments and every transaction:
 [`docs/testnet.md`](docs/testnet.md).
 
 | Contract      | ID                                                         | Wasm hash (sha256)                                                 |
@@ -221,14 +242,16 @@ Do not use `contracts/spike` or its testnet deployments: they were the week-one 
 spike, their guard does not check the payer's signature, and nothing in the app uses them
 ([`docs/testnet.md`](docs/testnet.md)).
 
-Tests on `main`: 151 contract tests (arrha-policy 110, arrha-factory 11, spike 30), 443
-TypeScript unit tests (relay 209, sdk 128, web 74, waitlist 21, holding 11) and 7 Playwright
-e2e tests on the mock backend, plus opt-in testnet runs.
+Tests on `main` (19 Dec 2026): 157 contract tests (arrha-policy 116, arrha-factory 11, spike
+30), 674 TypeScript unit tests (relay 244, web 252, sdk 146, waitlist 21, holding 11) and 75
+Playwright e2e tests on the mock backend and the Fystack mock adapter, plus opt-in testnet runs.
 
 ## Limitations
 
 See [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
 
 ## License
+
+Built on Stellar. Not affiliated with or endorsed by the Stellar Development Foundation.
 
 Apache-2.0. See [`LICENSE`](LICENSE). Third-party material and its licenses: [`NOTICE`](NOTICE).
