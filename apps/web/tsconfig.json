@@ -19,6 +19,7 @@
     "next-env.d.ts",
     "src",
     "e2e",
+    "scripts/**/*.ts",
     "playwright.config.ts",
     "playwright.testnet.config.ts",
     "next.config.ts",

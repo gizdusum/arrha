@@ -12,7 +12,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --experimental-strip-types --no-warnings --test 'src/**/*.test.ts'",
     "test:e2e": "playwright test",
-    "test:e2e:testnet": "playwright test --config playwright.testnet.config.ts"
+    "test:e2e:testnet": "playwright test --config playwright.testnet.config.ts",
+    "fystack:setup": "node --experimental-strip-types --no-warnings scripts/fystack-setup.ts"
   },
   "dependencies": {
     "@arrha/relay": "workspace:*",

@@ -6,10 +6,12 @@ import { ActionError, Address, MockBanner, useAnnounce } from "@/components/ui";
 import { formatUsdc, type HoldRecord } from "@/lib/arrha";
 import { config } from "@/lib/arrha/config";
 import { useHoldList } from "@/lib/arrha/react";
+import { FYSTACK_ON } from "@/lib/fystack/settlements";
 import { isOpen, mergeDeskHolds } from "@/lib/merchant/desk";
 import { type MerchantState, useMerchant } from "@/lib/merchant/use-merchant";
 import { useHoldBackend } from "@/lib/arrha/react";
 import styles from "./desk.module.css";
+import { FystackSettlement } from "./fystack-settlement";
 import { ClosedRow, type DeskReceipt, OpenRow } from "./hold-rows";
 import { NewRequest } from "./new-request";
 import { ShareCard } from "./share-card";
@@ -96,6 +98,8 @@ export function MerchantConsole() {
       {address && merchant.signer && (
         <NewRequest merchant={address} onCreated={setShared} hidden={sharedLive !== null} />
       )}
+      {/* Off unless NEXT_PUBLIC_ARRHA_FYSTACK=on (Build Your Bridge, docs/fystack.md). */}
+      {FYSTACK_ON && address && <FystackSettlement merchant={merchant} isMock={isMock} />}
     </div>
   );
   const rightColumn = (

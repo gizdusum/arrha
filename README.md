@@ -162,6 +162,24 @@ through them with the testnet IDs, submitting through the relay or directly; its
 typechecked file, [`packages/sdk/examples/merchant-quickstart.ts`](packages/sdk/examples/merchant-quickstart.ts),
 that CI compares with the page. The protocol behind the calls: [`docs/scf/hold-protocol-spec.md`](docs/scf/hold-protocol-spec.md).
 
+## Fystack settlement
+
+For the Build Your Bridge sponsored track, the merchant desk can send captured USDC on to a
+[Fystack](https://fystack.io) custody wallet. The hold policy pays captures only to the hold's
+merchant key, so this is a second, ordinary USDC payment from the desk's own balance, signed by
+the desk key; guest funds are never touched. Fystack's signed `deposit.confirmed` webhook then
+marks it **Received in Fystack wallet** on the desk. The deposit address is read through the
+Fystack API on the server; the webhook is signature checked (fail-closed), idempotent and rate
+limited.
+
+Stellar testnet and the Fystack sandbox only, off by default (`ARRHA_FYSTACK_MODE`,
+`NEXT_PUBLIC_ARRHA_FYSTACK`); a mock adapter runs it in CI with no Fystack account. The
+runtime needs only a read-only (Viewer) Fystack key. Sandbox run on 18 Dec 2026: "Send to
+Fystack wallet" tx
+[`ec027d10…2803a563`](https://stellar.expert/explorer/testnet/tx/ec027d108f39c5cf848da1dbf535bc7685cf54cdf17e21ea5dab01432803a563),
+seen by Fystack in the wallet's USDC balance; a real webhook delivery is not verified yet. Design,
+settings and the sandbox run: [`docs/fystack.md`](docs/fystack.md).
+
 ## Quality
 
 Every change to `main` passes the merge gates in [`docs/ENGINEERING.md`](docs/ENGINEERING.md).
