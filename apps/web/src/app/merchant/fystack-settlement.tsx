@@ -21,6 +21,7 @@ import {
   type SentSettlement,
   SettlementBlocked,
   StorageUnavailable,
+  LockBusy,
   crossTabLock,
   fetchFystackWallet,
   fetchSettlementStatus,
@@ -250,6 +251,8 @@ export function FystackSettlement({
         setFailure(
           "Another payment from this desk is still unconfirmed (maybe from another tab). Wait for it to resolve before sending again.",
         );
+      } else if (e instanceof LockBusy) {
+        setFailure(`${e.message} Nothing was sent.`);
       } else if (e instanceof StorageUnavailable) {
         setStorageOk(false);
         setFailure(

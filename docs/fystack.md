@@ -30,7 +30,10 @@ Several desk tabs share one record: "check pending, record pending, submit" runs
 lock (`navigator.locks`, or a short localStorage lease where that is missing), the guard reads
 storage again right before signing, saves merge instead of overwrite, and other tabs update on the
 `storage` event. If the browser refuses storage, **Send** stays off with a clear message, since the
-reload protection would be lost.
+reload protection would be lost. Signing and sending each give up after 15 s (a hung RPC
+cannot hold the lock; a timeout while sending counts as a lost answer and stays pending), a tab
+waiting for the lock gives up after 15 s too, the localStorage lease is renewed while held, and a
+payment's state only moves forward, so a tab closed mid-send never undoes another tab's result.
 
 Then Fystack sees the deposit and calls the webhook; the desk shows **Received in Fystack
 wallet** next to the transaction link.

@@ -30,7 +30,7 @@ import {
 } from "@stellar/stellar-sdk";
 import type { CaptureAuthInput, MerchantSigner, SignedCall } from "../types.ts";
 import { ChainError } from "./errors.ts";
-import type { PaymentBounds, TxLookup } from "./payment.ts";
+import { type PaymentBounds, type TxLookup, withTimeout } from "./payment.ts";
 import type { ChainReader } from "./reader.ts";
 
 /** How long merchant signatures stay valid, in ledgers (about 5 minutes; the relay wants > 5). */
@@ -238,10 +238,9 @@ export async function prepareUsdcPayment(
   if (!/^G[A-Z2-7]{55}$/.test(to) || to === kp.publicKey()) {
     throw new ChainError("PAYMENT_FAILED", "Not a settlement account");
   }
-  const [account, latest] = await Promise.all([
-    reader.server.getAccount(kp.publicKey()),
-    reader.latestLedger(),
-  ]);
+  const [account, latest] = await withTimeout(
+    Promise.all([reader.server.getAccount(kp.publicKey()), reader.latestLedger()]),
+  );
   const maxLedger = latest + PAYMENT_LEDGERS;
   let b = new TransactionBuilder(account, {
     fee: "1000",
@@ -266,20 +265,21 @@ export async function prepareUsdcPayment(
 
 /**
  * Sends a prepared payment. "rejected": the network refused it and it will never land.
- * Throws when the answer is lost: the payment may or may not have been accepted.
+ * Throws when the answer is lost or does not come within 15 s: the payment may or may not have
+ * been accepted.
  */
 export async function submitPayment(
   reader: ChainReader,
   xdrB64: string,
 ): Promise<"accepted" | "rejected"> {
   const tx = TransactionBuilder.fromXdr(xdrB64, reader.cfg.networkPassphrase);
-  const sent = await reader.server.sendTransaction(tx);
+  const sent = await withTimeout(reader.server.sendTransaction(tx));
   return sent.status === "PENDING" || sent.status === "DUPLICATE" ? "accepted" : "rejected";
 }
 
 /** One look at a payment by hash, with the ledger range the RPC keeps. */
 export async function lookupPayment(reader: ChainReader, hash: string): Promise<TxLookup> {
-  const r = await reader.server.getTransaction(hash);
+  const r = await withTimeout(reader.server.getTransaction(hash));
   const S = rpc.Api.GetTransactionStatus;
   const status =
     r.status === S.SUCCESS ? "SUCCESS" : r.status === S.FAILED ? "FAILED" : "NOT_FOUND";

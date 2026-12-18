@@ -7,7 +7,10 @@ import {
   type PaymentBounds,
   type PaymentState,
   type TxLookup,
+  PAYMENT_RPC_TIMEOUT_MS,
+  advanceState,
   followPayment,
+  withTimeout,
 } from "../arrha/chain/payment.ts";
 import type { FystackSettlementStatus, FystackWalletInfo } from "./types.ts";
 
@@ -149,7 +152,7 @@ export function setChainState(
   txHash: string,
   chain: PaymentState,
 ): SentSettlement[] {
-  return list.map((s) => (s.txHash === txHash ? { ...s, chain } : s));
+  return list.map((s) => (s.txHash === txHash ? { ...s, chain: advanceState(s.chain, chain) } : s));
 }
 
 /** A payment whose outcome is not known yet: no new send until it resolves. */
@@ -188,6 +191,8 @@ export interface SendDeps {
   now(): Date;
   /** MOCK: the offline demo's made-up payments. */
   mock?: boolean;
+  /** Longest wait for `prepare` and for `submit`, so a hung RPC cannot hold the lock. */
+  timeoutMs?: number;
 }
 
 export type SendOutcome =
@@ -199,7 +204,9 @@ export type SendOutcome =
  * the desk's tabs: the stored list is read again, a send is refused while any payment is
  * unresolved, the payment is recorded as pending (with its hash) before it is sent, then sent.
  * A lost answer, a slow ledger or a reload still finds it; only a definite refusal removes it.
- * Storage that cannot be read or written stops the send before anything leaves.
+ * Storage that cannot be read or written stops the send before anything leaves. Signing and
+ * sending each give up after `timeoutMs`, so the lock is never held for long. The final state is
+ * recorded only forward: a tab that stopped following never undoes another tab's outcome.
  */
 export async function sendSettlement(
   what: { amount: bigint; to: string },
@@ -208,7 +215,9 @@ export async function sendSettlement(
   const sent = await deps.lock(async () => {
     const open = unresolvedSettlement(deps.load());
     if (open) throw new SettlementBlocked(open.txHash);
-    const p = await deps.prepare();
+    const timeoutMs = deps.timeoutMs ?? PAYMENT_RPC_TIMEOUT_MS;
+    // A hung RPC must not keep the lock (other tabs wait on it): give up, nothing sent yet.
+    const p = await withTimeout(deps.prepare(), timeoutMs);
     deps.record((l) =>
       addSettlement(l, {
         txHash: p.hash,
@@ -224,7 +233,8 @@ export async function sendSettlement(
     );
     let answer: "accepted" | "rejected" | "lost";
     try {
-      answer = await deps.submit(p.xdr);
+      // A timeout here is a lost answer: the payment stays pending and is followed by hash.
+      answer = await withTimeout(deps.submit(p.xdr), timeoutMs);
     } catch {
       answer = "lost";
     }
@@ -239,7 +249,14 @@ export async function sendSettlement(
 }
 
 export interface LockLike {
-  request<T>(name: string, fn: () => Promise<T>): Promise<T>;
+  request<T>(name: string, options: { signal: AbortSignal }, fn: () => Promise<T>): Promise<T>;
+}
+
+export class LockBusy extends Error {
+  override name = "LockBusy";
+  constructor() {
+    super("Another tab of this desk is sending; try again in a moment.");
+  }
 }
 
 const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -259,8 +276,9 @@ function readLease(store: Pick<Storage, "getItem">, key: string): Lease | null {
 
 /**
  * A lock shared by this desk's tabs: the Web Locks API where the browser has it, else a lease in
- * localStorage (best effort: written, then read back to check it is ours; expires after
- * `leaseMs` so a closed tab cannot hold it). Throws if it cannot be had within `waitMs`.
+ * localStorage (best effort: written, then read back to check it is ours; renewed while held and
+ * expiring `leaseMs` after the last renewal, so a closed tab cannot hold it). Either way it gives
+ * up with `LockBusy` if it cannot be had within `waitMs`.
  */
 export function crossTabLock(
   name: string,
@@ -268,30 +286,55 @@ export function crossTabLock(
   locks: LockLike | undefined,
   opts: { leaseMs?: number; waitMs?: number; now?: () => number; sleep?: typeof sleepMs } = {},
 ): <T>(fn: () => Promise<T>) => Promise<T> {
-  if (locks) return (fn) => locks.request(name, fn);
   const leaseMs = opts.leaseMs ?? 60_000;
   const waitMs = opts.waitMs ?? 15_000;
+  if (locks) {
+    return async (fn) => {
+      const give = new AbortController();
+      const timer = setTimeout(() => give.abort(), waitMs);
+      const got: { lock: boolean } = { lock: false };
+      try {
+        return await locks.request(name, { signal: give.signal }, () => {
+          got.lock = true;
+          clearTimeout(timer);
+          return fn();
+        });
+      } catch (e) {
+        if (!got.lock && give.signal.aborted) throw new LockBusy();
+        throw e;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+  }
   const now = opts.now ?? Date.now;
   const sleep = opts.sleep ?? sleepMs;
   const key = `${name}.lease`;
+  const write = (id: string) => store.setItem(key, JSON.stringify({ id, until: now() + leaseMs }));
   return async (fn) => {
     const me = mockTxHash();
     const start = now();
     for (;;) {
       const held = readLease(store, key);
       if (!held || typeof held.until !== "number" || held.until <= now()) {
-        store.setItem(key, JSON.stringify({ id: me, until: now() + leaseMs }));
+        write(me);
         await sleep(20); // let a tab that wrote at the same moment be seen
         if (readLease(store, key)?.id === me) break;
       }
-      if (now() - start > waitMs) {
-        throw new Error("Another tab of this desk is sending; try again in a moment.");
-      }
+      if (now() - start > waitMs) throw new LockBusy();
       await sleep(100);
     }
+    // Renew while `fn` runs, so a slow call never lets another tab in; stop renewing if lost.
+    const renew = setInterval(
+      () => {
+        if (readLease(store, key)?.id === me) write(me);
+      },
+      Math.max(1, Math.floor(leaseMs / 3)),
+    );
     try {
       return await fn();
     } finally {
+      clearInterval(renew);
       if (readLease(store, key)?.id === me) store.removeItem(key);
     }
   };

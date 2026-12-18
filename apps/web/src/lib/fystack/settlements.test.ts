@@ -2,12 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   type PaymentBounds,
+  type PaymentState,
+  RpcTimeout,
   type TxLookup,
+  advanceState,
   followPayment,
   paymentState,
+  withTimeout,
 } from "../arrha/chain/payment.ts";
 import {
   Followers,
+  LockBusy,
   MOCK_CONFIRM_MS,
   type PreparedSettlement,
   type SendDeps,
@@ -326,7 +331,7 @@ test("a lease left by a closed tab expires", async () => {
 test("the Web Locks API is used when the browser has it", async () => {
   const names: string[] = [];
   const locks = {
-    request<T>(name: string, fn: () => Promise<T>) {
+    request<T>(name: string, _o: { signal: AbortSignal }, fn: () => Promise<T>) {
       names.push(name);
       return fn();
     },
@@ -334,6 +339,198 @@ test("the Web Locks API is used when the browser has it", async () => {
   const lock = crossTabLock("arrha.fystack-send", memoryStorage(), locks);
   assert.equal(await lock(() => Promise.resolve(1)), 1);
   assert.deepEqual(names, ["arrha.fystack-send"]);
+});
+
+/**
+ * Web Locks as the browser does it: one holder at a time, waiters queue, and a waiter whose signal
+ * aborts leaves the queue with an AbortError.
+ */
+function fakeWebLocks() {
+  let tail: Promise<void> = Promise.resolve();
+  return {
+    request<T>(_name: string, o: { signal: AbortSignal }, fn: () => Promise<T>): Promise<T> {
+      const before = tail;
+      let release = (): void => undefined;
+      tail = new Promise<void>((r) => (release = r));
+      return new Promise<T>((resolve, reject) => {
+        const abort = () => {
+          release();
+          reject(new DOMException("aborted", "AbortError"));
+        };
+        o.signal.addEventListener("abort", abort, { once: true });
+        void before.then(() => {
+          if (o.signal.aborted) return;
+          o.signal.removeEventListener("abort", abort);
+          fn().then(resolve, reject).finally(release);
+        });
+      });
+    },
+  };
+}
+
+test("a hung holder under Web Locks: the next tab gives up after waitMs, nothing sent", async () => {
+  const locks = fakeWebLocks();
+  const lockA = crossTabLock("s", memoryStorage(), locks, { waitMs: 30 });
+  const lockB = crossTabLock("s", memoryStorage(), locks, { waitMs: 30 });
+  void lockA(() => new Promise<never>(() => undefined)); // a tab whose RPC never answers
+  const ran = { b: false };
+  await assert.rejects(
+    lockB(() => ((ran.b = true), Promise.resolve())),
+    LockBusy,
+  );
+  assert.equal(ran.b, false);
+});
+
+test("Web Locks: a holder's own error is passed on, not read as 'busy'", async () => {
+  const lock = crossTabLock("s", memoryStorage(), fakeWebLocks(), { waitMs: 30 });
+  await assert.rejects(
+    lock(() => Promise.reject(new Error("boom"))),
+    /boom/,
+  );
+  assert.equal(await lock(() => Promise.resolve("next")), "next");
+});
+
+/**
+ * localStorage as several tabs see it: each tab sees its own write at once; writes reach one
+ * shared store `lag` ms later and every tab sees the store's value `lag` ms after that.
+ */
+function laggedStorage(lagMs: number) {
+  const views: Map<string, string>[] = [];
+  const backend = new Map<string, string | null>();
+  const later = (f: () => void) => setTimeout(f, lagMs);
+  const publish = (k: string, v: string | null) =>
+    later(() => {
+      backend.set(k, v);
+      later(() => {
+        const now = backend.get(k) ?? null;
+        for (const view of views) {
+          if (now === null) view.delete(k);
+          else view.set(k, now);
+        }
+      });
+    });
+  return () => {
+    const own = new Map<string, string>();
+    views.push(own);
+    return {
+      getItem: (k: string) => own.get(k) ?? null,
+      setItem: (k: string, v: string) => (own.set(k, v), publish(k, v)),
+      removeItem: (k: string) => (own.delete(k), publish(k, null)),
+    };
+  };
+}
+
+test("the lease fallback with storage that reaches other tabs late: one holder at a time", async () => {
+  for (let round = 0; round < 15; round++) {
+    const tabStore = laggedStorage(3); // well under the 20 ms the lock waits before reading back
+    let inside = 0;
+    let most = 0;
+    let done = 0;
+    const work = (store: ReturnType<ReturnType<typeof laggedStorage>>) =>
+      crossTabLock("l", store, undefined, { waitMs: 2_000 })(async () => {
+        inside++;
+        most = Math.max(most, inside);
+        await new Promise((r) => setTimeout(r, 5));
+        inside--;
+        done++;
+      });
+    await Promise.all([work(tabStore()), work(tabStore()), work(tabStore())]);
+    assert.equal(most, 1, `round ${String(round)}`);
+    assert.equal(done, 3);
+  }
+});
+
+test("a slow holder keeps its lease: another tab cannot take it while fn runs", async () => {
+  const store = memoryStorage();
+  const opts = { leaseMs: 30, waitMs: 1_000 };
+  const order: string[] = [];
+  const a = crossTabLock(
+    "l",
+    store,
+    undefined,
+    opts,
+  )(async () => {
+    order.push("a in");
+    await new Promise((r) => setTimeout(r, 150)); // five lease lengths
+    order.push("a out");
+  });
+  await new Promise((r) => setTimeout(r, 40));
+  const b = crossTabLock(
+    "l",
+    store,
+    undefined,
+    opts,
+  )(() => (order.push("b in"), Promise.resolve()));
+  await Promise.all([a, b]);
+  assert.deepEqual(order, ["a in", "a out", "b in"]);
+});
+
+test("a holder whose lease was taken over does not remove the new holder's lease", async () => {
+  const store = memoryStorage();
+  await crossTabLock("l", store, undefined, { leaseMs: 30 })(async () => {
+    // A frozen tab: another tab took the lease meanwhile.
+    store.setItem("l.lease", JSON.stringify({ id: "other", until: Date.now() + 60_000 }));
+    await new Promise((r) => setTimeout(r, 40)); // a renewal tick passes: it must not reclaim
+  });
+  assert.equal((JSON.parse(store.getItem("l.lease") ?? "{}") as { id?: string }).id, "other");
+});
+
+// --- timeouts and forward-only state --------------------------------------------------------
+
+test("withTimeout: answers in time pass through, hung calls end with RpcTimeout", async () => {
+  assert.equal(await withTimeout(Promise.resolve(7), 20), 7);
+  await assert.rejects(withTimeout(new Promise(() => undefined), 20), RpcTimeout);
+});
+
+test("signing that hangs gives up, records nothing and frees the lock", async () => {
+  const store = memoryStorage();
+  const lock = crossTabLock("s", store, undefined, { sleep: tick });
+  const hung = tab(store, { lock, timeoutMs: 20, prepare: () => new Promise(() => undefined) });
+  await assert.rejects(sendSettlement(WHAT, hung.deps), RpcTimeout);
+  assert.equal(hung.calls.submit, 0);
+  assert.equal(readSettlements(store).length, 0);
+  const next = tab(store, { lock });
+  assert.equal((await sendSettlement(WHAT, next.deps)).kind, "followed");
+});
+
+test("sending that hangs is a lost answer: pending, followed, lock freed", async () => {
+  const store = memoryStorage();
+  const followed = { n: 0 };
+  const t = tab(store, {
+    timeoutMs: 20,
+    submit: () => new Promise(() => undefined),
+    follow: () => (followed.n++, Promise.resolve("pending")),
+  });
+  const out = await sendSettlement(WHAT, t.deps);
+  assert.deepEqual(out, { kind: "followed", hash: PREP.hash, state: "pending", answerLost: true });
+  assert.equal(followed.n, 1);
+  assert.equal(unresolvedSettlement(t.list())?.txHash, PREP.hash);
+});
+
+test("payment state only moves forward", () => {
+  const all: PaymentState[] = ["pending", "unknown", "confirmed", "failed", "expired"];
+  for (const final of ["confirmed", "failed", "expired"] as const) {
+    for (const next of all) assert.equal(advanceState(final, next), final, `${final}<-${next}`);
+    assert.equal(advanceState("pending", final), final);
+    assert.equal(advanceState("unknown", final), final);
+  }
+  assert.equal(advanceState("pending", "unknown"), "unknown");
+  assert.equal(advanceState("unknown", "pending"), "unknown");
+});
+
+test("a tab unmounted mid-send never undoes another tab's 'confirmed'", async () => {
+  const store = memoryStorage();
+  const t = tab(store, {
+    // While this tab follows, another tab sees the payment land; then this one is unmounted
+    // and its follower stops with "pending".
+    follow: (p) => {
+      updateSettlements(store, (l) => setChainState(l, p.hash, "confirmed"));
+      return Promise.resolve("pending");
+    },
+  });
+  await sendSettlement(WHAT, t.deps);
+  assert.equal(t.list()[0]?.chain, "confirmed");
+  assert.equal(unresolvedSettlement(t.list()), null);
 });
 
 // --- Followers ----------------------------------------------------------------------------
