@@ -119,6 +119,42 @@ Next's standalone server exits with code 143 on SIGTERM, so the unit sets
 with code 0. If an older copy of the unit is installed, reinstall it with the `install` line
 above and run `daemon-reload`.
 
+### TTL upkeep timer (once, after the first release)
+
+The arrha-policy never extends its own TTL, and the arrha-factory extends its own once a day at
+the cost of the first wallet deployment after it falls due (which the relay's fee ceiling then
+refuses). `arrha-ttl-extend.timer` runs `packages/relay/scripts/ttl-extend.ts` daily, so neither
+happens: it extends only the instance and code entries of those two contracts
+(`ExtendFootprintTTL`), keeps the policy at about 30 days and the factory near the network
+maximum, and pays from the sponsor key in `/etc/arrha/app.env`. Each release carries its own
+copy of the relay package in `tools/relay` (`build.sh`), so the server needs no dev toolchain to
+run it, only `node`.
+
+```bash
+sudo install -m 0644 deploy/app/arrha-ttl-extend.service /etc/systemd/system/arrha-ttl-extend.service
+sudo install -m 0644 deploy/app/arrha-ttl-extend.timer /etc/systemd/system/arrha-ttl-extend.timer
+sudo systemctl daemon-reload
+sudo systemctl start arrha-ttl-extend.service    # one run now
+journalctl -u arrha-ttl-extend -n 20 --no-pager  # days left per contract, cost, tx links
+sudo systemctl enable --now arrha-ttl-extend.timer
+systemctl list-timers arrha-ttl-extend.timer --no-pager
+```
+
+Each run sends at most 5 XLM (`--send --max-xlm 5`); a normal daily run costs about 2.2 XLM
+(18 Dec 2026: 1.6 for the policy, 0.575 for the factory). When the total would be higher it sends
+nothing, logs one line starting `ttl-extend: refused:` and exits 1, so the unit shows as failed.
+That happens when the timer missed days or testnet rent rose. Run it once by hand with a higher
+cap, as the service user and with the same settings (look at the dry-run cost first):
+
+```bash
+sudo systemd-run --pipe --wait --uid=arrha --gid=arrha -p EnvironmentFile=/etc/arrha/app.env \
+  -p WorkingDirectory=/srv/arrha/apps/app/tools/relay \
+  /usr/bin/node --experimental-strip-types --no-warnings scripts/ttl-extend.ts --max-xlm 20
+```
+
+Add `--send` to the same command to submit. The sponsor is a testnet key with friendbot XLM;
+check its balance on stellar.expert now and then.
+
 ## 4. nginx (once)
 
 1. Certificate, the way the other Arrha certificates are issued (certbot edits no nginx file):
@@ -182,6 +218,7 @@ headers), keep the waitlist's `/api/waitlist` location there, and drop basic aut
 ## Removal
 
 ```bash
+sudo systemctl disable --now arrha-ttl-extend.timer && sudo rm /etc/systemd/system/arrha-ttl-extend.timer /etc/systemd/system/arrha-ttl-extend.service
 sudo systemctl disable --now arrha-app && sudo rm /etc/systemd/system/arrha-app.service
 sudo rm /etc/nginx/sites-enabled/arrha-staging.conf /etc/nginx/sites-available/arrha-staging.conf /etc/nginx/conf.d/arrha-app.conf
 sudo nginx -t && sudo systemctl reload nginx

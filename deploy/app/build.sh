@@ -39,5 +39,8 @@ pnpm --filter @arrha/web build
 mkdir -p "$out"
 cp -R apps/web/.next/standalone/. "$out/"
 cp -R apps/web/.next/static "$out/apps/web/.next/static"
+# The relay package on its own, with production dependencies only, for the TTL upkeep timer
+# (arrha-ttl-extend.service runs tools/relay/scripts/ttl-extend.ts with plain node).
+pnpm --filter @arrha/relay deploy --prod --legacy "$out/tools/relay"
 git rev-parse HEAD > "$out/RELEASE"
 echo "built $(cat "$out/RELEASE") with Node $(node --version) into $out"

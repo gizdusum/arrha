@@ -139,6 +139,16 @@ jobs:
         run: pnpm install --frozen-lockfile --engine-strict
       - name: Build the release (deploy/app/build.sh)
         run: deploy/app/build.sh "$RUNNER_TEMP/release"
+      - name: TTL upkeep script runs from the release with plain node
+        # No key in CI: it must load every module, then refuse with one line and exit 1.
+        run: |
+          cd "$RUNNER_TEMP/release/tools/relay"
+          set +e
+          out=$(env -i PATH="$PATH" HOME=/nonexistent node --experimental-strip-types --no-warnings scripts/ttl-extend.ts 2>&1)
+          code=$?
+          set -e
+          echo "$out"
+          [ "$code" -eq 1 ] && echo "$out" | grep -q '^ttl-extend: ARRHA_SPONSOR_SECRET is missing'
       - name: Relay and waitlist tests on Node 22 (SQLite included)
         run: |
           pnpm --filter @arrha/relay test

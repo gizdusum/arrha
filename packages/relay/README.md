@@ -176,8 +176,8 @@ rent on top (0.575 XLM on 18 Dec, so about 0.9 XLM in all). That is over the cei
 deployment is refused. While nobody pays, the bill grows by a day's rent each day: every later
 deployment is refused too. This happened on 18 Dec. The arrha-policy never extends its own
 instance or code and is archived when its TTL runs out. Both are kept up by
-`pnpm --filter @arrha/relay ttl:extend` (`scripts/ttl-extend.ts`), run daily: a dry run by
-default, `--send` to submit; it extends only the two contracts' instance and code entries
+`pnpm --filter @arrha/relay ttl:extend` (`scripts/ttl-extend.ts`), run daily (on staging by
+`arrha-ttl-extend.timer`, `deploy/app/README.md`): a dry run by default, `--send` to submit; it extends only the two contracts' instance and code entries
 (`ExtendFootprintTTL`, checks the factory's wasm hash) and refuses above `--max-xlm`.
 
 ## Config

@@ -14,19 +14,27 @@
 //
 // Run (dry run, prints TTLs and costs):  pnpm --filter @arrha/relay ttl:extend
 // Send:                                  pnpm --filter @arrha/relay ttl:extend --send
-// Options: --policy-days N (keep the policy at least N days, default 30),
-//          --max-xlm X (refuse if the total would cost more, default 60).
+// Options: --policy-days N (keep the policy at about N days, default 30),
+//          --max-xlm X (refuse, sending nothing, if the total would cost more; default 60).
+// Exit 0 when done (or nothing was due), 1 with one line on stderr when it refuses or fails.
 // The sponsor secret comes from ~/.arrha/testnet.env or ARRHA_SPONSOR_SECRET and is never printed.
 import {
   Address,
   Operation,
   SorobanDataBuilder,
   TransactionBuilder,
+  type Transaction,
   rpc,
   xdr,
 } from "@stellar/stellar-sdk";
 import { loadConfig, loadSponsor, readEnv } from "../src/config.ts";
 import { hex } from "../src/xdr.ts";
+
+// Any failure or refusal: one line on stderr and exit 1 (systemd logs it and marks the run failed).
+process.setUncaughtExceptionCaptureCallback((e: unknown) => {
+  console.error(`ttl-extend: ${e instanceof Error ? e.message : String(e)}`);
+  process.exit(1);
+});
 
 const DAY = 17_280;
 const args = process.argv.slice(2);
@@ -97,51 +105,58 @@ if (factory.wasm !== cfg.factoryWasmHash) {
 const policy = await entries(cfg.policyId, latest);
 
 const days = (ledgers: number) => (ledgers / DAY).toFixed(1);
-// The factory extends itself once it is a day below the maximum; stay above that.
+const xlm = (stroops: bigint) => `${(Number(stroops) / 1e7).toFixed(4)} XLM`;
+// Half a day of slack, so a daily run makes one real top-up instead of a near-empty one.
 const plan = [
+  // The factory extends itself once it is a day below the maximum; stay above that.
   { name: "arrha-factory", ...factory, due: factory.ttl < max - DAY / 2, extendTo: max - 1 },
   {
     name: "arrha-policy",
     ...policy,
-    due: policy.ttl < policyDays * DAY,
+    due: policy.ttl < policyDays * DAY - DAY / 2,
     extendTo: Math.min(policyDays * DAY, max - 1),
   },
 ];
 
+// Price every extension first; refuse before anything is sent if the total is over the cap.
+const source = await server.getAccount(sponsor.publicKey());
+const prepared: { name: string; tx: Transaction }[] = [];
 let total = 0n;
 for (const p of plan) {
   console.log(`${p.name}: ${days(p.ttl)} days left (${String(p.ttl)} ledgers)`);
   if (!p.due) continue;
-  const source = await server.getAccount(sponsor.publicKey());
   const tx = new TransactionBuilder(source, {
     fee: "100",
     networkPassphrase: cfg.networkPassphrase,
   })
     .addOperation(Operation.extendFootprintTtl({ extendTo: p.extendTo }))
     .setSorobanData(new SorobanDataBuilder().setReadOnly(p.keys).build())
-    .setTimeout(60)
+    .setTimeout(120)
     .build();
   const sim = await server.simulateTransaction(tx);
   if (!rpc.Api.isSimulationSuccess(sim)) throw new Error(`${p.name}: simulation failed`);
-  const prepared = rpc.assembleTransaction(tx, sim).build();
-  const fee = BigInt(prepared.fee);
-  console.log(`  extend to ${days(p.extendTo)} days: ${(Number(fee) / 1e7).toFixed(4)} XLM`);
-  if (total + fee > maxStroops) {
-    throw new Error(
-      `refused: the total would pass --max-xlm (${(Number(maxStroops) / 1e7).toFixed(2)} XLM)`,
-    );
-  }
-  total += fee;
-  if (!send) continue;
-  prepared.sign(sponsor);
-  const sent = await server.sendTransaction(prepared);
-  if (sent.status !== "PENDING") throw new Error(`${p.name}: send ${sent.status}`);
-  const done = await server.pollTransaction(sent.hash, { attempts: 30 });
-  console.log(`  ${done.status}: https://stellar.expert/explorer/testnet/tx/${sent.hash}`);
-  if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) process.exitCode = 1;
+  const ready = rpc.assembleTransaction(tx, sim).build();
+  console.log(`  extend to ${days(p.extendTo)} days: ${xlm(BigInt(ready.fee))}`);
+  total += BigInt(ready.fee);
+  prepared.push({ name: p.name, tx: ready });
 }
-console.log(
-  send
-    ? `Sponsor ${sponsor.publicKey()} paid at most ${(Number(total) / 1e7).toFixed(4)} XLM.`
-    : `Dry run: ${(Number(total) / 1e7).toFixed(4)} XLM. Add --send to submit.`,
-);
+if (total > maxStroops) {
+  throw new Error(`refused: ${xlm(total)} is over --max-xlm ${xlm(maxStroops)}; nothing sent`);
+}
+if (!send) {
+  console.log(`Dry run: ${xlm(total)}. Add --send to submit.`);
+} else {
+  for (const { name, tx } of prepared) {
+    tx.sign(sponsor);
+    const sent = await server.sendTransaction(tx);
+    if (sent.status !== "PENDING") throw new Error(`${name}: send ${sent.status}`);
+    const done = await server.pollTransaction(sent.hash, { attempts: 30 });
+    console.log(
+      `  ${name} ${done.status}: https://stellar.expert/explorer/testnet/tx/${sent.hash}`,
+    );
+    if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
+      throw new Error(`${name}: transaction ${sent.hash} ended ${done.status}`);
+    }
+  }
+  console.log(`Sponsor ${sponsor.publicKey()} paid at most ${xlm(total)}.`);
+}

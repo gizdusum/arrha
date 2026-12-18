@@ -1,0 +1,12 @@
+# Runs arrha-ttl-extend.service once a day, at a random time within the first 4 hours after
+# midnight, and catches up after downtime. Install: see deploy/app/README.md.
+[Unit]
+Description=Daily Arrha testnet TTL upkeep
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=4h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
