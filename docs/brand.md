@@ -133,8 +133,12 @@ dot is centred at (51.5, 48) with radius 4.5. `apps/web/src/app/icon.svg` and
   the capture field, the capture `Receipt`) and the guest's phone (the wallet's real
   `RequestTerms` approval sheet, then the wallet's `HoldBar` and guest receipts). Four 3 s steps:
   Request 200, Approve 200 held, Capture 140, Release 60. The devices are `inert` and
-  `aria-hidden`; the step buttons and the caption below say the same in text. Fixed device
-  sizes, so playing never shifts the page. On phones the desk is a strip above the phone.
+  `aria-hidden`; the step buttons and the caption say the same in text. The phone shows the
+  real screens laid out at 340px and zoomed to 0.86, so its frame follows each step's height;
+  the devices' box reserves the tallest step, so playing never shifts the page. On phones the
+  step buttons and caption come first, then the desk as a strip, then the phone.
+- **Fragments** (How it works, the rules): each carries a small "Screen from the guest wallet"
+  or "Screen from the front desk" label, and its buttons are dimmed pictures, not controls.
 - **Step buttons and pause control** (WCAG 2.2.2): picking a step pauses the loop and shows
   that step; Play resumes from it. The Pause / Play / Replay button (`motion-toggle.tsx`, state
   in `landing-motion.ts`) stops the stage and the river together. Both loops stop by themselves
@@ -207,7 +211,8 @@ escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ
   `enabled: false` means no gate). `BetaCta` reads "Join the beta" and leads to `#beta` (or
   `/beta`) while locked, and "Open the merchant console" otherwise; `SecondaryCta` reads "See
   how it works" while locked and "Open the guest wallet" otherwise, so the row never shifts.
-- **BetaPanel**: locked, two cards: request access (the arrha.app waitlist form, posting to
+- **BetaPanel**: locked, two cards (on `/beta` the code entry first with Unlock as the primary
+  button; on the landing the request first): request access (the arrha.app waitlist form, posting to
   `/api/waitlist` on the same origin, with the privacy notice link) and "Have a beta code?"
   (posts to `/api/beta/unlock`, then opens `/merchant`). Open or unlocked: the two ways in.
   The `/beta` page is the same panel under a short explainer.

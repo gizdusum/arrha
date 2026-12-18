@@ -48,6 +48,60 @@ test.describe("beta gate on", () => {
     await expect(form.locator('input[name="consent"]')).toHaveAttribute("value", "yes");
   });
 
+  test("asking for access posts the waitlist form and shows its answer", async ({ page }) => {
+    const sent: string[] = [];
+    await page.route("**/api/waitlist", (route) => {
+      sent.push(route.request().postData() ?? "");
+      return route.fulfill({ status: 303, headers: { location: "/?joined=1#joined" } });
+    });
+    await page.goto("/#beta");
+    const card = page.getByTestId("beta-request");
+    await card.getByRole("textbox", { name: "Email" }).fill("guest@example.com");
+    const send = card.getByRole("button", { name: "Request a beta code" });
+
+    // Without consent the browser keeps the form: nothing is sent.
+    await send.click();
+    expect(sent).toHaveLength(0);
+
+    await card.getByRole("checkbox").check();
+    await send.click();
+    await expect(page).toHaveURL(/\/\?joined=1#joined$/);
+    expect(new URLSearchParams(sent[0])).toEqual(
+      new URLSearchParams({ email: "guest@example.com", consent: "yes", website: "" }),
+    );
+    const note = page.getByTestId("beta-request").locator(".beta-note-ok");
+    await expect(note).toBeFocused();
+    await expect(note).toContainText("You are on the list");
+    await expect(page.getByTestId("beta-request").locator("form")).toHaveCount(0);
+  });
+
+  test("a refused waitlist request says why and keeps the form", async ({ page }) => {
+    await page.route("**/api/waitlist", (route) =>
+      route.fulfill({ status: 303, headers: { location: "/?error=rate#error-rate" } }),
+    );
+    await page.goto("/#beta");
+    const card = page.getByTestId("beta-request");
+    await card.getByRole("textbox", { name: "Email" }).fill("guest@example.com");
+    await card.getByRole("checkbox").check();
+    await card.getByRole("button", { name: "Request a beta code" }).click();
+    await expect(page).toHaveURL(/error=rate/);
+    await expect(page.getByTestId("beta-request").locator(".beta-note-err")).toBeVisible();
+    await expect(page.getByTestId("beta-request").locator("form")).toBeVisible();
+  });
+
+  test("on /beta the code entry comes first and Unlock is the primary button", async ({ page }) => {
+    await page.goto("/beta");
+    const panel = page.getByTestId("beta-panel");
+    await expect(panel).toHaveAttribute("data-order", "code-first");
+    await expect(panel.locator(".beta-card").first()).toHaveAttribute("data-testid", "beta-code");
+    await expect(page.getByRole("button", { name: "Unlock", exact: true })).toHaveClass(
+      /btn-primary/,
+    );
+    await expect(page.getByRole("button", { name: "Request a beta code" })).not.toHaveClass(
+      /btn-primary/,
+    );
+  });
+
   test("a waitlist answer is shown and focused when the page comes back", async ({ page }) => {
     await page.goto("/beta?joined=1#joined");
     await expect(page.getByTestId("beta-request").locator(".beta-note-ok")).toBeFocused();

@@ -24,12 +24,16 @@ const CASES = [
 
 export function ProblemTable() {
   return (
-    <div className="cases" role="table" aria-label="Example holds: amount held, charged and freed">
+    <div
+      className="cases"
+      role="table"
+      aria-label="The same payments with a hold: reserved, charged, and never left the wallet"
+    >
       <div className="cases-head" role="row">
         <span role="columnheader">Example</span>
-        <span role="columnheader">Held</span>
+        <span role="columnheader">Reserved</span>
         <span role="columnheader">Charged</span>
-        <span role="columnheader">Freed</span>
+        <span role="columnheader">Never left the wallet</span>
       </div>
       {CASES.map((c) => {
         const held = u(c.held);
@@ -64,6 +68,7 @@ export function ProblemTable() {
 function SheetFragment() {
   return (
     <div className="frag frag-sheet" aria-hidden="true">
+      <p className="frag-label">Screen from the guest wallet</p>
       <p className="frag-from">Hotel Galata, front desk</p>
       <p className="frag-ask">asks you to hold</p>
       <p className="frag-amount">
@@ -78,6 +83,7 @@ function SheetFragment() {
 function CaptureFragment({ value, error }: { value: string; error?: string }) {
   return (
     <div className="frag frag-desk" aria-hidden="true">
+      <p className="frag-label">Screen from the front desk</p>
       <div className="frag-row-head">
         <span className="frag-room">Room 204</span>
         <StatusPill status="active" />
@@ -115,6 +121,7 @@ const HOW = [
     body: "The merchant releases the rest, in the same step or later. If nobody acts, the hold expires and the rest is free again.",
     fragment: (
       <div className="frag frag-receipt" aria-hidden="true">
+        <p className="frag-label">Screen from the front desk</p>
         <Receipt
           kind="capture"
           perspective="merchant"
@@ -156,7 +163,8 @@ function PasskeyFragment() {
   const stages = chainStages("signing", "passkey");
   return (
     <div className="frag" aria-hidden="true">
-      <span className="btn btn-primary btn-block frag-busy">
+      <p className="frag-label">Screen from the guest wallet</p>
+      <span className="btn btn-primary btn-block">
         {chainButtonLabel("signing", "Approve hold", "passkey")}
       </span>
       <div className="chain chain-signing frag-chain">
@@ -177,6 +185,7 @@ function RefusalFragment() {
   const r = heldRefusal(u("300"), []);
   return (
     <div className="frag" aria-hidden="true">
+      <p className="frag-label">Screen from the guest wallet</p>
       <HoldBar free={u("300")} held={u("200")} legend={["free", "held"]} />
       <div className="frag-refusal">
         <p className="frag-refusal-title">450.00 USDC would reach into held funds. {r.title}</p>
@@ -196,15 +205,18 @@ function SponsorFragment() {
     { ok: false, call: "too many requests", note: "RATE_LIMITED" },
   ];
   return (
-    <ul className="frag frag-log" aria-hidden="true">
-      {lines.map((l) => (
-        <li key={l.call} className={l.ok ? "log-ok" : "log-no"}>
-          <span className="log-mark">{l.ok ? "signs" : "refuses"}</span>
-          <code>{l.call}</code>
-          <span className="log-note">{l.note}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="frag frag-sponsor" aria-hidden="true">
+      <p className="frag-label">The fee sponsor&apos;s allowlist</p>
+      <ul className="frag-log">
+        {lines.map((l) => (
+          <li key={l.call} className={l.ok ? "log-ok" : "log-no"}>
+            <span className="log-mark">{l.ok ? "signs" : "refuses"}</span>
+            <code>{l.call}</code>
+            <span className="log-note">{l.note}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -224,6 +236,7 @@ const RULES = [
     body: "Every hold has an end time on chain. After it, no capture goes through and the money is free without anyone acting.",
     fragment: (
       <div className="frag" aria-hidden="true">
+        <p className="frag-label">Screen from the front desk</p>
         <div className="frag-row-head">
           <span className="frag-room">Room 204</span>
           <StatusPill status="expired" />

@@ -34,7 +34,7 @@ function waitlistAnswer(search: string): string | null {
   return e && e in WAITLIST_NOTES ? e : null;
 }
 
-function RequestAccess() {
+function RequestAccess({ primary }: { primary: boolean }) {
   const id = useId();
   const mounted = useMounted();
   const answer = mounted ? waitlistAnswer(window.location.search) : null;
@@ -95,7 +95,7 @@ function RequestAccess() {
               Leave this field empty <input name="website" tabIndex={-1} autoComplete="off" />
             </label>
           </div>
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className={primary ? "btn btn-primary" : "btn"}>
             Request a beta code
           </button>
         </form>
@@ -125,17 +125,31 @@ function OpenBuild({ unlocked }: { unlocked: boolean }) {
   );
 }
 
-export function BetaPanel() {
+/**
+ * `codeFirst` on `/beta`, where the gate sends people who already have a code: the code entry
+ * comes first and Unlock is the primary button. On the landing, asking for access comes first.
+ */
+export function BetaPanel({ codeFirst = false }: { codeFirst?: boolean }) {
   const gate = useBetaGate();
+  const code = (
+    <Suspense key="code" fallback={<BetaFormFallback primary={codeFirst} />}>
+      <BetaForm primary={codeFirst} />
+    </Suspense>
+  );
+  const request = <RequestAccess key="request" primary={!codeFirst} />;
   return (
-    <div className="beta-panel" data-testid="beta-panel" data-gate={gate}>
+    <div
+      className="beta-panel"
+      data-testid="beta-panel"
+      data-gate={gate}
+      data-order={codeFirst ? "code-first" : "request-first"}
+    >
       {gate === "locked" ? (
-        <>
-          <RequestAccess />
-          <Suspense fallback={<BetaFormFallback />}>
-            <BetaForm />
-          </Suspense>
-        </>
+        codeFirst ? (
+          [code, request]
+        ) : (
+          [request, code]
+        )
       ) : (
         <OpenBuild unlocked={gate === "unlocked"} />
       )}

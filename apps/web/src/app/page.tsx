@@ -111,7 +111,8 @@ export default function Home() {
         </h2>
         <p className="land-sub">
           Cards solved this decades ago with holds. With stablecoins today the customer pays the
-          maximum up front and waits for a refund, or locks it away in escrow. Example amounts, in
+          maximum up front and waits for the merchant to send the difference back, or locks it away
+          in escrow. With a hold, only what was used ever moves. The same payments with a hold, in
           USDC:
         </p>
         <ProblemTable />

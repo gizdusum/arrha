@@ -42,7 +42,7 @@
 /* Wide screens: the headline and the pitch side by side, the two devices across the column. */
 @media (min-width: 960px) {
   .land-hero {
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
     column-gap: var(--sp-12);
     row-gap: var(--sp-10);
     align-items: start;
@@ -65,13 +65,37 @@
   }
 }
 
+/* From 1024px the two ways in sit side by side, at their own widths, never stacked. */
+@media (min-width: 1024px) {
+  .land-hero .land-cta {
+    flex-wrap: nowrap;
+  }
+  .land-hero .land-cta-btn {
+    padding-inline: var(--sp-4);
+    white-space: nowrap;
+  }
+}
+
 /* ---------- the stage: two devices playing one hotel stay ---------- */
 .stage {
   display: grid;
   gap: var(--sp-4);
 }
 
+/* Phones: the step buttons and caption first, right under the hero's buttons, then the two
+   devices. The devices' box reserves the tallest step (desk strip, gap, the approval sheet), so
+   a step that fills less never moves anything below it (CLS). */
+.stage-controls {
+  order: -2;
+}
+
+.stage-caption {
+  order: -1;
+}
+
 .stage-devices {
+  min-height: calc(112px + var(--sp-4) + 548px);
+  align-content: start;
   position: relative;
   display: grid;
   gap: var(--sp-4);
@@ -170,8 +194,7 @@
 /* On phones the desk is a strip: the row, its pill and its bar. Details show from 700px. */
 .stage-row-detail,
 .stage-desk-bar,
-.stage-amount,
-.stage-wait {
+.stage-amount {
   display: none;
 }
 
@@ -243,8 +266,7 @@
 
 /* The phone: the guest's own screen. The real sheet is drawn at 340px and scaled into the frame. */
 .stage-phone {
-  width: 272px;
-  height: 520px;
+  width: 312px;
   padding: 10px;
   border: 1px solid var(--line-strong);
   border-radius: 40px;
@@ -252,9 +274,10 @@
   box-shadow: var(--elev-3);
 }
 
+/* The real screens are laid out at 340px and zoomed to the 292px screen (0.86): zoom, unlike a
+   transform, lets the frame follow each step's height, so no step is cut or left half empty. */
 .stage-phone-screen {
-  width: 100%;
-  height: 100%;
+  min-height: 240px;
   overflow: hidden;
   border-radius: 30px;
   background: var(--bg);
@@ -262,8 +285,12 @@
 
 .stage-phone-screen > * {
   width: 340px;
-  transform: scale(0.735);
-  transform-origin: top left;
+  zoom: calc(292 / 340);
+}
+
+/* The sheet's fine print is said by the stage caption and the FAQ; the frame stays short. */
+.stage-phone-screen .sheet-note {
+  display: none;
 }
 
 .stage-phone-screen .sheet {
@@ -380,7 +407,7 @@
 
 .stage-caption {
   margin: 0;
-  min-height: calc(2 * var(--lh-body) * 1em);
+  min-height: calc(3 * var(--lh-body) * 1em);
   color: var(--muted);
   font-size: var(--fs-sm);
   max-width: 56ch;
@@ -397,14 +424,23 @@
 
 /* From 700px the desk opens up and the phone stands beside it, at the right edge. */
 @media (min-width: 700px) {
+  .stage-controls,
+  .stage-caption {
+    order: 0;
+  }
+  .stage-caption {
+    min-height: calc(2 * var(--lh-body) * 1em);
+  }
   .stage-devices {
     display: block;
     justify-items: normal;
-    height: 520px;
+    min-height: 0;
+    height: 560px;
   }
+  /* The desk is as tall as its step: a short card while it waits, the receipt at the end. */
   .stage-laptop {
-    width: calc(100% - 296px);
-    height: 330px;
+    width: calc(100% - 336px);
+    height: auto;
     margin-top: 56px;
   }
   .stage-desk {
@@ -419,9 +455,6 @@
   }
   .stage-amount {
     display: inline;
-  }
-  .stage-wait {
-    display: block;
   }
   .stage-phone {
     position: absolute;
@@ -449,6 +482,10 @@
   padding: var(--sp-2) 0;
   color: var(--muted);
   font-size: var(--fs-xs);
+}
+
+.cases .cases-head {
+  align-items: end;
 }
 
 .cases-head > :not(:first-child) {
@@ -540,6 +577,20 @@
   user-select: none;
 }
 
+/* Says the fragment is a picture of the app, and its controls are pictures too. */
+.frag-label {
+  margin: 0 0 var(--sp-1);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.frag .btn {
+  pointer-events: none;
+  cursor: default;
+  opacity: 0.78;
+  box-shadow: none;
+}
+
 .frag-sheet {
   border-color: var(--amber-line);
 }
@@ -606,10 +657,6 @@
   animation: none;
 }
 
-.frag-busy {
-  opacity: 0.85;
-}
-
 .frag-chain {
   animation: none;
 }
@@ -637,11 +684,14 @@
 }
 
 /* The sponsor's allowlist, as a log. */
-.frag-log {
-  list-style: none;
-  gap: 0;
-  padding: var(--sp-3) var(--sp-4);
+.frag-sponsor {
   background: var(--bg);
+}
+
+.frag-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
   font-size: var(--fs-sm);
 }
 

@@ -20,7 +20,7 @@ export default function BetaPage() {
           with no value. Ask for a code, or enter the one you have to open the merchant desk.
         </p>
       </header>
-      <BetaPanel />
+      <BetaPanel codeFirst />
       <p className="beta-back">
         <Link href="/#how">How Arrha works</Link>
       </p>

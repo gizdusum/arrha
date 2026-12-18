@@ -11,14 +11,14 @@ import { useBetaUnlock, type BetaPhase } from "./use-beta-unlock";
  * The beta code card, in the landing's beta section and on `/beta`. The logic is in
  * use-beta-unlock.ts; this file is the look. Without a `?next=` the code opens the merchant desk.
  */
-export function BetaForm() {
+export function BetaForm({ primary = false }: { primary?: boolean }) {
   const { phase, error, next, submit } = useBetaUnlock("/merchant");
-  return <BetaFormView phase={phase} error={error} next={next} submit={submit} />;
+  return <BetaFormView phase={phase} error={error} next={next} submit={submit} primary={primary} />;
 }
 
 /** The same card before the search params are read (the static render): nothing shifts. */
-export function BetaFormFallback() {
-  return <BetaFormView phase="loading" error={null} next="/merchant" />;
+export function BetaFormFallback({ primary = false }: { primary?: boolean }) {
+  return <BetaFormView phase="loading" error={null} next="/merchant" primary={primary} />;
 }
 
 function BetaFormView({
@@ -26,11 +26,13 @@ function BetaFormView({
   error,
   next,
   submit,
+  primary,
 }: {
   phase: BetaPhase;
   error: string | null;
   next: string;
   submit?: (code: string) => Promise<void>;
+  primary: boolean;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -121,7 +123,11 @@ function BetaFormView({
         <div id={`${id}-error`}>
           <ActionError message={message} />
         </div>
-        <button className="btn" type="submit" disabled={phase !== "locked"}>
+        <button
+          className={primary ? "btn btn-primary" : "btn"}
+          type="submit"
+          disabled={phase !== "locked" && phase !== "loading"}
+        >
           {phase === "busy" ? "Checking…" : "Unlock"}
         </button>
       </form>
