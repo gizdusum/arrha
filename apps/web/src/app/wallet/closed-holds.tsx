@@ -10,7 +10,7 @@ import {
   type ChainSigner,
 } from "@/components/ui";
 import { requireBackend } from "@/components/use-action";
-import { MAX_HOLDS_PER_ACCOUNT, type HoldRecord, type PayerSigner } from "@/lib/arrha";
+import type { HoldRecord, PayerSigner } from "@/lib/arrha";
 import { useHoldBackend } from "@/lib/arrha/react";
 import { RemoveRunError, removeEach } from "@/lib/arrha/remove-closed";
 import { actionFailure, closedOutcome, type Failure } from "./wallet-copy";
@@ -197,8 +197,8 @@ export function ClosedHolds({
         />
       )}
       <p className="fineprint closed-note">
-        Closed holds keep a rule on your wallet until removed, and a wallet holds at most{" "}
-        {MAX_HOLDS_PER_ACCOUNT}. Active holds cannot be removed.
+        Removing a closed hold tidies your wallet and makes room for new ones. Nothing moves. Active
+        holds cannot be removed.
       </p>
     </section>
   );

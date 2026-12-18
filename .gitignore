@@ -4,6 +4,7 @@ node_modules/
 dist/
 .next/
 .next-testnet/
+.next-mock/
 out/
 coverage/
 *.tsbuildinfo

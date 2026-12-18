@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   Address,
   ChainProgress,
@@ -12,6 +12,7 @@ import {
 import { formatUsdc, type Amount, type HoldRecord } from "@/lib/arrha";
 import { holdLimits, requestSentence, shortAddress } from "./wallet-copy";
 import type { ChainState } from "./use-chain-action";
+import styles from "./wallet.module.css";
 
 /**
  * The request a guest came for: merchant, a big amount, the cap and the end in plain words,
@@ -23,10 +24,13 @@ export function RequestTerms({
   onChain,
   children,
   after,
+  titleRef,
 }: {
   hold: HoldRecord;
   onChain: boolean;
   children?: ReactNode;
+  /** Signed in: focus lands on the title after sign-in (audit A2-20). */
+  titleRef?: Ref<HTMLHeadingElement>;
   /** The wallet after approving: shown as a hold bar when the guest is signed in. */
   after?: { free: Amount; held: Amount } | null;
 }) {
@@ -35,7 +39,12 @@ export function RequestTerms({
   return (
     <section className="sheet" aria-labelledby={`${id}-title`} data-testid="wallet-request">
       <p className="sheet-from">{hold.merchantName}</p>
-      <h2 className="sheet-title" id={`${id}-title`}>
+      <h2
+        className={titleRef ? `sheet-title ${styles.focusTarget}` : "sheet-title"}
+        id={`${id}-title`}
+        ref={titleRef}
+        tabIndex={titleRef ? -1 : undefined}
+      >
         <span className="sr-only">{requestSentence(hold)} </span>
         <span aria-hidden="true">
           asks you to hold
@@ -95,52 +104,150 @@ export function RequestTerms({
   );
 }
 
-/** Approve and decline, with the chain progress of the approval under them (W-08). */
+/**
+ * Approve and decline, with the chain progress of the approval under them (W-08). On phones the
+ * two buttons stick to the bottom of the screen (A2-22). A known shortfall disables Approve and
+ * says the way out once (A2-23); Decline asks first (A2-29).
+ */
 export function SheetActions({
   chain,
   signer,
   mock,
   declining,
+  merchantName,
   onApprove,
   onDecline,
   shortfall,
+  topUp,
 }: {
   chain: ChainState;
   signer: ChainSigner;
   mock: boolean;
   declining: boolean;
+  merchantName: string;
   onApprove: () => void;
   onDecline: () => void;
-  /** Free funds are below the amount: said before the guest tries. */
+  /** Free funds are below the amount: said before the guest tries, and Approve is off. */
   shortfall: string | null;
+  /** The testnet faucet, the primary action while there is a shortfall. */
+  topUp: { label: string; busy: boolean; done: boolean; run: () => void } | null;
 }) {
+  const id = useId();
   const busy = chainBusy(chain.step) || declining;
+  const [asking, setAsking] = useState(false);
+  const declineRef = useRef<HTMLButtonElement>(null);
+  const questionRef = useRef<HTMLParagraphElement>(null);
+  const returnFocus = useRef(false);
+  useEffect(() => {
+    if (asking) questionRef.current?.focus();
+    else if (returnFocus.current) {
+      returnFocus.current = false;
+      declineRef.current?.focus();
+    }
+  }, [asking]);
+  const back = () => {
+    returnFocus.current = true;
+    setAsking(false);
+  };
+  // The refusal is already said in the shortfall box: the progress panel would say it twice.
+  const failure = shortfall !== null && chain.step === "failed" ? null : chain.failure;
+
+  // A fragment, not a wrapper: the action bar must be a direct child of the sheet, or
+  // `position: sticky` could only move inside a wrapper as short as the bar itself.
   return (
-    <div className="sheet-actions">
-      {shortfall && <p className="sheet-shortfall">{shortfall}</p>}
-      <button className="btn btn-primary btn-block" onClick={onApprove} disabled={busy}>
-        {chainButtonLabel(chain.step, "Approve hold", signer)}
-      </button>
-      <button className="btn btn-ghost btn-block" onClick={onDecline} disabled={busy}>
-        {declining ? "Declining…" : "Decline"}
-      </button>
-      {signer === "passkey" && chain.step === "idle" && (
+    <>
+      {shortfall && (
+        <p className="sheet-shortfall" id={`${id}-short`} data-testid="sheet-shortfall">
+          {shortfall}
+        </p>
+      )}
+      <div className={styles.actionBar} data-testid="sheet-action-bar">
+        {asking ? (
+          <div
+            className="confirm-action"
+            role="group"
+            aria-labelledby={`${id}-q`}
+            data-testid="decline-confirm"
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !declining) {
+                e.stopPropagation();
+                back();
+              }
+            }}
+          >
+            <p id={`${id}-q`} className="confirm-action-question" ref={questionRef} tabIndex={-1}>
+              Decline this request?
+            </p>
+            <p className="confirm-action-note">
+              {merchantName} will need to send a new one. Nothing is held.
+            </p>
+            <div className="confirm-action-buttons">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={onDecline}
+                disabled={declining}
+              >
+                {declining ? "Declining…" : "Decline request"}
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={back} disabled={declining}>
+                Back
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {topUp ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-block"
+                onClick={topUp.run}
+                disabled={topUp.busy || topUp.done}
+              >
+                {topUp.label}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={shortfall ? "btn btn-block" : "btn btn-primary btn-block"}
+                onClick={onApprove}
+                disabled={busy || shortfall !== null}
+                aria-describedby={shortfall ? `${id}-short` : undefined}
+              >
+                {chainButtonLabel(chain.step, "Approve hold", signer)}
+              </button>
+            )}
+            <button
+              type="button"
+              ref={declineRef}
+              className="btn btn-ghost btn-block"
+              onClick={() => setAsking(true)}
+              disabled={busy}
+            >
+              Decline
+            </button>
+          </>
+        )}
+      </div>
+      {signer === "passkey" && chain.step === "idle" && !shortfall && (
         <p className="sheet-hint">Face ID, Touch ID or your device PIN confirms it.</p>
       )}
       <ChainProgress
-        step={chain.step === "confirmed" ? "idle" : chain.step}
+        step={
+          chain.step === "confirmed" || (chain.step === "failed" && !failure) ? "idle" : chain.step
+        }
         signer={signer}
         txHash={chain.txHash}
         {...(chain.failedAt !== undefined ? { failedAt: chain.failedAt } : {})}
-        {...(chain.failure
+        {...(failure
           ? {
-              error: chain.failure.error,
-              moved: chain.failure.moved,
-              cancelled: chain.failure.cancelled,
+              error: failure.error,
+              moved: failure.moved,
+              cancelled: failure.cancelled,
             }
           : {})}
         mock={mock}
       />
-    </div>
+    </>
   );
 }

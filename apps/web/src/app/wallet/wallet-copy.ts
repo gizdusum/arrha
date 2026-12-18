@@ -212,76 +212,194 @@ export interface HistoryRow {
   txHash: string | null;
 }
 
-/** The guest's history from hold events, newest first. */
-export function historyRows(
+/**
+ * History entries, newest first (W-10). A hold's events stay together under one heading (the
+ * merchant and the reference), oldest first, so approve, capture and release read as one story.
+ * A send is its own entry without a heading.
+ */
+export interface HistoryGroup {
+  id: string;
+  /** The merchant, for a hold; null for a send. */
+  title: string | null;
+  /** "Room 204 · 200.00 USDC", for a hold. */
+  detail: string | null;
+  /** The newest event in the group, for ordering. */
+  at: string;
+  rows: HistoryRow[];
+}
+
+function holdEventRow(h: HoldRecord, e: HoldRecord["events"][number], i: number): HistoryRow {
+  const amt = e.amount !== undefined ? formatUsdc(e.amount) : "";
+  const base = { id: `${h.id}-${String(i)}`, at: e.at, txHash: e.txHash ?? null };
+  switch (e.kind) {
+    case "approved":
+      return { ...base, text: "You approved", amount: amt ? `${amt} held` : "", tone: "held" };
+    case "declined":
+      return { ...base, text: "You declined", amount: "", tone: "none" };
+    case "cancelled":
+      return { ...base, text: "Merchant withdrew the request", amount: "", tone: "none" };
+    case "captured":
+      return { ...base, text: "Merchant captured", amount: amt ? `−${amt}` : "", tone: "out" };
+    case "released":
+      return {
+        ...base,
+        text: "Merchant released the rest",
+        amount: amt ? `+${amt} free` : "",
+        tone: "back",
+      };
+    case "expired":
+      return { ...base, text: "Hold expired", amount: amt ? `+${amt} free` : "", tone: "back" };
+    case "requested":
+      return { ...base, text: "", amount: "", tone: "none" };
+  }
+}
+
+/** The guest's history: holds grouped with their events, and sends, newest first. */
+export function historyGroups(
   holds: readonly HoldRecord[],
   transfers: readonly TransferRecord[] = [],
-): HistoryRow[] {
-  const sends = transfers.map((t): HistoryRow => ({
+): HistoryGroup[] {
+  const sends = transfers.map((t): HistoryGroup => ({
     id: `send-${t.txHash}-${t.to}`,
+    title: null,
+    detail: null,
     at: t.at,
-    text: `You sent to ${shortAddress(t.to)}`,
-    amount: `−${formatUsdc(t.amount)}`,
-    tone: "out",
-    txHash: t.txHash.startsWith("mock-") ? null : t.txHash,
+    rows: [
+      {
+        id: `send-${t.txHash}-${t.to}`,
+        at: t.at,
+        text: `You sent to ${shortAddress(t.to)}`,
+        amount: `−${formatUsdc(t.amount)}`,
+        tone: "out",
+        txHash: t.txHash.startsWith("mock-") ? null : t.txHash,
+      },
+    ],
   }));
-  return holds
-    .flatMap((h) =>
-      h.events
-        .filter((e) => e.kind !== "requested")
-        .map((e, i): HistoryRow => {
-          const amt = e.amount !== undefined ? formatUsdc(e.amount) : "";
-          const base = { id: `${h.id}-${String(i)}`, at: e.at, txHash: e.txHash ?? null };
-          switch (e.kind) {
-            case "approved":
-              return {
-                ...base,
-                text: `You approved a hold for ${h.merchantName}`,
-                amount: amt ? `${amt} held` : "",
-                tone: "held",
-              };
-            case "declined":
-              return {
-                ...base,
-                text: `You declined ${h.merchantName}'s request (${h.reference})`,
-                amount: "",
-                tone: "none",
-              };
-            case "cancelled":
-              return {
-                ...base,
-                text: `${h.merchantName} withdrew the request (${h.reference})`,
-                amount: "",
-                tone: "none",
-              };
-            case "captured":
-              return {
-                ...base,
-                text: `${h.merchantName} captured`,
-                amount: amt ? `−${amt}` : "",
-                tone: "out",
-              };
-            case "released":
-              return {
-                ...base,
-                text: `${h.merchantName} released the rest`,
-                amount: amt ? `+${amt} free` : "",
-                tone: "back",
-              };
-            case "expired":
-              return {
-                ...base,
-                text: `Hold for ${h.merchantName} expired`,
-                amount: amt ? `+${amt} free` : "",
-                tone: "back",
-              };
-            case "requested":
-              return { ...base, text: "", amount: "", tone: "none" };
-          }
-        }),
-    )
-    .concat(sends)
-    .sort((a, b) => b.at.localeCompare(a.at));
+  const groups = holds.flatMap((h): HistoryGroup[] => {
+    const rows = h.events
+      .map((e, i) => ({ e, i }))
+      .filter(({ e }) => e.kind !== "requested")
+      .map(({ e, i }) => holdEventRow(h, e, i))
+      .sort((a, b) => a.at.localeCompare(b.at));
+    const last = rows.at(-1);
+    if (!last) return [];
+    return [
+      {
+        id: h.id,
+        title: h.merchantName,
+        detail: [h.reference, usdc(h.authorized)].filter((x) => x !== "").join(" · "),
+        at: last.at,
+        rows,
+      },
+    ];
+  });
+  return groups.concat(sends).sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/** A2-26: a link to a request that is no longer open. Neutral: the reader may not be the payer. */
+const CLOSED_WORDS: Record<HoldRecord["status"], string> = {
+  requested: "it is still open",
+  declined: "it was declined",
+  cancelled: "the merchant withdrew it",
+  active: "it was approved",
+  captured: "the merchant captured it",
+  released: "the merchant released it",
+  expired: "it expired",
+};
+
+export function closedRequestText(
+  h: Pick<HoldRecord, "merchantName" | "authorized" | "reference" | "status">,
+): string {
+  const ref = h.reference ? ` (${h.reference})` : "";
+  return `The ${usdc(h.authorized)} request from ${h.merchantName}${ref} is closed: ${CLOSED_WORDS[h.status]}.`;
+}
+
+/** A2-27: the hold limit, said only when it is close (10 or more of 14 used). */
+export function slotsNote(used: number, max: number): string | null {
+  if (used < max - 4) return null;
+  return used >= max
+    ? `Your wallet is full: ${String(max)} holds at once. Remove closed ones to make room.`
+    : `You can have ${String(max)} holds at once. Remove closed ones to make room.`;
+}
+
+/**
+ * A2-23: free funds below the amount, said before the guest tries, with the way out. The
+ * testnet faucet is offered only while it can still help (once per wallet); otherwise the
+ * honest next step is to decline or ask for less.
+ */
+export type ShortfallWay = "faucet" | "stuck" | "demo";
+
+export function shortfallWay(s: {
+  onChain: boolean;
+  passkey: boolean;
+  dripped: boolean;
+  faucetFailed: boolean;
+}): ShortfallWay {
+  if (!s.onChain) return "demo";
+  return s.passkey && !s.dripped && !s.faucetFailed ? "faucet" : "stuck";
+}
+
+export function shortfallText(
+  free: Amount,
+  amount: Amount,
+  merchantName: string,
+  way: ShortfallWay,
+): string {
+  const base = `You have ${usdc(free)} free; this hold needs ${formatUsdc(amount)}.`;
+  const out = `Decline it, or ask ${merchantName} for a smaller amount.`;
+  switch (way) {
+    case "faucet":
+      return `${base} Get test USDC first, then approve.`;
+    case "stuck":
+      return `${base} This wallet cannot cover it now. ${out}`;
+    case "demo":
+      return `${base} The demo wallet starts with 500.00 USDC and cannot be topped up. ${out}`;
+  }
+}
+
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+/** The address as sent: trimmed and upper-case. */
+export function normalAddress(input: string): string {
+  return input.trim().toUpperCase();
+}
+
+/**
+ * A2-32: a Stellar account (G…) or contract (C…) address, checked like StrKey: 56 base32
+ * characters, the right version byte and a CRC16-XModem checksum. Null when it is fine.
+ */
+export function addressProblem(input: string): string | null {
+  // StrKey is upper-case base32; a pasted lower-case address is the same address.
+  const s = normalAddress(input);
+  if (s === "") return "Enter the address to send to.";
+  if (!/^[GC]/.test(s)) return "A Stellar address starts with G or C.";
+  if (s.length !== 56 || !/^[A-Z2-7]+$/.test(s)) {
+    return "That is not a full Stellar address: it has 56 letters and digits.";
+  }
+  const bytes: number[] = [];
+  let bits = 0;
+  let value = 0;
+  for (const ch of s) {
+    value = (value << 5) | B32.indexOf(ch);
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((value >> bits) & 0xff);
+    }
+  }
+  const body = bytes.slice(0, -2);
+  const sum = (bytes.at(-2) ?? 0) | ((bytes.at(-1) ?? 0) << 8);
+  let crc = 0;
+  for (const byte of body) {
+    crc ^= byte << 8;
+    for (let k = 0; k < 8; k++)
+      crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+  }
+  const version = s.startsWith("G") ? 6 << 3 : 2 << 3;
+  if (body[0] !== version || crc !== sum) {
+    return "That address has a typo: its checksum does not match. Copy it again.";
+  }
+  return null;
 }
 
 /**
