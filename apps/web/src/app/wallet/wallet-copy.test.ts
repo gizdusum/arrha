@@ -7,7 +7,11 @@ import {
   cannotCreateText,
   closedOutcome,
   heldRefusal,
-  historyRows,
+  addressProblem,
+  closedRequestText,
+  historyGroups,
+  shortfallText,
+  slotsNote,
   holdLimits,
   isPasskeyCancel,
   sendsNote,
@@ -129,8 +133,8 @@ test("closed holds say what was taken and what came back", () => {
   assert.match(closedOutcome(hold({ status: "expired" })), /^Expired\. Nothing was taken/);
 });
 
-test("history is signed, newest first, and keeps tx hashes", () => {
-  const rows = historyRows([
+test("history groups a hold's events under it, oldest first, and keeps tx hashes", () => {
+  const groups = historyGroups([
     hold({
       events: [
         { kind: "requested", at: "2026-12-18T10:00:00Z" },
@@ -140,19 +144,26 @@ test("history is signed, newest first, and keeps tx hashes", () => {
       ],
     }),
   ]);
+  assert.equal(groups.length, 1);
+  const [g] = groups;
+  assert.ok(g);
+  assert.equal(g.title, "Hotel Galata");
+  assert.equal(g.detail, "Room 204 · 200.00 USDC");
   assert.deepEqual(
-    rows.map((r) => [r.amount, r.tone]),
+    g.rows.map((r) => [r.text, r.amount, r.tone]),
     [
-      ["+60.00 free", "back"],
-      ["−140.00", "out"],
-      ["200.00 held", "held"],
+      ["You approved", "200.00 held", "held"],
+      ["Merchant captured", "−140.00", "out"],
+      ["Merchant released the rest", "+60.00 free", "back"],
     ],
   );
-  assert.equal(rows[2]?.txHash, "a".repeat(64));
+  assert.equal(g.rows[0]?.txHash, "a".repeat(64));
+  // A request nobody answered has no history yet.
+  assert.deepEqual(historyGroups([hold({ events: [{ kind: "requested", at: EXPIRES }] })]), []);
 });
 
-test("history merges the payer's own sends as signed rows with their transactions", () => {
-  const rows = historyRows(
+test("history puts the payer's own sends between the holds by time, with their transactions", () => {
+  const groups = historyGroups(
     [
       hold({
         events: [{ kind: "approved", at: "2026-12-18T10:01:00Z", amount: u("200") }],
@@ -169,12 +180,59 @@ test("history merges the payer's own sends as signed rows with their transaction
     ],
   );
   assert.deepEqual(
-    rows.map((r) => [r.text, r.amount, r.tone, r.txHash]),
+    groups.map((g) => [g.title, g.rows.map((r) => [r.text, r.amount, r.txHash])]),
     [
-      ["You sent to GFRIEN…AAAAA", "−1.00", "out", "b".repeat(64)],
-      ["You approved a hold for Hotel Galata", "200.00 held", "held", null],
-      ["You sent to GFRIEND2", "−2.50", "out", null],
+      [null, [["You sent to GFRIEN…AAAAA", "−1.00", "b".repeat(64)]]],
+      ["Hotel Galata", [["You approved", "200.00 held", null]]],
+      [null, [["You sent to GFRIEND2", "−2.50", null]]],
     ],
+  );
+});
+
+test("a closed request link reads plainly and does not assume the reader approved it", () => {
+  assert.equal(
+    closedRequestText(hold({ merchantName: "Hotel Galata, front desk", status: "captured" })),
+    "The 200.00 USDC request from Hotel Galata, front desk (Room 204) is closed: the merchant captured it.",
+  );
+  assert.equal(
+    closedRequestText(hold({ reference: "", status: "active" })),
+    "The 200.00 USDC request from Hotel Galata is closed: it was approved.",
+  );
+});
+
+test("the hold limit is said only near it", () => {
+  assert.equal(slotsNote(1, 14), null);
+  assert.equal(slotsNote(9, 14), null);
+  assert.equal(
+    slotsNote(10, 14),
+    "You can have 14 holds at once. Remove closed ones to make room.",
+  );
+  assert.match(slotsNote(14, 14) ?? "", /^Your wallet is full/);
+});
+
+test("a known shortfall says the way out for each build", () => {
+  assert.equal(
+    shortfallText(u("310"), u("900"), true),
+    "You have 310.00 USDC free; this hold needs 900.00. Get test USDC first, then approve.",
+  );
+  assert.match(shortfallText(u("500"), u("600"), false), /demo wallet starts with 500\.00 USDC/);
+});
+
+test("send addresses are checked like StrKey before the passkey prompt", () => {
+  assert.equal(addressProblem("GB6JZEEI2ANVXSO3FOBG7FOC5AVUCFL7X6TXHFFGIJQ5NO52JNNHZLCH"), null);
+  assert.equal(addressProblem(" CADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR "), null);
+  assert.equal(addressProblem(""), "Enter the address to send to.");
+  assert.equal(addressProblem("SB6JZ"), "A Stellar address starts with G or C.");
+  assert.match(addressProblem("GB6JZEEI") ?? "", /56 letters/);
+  // One character changed: the checksum catches it.
+  assert.match(
+    addressProblem("GB6JZEEI2ANVXSO3FOBG7FOC5AVUCFL7X6TXHFFGIJQ5NO52JNNHZLCA") ?? "",
+    /checksum/,
+  );
+  // A contract address with a G in front is not an account.
+  assert.match(
+    addressProblem("GADQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQOBYHA4DQP5KR") ?? "",
+    /checksum/,
   );
 });
 

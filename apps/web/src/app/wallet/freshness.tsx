@@ -11,13 +11,33 @@ import { updatedAgo } from "./wallet-copy";
 export function Freshness({ updatedAt, failed }: { updatedAt: number | null; failed: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    // A clock behind a newer `updatedAt` reads as "just now" until the next tick.
+    // A clock behind a newer `updatedAt` reads as "just now" until the next tick. It does not
+    // tick while the tab is hidden (A2-45) and catches up when it is shown.
     if (updatedAt === null) return;
-    const t = window.setInterval(() => {
+    let t: number | undefined;
+    const start = () => {
       setNow(Date.now());
-    }, 1_000);
+      t ??= window.setInterval(() => {
+        setNow(Date.now());
+      }, 1_000);
+    };
+    const stop = () => {
+      if (t !== undefined) window.clearInterval(t);
+      t = undefined;
+    };
+    const onVisibility = () => {
+      if (document.hidden) stop();
+      else start();
+    };
+    if (!document.hidden) {
+      t = window.setInterval(() => {
+        setNow(Date.now());
+      }, 1_000);
+    }
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      window.clearInterval(t);
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [updatedAt]);
   return (

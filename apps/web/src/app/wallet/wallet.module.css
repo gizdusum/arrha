@@ -1,0 +1,94 @@
+/* Guest wallet styles that only the wallet uses (audit 2: A2-18 to A2-32). */
+
+/* A heading or receipt that focus is moved to: no ring for a programmatic focus. */
+.focusTarget:focus {
+  outline: none;
+}
+
+.focusTarget:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/*
+ * Approve and Decline (A2-22). On phones they stick to the bottom of the screen while the sheet
+ * is on it, so the primary action is never below the fold or under Safari's toolbar.
+ */
+.actionBar {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+@media (max-width: 560px) {
+  .actionBar {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 0 calc(-1 * var(--sp-5));
+    padding: var(--sp-3) var(--sp-5) calc(var(--sp-3) + var(--safe-b));
+    border-top: 1px solid var(--line);
+    /* Opaque, like the sheet: the terms scroll under it and must not show through. */
+    background: var(--surface);
+    box-shadow: 0 -8px 16px -8px rgb(0 0 0 / 0.5);
+  }
+}
+
+/* The total while it loads: the final width, so nothing moves when it arrives (A2-31). */
+.totalSkeleton {
+  display: inline-block;
+  width: 6ch;
+  height: 0.8em;
+  border-radius: var(--r-control);
+  background: var(--line);
+  vertical-align: baseline;
+}
+
+/* The connect card before the client knows the session: the card's height, reserved (A2-30). */
+.connectSkeleton {
+  min-height: 15rem;
+}
+
+/* History grouped by hold (W-10). */
+.groups {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.group {
+  padding: var(--sp-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.group:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.groupHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0 0 var(--sp-1);
+}
+
+.groupTitle {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.groupDetail {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rows inside a group: no rule between them, the group's rule separates. */
+.groupRows li {
+  border-top: none;
+  padding: var(--sp-1) 0;
+}

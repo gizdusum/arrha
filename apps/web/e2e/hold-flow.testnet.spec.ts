@@ -122,7 +122,7 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   // --- Guest spends free funds through account.execute; held funds stay put.
   const merchantAddress = await deskAddress.getAttribute("title");
   await guest.getByRole("button", { name: "Send USDC", exact: true }).click();
-  await guest.getByLabel(/^To/).fill(merchantAddress ?? "");
+  await guest.getByLabel("Send to (Stellar address)", { exact: true }).fill(merchantAddress ?? "");
   await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("31");
   await guest.getByRole("button", { name: "Send", exact: true }).click();
   const refused = guest.getByTestId("send-refused");

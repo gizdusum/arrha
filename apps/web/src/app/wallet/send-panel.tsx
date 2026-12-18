@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ChainProgress,
   Receipt,
@@ -12,13 +12,16 @@ import { requireBackend } from "@/components/use-action";
 import { HOLD_TOKEN, formatUsdc, parseUsdc, type HoldRecord, type PayerSigner } from "@/lib/arrha";
 import { useHoldBackend } from "@/lib/arrha/react";
 import { useChainAction } from "./use-chain-action";
-import { heldRefusal, isHeldRefusal, shortAddress } from "./wallet-copy";
+import { addressProblem, heldRefusal, isHeldRefusal, shortAddress } from "./wallet-copy";
 
 /**
  * Payer spend, collapsed behind "Send USDC" (audit W-06). Always routed through the account's
  * `execute` (see PayerSigner), and it can never reach held funds: the backend refuses it from
  * the chain's held total, and the wallet's guard would refuse it on chain too. That refusal is
  * the clearest proof the hold works, so it gets its own panel (W-09).
+ *
+ * One section whose toggle stays mounted (A2-24): opening moves focus to the address field,
+ * closing leaves it on the toggle. The address is checked before the passkey prompt (A2-32).
  */
 export function SendPanel({
   signer,
@@ -35,6 +38,9 @@ export function SendPanel({
   const id = useId();
   const [open, setOpen] = useState(false);
   const [to, setTo] = useState("");
+  const [toError, setToError] = useState<string | null>(null);
+  const toRef = useRef<HTMLInputElement>(null);
+  const opened = useRef(false);
   const [amount, setAmount] = useState("");
   const [refused, setRefused] = useState<bigint | null>(null);
   const [sent, setSent] = useState<{ amount: bigint; to: string; tx: string | null } | null>(null);
@@ -43,7 +49,19 @@ export function SendPanel({
   const busy = chainBusy(state.step);
   const mock = backend?.isMock ?? false;
 
+  useEffect(() => {
+    // Only a click opens it; nothing moves on the first render.
+    if (open && opened.current) toRef.current?.focus();
+    opened.current = true;
+  }, [open]);
+
   const submit = () => {
+    const problem = addressProblem(to);
+    if (problem) {
+      setToError(problem);
+      toRef.current?.focus();
+      return;
+    }
     setSent(null);
     setRefused(null);
     let value = 0n;
@@ -74,69 +92,81 @@ export function SendPanel({
     });
   };
 
-  if (!open) {
-    return (
-      <div className="send-closed">
-        <button
-          className="btn btn-block"
-          aria-expanded="false"
-          aria-controls={`${id}-form`}
-          onClick={() => setOpen(true)}
-        >
-          Send USDC
-        </button>
-        {sent && (
-          <Receipt
-            kind="send"
-            perspective="guest"
-            amount={sent.amount}
-            counterparty={shortAddress(sent.to)}
-            txHash={sent.tx}
-            mock={mock}
-            onDismiss={() => setSent(null)}
-          />
-        )}
-      </div>
-    );
-  }
-
   const refusal = refused !== null && free !== null ? heldRefusal(free, active) : null;
+  const receipt = sent && (
+    <Receipt
+      kind="send"
+      perspective="guest"
+      amount={sent.amount}
+      counterparty={shortAddress(sent.to)}
+      txHash={sent.tx}
+      mock={mock}
+      onDismiss={() => setSent(null)}
+    />
+  );
 
   return (
-    <section className="card" aria-labelledby={`${id}-title`}>
-      <header className="card-head">
-        <h2 id={`${id}-title`}>Send USDC</h2>
+    <section
+      className={open ? "card" : "send-closed"}
+      aria-labelledby={open ? `${id}-title` : undefined}
+      data-testid="send-panel"
+    >
+      <header className={open ? "card-head" : undefined}>
+        {open && <h2 id={`${id}-title`}>Send USDC</h2>}
         <button
-          className="btn btn-ghost"
-          aria-expanded="true"
+          type="button"
+          className={open ? "btn btn-ghost" : "btn btn-block"}
+          aria-expanded={open}
           aria-controls={`${id}-form`}
           onClick={() => {
-            setOpen(false);
+            setOpen(!open);
             setRefused(null);
           }}
-          disabled={busy}
+          disabled={open && busy}
         >
-          Close
+          {open ? "Close" : "Send USDC"}
         </button>
       </header>
+      {!open && receipt}
       <form
         id={`${id}-form`}
-        className="form"
+        // `.form` sets display: grid, which would override `hidden`.
+        className={open ? "form" : undefined}
+        hidden={!open}
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
       >
-        <label>
-          To (G… or C… address)
+        <div className="send-amount">
+          <label htmlFor={`${id}-to`}>Send to (Stellar address)</label>
           <input
+            id={`${id}-to`}
+            ref={toRef}
             value={to}
-            onChange={(e) => setTo(e.target.value)}
+            onChange={(e) => {
+              setTo(e.target.value);
+              setToError(null);
+            }}
+            onBlur={() => {
+              if (to.trim() !== "") setToError(addressProblem(to));
+            }}
             required
             spellCheck={false}
             autoComplete="off"
+            autoCapitalize="characters"
+            aria-invalid={toError !== null}
+            aria-describedby={toError ? `${id}-to-hint ${id}-to-error` : `${id}-to-hint`}
           />
-        </label>
+          <p className="fineprint" id={`${id}-to-hint`}>
+            Starts with G or C.
+          </p>
+          {toError && (
+            <p className="error" id={`${id}-to-error`} data-testid="send-to-error">
+              {toError}
+            </p>
+          )}
+        </div>
         <div className="send-amount">
           <label htmlFor={`${id}-amount`}>Amount (USDC)</label>
           <div className="send-amount-row">
@@ -216,17 +246,7 @@ export function SendPanel({
             : {})}
           mock={mock}
         />
-        {sent && (
-          <Receipt
-            kind="send"
-            perspective="guest"
-            amount={sent.amount}
-            counterparty={shortAddress(sent.to)}
-            txHash={sent.tx}
-            mock={mock}
-            onDismiss={() => setSent(null)}
-          />
-        )}
+        {receipt}
       </form>
     </section>
   );

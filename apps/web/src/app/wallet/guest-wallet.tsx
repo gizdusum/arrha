@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   ActionError,
   Address,
@@ -17,7 +17,7 @@ import {
 } from "@/components/ui";
 import { requireBackend } from "@/components/use-action";
 import { HOLD_TOKEN, MAX_HOLDS_PER_ACCOUNT, formatUsdc, type HoldRecord } from "@/lib/arrha";
-import { useHoldBackend, useHolds, usePayerSnapshot, useTransfers } from "@/lib/arrha/react";
+import { useHoldBackend, useWalletLive } from "@/lib/arrha/react";
 import { config } from "@/lib/arrha/config";
 import { useWallet, type WalletSession } from "@/lib/passkey/use-wallet";
 import { RequestTerms, SheetActions } from "./approval-sheet";
@@ -26,7 +26,8 @@ import { SendPanel } from "./send-panel";
 import { useChainAction } from "./use-chain-action";
 import { Freshness } from "./freshness";
 import { WalletHistory } from "./wallet-history";
-import { cannotCreateText, when } from "./wallet-copy";
+import { cannotCreateText, closedRequestText, shortfallText, slotsNote, when } from "./wallet-copy";
+import styles from "./wallet.module.css";
 
 /**
  * Opens the request a shared link points to (`?hold=` on the mock, `?req=` on testnet), so it
@@ -68,49 +69,60 @@ function useSharedRequest(): { hold: HoldRecord | null; error: string | null } {
   return state;
 }
 
-export function GuestWallet() {
-  const wallet = useWallet();
-  const backend = useHoldBackend();
-  const shared = useSharedRequest();
-
+/** The page head and, while the session is not known yet, a card of the right size (A2-30). */
+export function WalletShell({ children }: { children?: ReactNode }) {
   return (
     <div className="stack narrow wallet">
       <div className="page-head">
         <div>
           <p className="page-kicker">Guest</p>
-          <h1>Your wallet</h1>
+          <h1 id="wallet-title" tabIndex={-1} className={styles.focusTarget}>
+            Your wallet
+          </h1>
         </div>
       </div>
-      {backend?.isMock && <MockBanner />}
+      {/* The build decides this, so it is in the server HTML and nothing shifts (A2-30). */}
+      {config.backend === "mock" && <MockBanner />}
+      {children ?? <section className={`card ${styles.connectSkeleton}`} aria-busy="true" />}
+    </div>
+  );
+}
+
+export function GuestWallet() {
+  const wallet = useWallet();
+  const shared = useSharedRequest();
+  // Signed out at some point on this page: the next session is a sign-in, not a reload.
+  const [sawSignedOut, setSawSignedOut] = useState(false);
+  if (wallet.ready && !wallet.session && !sawSignedOut) setSawSignedOut(true);
+
+  return (
+    <WalletShell>
       <ActionError message={shared.error} />
-      {!wallet.ready ? null : wallet.session ? (
-        <SignedIn session={wallet.session} wallet={wallet} focusId={shared.hold?.id ?? null} />
+      {!wallet.ready ? (
+        <section className={`card ${styles.connectSkeleton}`} aria-busy="true" />
+      ) : wallet.session ? (
+        <SignedIn
+          key={wallet.session.address}
+          session={wallet.session}
+          wallet={wallet}
+          linked={shared.hold}
+          arrived={sawSignedOut}
+        />
       ) : (
         <SignedOut wallet={wallet} hold={shared.hold} />
       )}
-    </div>
+    </WalletShell>
   );
 }
 
 type Wallet = ReturnType<typeof useWallet>;
 
-const STATUS_WORDS: Record<HoldRecord["status"], string> = {
-  requested: "it is waiting for you",
-  declined: "you declined it",
-  cancelled: "the merchant withdrew it",
-  active: "you approved it and the hold is active",
-  captured: "the merchant captured it",
-  released: "the merchant released it",
-  expired: "it expired",
-};
-
 /** A link to a request that is no longer open says so, instead of an empty page. */
 function ClosedRequest({ hold }: { hold: HoldRecord }) {
   return (
     <Card title="This request is closed">
-      <p className="muted">
-        {hold.merchantName}&apos;s request for {formatUsdc(hold.authorized)} USDC ({hold.reference})
-        is no longer open: {STATUS_WORDS[hold.status]}.
+      <p className="muted" data-testid="closed-request">
+        {closedRequestText(hold)}
       </p>
     </Card>
   );
@@ -132,11 +144,36 @@ function SignedOut({ wallet, hold }: { wallet: Wallet; hold: HoldRecord | null }
   );
 }
 
+/**
+ * Sign-in. The offline demo leads with the demo wallet, the one path that works there, and
+ * offers no passkey button that can only fail (A2-18, A2-19).
+ */
 function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boolean }) {
+  const title = afterRequest ? "Open your wallet to answer" : "Open your wallet";
+  if (config.backend === "mock") {
+    return (
+      <Card title={title}>
+        <p className="muted">
+          This offline demo uses a demo wallet with 500.00 USDC of pretend money. Nothing is on
+          chain.
+        </p>
+        <div className="button-col">
+          <button className="btn btn-primary" onClick={wallet.startDemo} disabled={!!wallet.busy}>
+            Try with a demo wallet <MockBadge title="Demo wallet: made-up address, cannot sign" />
+          </button>
+          <p className="fineprint">
+            Passkey wallets run on the testnet build: Face ID, Touch ID or your device PIN, no seed
+            phrase.
+          </p>
+        </div>
+        <ActionError message={wallet.error} />
+      </Card>
+    );
+  }
   const canCreate =
     config.relayerUrl !== null && config.policyId !== null && config.usdcToken !== null;
   return (
-    <Card title={afterRequest ? "Your wallet" : "Open your wallet"}>
+    <Card title={title}>
       <p className="muted">
         A smart account on Stellar testnet, unlocked with a passkey: Face ID, Touch ID or your
         device PIN. No seed phrase.
@@ -168,11 +205,6 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
           or Google Password Manager. Arrha checks on chain that the wallet is yours before opening
           it.
         </p>
-        {config.backend === "mock" && (
-          <button className="btn btn-ghost" onClick={wallet.startDemo} disabled={!!wallet.busy}>
-            Try with a demo wallet <MockBadge title="Demo wallet: made-up address, cannot sign" />
-          </button>
-        )}
       </div>
       <ActionError message={wallet.error} />
     </Card>
@@ -182,26 +214,32 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
 function SignedIn({
   session,
   wallet,
-  focusId,
+  linked,
+  arrived,
 }: {
   session: WalletSession;
   wallet: Wallet;
-  focusId: string | null;
+  /** The request the page's link points to, if any. */
+  linked: HoldRecord | null;
+  /** The guest just signed in on this page (not a reload with a saved session). */
+  arrived: boolean;
 }) {
   const backend = useHoldBackend();
   const mock = backend?.isMock ?? false;
   const chainSigner: ChainSigner = session.mode === "passkey" && !mock ? "passkey" : "mock";
-  // One read for holds and balances, so the bar and the lists always agree (C-06).
-  const snapshot = usePayerSnapshot(session.address, HOLD_TOKEN);
+  // One poll for holds, balances, open requests and sends (C-06, A2-45).
+  const { snapshot, transfers } = useWalletLive(session.address, HOLD_TOKEN);
   const balances = snapshot.value?.balances ?? null;
   const mine = snapshot.value?.holds ?? [];
-  const transfers = useTransfers(session.address, HOLD_TOKEN);
   // MOCK convenience: the mock shows every open request in this browser. A
   // real backend shows only the request the guest's link points to.
-  const requests = useHolds({ status: ["requested"] });
+  const requests = snapshot.value?.requests ?? [];
   const [picked, setPicked] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ReceiptProps | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const receiptRef = useRef<HTMLDivElement>(null);
+  const focusId = linked?.id ?? null;
 
   const current =
     requests.find((h) => h.id === picked) ??
@@ -211,14 +249,49 @@ function SignedIn({
   const others = requests.filter((h) => h.id !== current?.id);
   const active = mine.filter((h) => h.status === "active");
   const closed = mine.filter((h) => h.ruleId !== null && CLOSED.has(h.status));
-  const focusedClosed =
-    focusId !== null && !requests.some((h) => h.id === focusId)
-      ? (mine.find((h) => h.id === focusId && h.status !== "active") ?? null)
+  // A2-25: a closed request this wallet answered is already under its holds and history; the
+  // card is only for a link this wallet has no part in.
+  const linkClosed =
+    snapshot.loaded &&
+    linked !== null &&
+    linked.status !== "requested" &&
+    !requests.some((h) => h.id === linked.id) &&
+    !mine.some((h) => h.id === linked.id)
+      ? linked
       : null;
+  const slots = slotsNote(active.length + closed.length, MAX_HOLDS_PER_ACCOUNT);
+
+  // A2-20: after sign-in the page starts at the top with focus on the request (or the page
+  // title), not at the scroll offset of the button that was tapped.
+  const arrivalDone = useRef(!arrived);
+  useEffect(() => {
+    if (arrivalDone.current || !snapshot.loaded) return;
+    arrivalDone.current = true;
+    window.scrollTo({ top: 0 });
+    const target = titleRef.current ?? document.getElementById("wallet-title");
+    target?.focus({ preventScroll: true });
+  }, [snapshot.loaded]);
+
+  // A2-21: the receipt replaces the sheet on screen and takes focus, so the success is seen.
+  useEffect(() => {
+    if (!outcome) return;
+    const el = receiptRef.current;
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: "start" });
+  }, [outcome]);
 
   return (
     <>
-      {outcome && <Receipt {...outcome} onDismiss={() => setOutcome(null)} mock={mock} />}
+      {outcome && (
+        <div
+          ref={receiptRef}
+          tabIndex={-1}
+          className={styles.focusTarget}
+          data-testid="wallet-receipt"
+        >
+          <Receipt {...outcome} onDismiss={() => setOutcome(null)} mock={mock} announce={false} />
+        </div>
+      )}
       {current && (
         <div ref={sheetRef} tabIndex={-1} className="sheet-anchor">
           <Approval
@@ -229,10 +302,11 @@ function SignedIn({
             free={balances?.available ?? null}
             held={balances?.held ?? null}
             onDone={setOutcome}
+            titleRef={titleRef}
           />
         </div>
       )}
-      {!current && !outcome && focusedClosed && <ClosedRequest hold={focusedClosed} />}
+      {!current && !outcome && linkClosed && <ClosedRequest hold={linkClosed} />}
 
       <Card
         title="Account"
@@ -252,11 +326,17 @@ function SignedIn({
             </span>
           )}
         </div>
-        <div className="wallet-balance" data-testid="balances">
+        <div className="wallet-balance" data-testid="balances" aria-busy={balances === null}>
           <p className="wallet-total">
             <span className="wallet-total-label">Total</span>
             <span className="wallet-total-value" data-testid="balance-total">
-              {balances ? formatUsdc(balances.total) : "…"}
+              {balances ? (
+                formatUsdc(balances.total)
+              ) : (
+                <span className={styles.totalSkeleton}>
+                  <span className="sr-only">Loading</span>
+                </span>
+              )}
             </span>
             <span className="wallet-unit">USDC</span>
           </p>
@@ -306,8 +386,8 @@ function SignedIn({
                   onClick={() => {
                     setPicked(h.id);
                     window.setTimeout(() => {
-                      sheetRef.current?.focus();
                       sheetRef.current?.scrollIntoView({ block: "start" });
+                      titleRef.current?.focus({ preventScroll: true });
                     }, 0);
                   }}
                 >
@@ -322,10 +402,12 @@ function SignedIn({
       <section className="card" aria-labelledby="active-title">
         <header className="card-head">
           <h2 id="active-title">Active holds ({active.length})</h2>
-          <span className="muted small" data-testid="hold-slots">
-            {active.length + closed.length} of {MAX_HOLDS_PER_ACCOUNT} slots used
-          </span>
         </header>
+        {slots && (
+          <p className="hint" data-testid="hold-slots">
+            {slots}
+          </p>
+        )}
         {active.length === 0 ? (
           <p className="empty">
             Nothing is held right now. A merchant shares a link or QR code when they need a hold.
@@ -381,6 +463,7 @@ function Approval({
   free,
   held,
   onDone,
+  titleRef,
 }: {
   hold: HoldRecord;
   wallet: Wallet;
@@ -388,6 +471,7 @@ function Approval({
   free: bigint | null;
   held: bigint | null;
   onDone: (r: ReceiptProps) => void;
+  titleRef: Ref<HTMLHeadingElement>;
 }) {
   const backend = useHoldBackend();
   const mock = backend?.isMock ?? false;
@@ -447,8 +531,21 @@ function Approval({
   };
 
   const shortfall =
-    free !== null && free < hold.authorized
-      ? `You have ${formatUsdc(free)} USDC free; this hold needs ${formatUsdc(hold.authorized)}. Add USDC before you approve.`
+    free !== null && free < hold.authorized ? shortfallText(free, hold.authorized, !mock) : null;
+  // Testnet: with a shortfall the faucet is the way forward, so it is the primary (A2-23).
+  const topUp =
+    shortfall !== null && !mock && wallet.session?.mode === "passkey"
+      ? {
+          label:
+            wallet.busy === "drip"
+              ? "Asking the faucet…"
+              : wallet.dripped
+                ? "Test USDC sent"
+                : "Get test USDC",
+          busy: wallet.busy !== null,
+          done: wallet.dripped,
+          run: wallet.drip,
+        }
       : null;
   const after =
     free !== null && held !== null && free >= hold.authorized
@@ -456,15 +553,17 @@ function Approval({
       : null;
 
   return (
-    <RequestTerms hold={hold} onChain={!mock} after={after}>
+    <RequestTerms hold={hold} onChain={!mock} after={after} titleRef={titleRef}>
       <SheetActions
         chain={state}
         signer={chainSigner}
         mock={mock}
         declining={declining}
+        merchantName={hold.merchantName}
         onApprove={approve}
         onDecline={decline}
         shortfall={shortfall}
+        topUp={topUp}
       />
       <ActionError message={declineError} />
     </RequestTerms>

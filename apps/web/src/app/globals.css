@@ -215,6 +215,11 @@ code {
   -webkit-backdrop-filter: blur(12px);
 }
 
+/* Focus moves and scroll-into-view stop below the sticky bar (audit A2-02): its 44px row, 2x8px padding, 1px border. */
+html {
+  scroll-padding-top: calc(var(--tap) + 2 * var(--sp-2) + 1px + var(--safe-t) + var(--sp-3));
+}
+
 .topbar-inner {
   display: flex;
   align-items: center;

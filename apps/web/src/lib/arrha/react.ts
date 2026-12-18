@@ -36,6 +36,43 @@ export const POLL_MS = 15_000;
 const hidden = () => typeof document !== "undefined" && document.hidden;
 
 /**
+ * Calls `refresh` now, whenever any hold changes and every 15 s (expiry sweeps), only while the
+ * tab is visible. Showing the tab again reads at once and resumes polling; a change while
+ * hidden is picked up by that read.
+ */
+function usePolling(backend: HoldBackend | null, refresh: () => void): void {
+  useEffect(() => {
+    if (!backend) return;
+    let timer: number | undefined;
+    const start = () => {
+      timer ??= window.setInterval(refresh, POLL_MS);
+    };
+    const stop = () => {
+      if (timer !== undefined) window.clearInterval(timer);
+      timer = undefined;
+    };
+    const onVisibility = () => {
+      if (hidden()) stop();
+      else {
+        refresh();
+        start();
+      }
+    };
+    refresh();
+    if (!hidden()) start();
+    const unsub = backend.subscribe(() => {
+      if (!hidden()) refresh();
+    });
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      unsub();
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [backend, refresh]);
+}
+
+/**
  * Re-runs `load` whenever any hold changes, and every 15 s (expiry sweeps). A failed load keeps
  * the last good value and reports the failure in `error` so the page can say it may be stale.
  * While the tab is hidden nothing is read; showing it again reads at once and resumes polling.
@@ -64,36 +101,7 @@ function useLive<T>(load: ((b: HoldBackend) => Promise<T>) | null, initial: T): 
       },
     );
   }, [backend, load]);
-  useEffect(() => {
-    if (!backend) return;
-    let timer: number | undefined;
-    const start = () => {
-      timer ??= window.setInterval(refresh, POLL_MS);
-    };
-    const stop = () => {
-      if (timer !== undefined) window.clearInterval(timer);
-      timer = undefined;
-    };
-    const onVisibility = () => {
-      if (hidden()) stop();
-      else {
-        refresh();
-        start();
-      }
-    };
-    refresh();
-    if (!hidden()) start();
-    // A change while hidden is picked up by the read on return.
-    const unsub = backend.subscribe(() => {
-      if (!hidden()) refresh();
-    });
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      unsub();
-      stop();
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [backend, refresh]);
+  usePolling(backend, refresh);
   return live;
 }
 
@@ -126,36 +134,88 @@ export function useBalances(account: string | null, token: string): Live<Balance
 export interface PayerSnapshot {
   holds: HoldRecord[];
   balances: Balances;
+  /**
+   * Open requests. The mock lists every open request in this browser; a real backend lists
+   * the ones opened here (a shared link).
+   */
+  requests: HoldRecord[];
 }
+
+/** Everything the wallet page reads, from one poll (audit A2-45). */
+export interface WalletLive {
+  snapshot: Live<PayerSnapshot | null>;
+  /** The payer's own sends, newest first; null until the chain has answered once. */
+  transfers: Live<TransferRecord[] | null>;
+}
+
+const notLoaded = <T>(value: T): Live<T> => ({
+  value,
+  error: null,
+  loaded: false,
+  updatedAt: null,
+});
 
 /**
- * One snapshot of `account` for the wallet page: its holds (as `useHolds({ payer })`) and its
- * balances, from one load and one poll. Null before the first load.
+ * The wallet page's reads on one timer and one subscription (audit C-06, A2-45): holds,
+ * balances and open requests in one snapshot, so the bar and the lists always agree, and the
+ * sends next to it. The sends are a slower chain scan, so they land on their own and a failed
+ * scan never hides the balances. A slow snapshot that arrives after a newer one is dropped.
  */
-export function usePayerSnapshot(
-  account: string | null,
-  token: string,
-): Live<PayerSnapshot | null> {
-  const load = useCallback(
-    async (b: HoldBackend): Promise<PayerSnapshot | null> => {
-      if (account === null) return null;
-      const [holds, balances] = await Promise.all([
-        b.listHolds({ payer: account }),
-        b.getBalances(account, token),
-      ]);
-      return { holds, balances };
-    },
-    [account, token],
-  );
-  return useLive(account ? load : null, null);
-}
-
-/** The payer's own sends, newest first; null until the chain has answered once. */
-export function useTransfers(account: string | null, token: string): Live<TransferRecord[] | null> {
-  const load = useCallback(
-    (b: HoldBackend): Promise<TransferRecord[] | null> =>
-      account === null ? Promise.resolve(null) : b.listTransfers(account, token),
-    [account, token],
-  );
-  return useLive(account ? load : null, null);
+export function useWalletLive(account: string | null, token: string): WalletLive {
+  const backend = useHoldBackend();
+  const [snapshot, setSnapshot] = useState(() => notLoaded<PayerSnapshot | null>(null));
+  const [transfers, setTransfers] = useState(() => notLoaded<TransferRecord[] | null>(null));
+  const seq = useRef(0);
+  // One sends scan at a time: a cold scan takes seconds on testnet, and dropping it for every
+  // newer change could starve it. A change during a scan runs one more scan after it.
+  const scan = useRef<{ busy: boolean; again: boolean }>({ busy: false, again: false });
+  const readTransfers = useCallback(() => {
+    if (!backend || account === null) return;
+    if (scan.current.busy) {
+      scan.current.again = true;
+      return;
+    }
+    scan.current.busy = true;
+    const rescan = () => scan.current.again;
+    void (async () => {
+      do {
+        scan.current.again = false;
+        try {
+          const value = await backend.listTransfers(account, token);
+          setTransfers({ value, error: null, loaded: true, updatedAt: Date.now() });
+        } catch (e) {
+          setTransfers((prev) => ({ ...prev, error: errorText(e), loaded: true }));
+        }
+        // Set by a change that arrived during the scan (a call TS cannot narrow away).
+      } while (rescan());
+      scan.current.busy = false;
+    })();
+  }, [backend, account, token]);
+  const refresh = useCallback(() => {
+    if (!backend || account === null) return;
+    const mine = ++seq.current;
+    Promise.all([
+      backend.listHolds({ payer: account }),
+      backend.getBalances(account, token),
+      backend.listHolds({ status: ["requested"] }),
+    ]).then(
+      ([holds, balances, requests]) => {
+        if (mine !== seq.current) return;
+        setSnapshot({
+          value: { holds, balances, requests },
+          error: null,
+          loaded: true,
+          updatedAt: Date.now(),
+        });
+      },
+      (e: unknown) => {
+        if (mine === seq.current) {
+          setSnapshot((prev) => ({ ...prev, error: errorText(e), loaded: true }));
+        }
+      },
+    );
+    readTransfers();
+  }, [backend, account, token, readTransfers]);
+  usePolling(account === null ? null : backend, refresh);
+  return { snapshot, transfers };
 }

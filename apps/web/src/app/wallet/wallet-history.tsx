@@ -3,11 +3,12 @@
 import { TxLink } from "@/components/ui";
 import type { HoldRecord, TransferRecord } from "@/lib/arrha";
 import type { Live } from "@/lib/arrha/react";
-import { historyRows, sendsNote, when } from "./wallet-copy";
+import { historyGroups, sendsNote, when, type HistoryRow } from "./wallet-copy";
+import styles from "./wallet.module.css";
 
 /**
  * Hold events and the payer's own sends, with signed amounts and their transactions (W-10,
- * C-02). When the sends cannot be read the card says so; it never shows an empty list as if
+ * C-02). A hold's events sit together under the merchant and reference, oldest first. When the sends cannot be read the card says so; it never shows an empty list as if
  * nothing happened.
  */
 export function WalletHistory({
@@ -19,29 +20,40 @@ export function WalletHistory({
   transfers: Live<TransferRecord[] | null>;
   mock: boolean;
 }) {
-  const rows = historyRows(holds, transfers.value ?? []);
+  const groups = historyGroups(holds, transfers.value ?? []);
   const note = sendsNote(transfers, !mock);
   // Nothing to list and nothing wrong: no card (W-06). A failed read always shows.
-  if (rows.length === 0 && !note?.problem) return null;
+  if (groups.length === 0 && !note?.problem) return null;
   return (
     <section className="card" aria-labelledby="history-title" data-testid="history">
       <header className="card-head">
         <h2 id="history-title">History</h2>
       </header>
-      {rows.length > 0 && (
-        <ul className="history">
-          {rows.map((r) => (
-            <li key={r.id} data-testid={r.id.startsWith("send-") ? "history-send" : undefined}>
-              <time className="muted small" dateTime={r.at}>
-                {when(r.at)}
-              </time>
-              <span className="history-text">
-                {r.text}
-                {!mock && r.txHash && <TxLink hash={r.txHash} />}
-              </span>
-              <span className={`amount history-${r.tone}`}>{r.amount}</span>
-            </li>
-          ))}
+      {groups.length > 0 && (
+        <ul className={styles.groups}>
+          {groups.map((g) =>
+            g.title === null ? (
+              <li key={g.id} className={styles.group}>
+                <ul className="history">
+                  {g.rows.map((r) => (
+                    <Row key={r.id} row={r} mock={mock} testId="history-send" />
+                  ))}
+                </ul>
+              </li>
+            ) : (
+              <li key={g.id} className={styles.group} data-testid="history-hold">
+                <div className={styles.groupHead}>
+                  <h3 className={styles.groupTitle}>{g.title}</h3>
+                  {g.detail && <p className={styles.groupDetail}>{g.detail}</p>}
+                </div>
+                <ul className={`history ${styles.groupRows}`}>
+                  {g.rows.map((r) => (
+                    <Row key={r.id} row={r} mock={mock} />
+                  ))}
+                </ul>
+              </li>
+            ),
+          )}
         </ul>
       )}
       {note &&
@@ -53,5 +65,20 @@ export function WalletHistory({
           <p className="fineprint">{note.text}</p>
         ))}
     </section>
+  );
+}
+
+function Row({ row, mock, testId }: { row: HistoryRow; mock: boolean; testId?: string }) {
+  return (
+    <li data-testid={testId}>
+      <time className="muted small" dateTime={row.at}>
+        {when(row.at)}
+      </time>
+      <span className="history-text">
+        {row.text}
+        {!mock && row.txHash && <TxLink hash={row.txHash} />}
+      </span>
+      <span className={`amount history-${row.tone}`}>{row.amount}</span>
+    </li>
   );
 }
