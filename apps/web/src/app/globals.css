@@ -386,29 +386,6 @@ html {
   padding-top: clamp(var(--sp-2), 3vw, var(--sp-8));
 }
 
-/*
- * Hero: the headline across the full column, then the lede and actions beside the product panel,
- * so the hold bar sits at the fold (audit L-01). On phones the panel comes right after the lede.
- */
-.land-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-areas:
-    "title title"
-    "lede panel"
-    "actions panel"
-    "mode panel"
-    ". panel";
-  grid-template-rows: auto auto auto auto 1fr;
-  column-gap: clamp(var(--sp-8), 5vw, var(--sp-12));
-  align-items: start;
-}
-
-.land-title {
-  grid-area: title;
-  margin-bottom: var(--sp-8);
-}
-
 .land-kicker {
   font-weight: 600;
   color: var(--amber);
@@ -425,19 +402,10 @@ html {
 }
 
 .land-lede {
-  grid-area: lede;
   font-size: var(--fs-lg);
   color: var(--muted);
   margin: 0 0 var(--sp-6);
   max-width: 52ch;
-}
-
-.land-panel {
-  grid-area: panel;
-}
-
-.land-actions {
-  grid-area: actions;
 }
 
 .land-cta {
@@ -460,7 +428,6 @@ html {
 }
 
 .land-mode {
-  grid-area: mode;
   margin-top: var(--sp-5);
   padding-top: var(--sp-4);
   border-top: 1px solid var(--line);
@@ -509,40 +476,6 @@ html {
 
 .land-card p {
   color: var(--muted);
-}
-
-/* Example uses: a ruled list, title and kicker on the left, the body on the right (L-04, L-05). */
-.land-uses {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.land-uses li {
-  display: grid;
-  grid-template-columns: minmax(0, 14rem) minmax(0, 10rem) minmax(0, 1fr);
-  gap: var(--sp-2) var(--sp-6);
-  align-items: baseline;
-  padding: var(--sp-5) 0;
-  border-top: 1px solid var(--line);
-}
-
-.land-uses h3 {
-  margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: 650;
-  letter-spacing: var(--tracking-tight);
-}
-
-.land-use-kicker {
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-.land-use-body {
-  color: var(--muted);
-  max-width: 60ch;
 }
 
 /* Not escrow: a comparison table; the Arrha column carries the amber hairline. */
@@ -596,183 +529,8 @@ html {
   border-bottom: 1px solid var(--line);
 }
 
-/* hotel example: the product panel */
-.flow-demo {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  box-shadow: var(--elev-3);
-  overflow: hidden;
-}
-
-.flow-visual {
-  display: grid;
-  gap: var(--sp-4);
-  padding: var(--sp-6);
-}
-
-.flow-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--sp-4);
-}
-
-.flow-title {
-  display: grid;
-}
-
-.flow-merchant {
-  font-weight: 650;
-  font-size: var(--fs-lg);
-  letter-spacing: var(--tracking-tight);
-}
-
-.flow-ref {
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-.flow-pill {
-  justify-items: end;
-}
-
-.flow-amount {
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-.flow-amount-value {
-  font-family: var(--mono);
-  font-size: var(--fs-xl);
-  line-height: var(--lh-tight);
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-  margin-right: var(--sp-1);
-}
-
-/* Stacked phases: every phase sits in the same cell and only one is visible at a time. */
-.flow-swap {
-  display: grid;
-}
-
-.flow-swap > * {
-  grid-area: 1 / 1;
-}
-
-.flow-phase {
-  opacity: 0;
-}
-
-.flow-p3 {
-  opacity: 1;
-}
-
-/* The morphing bar: a hollow outline is the requested 200; three segments move inside it with
-   transform only. Captured fills the left 70%, held and released share the right 30%. The resting
-   look (no motion, or stopped) is the final phase: 140 captured, 60 released. */
-.flow-bar-wrap {
-  display: grid;
-  gap: var(--sp-2);
-}
-
-.flow-bar {
-  position: relative;
-  display: block;
-  height: 28px;
-  border: 1px solid var(--control);
-  border-radius: var(--r-chip);
-  overflow: hidden;
-}
-
-.flow-seg {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-}
-
-/* Captured slides over the held hatch from the left, so the 60 still held keeps its true
-   stripes instead of a squeezed copy. */
-.flow-seg-captured {
-  left: 0;
-  z-index: 1;
-  width: 70%;
-  background: var(--sea);
-  box-shadow: 3px 0 0 var(--surface);
-  transform-origin: left;
-}
-
-.flow-seg-held {
-  right: 0;
-  width: 100%;
-  background: var(--held-hatch);
-  transform-origin: right;
-  opacity: 0;
-}
-
-.flow-seg-released {
-  right: 0;
-  width: 30%;
-  background: var(--control);
-  border-left: 3px solid var(--surface);
-}
-
-.flow-legend .hold-bar-legend {
-  gap: var(--sp-1) var(--sp-4);
-}
-
-.flow-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
 .hold-bar-swatch-requested {
   border: 1px solid var(--control);
-}
-
-.flow-event {
-  min-height: calc(2 * var(--lh-body) * 1em);
-  color: var(--text);
-}
-
-.flow-ledger {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--sp-4);
-  margin: 0;
-  padding-top: var(--sp-4);
-  border-top: 1px solid var(--line);
-}
-
-.flow-ledger dt {
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-
-.flow-ledger dd {
-  margin: 0;
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-  font-variant-numeric: tabular-nums;
-}
-
-.flow-paid .flow-p2,
-.flow-paid .flow-p3 {
-  color: var(--sea);
-}
-
-.flow-foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--sp-3);
-  min-height: var(--tap);
-  padding: 0 var(--sp-3) 0 var(--sp-6);
-  border-top: 1px solid var(--line);
-  background: var(--raised);
-  color: var(--muted);
-  font-size: var(--fs-sm);
 }
 
 /* Sits in the panel's footer band, which already draws its edge: no ghost hairline. */
@@ -780,120 +538,6 @@ html {
   font-size: var(--fs-sm);
   font-weight: 500;
   border-color: transparent;
-}
-
-/* hotel example: the timeline beside the real approval sheet (audit A2-14) */
-.flow-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
-  gap: clamp(var(--sp-8), 5vw, var(--sp-16));
-  align-items: center;
-}
-
-.flow-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--sp-8);
-}
-
-.flow-step {
-  position: relative;
-  display: grid;
-  gap: var(--sp-2);
-  align-content: start;
-  padding: 0 0 0 calc(var(--sp-8) + var(--sp-4));
-}
-
-/* The rail: one line down the three steps, a numbered node on it for each. */
-.flow-step::before {
-  content: "" / "";
-  position: absolute;
-  top: var(--sp-8);
-  bottom: calc(-1 * var(--sp-8));
-  left: 15px;
-  width: 2px;
-  background: var(--line-strong);
-}
-
-.flow-step:last-child::before {
-  display: none;
-}
-
-.flow-step-n {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: grid;
-  place-items: center;
-  width: var(--sp-8);
-  height: var(--sp-8);
-  border-radius: var(--r-pill);
-  border: 2px solid var(--line-strong);
-  background: var(--surface);
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  color: var(--muted);
-}
-
-.flow-step-head {
-  display: flex;
-  align-items: center;
-  min-height: var(--sp-8);
-  gap: var(--sp-3);
-  flex-wrap: wrap;
-}
-
-/* The approval sheet in a phone frame: a picture of the product, not a control. */
-.phone-preview {
-  margin: 0;
-  display: grid;
-  gap: var(--sp-3);
-  justify-items: center;
-}
-
-.phone {
-  width: 100%;
-  max-width: 360px;
-  padding: var(--sp-3);
-  border: 1px solid var(--line-strong);
-  border-radius: calc(var(--r-card) + var(--sp-3) + 12px);
-  background: var(--bg);
-  box-shadow: var(--elev-3);
-  pointer-events: none;
-  user-select: none;
-}
-
-.phone-screen {
-  min-height: 560px;
-  padding: var(--sp-6) var(--sp-3) var(--sp-3);
-  border-radius: calc(var(--r-card) + 12px);
-  background: var(--bg);
-}
-
-.phone-screen .sheet {
-  padding: var(--sp-5) var(--sp-4);
-}
-
-.phone-caption {
-  max-width: 36ch;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-  text-align: center;
-  text-wrap: pretty;
-}
-
-/* The last band: the two ways in again, after the proof (audit A2-13). */
-.land-end {
-  display: grid;
-  justify-items: start;
-  padding: var(--sp-10) 0 0;
-  border-top: 1px solid var(--line);
-}
-
-.land-end .land-sub {
-  max-width: 52ch;
 }
 
 /* 404 (audit A2-03): the landing's river, one message, the two ways in. */
@@ -939,157 +583,6 @@ html {
   align-items: center;
   min-height: var(--tap);
   text-underline-offset: 3px;
-}
-
-.flow-step-verb {
-  font-size: var(--fs-lg);
-  font-weight: 650;
-}
-
-.flow-step-amount {
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-  color: var(--amber);
-}
-
-.flow-step-2 .flow-step-amount {
-  color: var(--sea);
-}
-
-.flow-step-3 .flow-step-amount {
-  color: var(--muted);
-}
-
-.flow-step-body {
-  color: var(--muted);
-  max-width: 40ch;
-}
-
-/*
- * The loop: four phases of 3 s (request, authorize, capture, release). One "phase" keyframe shows
- * an element for a quarter of the loop; negative delays shift it to its own quarter. Only with
- * motion allowed and while the landing's motion toggle is running; paused freezes the frame and
- * stopped drops the animation, which leaves the final phase set above.
- */
-@media (prefers-reduced-motion: no-preference) {
-  .flow-phase {
-    animation: flow-phase 12s linear infinite both;
-  }
-  .flow-seg {
-    animation: 12s var(--ease-in-out) infinite both;
-  }
-  .flow-seg-captured {
-    animation-name: flow-captured;
-  }
-  .flow-seg-held {
-    animation-name: flow-held;
-  }
-  .flow-seg-released {
-    animation-name: flow-released;
-  }
-  .flow-step-n {
-    animation: flow-node 12s linear infinite both;
-  }
-  .flow-p1,
-  .flow-step-1 .flow-step-n {
-    animation-delay: -9s;
-  }
-  .flow-p2,
-  .flow-step-2 .flow-step-n {
-    animation-delay: -6s;
-  }
-  .flow-p3,
-  .flow-step-3 .flow-step-n {
-    animation-delay: -3s;
-  }
-  :root[data-landing-motion="paused"] :is(.flow-phase, .flow-seg, .flow-step-n) {
-    animation-play-state: paused;
-  }
-  :root[data-landing-motion="stopped"] :is(.flow-phase, .flow-seg, .flow-step-n) {
-    animation: none;
-  }
-}
-
-/* Each phase fades out over 22% to 25% of its quarter while the next fades in over the same
-   window (its own 97% to 100%), so the words cross-fade and the panel never blanks (A2-11). */
-@keyframes flow-phase {
-  0%,
-  22% {
-    opacity: 1;
-  }
-  25%,
-  97% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
-/* Bar segments, on the global 12 s clock: 0-25% requested, 25-50% held, 50-75% captured,
-   75-100% released. Each change takes 0.6 s (5%) with ease-in-out, since the bar is already on
-   screen; everything clears over the last 0.36 s, back to the hollow outline. */
-@keyframes flow-held {
-  0%,
-  25% {
-    transform: scaleX(0);
-    opacity: 1;
-  }
-  30%,
-  75% {
-    transform: scaleX(1);
-    opacity: 1;
-  }
-  80%,
-  100% {
-    transform: scaleX(1);
-    opacity: 0;
-  }
-}
-
-@keyframes flow-captured {
-  0%,
-  50% {
-    transform: scaleX(0);
-    opacity: 1;
-  }
-  55%,
-  97% {
-    transform: scaleX(1);
-    opacity: 1;
-  }
-  100% {
-    transform: scaleX(1);
-    opacity: 0;
-  }
-}
-
-@keyframes flow-released {
-  0%,
-  75% {
-    opacity: 0;
-  }
-  80%,
-  97% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-@keyframes flow-node {
-  0%,
-  25%,
-  100% {
-    border-color: var(--line-strong);
-    color: var(--muted);
-  }
-  3%,
-  22% {
-    border-color: var(--amber);
-    color: var(--amber);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2741,44 +2234,10 @@ select:focus-visible,
 }
 
 @media (max-width: 880px) {
-  /* Phones and narrow tablets: title, lede and the two ways in above the fold (audit A2-10),
-     then the panel, then what this build runs on. */
-  .land-hero {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "title"
-      "lede"
-      "actions"
-      "panel"
-      "mode";
-    grid-template-rows: none;
-  }
-  .land-title {
-    margin-bottom: var(--sp-4);
-  }
-  .land-lede {
-    font-size: var(--fs-md);
-    margin-bottom: var(--sp-5);
-  }
-  .land-actions {
-    margin-bottom: var(--sp-8);
-  }
-  .land-mode {
-    margin-top: var(--sp-6);
-  }
   .land-proof {
     grid-template-columns: minmax(0, 1fr);
   }
-  .land-uses li {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .land-use-body {
-    grid-column: 1 / -1;
-  }
-  /* The sheet comes after the timeline. */
-  .flow-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
+
   /* The comparison stacks: one block per topic, each cell labelled. */
   .land-compare,
   .land-compare tbody,
@@ -2830,15 +2289,8 @@ select:focus-visible,
   .land-cta {
     flex-direction: column;
   }
-  .flow-visual,
   .land-card {
     padding: var(--sp-4);
-  }
-  .flow-foot {
-    padding-left: var(--sp-4);
-  }
-  .flow-ledger {
-    gap: var(--sp-3);
   }
 }
 

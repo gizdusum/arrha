@@ -53,11 +53,11 @@ test("A2-10: the two ways in sit above the fold on a 375x812 phone", async ({ pa
   }
 });
 
-test("A2-13: the page ends with the two ways in", async ({ page }) => {
+test("A2-13: the beta section near the end offers the two ways in again", async ({ page }) => {
   await page.goto("/");
-  const end = page.getByRole("region", { name: "Try both sides." });
-  await expect(end.getByRole("link", { name: "Open the merchant console" })).toBeVisible();
-  await expect(end.getByRole("link", { name: "Open the guest wallet" })).toBeVisible();
+  const beta = page.getByRole("region", { name: "Join the beta." });
+  await expect(beta.getByRole("link", { name: "Open the merchant console" })).toBeVisible();
+  await expect(beta.getByRole("link", { name: "Open the guest wallet" })).toBeVisible();
 });
 
 test("A2-17: the landing never says the rest is released automatically", async ({ page }) => {
@@ -69,12 +69,13 @@ test.describe("in a pinned zone", () => {
   test.use({ timezoneId: "Asia/Kolkata" });
   test("A2-14: the landing shows the wallet's real approval sheet, inert", async ({ page }) => {
     await page.goto("/");
-    const preview = page.getByTestId("approval-preview");
-    await preview.scrollIntoViewIfNeeded();
-    await expect(preview.locator(".sheet-amount")).toContainText("200.00");
-    // The zone is printed with the deadline (G-07).
+    const stage = page.getByTestId("hold-stage");
+    await stage.getByRole("button", { name: /^Request/ }).click();
+    await expect(stage).toHaveAttribute("data-step", "0");
+    const sheet = stage.locator(".stage-phone .sheet");
+    await expect(sheet.locator(".sheet-amount")).toContainText("200.00");
     // The deadline carries its offset (G-07), never an ambiguous name such as IST.
-    await expect(preview.locator(".sheet-terms")).toContainText(/11:00 GMT\+5:30/);
-    await expect(preview.locator(".phone")).toHaveAttribute("inert", "");
+    await expect(sheet.locator(".sheet-terms")).toContainText(/11:00 GMT\+5:30/);
+    await expect(stage.locator(".stage-devices")).toHaveAttribute("inert", "");
   });
 });

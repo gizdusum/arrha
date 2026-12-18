@@ -61,7 +61,12 @@ test("another site cannot sign a visitor out or try codes", async ({ request }) 
 test("a wrong code is refused; the right one unlocks and returns to next", async ({ page }) => {
   await page.goto("/merchant");
   const code = page.getByLabel("Beta code", { exact: true });
+  // Not code-shaped: said in the page, nothing sent.
   await code.fill("not-the-code");
+  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(page.getByTestId("action-error")).toContainText("Codes look like ARRHA-XXXXXX");
+  // Code-shaped but wrong: the server refuses it.
+  await code.fill("ARRHA-ZZZZZZ");
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(page.getByTestId("action-error")).toHaveText(
     "That code did not work. Check it and try again.",

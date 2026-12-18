@@ -128,19 +128,25 @@ dot is centred at (51.5, 48) with radius 4.5. `apps/web/src/app/icon.svg` and
   `apps/web/src/components/river.tsx`. It pauses while the tab is hidden and draws one still
   frame under `prefers-reduced-motion: reduce`. Shore lights never sit behind text: a light that
   would fall inside the headline, kicker, lede or actions is not drawn.
-- **Landing hold flow** (`apps/web/src/components/hold-flow.tsx`): the hero's product panel is
-  the real `HoldBar` (size `lg`, legend Held, Captured, Released) on the hotel example: a 200 USDC
-  hold, 140 captured, 60 released. Four 3 s phases (request, held, captured 140 with 60 still
-  held, released) cross-fade in a 12 s loop, in sync with the timeline nodes below it. The panel
-  is `aria-hidden`; the timeline says the same in text.
-- **Pause control** (WCAG 2.2.2): the panel's footer has a Pause / Play / Replay button
-  (`motion-toggle.tsx`, state in `landing-motion.ts`). It stops the panel and the river together.
-  Both loops stop by themselves after three cycles (36 s) and rest on the final phase. Under
-  `prefers-reduced-motion: reduce` the button is hidden, because nothing moves, and the panel
-  shows the final phase.
+- **Landing hero stage** (`apps/web/src/components/landing/hold-stage.tsx`): two devices play
+  one hotel stay with the real components: the merchant's front desk (`StatusPill`, `HoldBar`,
+  the capture field, the capture `Receipt`) and the guest's phone (the wallet's real
+  `RequestTerms` approval sheet, then the wallet's `HoldBar` and guest receipts). Four 3 s steps:
+  Request 200, Approve 200 held, Capture 140, Release 60. The devices are `inert` and
+  `aria-hidden`; the step buttons and the caption say the same in text. The phone shows the
+  real screens laid out at 340px and zoomed to 0.86, so its frame follows each step's height;
+  the devices' box reserves the tallest step, so playing never shifts the page. On phones the
+  step buttons and caption come first, then the desk as a strip, then the phone.
+- **Fragments** (How it works, the rules): each carries a small "Screen from the guest wallet"
+  or "Screen from the front desk" label, and its buttons are dimmed pictures, not controls.
+- **Step buttons and pause control** (WCAG 2.2.2): picking a step pauses the loop and shows
+  that step; Play resumes from it. The Pause / Play / Replay button (`motion-toggle.tsx`, state
+  in `landing-motion.ts`) stops the stage and the river together. Both loops stop by themselves
+  after three cycles (36 s) and rest on the last step. Under `prefers-reduced-motion: reduce`
+  the button is hidden, because nothing moves, and the stage shows the last step.
 - Every transition is switched off under `prefers-reduced-motion: reduce`.
 - Nothing moves to attract attention near an amount, an approve button or a capture button. The
-  landing hold flow is the one exception: its amounts are an illustration, with no action next to
+  landing hero stage is the one exception: its amounts are an illustration, with no action next to
   them.
 
 ## Space, shape, depth and motion (v2 tokens)
@@ -192,6 +198,26 @@ copy rules are tested without a browser. Every state renders at `/design-system`
 (it returns 404 in production); `e2e/design-system.spec.ts` covers focus, announcements and the
 chrome. Amounts are `Amount` (bigint, 7 decimals) and formatted with `formatUsdc`.
 
+### Landing v3 and the beta entry
+
+The landing (`app/page.tsx`, styles in `app/landing.css`) explains the product end to end:
+hero with the stage; the problem (five uses with held, charged and freed amounts, each with a
+`HoldBar`); how it works in three steps with real fragments; five rules the contract enforces,
+each next to the UI that shows it (over-capture copy, expired pill and receipt, the wallet's
+held-funds refusal, the passkey chain stages, the fee sponsor's allowlist with real deny codes);
+escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ.
+
+- **Beta gate** (`components/beta/`): `beta-gate.ts` reads `GET /api/beta/status` once (404 or
+  `enabled: false` means no gate). `BetaCta` reads "Join the beta" and leads to `#beta` (or
+  `/beta`) while locked, and "Open the merchant console" otherwise; `SecondaryCta` reads "See
+  how it works" while locked and "Open the guest wallet" otherwise, so the row never shifts.
+- **BetaPanel**: locked, two cards (on `/beta` the code entry first with Unlock as the primary
+  button; on the landing the request first): request access (the arrha.app waitlist form, posting to
+  `/api/waitlist` on the same origin, with the privacy notice link) and "Have a beta code?"
+  (posts to `/api/beta/unlock`, then opens `/merchant`). Open or unlocked: the two ways in.
+  The `/beta` page is the same panel under a short explainer.
+- Every page footer says "Testnet prototype. Not audited."
+
 ### Global chrome (root layout, nothing to add per page)
 
 - **Skip link**: "Skip to content", the first tab stop, visible only when focused; jumps to
@@ -205,7 +231,7 @@ chrome. Amounts are `Amount` (bigint, 7 decimals) and formatted with `formatUsdc
   blur, so text scrolling under it reads as blurred, not overlaid (A2-05).
 - **Footer**: sans at `--fs-xs`, three items that never break inside (A2-07).
 - **404** (`app/not-found.tsx`): the landing's river, "This page does not exist.", the two
-  persona buttons and a link home (A2-03).
+  ways in (through the beta entry when the gate is on) and a link home (A2-03).
 - **LiveRegionProvider**: the page's one `role="status"` polite live region. Pages never add
   their own; call `const announce = useAnnounce(); announce("One sentence.")`.
   `ActionError` keeps `role="alert"` for errors that need attention now.

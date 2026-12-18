@@ -1,80 +1,141 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef } from "react";
-import { ActionError, Card } from "@/components/ui";
+import { useEffect, useId, useRef, useState } from "react";
+import { codeProblem, completeCode, tidyCode } from "@/components/beta/code-input";
+import { ActionError } from "@/components/ui";
 import { CODE_FORMAT } from "@/lib/beta/gate.ts";
-import { useBetaUnlock } from "./use-beta-unlock";
+import { useBetaUnlock, type BetaPhase } from "./use-beta-unlock";
 
-/** The beta code form: plain kit components; the logic is in use-beta-unlock.ts. */
-export function BetaForm() {
-  const { phase, error, next, submit } = useBetaUnlock();
+/**
+ * The beta code card, in the landing's beta section and on `/beta`. The logic is in
+ * use-beta-unlock.ts; this file is the look. Without a `?next=` the code opens the merchant desk.
+ */
+export function BetaForm({ primary = false }: { primary?: boolean }) {
+  const { phase, error, next, submit } = useBetaUnlock("/merchant");
+  return <BetaFormView phase={phase} error={error} next={next} submit={submit} primary={primary} />;
+}
+
+/** The same card before the search params are read (the static render): nothing shifts. */
+export function BetaFormFallback({ primary = false }: { primary?: boolean }) {
+  return <BetaFormView phase="loading" error={null} next="/merchant" primary={primary} />;
+}
+
+function BetaFormView({
+  phase,
+  error,
+  next,
+  submit,
+  primary,
+}: {
+  phase: BetaPhase;
+  error: string | null;
+  next: string;
+  submit?: (code: string) => Promise<void>;
+  primary: boolean;
+}) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
+  const [value, setValue] = useState("");
+  // A code of the wrong shape is said here, without asking the server.
+  const [shape, setShape] = useState<string | null>(null);
+  // Only an answer to a submit marks the field and takes focus. An error on load (the status
+  // check refused) is said under the field but never pulls focus or scrolls the page to it.
+  const [submitted, setSubmitted] = useState(false);
+  const message = shape ?? error;
+  const invalid = shape !== null || (submitted && error !== null);
   // A refused code: back to the field, which was disabled while it was checked.
   useEffect(() => {
-    if (error) input.current?.focus();
-  }, [error]);
+    if (invalid) input.current?.focus();
+  }, [invalid, message]);
 
   if (phase === "gate-off" || phase === "unlocked") {
     return (
-      <Card title={phase === "gate-off" ? "No code needed here" : "You are in"}>
-        <p className="muted">
+      <div className="beta-card" data-testid="beta-code">
+        <h3>{phase === "gate-off" ? "No code needed here" : "You are in"}</h3>
+        <p className="beta-copy">
           {phase === "gate-off"
             ? "This build is not gated: the demo is open."
             : "This browser already has beta access."}
         </p>
-        <Link className="btn btn-primary" href={next}>
+        <Link className="btn btn-primary land-cta-btn" href={next}>
           Continue
         </Link>
-      </Card>
+      </div>
     );
   }
   if (phase === "unconfigured") {
     return (
-      <Card title="Beta access is not available">
-        <p className="muted">
+      <div className="beta-card" data-testid="beta-code">
+        <h3>Beta access is not available</h3>
+        <p className="beta-copy">
           Beta access is not set up on this server yet. Please try again later.
         </p>
-      </Card>
+      </div>
     );
   }
 
   return (
-    <Card title="Enter your beta code">
-      <p className="muted">
-        Arrha is in a closed beta on Stellar testnet. Use the code from your invitation; it unlocks
-        this browser for 30 days.
+    <div className="beta-card" data-testid="beta-code">
+      <h3 id={`${id}-t`}>Enter your beta code</h3>
+      <p className="beta-copy">
+        Use the code from your invitation. It unlocks this browser for 30 days and opens the
+        merchant desk.
       </p>
       <form
-        className="form"
+        className="beta-form"
+        aria-labelledby={`${id}-t`}
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          void submit(input.current?.value ?? "");
+          const problem = codeProblem(value);
+          setShape(problem);
+          setSubmitted(true);
+          if (problem) return;
+          const code = completeCode(value);
+          setValue(code);
+          if (submit) void submit(code);
         }}
       >
-        <label htmlFor={`${id}-code`}>Beta code</label>
-        <input
-          id={`${id}-code`}
-          ref={input}
-          name="code"
-          placeholder={CODE_FORMAT}
-          autoCorrect="off"
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          required
-          aria-invalid={error !== null}
-          aria-describedby={error ? `${id}-error` : undefined}
-          disabled={phase === "busy"}
-        />
-        <button className="btn btn-primary" type="submit" disabled={phase !== "locked"}>
+        <div className="beta-field">
+          <label htmlFor={`${id}-code`}>Beta code</label>
+          <input
+            id={`${id}-code`}
+            ref={input}
+            className="beta-code-input"
+            name="code"
+            value={value}
+            onChange={(e) => {
+              setValue(tidyCode(e.target.value));
+              setShape(null);
+            }}
+            placeholder={CODE_FORMAT}
+            inputMode="text"
+            enterKeyHint="go"
+            autoCorrect="off"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            required
+            aria-invalid={invalid}
+            aria-describedby={message ? `${id}-hint ${id}-error` : `${id}-hint`}
+            disabled={phase === "busy"}
+          />
+          <p id={`${id}-hint`} className="beta-hint">
+            ARRHA- and 6 letters or digits. Pasting the whole line from the invitation works.
+          </p>
+        </div>
+        <div id={`${id}-error`}>
+          <ActionError message={message} />
+        </div>
+        <button
+          className={primary ? "btn btn-primary" : "btn"}
+          type="submit"
+          disabled={phase !== "locked" && phase !== "loading"}
+        >
           {phase === "busy" ? "Checking…" : "Unlock"}
         </button>
       </form>
-      <div id={`${id}-error`}>
-        <ActionError message={error} />
-      </div>
-    </Card>
+    </div>
   );
 }

@@ -10,11 +10,11 @@ export type BetaPhase = "loading" | "locked" | "busy" | "unlocked" | "gate-off" 
 /**
  * The beta code page's logic, apart from its look (TASARIM restyles beta-form.tsx). Reads the
  * gate's status, submits a code to `/api/beta/unlock`, and on success goes to `next` (a path
- * on this site only) with a full page load, so the server sees the new cookie.
+ * on this site only, else `fallback`) with a full page load, so the server sees the new cookie.
  */
-export function useBetaUnlock() {
+export function useBetaUnlock(fallback = "/") {
   const params = useSearchParams();
-  const next = safeNext(params.get("next"));
+  const next = safeNext(params.get("next") ?? fallback);
   const [phase, setPhase] = useState<BetaPhase>("loading");
   const [error, setError] = useState<string | null>(null);
 
