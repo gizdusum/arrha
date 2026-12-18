@@ -78,15 +78,41 @@ export class FystackClient {
   private readonly fetchFn: typeof fetch;
   private readonly now: () => number;
   private readonly base: string;
+  private readonly sleep: (ms: number) => Promise<void>;
+  /** Last second each signed request (method, path, body) was signed for. */
+  private readonly lastSigned = new Map<string, number>();
 
   constructor(
     creds: FystackCredentials,
-    opts: { fetch?: typeof fetch; now?: () => number; base?: string } = {},
+    opts: {
+      fetch?: typeof fetch;
+      now?: () => number;
+      base?: string;
+      sleep?: (ms: number) => Promise<void>;
+    } = {},
   ) {
     this.creds = creds;
     this.fetchFn = opts.fetch ?? fetch;
     this.now = opts.now ?? Date.now;
     this.base = opts.base ?? FYSTACK_SANDBOX_API;
+    this.sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  }
+
+  /**
+   * The second to sign for. Fystack refuses a signature it has seen ("Request signature already
+   * used"), and the same method, path (without the query) and body in the same second sign the
+   * same. So each such request gets a second of its own, waiting for it when needed. The second
+   * is reserved before waiting, so concurrent calls queue up instead of colliding.
+   */
+  private async signingSecond(key: string): Promise<number> {
+    const now = Math.floor(this.now() / 1000);
+    const last = this.lastSigned.get(key);
+    const sec = last !== undefined && last >= now ? last + 1 : now;
+    if (this.lastSigned.size > 1_000) this.lastSigned.clear();
+    this.lastSigned.set(key, sec);
+    const wait = sec * 1000 - this.now();
+    if (wait > 0) await this.sleep(wait);
+    return sec;
   }
 
   /** One signed request; returns the `data` field of Fystack's answer. */
@@ -94,8 +120,8 @@ export class FystackClient {
     const url = new URL(this.base + pathAndQuery);
     // Serialized once: the signed bytes are the sent bytes.
     const bodyText = body === undefined ? "" : JSON.stringify(body);
-    const ts = String(Math.floor(this.now() / 1000));
     const path = decodeURIComponent(url.pathname);
+    const ts = String(await this.signingSecond(`${method} ${path} ${bodyText}`));
     const res = await this.fetchFn(url, {
       method,
       headers: {

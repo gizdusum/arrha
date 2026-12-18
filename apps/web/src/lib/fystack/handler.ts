@@ -37,21 +37,30 @@ export function sandboxAdapter(
 ): FystackAdapter {
   let wallet: { info: FystackWalletInfo; at: number } | null = null;
   let key: { hex: string; at: number } | null = null;
+  let reading: Promise<FystackWalletInfo> | null = null;
   const fetchKey = async (): Promise<string> => {
     const hex = await client.webhookPublicKey(cfg.workspaceId);
     key = { hex, at: now() };
     return hex;
   };
   return {
-    async walletInfo() {
-      if (wallet && now() - wallet.at < WALLET_TTL_MS) return wallet.info;
-      const a = await client.depositAddress(cfg.walletId, cfg.usdcAssetId);
-      if (!/^G[A-Z2-7]{55}$/.test(a.address)) {
-        throw new Error("Fystack returned a deposit address that is not a Stellar account");
-      }
-      const info: FystackWalletInfo = { mode: "sandbox", address: a.address, memo: a.memo };
-      wallet = { info, at: now() };
-      return info;
+    walletInfo() {
+      if (wallet && now() - wallet.at < WALLET_TTL_MS) return Promise.resolve(wallet.info);
+      // Concurrent reads share one request.
+      reading ??= client
+        .depositAddress(cfg.walletId, cfg.usdcAssetId)
+        .then((a) => {
+          if (!/^G[A-Z2-7]{55}$/.test(a.address)) {
+            throw new Error("Fystack returned a deposit address that is not a Stellar account");
+          }
+          const info: FystackWalletInfo = { mode: "sandbox", address: a.address, memo: a.memo };
+          wallet = { info, at: now() };
+          return info;
+        })
+        .finally(() => {
+          reading = null;
+        });
+      return reading;
     },
     async verifySignature(event, sig) {
       if (cfg.webhookScheme === "hmac") return verifyHmac(cfg.apiSecret, event, sig);

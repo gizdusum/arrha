@@ -174,9 +174,10 @@ limited.
 
 Stellar testnet and the Fystack sandbox only, off by default (`ARRHA_FYSTACK_MODE`,
 `NEXT_PUBLIC_ARRHA_FYSTACK`); a mock adapter runs it in CI with no Fystack account. The
-runtime needs only a read-only (Viewer) Fystack key. Sandbox run on 18 Dec 2026: settlement tx
-[`ac3425bf…a378abca`](https://stellar.expert/explorer/testnet/tx/ac3425bffd0799a30bee68cffc06555a3904a50fc5e5ff27f9838713a378abca),
-seen by Fystack as 1 USDC in the wallet; a real webhook delivery is not verified yet. Design,
+runtime needs only a read-only (Viewer) Fystack key. Sandbox run on 18 Dec 2026: "Send to
+Fystack wallet" tx
+[`ec027d10…2803a563`](https://stellar.expert/explorer/testnet/tx/ec027d108f39c5cf848da1dbf535bc7685cf54cdf17e21ea5dab01432803a563),
+seen by Fystack in the wallet's USDC balance; a real webhook delivery is not verified yet. Design,
 settings and the sandbox run: [`docs/fystack.md`](docs/fystack.md).
 
 ## Quality

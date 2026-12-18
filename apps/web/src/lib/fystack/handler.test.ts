@@ -572,3 +572,65 @@ test("off or unset is off even when the settings file cannot be read", () => {
   });
   assert.equal(fystackSettings({ ARRHA_FYSTACK_MODE: "mock" }, {}).kind, "on");
 });
+
+test("the same request is never signed twice in one second (Fystack refuses reused signatures)", async () => {
+  let t = 1_766_000_000_200;
+  const sleeps: number[] = [];
+  const signs: string[] = [];
+  const stamps: string[] = [];
+  const fakeFetch = ((_u: URL, init: RequestInit) => {
+    const h = init.headers as Record<string, string>;
+    signs.push(h["ACCESS-SIGN"] ?? "");
+    stamps.push(h["ACCESS-TIMESTAMP"] ?? "");
+    return Promise.resolve(Response.json({ data: { address: MOCK_DEPOSIT_ADDRESS } }));
+  }) as unknown as typeof fetch;
+  const c = new FystackClient(
+    { apiKey: "k", apiSecret: "s" },
+    {
+      fetch: fakeFetch,
+      now: () => t,
+      sleep: (ms) => {
+        sleeps.push(ms);
+        t += ms;
+        return Promise.resolve();
+      },
+    },
+  );
+  // Three at once, same path (the query is not signed): three different seconds.
+  await Promise.all([
+    c.depositAddress(MOCK_WALLET_ID, MOCK_USDC_ASSET_ID),
+    c.depositAddress(MOCK_WALLET_ID, MOCK_USDC_ASSET_ID),
+    c.depositAddress(MOCK_WALLET_ID, "another-asset"),
+  ]);
+  assert.equal(new Set(signs).size, 3);
+  assert.deepEqual([...stamps].sort(), ["1766000000", "1766000001", "1766000002"]);
+  assert.ok(sleeps.length >= 1);
+  // A different path in the same second needs no wait.
+  const before = sleeps.length;
+  t = 1_766_000_010_000;
+  await c.webhookPublicKey("33333333-3333-4333-8333-333333333333").catch(() => undefined);
+  await c.depositAddress(MOCK_WALLET_ID, MOCK_USDC_ASSET_ID);
+  assert.equal(sleeps.length, before);
+});
+
+test("concurrent wallet reads share one Fystack request", async () => {
+  const sandbox = readFystackConfig({
+    ARRHA_FYSTACK_MODE: "sandbox",
+    ARRHA_FYSTACK_API_KEY: "k",
+    ARRHA_FYSTACK_API_SECRET: "s",
+    ARRHA_FYSTACK_WORKSPACE_ID: "33333333-3333-4333-8333-333333333333",
+    ARRHA_FYSTACK_WALLET_ID: MOCK_WALLET_ID,
+    ARRHA_FYSTACK_USDC_ASSET_ID: MOCK_USDC_ASSET_ID,
+  }) as Extract<ActiveConfig, { mode: "sandbox" }>;
+  let calls = 0;
+  const adapter = sandboxAdapter(sandbox, {
+    depositAddress: () => {
+      calls++;
+      return Promise.resolve({ address: MOCK_DEPOSIT_ADDRESS, memo: null });
+    },
+    webhookPublicKey: () => Promise.reject(new Error("unused")),
+  });
+  await Promise.all([adapter.walletInfo(), adapter.walletInfo(), adapter.walletInfo()]);
+  await adapter.walletInfo();
+  assert.equal(calls, 1);
+});

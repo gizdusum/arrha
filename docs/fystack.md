@@ -126,6 +126,19 @@ The desk panel is a build-time switch: `NEXT_PUBLIC_ARRHA_FYSTACK=on`. The relay
   [`c8f7a748…6ff7bb0`](https://stellar.expert/explorer/testnet/tx/c8f7a748a091fbd553cabde3f333a9cdedfb0d9d615bee21ba57489276ff7bb0).
 - Fystack's API then showed the wallet holding 1 USDC on `STELLAR_TESTNET`
   (`GET /wallets/:id/balances`).
+- **Through the desk UI**: a local desk (`ARRHA_FYSTACK_MODE=sandbox`, smart-account backend)
+  set up its testnet account, got 2 test USDC (testnet DEX, tx
+  [`dfde9925…57e35a98`](https://stellar.expert/explorer/testnet/tx/dfde9925894cc28fd9375a8ef5c49715607b65849531fe302349b6db57e35a98);
+  no guest hold in this run), read the Fystack wallet and its trustline, and **Send to Fystack
+  wallet** paid 1.5 USDC: tx
+  [`ec027d108f39c5cf848da1dbf535bc7685cf54cdf17e21ea5dab01432803a563`](https://stellar.expert/explorer/testnet/tx/ec027d108f39c5cf848da1dbf535bc7685cf54cdf17e21ea5dab01432803a563),
+  confirmed (ledger bounds 6320612 to 6320624). Fystack's API then showed 2.5 USDC in the
+  wallet. `GET /api/fystack/settlement?tx=ec027d…a563` answered `{ "received": false }`, as
+  expected with no webhook registered.
+- Every run-time call (deposit address, webhook verification key) worked with the Viewer key.
+- Found on the way: Fystack refuses a signature it has already seen ("Request signature already
+  used", 401), and two identical requests in the same second sign the same. The client now
+  gives each identical request its own second, and concurrent wallet reads share one request.
 - **Not yet verified:** a real webhook delivery to `/api/fystack/webhook`. The run was local, so
   Fystack had no URL to call; it needs the webhook registered against a public host.
 
