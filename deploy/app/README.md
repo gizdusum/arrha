@@ -126,8 +126,16 @@ warning, so a deployed beta is never left open by accident. Enforcement is in
   refused, and the service log (`journalctl -u arrha-app`) names the problem once.
 - `smoke.sh` prints the gate's state. With the gate on it checks that it holds (pages redirect
   to `/beta`, APIs answer `BETA_LOCKED`) and stops there: the relay behind it is not checked.
-- nginx: `GET /api/beta/status` has its own location (the rest of `/api/` is POST only), and
-  the site includes the waitlist's locations (`deploy/nginx-arrha-waitlist-locations.conf`,
+- nginx ([`nginx-arrha-app.conf`](nginx-arrha-app.conf)): the whole staging site is behind HTTP
+  basic auth, and `/api/` is POST only, with these exact exceptions:
+  - `GET /api/beta/status`, which the `/beta` page asks;
+  - `GET /api/fystack/wallet` and `GET /api/fystack/settlement`, which the desk's Fystack panel
+    reads (the app still checks the beta pass);
+  - `POST /api/fystack/webhook`, the only path with basic auth off, because Fystack cannot send
+    the staging password. It takes POST only, bodies up to 64 KB, and the API rate limit; the app
+    checks every delivery's signature (`docs/fystack.md`).
+
+  The site also includes the waitlist's locations (`deploy/nginx-arrha-waitlist-locations.conf`,
   installed as `/etc/nginx/snippets/arrha-waitlist-locations.conf`, see `deploy/README.md`) so
   `/api/waitlist` reaches the waitlist service rather than this app.
 

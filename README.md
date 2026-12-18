@@ -193,13 +193,14 @@ Stellar testnet and the Fystack sandbox only, off by default (`ARRHA_FYSTACK_MOD
 `NEXT_PUBLIC_ARRHA_FYSTACK`); a mock adapter runs it in CI with no Fystack account. The
 runtime needs only a read-only (Viewer) Fystack key.
 
-Proof on staging, 18 Dec 2026: the desk's **Send to Fystack wallet** paid 0.5 testnet USDC to the
-Fystack wallet's deposit address in tx
+Proof on staging, 19 Dec 2026 (Istanbul): the desk's **Send to Fystack wallet** paid 0.5 testnet
+USDC to the Fystack wallet's deposit address in tx
 [`2d26be3c…42469013`](https://stellar.expert/explorer/testnet/tx/2d26be3cdafc391a545b931295d68fa4293826fa4955f26820799ba242469013),
-and Fystack's signed `deposit.confirmed` webhook for it was delivered to staging's
-`/api/fystack/webhook` and accepted, so the desk showed **Received in Fystack wallet**. The payment
-can be checked on chain; the webhook is our account of the run, since the server keeps webhook
-receipts in memory only and the repository holds no record of the delivery.
+and 14 seconds later Fystack delivered its signed **Deposit Confirmed** webhook to staging's
+`/api/fystack/webhook`. The app verified the Ed25519 signature and answered 200, and the desk
+showed **Received in Fystack wallet** (`/api/fystack/settlement` returned `received: true`). The
+payment can be checked on chain; the webhook receipt is kept only in the server's memory and is
+lost on a restart.
 Design, settings and both sandbox runs: [`docs/fystack.md`](docs/fystack.md).
 
 ## Quality
