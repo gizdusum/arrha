@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { codeProblem, completeCode, tidyCode } from "@/components/beta/code-input";
-import { ActionError } from "@/components/ui";
+import { ActionError, useMounted } from "@/components/ui";
 import { CODE_FORMAT } from "@/lib/beta/gate.ts";
 import { useBetaUnlock, type BetaPhase } from "./use-beta-unlock";
 
@@ -35,6 +35,10 @@ function BetaFormView({
   primary: boolean;
 }) {
   const id = useId();
+  // Until React has hydrated, the form has no submit handler, and a native submit would put
+  // the code in the address bar (history, logs). So the button stays disabled until then,
+  // which also blocks Enter in the field, and the field has no name to be sent under.
+  const mounted = useMounted();
   const input = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState("");
   // A code of the wrong shape is said here, without asking the server.
@@ -103,7 +107,6 @@ function BetaFormView({
             id={`${id}-code`}
             ref={input}
             className="beta-code-input"
-            name="code"
             value={value}
             onChange={(e) => {
               setValue(tidyCode(e.target.value));
@@ -131,7 +134,7 @@ function BetaFormView({
         <button
           className={primary ? "btn btn-primary" : "btn"}
           type="submit"
-          disabled={phase !== "locked" && phase !== "loading"}
+          disabled={!mounted || (phase !== "locked" && phase !== "loading")}
         >
           {phase === "busy" ? "Checking…" : "Unlock"}
         </button>

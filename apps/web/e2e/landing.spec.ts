@@ -11,6 +11,16 @@ async function gate(page: Page, state: "on" | "off" | "absent" | "unlocked") {
   );
 }
 
+/**
+ * Waits until React has hydrated the beta code card. Before that, Unlock is disabled (a native
+ * submit would leak the code), and a value typed into the field would be reset by hydration.
+ */
+async function codeCard(page: Page) {
+  const unlock = page.getByRole("button", { name: "Unlock", exact: true });
+  await expect(unlock).toBeEnabled({ timeout: 30_000 });
+  return { field: page.getByRole("textbox", { name: "Beta code" }), unlock };
+}
+
 test.describe("beta gate on", () => {
   test.beforeEach(async ({ page }) => {
     await gate(page, "on");
@@ -116,10 +126,26 @@ test.describe("beta gate on", () => {
       await route.fulfill({ json: { ok: true } });
     });
     await page.goto("/#beta");
-    await page.getByRole("textbox", { name: "Beta code" }).fill("ARRHA-TEST01");
-    await page.getByRole("button", { name: "Unlock", exact: true }).click();
+    const { field, unlock } = await codeCard(page);
+    await field.fill("ARRHA-TEST01");
+    await unlock.click();
     await expect(page).toHaveURL(/\/merchant$/);
     expect(sent).toEqual({ code: "ARRHA-TEST01" });
+  });
+
+  test("before hydration the code form cannot be sent and has no field to leak", async ({
+    request,
+  }) => {
+    // The server HTML, as a reader sees it before the scripts run.
+    for (const path of ["/", "/beta"]) {
+      const html = await (await request.get(path)).text();
+      // The landing also has the waitlist form (class beta-form too): take the code one.
+      const forms = html.match(/<form class="beta-form"[\s\S]*?<\/form>/g) ?? [];
+      const form = forms.find((f) => f.includes("beta-code-input")) ?? "";
+      expect(form, path).toContain("beta-code-input");
+      expect(form, path).not.toMatch(/\sname="/);
+      expect(form, path).toMatch(/<button[^>]*type="submit"[^>]*disabled=""/);
+    }
   });
 
   test("a wrong code says so and keeps the reader on the page", async ({ page }) => {
@@ -127,9 +153,9 @@ test.describe("beta gate on", () => {
       route.fulfill({ status: 401, json: { error: "That code did not work." } }),
     );
     await page.goto("/beta");
-    const field = page.getByRole("textbox", { name: "Beta code" });
+    const { field, unlock } = await codeCard(page);
     await field.fill("ARRHA-ZZZZZZ");
-    await page.getByRole("button", { name: "Unlock", exact: true }).click();
+    await unlock.click();
     await expect(page.getByTestId("beta-code").getByTestId("action-error")).toContainText(
       "That code did not work",
     );
@@ -146,7 +172,7 @@ test.describe("beta gate on", () => {
       return route.fulfill({ status: 401, json: { error: "That code did not work." } });
     });
     await page.goto("/beta");
-    const field = page.getByRole("textbox", { name: "Beta code" });
+    const { field, unlock } = await codeCard(page);
     await expect(field).toHaveAttribute("autocomplete", "off");
     await expect(field).toHaveAttribute("spellcheck", "false");
     await expect(field).toHaveAttribute("inputmode", "text");
@@ -154,7 +180,7 @@ test.describe("beta gate on", () => {
     await field.fill("Your code: arrha k7m2qx.");
     await expect(field).toHaveValue("ARRHA-K7M2QX");
     await field.fill("arrha-k7");
-    await page.getByRole("button", { name: "Unlock", exact: true }).click();
+    await unlock.click();
     const err = page.getByTestId("beta-code").getByTestId("action-error");
     await expect(err).toContainText("Codes look like ARRHA-XXXXXX");
     await expect(field).toHaveAttribute("aria-invalid", "true");

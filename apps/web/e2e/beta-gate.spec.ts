@@ -61,6 +61,8 @@ test("another site cannot sign a visitor out or try codes", async ({ request }) 
 test("a wrong code is refused; the right one unlocks and returns to next", async ({ page }) => {
   await page.goto("/merchant");
   const code = page.getByLabel("Beta code", { exact: true });
+  // Unlock is enabled once React has hydrated the form; a value typed before that is reset.
+  await expect(page.getByRole("button", { name: "Unlock", exact: true })).toBeEnabled();
   // Not code-shaped: said in the page, nothing sent.
   await code.fill("not-the-code");
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
@@ -102,6 +104,7 @@ test("a guest link from an unlocked desk opens on another device without a code"
   browser,
 }) => {
   await page.goto("/beta?next=%2Fmerchant");
+  await expect(page.getByRole("button", { name: "Unlock", exact: true })).toBeEnabled();
   await page.getByLabel("Beta code", { exact: true }).fill(BETA_TEST_CODE);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(page).toHaveURL(/\/merchant$/);
