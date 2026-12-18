@@ -322,11 +322,46 @@ let defaults: Defaults | null = null;
  * restarts), else in memory. A set but unusable path throws (fail closed).
  */
 function stateStores(env: RelayEnv): { limits: RateLimitStore; registry: WalletRegistry } {
-  if (env.ARRHA_RELAY_DB === undefined) {
-    return { limits: new MemoryRateLimitStore(), registry: new MemoryWalletRegistry() };
+  if (stores === null) {
+    if (env.ARRHA_RELAY_DB === undefined) {
+      stores = { limits: new MemoryRateLimitStore(), registry: new MemoryWalletRegistry() };
+    } else {
+      const db = openRelayDb(env.ARRHA_RELAY_DB);
+      stores = { limits: new SqliteRateLimitStore(db), registry: new SqliteWalletRegistry(db) };
+    }
   }
-  const db = openRelayDb(env.ARRHA_RELAY_DB);
-  return { limits: new SqliteRateLimitStore(db), registry: new SqliteWalletRegistry(db) };
+  return stores;
+}
+let stores: { limits: RateLimitStore; registry: WalletRegistry } | null = null;
+
+/**
+ * The relay's rate-limit store, for other limits of the same server (the web app's beta
+ * gate). SQLite at `ARRHA_RELAY_DB` is shared by every route module and kept across restarts;
+ * the in-memory default is per module instance. Throws when the database cannot be opened.
+ *
+ * @example
+ * ```ts
+ * await relayRateLimitStore().hit("beta:ip:1.2.3.4", 10, 10 * MINUTE_MS, Date.now());
+ * ```
+ */
+export function relayRateLimitStore(): RateLimitStore {
+  return stateStores(readEnv()).limits;
+}
+
+/**
+ * {@link clientIp} with the operator's `ARRHA_TRUSTED_PROXY_HOPS` (env or the secrets file).
+ *
+ * @example
+ * ```ts
+ * relayClientIp(req); // "1.2.3.4" behind one trusted proxy
+ * ```
+ */
+export function relayClientIp(req: Request): string {
+  return clientIp(req, loadTrustedHops(readEnv()));
+}
+
+function loadTrustedHops(env: RelayEnv): number {
+  return env.ARRHA_TRUSTED_PROXY_HOPS ?? 0;
 }
 
 function getDefaults(): Defaults {

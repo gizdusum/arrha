@@ -16,6 +16,7 @@ async function createRequest(page: Page, amount: string): Promise<string> {
   await page.goto("/merchant");
   await page.getByLabel("Amount (USDC)", { exact: true }).fill(amount);
   await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+  await expect(page.getByTestId("share-link")).toHaveValue(/\/wallet\?/);
   return page.getByTestId("share-link").inputValue();
 }
 

@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  GUEST_TTL_MAX_S,
+  allows,
+  gateFromEnv,
+  keyId,
+  makeGuestLinkPass,
+  makePass,
+  matchCode,
+  pathRule,
+  readGuestLinkPass,
+  readPass,
+  requestIdOf,
+  safeNext,
+  sha256Hex,
+  type GateConfig,
+} from "./gate.ts";
+
+const SECRET = "test-secret-test-secret-test-secret-0123";
+const NOW = 1_800_000_000;
+
+async function config(...codes: string[]): Promise<GateConfig> {
+  return { hashes: await Promise.all(codes.map((c) => sha256Hex(c))), secret: SECRET };
+}
+
+test("the gate is off unless set to on, and fails closed when on without a sound setup", async () => {
+  assert.deepEqual(gateFromEnv({}), { on: false });
+  assert.deepEqual(gateFromEnv({ ARRHA_BETA_GATE: "off" }), { on: false });
+  const h = await sha256Hex("judge-1");
+  assert.equal(gateFromEnv({ ARRHA_BETA_GATE: "on", ARRHA_BETA_SECRET: SECRET }).on, true);
+  const empty = gateFromEnv({ ARRHA_BETA_GATE: "on", ARRHA_BETA_SECRET: SECRET });
+  assert.ok(empty.on && empty.config === null);
+  const plain = gateFromEnv({
+    ARRHA_BETA_GATE: "on",
+    ARRHA_BETA_CODES: "judge-1",
+    ARRHA_BETA_SECRET: SECRET,
+  });
+  assert.ok(plain.on && plain.config === null, "a plaintext code in the env is refused");
+  const short = gateFromEnv({
+    ARRHA_BETA_GATE: "on",
+    ARRHA_BETA_CODES: h,
+    ARRHA_BETA_SECRET: "short",
+  });
+  assert.ok(short.on && short.config === null);
+  const ok = gateFromEnv({
+    ARRHA_BETA_GATE: " ON ",
+    ARRHA_BETA_CODES: ` ${h.toUpperCase()} , ${await sha256Hex("judge-2")}`,
+    ARRHA_BETA_SECRET: SECRET,
+  });
+  assert.ok(ok.on && ok.config !== null);
+  assert.equal(ok.config.hashes[0], h);
+});
+
+test("a code matches its hash trimmed and in any case; anything else does not", async () => {
+  const c = await config("judge-42", "other-code");
+  const kid = keyId(await sha256Hex("judge-42"));
+  assert.equal(await matchCode("judge-42", c.hashes), kid);
+  assert.equal(await matchCode("  JUDGE-42 \n", c.hashes), kid);
+  assert.equal(await matchCode("judge-43", c.hashes), null);
+  assert.equal(await matchCode("", c.hashes), null);
+  assert.equal(await matchCode("x".repeat(500), c.hashes), null);
+  // The same value as the deploy one-liner: printf %s judge-42 | sha256sum
+  assert.equal(
+    await sha256Hex("judge-42"),
+    "d32e74f2d2bec1388e6c0f56e9dac67f2494841e28755a5fd824b53b67505699",
+  );
+});
+
+test("a pass is accepted only signed, unexpired and from a code still listed", async () => {
+  const c = await config("judge-42");
+  const kid = keyId(c.hashes[0] ?? "");
+  const token = await makePass(SECRET, "full", kid, NOW + 60);
+  assert.deepEqual(await readPass(token, c, NOW), { scope: "full", kid, expS: NOW + 60 });
+  // Expired.
+  assert.equal(await readPass(token, c, NOW + 60), null);
+  // Tampered: scope raised, expiry pushed, signature from another secret, garbage.
+  const guest = await makePass(SECRET, "guest", kid, NOW + 60);
+  const [, , , , sig] = guest.split(".");
+  assert.equal(await readPass(`v1.f.${kid}.${String(NOW + 60)}.${sig ?? ""}`, c, NOW), null);
+  const [, , , , fullSig] = token.split(".");
+  assert.equal(await readPass(`v1.f.${kid}.${String(NOW + 9999)}.${fullSig ?? ""}`, c, NOW), null);
+  const other = await makePass("another-secret-another-secret-0123456", "full", kid, NOW + 60);
+  assert.equal(await readPass(other, c, NOW), null);
+  for (const bad of [undefined, "", "v1.f", "v2.f.x.1.y", `${token}x`, `${token}.extra`]) {
+    assert.equal(await readPass(bad, c, NOW), null);
+  }
+  // Revoked: the code's hash is no longer listed.
+  const revoked = await config("someone-else");
+  assert.equal(await readPass(token, revoked, NOW), null);
+});
+
+test("a guest pass opens what a guest needs and no more", async () => {
+  const c = await config("judge-42");
+  const kid = keyId(c.hashes[0] ?? "");
+  const guest = await readPass(await makePass(SECRET, "guest", kid, NOW + 60), c, NOW);
+  const full = await readPass(await makePass(SECRET, "full", kid, NOW + 60), c, NOW);
+  assert.equal(allows(guest, "guest"), true);
+  assert.equal(allows(guest, "full"), false);
+  assert.equal(allows(full, "full"), true);
+  assert.equal(allows(null, "guest"), false);
+});
+
+test("a request link pass is bound to its request and ends with it, at most 48 h", async () => {
+  const c = await config("judge-42");
+  const kid = keyId(c.hashes[0] ?? "");
+  const p = await makeGuestLinkPass(SECRET, kid, "abc123def0", NOW + 3600, NOW);
+  assert.ok(p);
+  assert.deepEqual(await readGuestLinkPass(p, "abc123def0", c, NOW), {
+    scope: "guest",
+    kid,
+    expS: NOW + 3600,
+  });
+  assert.equal(await readGuestLinkPass(p, "zzz123def0", c, NOW), null, "another request");
+  assert.equal(await readGuestLinkPass(p, "abc123def0", c, NOW + 3600), null, "request ended");
+  assert.equal(await readGuestLinkPass(p, "abc123def0", await config("x"), NOW), null, "revoked");
+  // A week-long request: the pass still ends after 48 hours.
+  const long = await makeGuestLinkPass(SECRET, kid, "abc123def0", NOW + 7 * 86400, NOW);
+  assert.ok(long);
+  assert.equal(long.split(".")[2], String(NOW + GUEST_TTL_MAX_S));
+  assert.equal(await readGuestLinkPass(long, "abc123def0", c, NOW + GUEST_TTL_MAX_S), null);
+  // Ended or malformed requests get no pass; a full pass is not a link pass.
+  assert.equal(await makeGuestLinkPass(SECRET, kid, "abc123def0", NOW - 1, NOW), null);
+  assert.equal(await makeGuestLinkPass(SECRET, kid, "bad id!", NOW + 60, NOW), null);
+  const full = await makePass(SECRET, "full", kid, NOW + 60);
+  assert.equal(await readGuestLinkPass(full, "abc123def0", c, NOW), null);
+});
+
+test("the request id comes from ?hold= or from inside ?req=", () => {
+  assert.equal(requestIdOf(new URLSearchParams("hold=c2d0471309ffe38f")), "c2d0471309ffe38f");
+  const req = Buffer.from(JSON.stringify({ v: 1, id: "abc123def0" })).toString("base64url");
+  assert.equal(requestIdOf(new URLSearchParams(`req=${req}`)), "abc123def0");
+  assert.equal(requestIdOf(new URLSearchParams("req=%%%")), null);
+  assert.equal(requestIdOf(new URLSearchParams("req=bm90IGpzb24")), null);
+  assert.equal(requestIdOf(new URLSearchParams("")), null);
+});
+
+test("next is a path on this site, or the landing", () => {
+  assert.equal(safeNext("/wallet?req=abc&x=1"), "/wallet?req=abc&x=1");
+  assert.equal(safeNext("/merchant"), "/merchant");
+  for (const bad of [
+    null,
+    "",
+    "merchant",
+    "//evil.example/x",
+    "/\\evil.example",
+    "https://evil.example/",
+    "javascript:alert(1)",
+    "/\u0000x",
+    "/beta",
+    "/api/relay",
+  ]) {
+    assert.equal(safeNext(bad), "/", String(bad));
+  }
+});
+
+test("only the desk, the wallet and the APIs they call are gated", () => {
+  assert.deepEqual(pathRule("/"), { kind: "public" });
+  assert.deepEqual(pathRule("/beta"), { kind: "public" });
+  assert.deepEqual(pathRule("/404"), { kind: "public" });
+  assert.deepEqual(pathRule("/api/beta/unlock"), { kind: "public" });
+  assert.deepEqual(pathRule("/api/fystack/webhook"), { kind: "public" });
+  assert.deepEqual(pathRule("/api/health"), { kind: "public" });
+  assert.deepEqual(pathRule("/wallet"), { kind: "page", needs: "guest" });
+  assert.deepEqual(pathRule("/merchant"), { kind: "page", needs: "full" });
+  assert.deepEqual(pathRule("/merchantx"), { kind: "public" });
+  assert.deepEqual(pathRule("/api/relay"), { kind: "api", needs: "guest" });
+  assert.deepEqual(pathRule("/api/faucet"), { kind: "api", needs: "guest" });
+  // A new API route is gated until it is listed.
+  assert.deepEqual(pathRule("/api/fystack/other"), { kind: "api", needs: "full" });
+  assert.deepEqual(pathRule("/api/betaxyz"), { kind: "api", needs: "full" });
+});

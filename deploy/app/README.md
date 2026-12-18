@@ -81,6 +81,33 @@ rm ~/.arrha/testnet.env
 `ARRHA_TRUSTED_PROXY_HOPS=1` and `ARRHA_ALLOWED_ORIGINS=https://staging.arrha.app` are already set
 by the example. The policy id must equal `NEXT_PUBLIC_ARRHA_POLICY_ID` in `build.env`.
 
+### Beta access gate
+
+With `ARRHA_BETA_GATE=on`, `/merchant`, `/wallet`, `/api/relay` and `/api/faucet` need a beta
+code (pages redirect to `/beta`, APIs answer 401). The landing, `/beta`, `/api/beta/*`,
+`/api/fystack/webhook`, health and static files stay open. Enforcement is in
+`apps/web/src/proxy.ts`; the rules are in `apps/web/src/lib/beta/gate.ts`.
+
+- `ARRHA_BETA_CODES`: comma-separated SHA-256 hex hashes of the codes, never the codes. A code
+  is matched trimmed and in lower case, so hash it the same way. `read -rs` keeps it off the
+  screen and out of the shell history:
+
+  ```bash
+  read -rs CODE; printf %s "$CODE" | tr '[:upper:]' '[:lower:]' | sha256sum | cut -d' ' -f1; unset CODE
+  ```
+
+- `ARRHA_BETA_SECRET`: the key that signs the pass cookie and guest link passes, at least 32
+  characters: `openssl rand -hex 32`. Changing it signs everyone out.
+- A pass lasts 30 days. Removing a code's hash revokes every pass made from it, including the
+  guest links its desk shared (restart the service after editing `app.env`).
+- Request links from an unlocked desk carry `&p=`, a pass bound to that request that ends with
+  it (48 hours at most), so a guest's phone opens it without a code.
+- Wrong codes are limited to 10 per client address per 10 minutes, counted in the relay's
+  rate-limit store (`ARRHA_RELAY_DB`), behind `ARRHA_TRUSTED_PROXY_HOPS` proxies.
+- The gate on with no codes or no secret fails closed: every gated path is refused.
+- With the gate on, `smoke.sh` checks that it holds (pages redirect to `/beta`, APIs answer
+  `BETA_LOCKED`) and stops there: the relay behind it is not checked.
+
 ## 3. Build and install a release
 
 Each release is built on the server into its own folder named after its commit, then switched

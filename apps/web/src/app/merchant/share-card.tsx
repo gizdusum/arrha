@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CopyButton, formatDate } from "@/components/ui";
 import { formatUsdc, type HoldRecord } from "@/lib/arrha";
 import { useHoldBackend } from "@/lib/arrha/react";
+import { useGuestLinkPass, withGuestPass } from "@/lib/beta/use-guest-link-pass";
 import { isOpen, outcomeLine } from "@/lib/merchant/desk";
 import styles from "./desk.module.css";
 
@@ -24,7 +25,14 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
     () => window.location.origin,
     () => "",
   );
-  const link = origin && backend ? `${origin}/wallet?${backend.shareQuery(hold)}` : "";
+  // With the beta gate on, the link carries a pass for this request, so the guest's phone
+  // opens it without a code (lib/beta/gate.ts). Wait for it rather than show a link that
+  // would ask the guest for a code.
+  const guestPass = useGuestLinkPass(hold.id, hold.expiresAt);
+  const link =
+    origin && backend && guestPass !== undefined
+      ? withGuestPass(`${origin}/wallet?${backend.shareQuery(hold)}`, guestPass)
+      : "";
 
   // On a phone the card replaces the form: bring it into view and move focus to it (M-05).
   useEffect(() => {

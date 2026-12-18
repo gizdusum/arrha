@@ -116,6 +116,10 @@ USDC) and **Approve hold**. Back on `/merchant`, the hold shows **Verified on ch
 part of it, then **Release all**. Each money action asks for a confirmation first and ends in a
 receipt with its stellar.expert transaction link.
 
+The local demo is not gated: `pnpm demo` and `pnpm demo:offline` open `/merchant` and `/wallet`
+directly, with no beta code. Only a deployed build that sets `ARRHA_BETA_GATE=on` asks for one
+([`deploy/app/README.md`](deploy/app/README.md), "Beta access gate").
+
 ### Offline demo (mock backend)
 
 To try it without internet or testnet:

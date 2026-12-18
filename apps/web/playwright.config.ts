@@ -1,8 +1,15 @@
+import { createHash } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = Number(process.env.E2E_PORT ?? 3101);
 /** A second server with Fystack settlement on, in mock mode (docs/fystack.md). */
 const FYSTACK_PORT = Number(process.env.E2E_FYSTACK_PORT ?? 3102);
+/** A second server with the beta gate on, for e2e/beta-gate.spec.ts only. */
+const BETA_PORT = Number(process.env.E2E_BETA_PORT ?? 3103);
+
+/** Test-only values: this code and secret open nothing but the local e2e server. */
+export const BETA_TEST_CODE = "Judge-E2E-2026";
+const BETA_TEST_SECRET = "e2e-only-beta-secret-not-used-anywhere-else";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -11,7 +18,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",
   use: {
-    baseURL: `http://localhost:${PORT}`,
+    baseURL: `http://localhost:${String(PORT)}`,
     trace: "retain-on-failure",
     // Dates print in the reader's zone; pin it so no spec depends on the machine's.
     timezoneId: "Europe/Istanbul",
@@ -22,26 +29,31 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
       // The testnet run has its own config (playwright.testnet.config.ts).
-      testIgnore: [/testnet\.spec\.ts$/, /fystack\.spec\.ts$/],
+      testIgnore: [/testnet\.spec\.ts$/, /fystack\.spec\.ts$/, /beta-gate\.spec\.ts$/],
     },
     {
       name: "fystack-mock",
-      use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${FYSTACK_PORT}` },
+      use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${String(FYSTACK_PORT)}` },
       testMatch: /fystack\.spec\.ts$/,
+    },
+    {
+      name: "chromium-beta-gate",
+      testMatch: /beta-gate\.spec\.ts$/,
+      use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${String(BETA_PORT)}` },
     },
   ],
   webServer: [
     {
       // Fystack off: the app as everyone runs it.
-      command: `pnpm exec next dev --port ${PORT}`,
-      url: `http://localhost:${PORT}`,
+      command: `pnpm exec next dev --port ${String(PORT)}`,
+      url: `http://localhost:${String(PORT)}`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
       env: { NEXT_PUBLIC_ARRHA_BACKEND: "mock", ARRHA_FYSTACK_MODE: "off" },
     },
     {
-      command: `pnpm exec next dev --port ${FYSTACK_PORT}`,
-      url: `http://localhost:${FYSTACK_PORT}`,
+      command: `pnpm exec next dev --port ${String(FYSTACK_PORT)}`,
+      url: `http://localhost:${String(FYSTACK_PORT)}`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
       env: {
@@ -49,6 +61,22 @@ export default defineConfig({
         NEXT_PUBLIC_ARRHA_FYSTACK: "on",
         ARRHA_FYSTACK_MODE: "mock",
         NEXT_DIST_DIR: ".next-fystack",
+      },
+    },
+    {
+      // Its own build folder, so it can run next to the ungated server.
+      command: `pnpm exec next dev --port ${String(BETA_PORT)}`,
+      url: `http://localhost:${String(BETA_PORT)}`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+      env: {
+        NEXT_PUBLIC_ARRHA_BACKEND: "mock",
+        ARRHA_FYSTACK_MODE: "off",
+        NEXT_DIST_DIR: ".next-beta",
+        ARRHA_BETA_GATE: "on",
+        ARRHA_BETA_CODES: createHash("sha256").update(BETA_TEST_CODE.toLowerCase()).digest("hex"),
+        ARRHA_BETA_SECRET: BETA_TEST_SECRET,
+        ARRHA_ALLOWED_ORIGINS: `http://localhost:${String(BETA_PORT)}`,
       },
     },
   ],

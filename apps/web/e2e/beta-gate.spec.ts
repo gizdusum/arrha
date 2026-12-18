@@ -1,0 +1,119 @@
+import { expect, test } from "@playwright/test";
+import { BETA_TEST_CODE } from "../playwright.config";
+
+/**
+ * The beta gate, on a server started with ARRHA_BETA_GATE=on (playwright.config.ts). The
+ * other specs run against an ungated server: the local demo is not gated.
+ */
+
+test("locked: the landing is open, the desk and wallet redirect to /beta, APIs answer 401", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+  await page.goto("/merchant");
+  await expect(page).toHaveURL(/\/beta\?next=%2Fmerchant$/);
+  await expect(page.getByRole("heading", { name: "Enter your beta code" })).toBeVisible();
+
+  await page.goto("/wallet?hold=abc");
+  await expect(page).toHaveURL(/\/beta\?next=%2Fwallet%3Fhold%3Dabc$/);
+
+  // Server-side: the redirect comes from the server, not from page scripts.
+  const raw = await request.get("/merchant", { maxRedirects: 0 });
+  expect(raw.status()).toBe(307);
+  expect(raw.headers().location).toContain("/beta?next=%2Fmerchant");
+
+  for (const path of ["/api/relay", "/api/faucet"]) {
+    const res = await request.post(path, { data: {} });
+    expect(res.status(), path).toBe(401);
+    expect(await res.json()).toMatchObject({ success: false, reason: "BETA_LOCKED" });
+  }
+  expect(await (await request.get("/api/beta/status")).json()).toEqual({
+    gate: true,
+    unlocked: false,
+  });
+  // Static files and the not-found page are not gated.
+  expect((await request.get("/icon.svg")).status()).toBe(200);
+  expect((await request.get("/no-such-page", { maxRedirects: 0 })).status()).toBe(404);
+});
+
+test("the Fystack webhook route is never gated", async ({ request }) => {
+  const res = await request.post("/api/fystack/webhook", { data: {}, maxRedirects: 0 });
+  // Not 401 and not a redirect to /beta: whatever the route itself answers.
+  expect(res.status()).not.toBe(401);
+  expect(res.status()).not.toBe(307);
+  expect(res.headers().location).toBeUndefined();
+});
+
+test("a wrong code is refused; the right one unlocks and returns to next", async ({ page }) => {
+  await page.goto("/merchant");
+  const code = page.getByLabel("Beta code", { exact: true });
+  await code.fill("not-the-code");
+  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(page.getByTestId("action-error")).toHaveText(
+    "That code did not work. Check it and try again.",
+  );
+  await expect(code).toBeFocused();
+  await expect(page).toHaveURL(/\/beta/);
+
+  // Trimmed and in any case.
+  await code.fill(`  ${BETA_TEST_CODE.toUpperCase()} `);
+  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(page).toHaveURL(/\/merchant$/);
+  await expect(page.getByRole("heading", { name: "Front desk", exact: true })).toBeVisible();
+
+  const cookie = (await page.context().cookies()).find((c) => c.name === "arrha_beta");
+  expect(cookie?.httpOnly).toBe(true);
+  expect(cookie?.secure).toBe(true);
+  expect(cookie?.sameSite).toBe("Lax");
+  expect(cookie?.value).not.toContain(BETA_TEST_CODE.toLowerCase());
+
+  // The APIs now let the request through to the relay (which refuses the empty body itself).
+  const res = await page.request.post("/api/faucet", { data: {} });
+  expect(res.status()).not.toBe(401);
+
+  // Lock clears it.
+  await page.request.post("/api/beta/lock");
+  await page.goto("/merchant");
+  await expect(page).toHaveURL(/\/beta\?next=%2Fmerchant$/);
+});
+
+test("a guest link from an unlocked desk opens on another device without a code", async ({
+  page,
+  browser,
+}) => {
+  await page.goto("/beta?next=%2Fmerchant");
+  await page.getByLabel("Beta code", { exact: true }).fill(BETA_TEST_CODE);
+  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(page).toHaveURL(/\/merchant$/);
+  await page.getByLabel("Amount (USDC)", { exact: true }).fill("120");
+  await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+  await expect(page.getByTestId("share-link")).toHaveValue(/\/wallet\?hold=[^&]+&p=g1\./);
+  const link = await page.getByTestId("share-link").inputValue();
+
+  // The guest's phone: no cookie, no code. (The offline demo keeps requests in the desk's
+  // browser, so the request itself does not show there; the gate is what is checked.)
+  const phone = await browser.newContext();
+  const guest = await phone.newPage();
+  await guest.goto(link);
+  await expect(guest).toHaveURL(/\/wallet\?hold=/);
+  await expect(guest.getByRole("heading", { name: "Your wallet", exact: true })).toBeVisible();
+  const pass = (await phone.cookies()).find((c) => c.name === "arrha_beta");
+  expect(pass?.value).toMatch(/^v1\.g\./);
+  // The guest cookie opens the wallet's APIs, not the desk.
+  expect((await guest.request.post("/api/relay", { data: {} })).status()).not.toBe(401);
+  await guest.goto("/merchant");
+  await expect(guest).toHaveURL(/\/beta\?next=%2Fmerchant$/);
+
+  // The pass is bound to its request: on another request id it opens nothing.
+  const other = await browser.newContext();
+  const stranger = await other.newPage();
+  const p = new URL(link).searchParams.get("p") ?? "";
+  await stranger.goto(`/wallet?hold=someotherid&p=${encodeURIComponent(p)}`);
+  await expect(stranger).toHaveURL(/\/beta\?next=%2Fwallet%3Fhold%3Dsomeotherid$/);
+  await phone.close();
+  await other.close();
+});

@@ -8,6 +8,7 @@
  * set), which two separately bundled route modules would not share in memory.
  */
 import { handleFaucet, handleRelay } from "@arrha/relay";
+import { apiGate } from "@/lib/beta/server.ts";
 
 // node:fs for the secrets file; never cached.
 export const runtime = "nodejs";
@@ -17,6 +18,9 @@ export async function POST(
   req: Request,
   ctx: { params: Promise<{ endpoint: string }> },
 ): Promise<Response> {
+  // The beta gate checks in src/proxy.ts too; this keeps a matcher change from opening the API.
+  const locked = await apiGate(req, "guest");
+  if (locked) return locked;
   switch ((await ctx.params).endpoint) {
     case "relay":
       return handleRelay(req);
