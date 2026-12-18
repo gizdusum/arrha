@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActionError, Address, MockBanner, useAnnounce } from "@/components/ui";
 import { formatUsdc, type HoldRecord } from "@/lib/arrha";
+import { config } from "@/lib/arrha/config";
 import { useHoldList } from "@/lib/arrha/react";
 import { isOpen, mergeDeskHolds } from "@/lib/merchant/desk";
 import { type MerchantState, useMerchant } from "@/lib/merchant/use-merchant";
@@ -82,6 +83,99 @@ export function MerchantConsole() {
   const listLoading = address !== null && !chain.loaded && holds.length === 0;
   const closedShown = showAllClosed ? closed : closed.slice(0, CLOSED_PREVIEW);
 
+  const holdsFirst = open.length > 0 && sharedLive === null;
+  const leftColumn = (
+    <div key="left" className={styles.left}>
+      {sharedLive && (
+        <ShareCard key={sharedLive.id} hold={sharedLive} onDone={() => setShared(null)} />
+      )}
+      {/* Kept mounted while the share card shows, so its fields survive "Done". */}
+      {address && merchant.signer && (
+        <NewRequest merchant={address} onCreated={setShared} hidden={sharedLive !== null} />
+      )}
+    </div>
+  );
+  const rightColumn = (
+    <div key="right" className={styles.right}>
+      <section className={styles.panel} aria-labelledby="open-title">
+        <header className={styles.panelHead}>
+          <h2 id="open-title">
+            Open holds <span className={styles.count}>{open.length}</span>
+          </h2>
+          {chain.loaded && !listError && (
+            <span className={styles.live}>Live · checks every 15 s</span>
+          )}
+        </header>
+        {listError && (
+          <p className={styles.stale}>
+            Could not refresh from Stellar testnet: {listError} The list may be out of date; it
+            retries every 15 s.
+          </p>
+        )}
+        {listLoading ? (
+          <p className={styles.loading}>Reading this desk&rsquo;s holds from Stellar testnet…</p>
+        ) : open.length === 0 ? (
+          holds.length === 0 ? (
+            <HowItWorks />
+          ) : (
+            <p className={styles.empty}>
+              No open holds. New requests appear here as soon as you create them.
+            </p>
+          )
+        ) : (
+          <ul className={styles.list}>
+            {open.map((h) => (
+              <OpenRow
+                key={h.id}
+                hold={h}
+                now={now}
+                isMock={isMock}
+                signer={merchant.signer}
+                onShare={() => setShared(h)}
+                receipt={receipts[h.id] ?? null}
+                focusReceipt={focusReceipt === h.id}
+                onReceipt={(r) => addReceipt(h.id, r)}
+                onDismiss={() => dismissReceipt(h.id)}
+              />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {closed.length > 0 && (
+        <section className={styles.panel} aria-labelledby="closed-title">
+          <header className={styles.panelHead}>
+            <h2 id="closed-title">
+              Closed <span className={styles.count}>{closed.length}</span>
+            </h2>
+          </header>
+          <ul className={styles.list}>
+            {closedShown.map((h) => (
+              <ClosedRow
+                key={h.id}
+                hold={h}
+                isMock={isMock}
+                receipt={receipts[h.id] ?? null}
+                focusReceipt={focusReceipt === h.id}
+                onDismiss={() => dismissReceipt(h.id)}
+              />
+            ))}
+          </ul>
+          {closed.length > CLOSED_PREVIEW && (
+            <button
+              type="button"
+              className={`btn btn-ghost ${styles.more}`}
+              onClick={() => setShowAllClosed((v) => !v)}
+              aria-expanded={showAllClosed}
+            >
+              {showAllClosed ? "Show fewer" : `Show all ${closed.length}`}
+            </button>
+          )}
+        </section>
+      )}
+    </div>
+  );
+
   return (
     <div className={styles.desk}>
       <header className={styles.head}>
@@ -94,102 +188,17 @@ export function MerchantConsole() {
         <DeskAccount merchant={merchant} />
       </header>
 
-      {isMock && <MockBanner />}
+      {/* From the build's config, so the server renders it too and nothing shifts on load (A2-34). */}
+      {config.backend === "mock" && <MockBanner />}
 
       {merchant.kind === "testnet" && merchant.ready !== true ? (
         <FirstRun merchant={merchant} />
       ) : (
         <div className={styles.columns}>
-          <div className={styles.left}>
-            {sharedLive && (
-              <ShareCard key={sharedLive.id} hold={sharedLive} onDone={() => setShared(null)} />
-            )}
-            {/* Kept mounted while the share card shows, so its fields survive "Done". */}
-            {address && merchant.signer && (
-              <NewRequest merchant={address} onCreated={setShared} hidden={sharedLive !== null} />
-            )}
-          </div>
-
-          <div className={styles.right}>
-            <section className={styles.panel} aria-labelledby="open-title">
-              <header className={styles.panelHead}>
-                <h2 id="open-title">
-                  Open holds <span className={styles.count}>{open.length}</span>
-                </h2>
-                {chain.loaded && !listError && (
-                  <span className={styles.live}>Live · checks every 15 s</span>
-                )}
-              </header>
-              {listError && (
-                <p className={styles.stale}>
-                  Could not refresh from Stellar testnet: {listError} The list may be out of date;
-                  it retries every 15 s.
-                </p>
-              )}
-              {listLoading ? (
-                <p className={styles.loading}>
-                  Reading this desk&rsquo;s holds from Stellar testnet…
-                </p>
-              ) : open.length === 0 ? (
-                holds.length === 0 ? (
-                  <HowItWorks />
-                ) : (
-                  <p className={styles.empty}>
-                    No open holds. New requests appear here as soon as you create them.
-                  </p>
-                )
-              ) : (
-                <ul className={styles.list}>
-                  {open.map((h) => (
-                    <OpenRow
-                      key={h.id}
-                      hold={h}
-                      now={now}
-                      isMock={isMock}
-                      signer={merchant.signer}
-                      onShare={() => setShared(h)}
-                      receipt={receipts[h.id] ?? null}
-                      focusReceipt={focusReceipt === h.id}
-                      onReceipt={(r) => addReceipt(h.id, r)}
-                      onDismiss={() => dismissReceipt(h.id)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            {closed.length > 0 && (
-              <section className={styles.panel} aria-labelledby="closed-title">
-                <header className={styles.panelHead}>
-                  <h2 id="closed-title">
-                    Closed <span className={styles.count}>{closed.length}</span>
-                  </h2>
-                </header>
-                <ul className={styles.list}>
-                  {closedShown.map((h) => (
-                    <ClosedRow
-                      key={h.id}
-                      hold={h}
-                      isMock={isMock}
-                      receipt={receipts[h.id] ?? null}
-                      focusReceipt={focusReceipt === h.id}
-                      onDismiss={() => dismissReceipt(h.id)}
-                    />
-                  ))}
-                </ul>
-                {closed.length > CLOSED_PREVIEW && (
-                  <button
-                    type="button"
-                    className={`btn btn-ghost ${styles.more}`}
-                    onClick={() => setShowAllClosed((v) => !v)}
-                    aria-expanded={showAllClosed}
-                  >
-                    {showAllClosed ? "Show fewer" : `Show all ${closed.length}`}
-                  </button>
-                )}
-              </section>
-            )}
-          </div>
+          {/* With holds open and nothing being shared, the holds come first in reading and tab
+              order, so a phone opens on what needs a capture (A2-38). The grid keeps the request
+              on the left on wide screens. */}
+          {holdsFirst ? [rightColumn, leftColumn] : [leftColumn, rightColumn]}
         </div>
       )}
     </div>

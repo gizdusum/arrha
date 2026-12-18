@@ -52,7 +52,10 @@
 }
 
 /* The request and share card stay in reach while the holds list scrolls. */
+/* Placed by column, so the request stays on the left whichever comes first in the DOM. */
 .left {
+  grid-column: 1;
+  grid-row: 1;
   position: sticky;
   top: calc(var(--sp-4, 16px) + 72px);
   display: grid;
@@ -60,6 +63,8 @@
 }
 
 .right {
+  grid-column: 2;
+  grid-row: 1;
   display: grid;
   gap: var(--sp-6, 24px);
   min-width: 0;
@@ -525,29 +530,38 @@
   padding-right: 4rem;
 }
 
+/* The button is the whole 44 px target (A2-37); the pill inside it is drawn by ::before. */
+/* A link styled as the share card's main button. */
+.guestLink {
+  text-decoration: none;
+}
+
 .maxChip {
   position: absolute;
-  right: 6px;
+  right: 0;
   top: 50%;
   translate: 0 -50%;
+  z-index: 0;
+  min-width: calc(var(--tap, 44px) + 8px);
+  height: var(--tap, 44px);
+  padding: 0 var(--sp-3, 12px);
   font: inherit;
   font-family: var(--mono);
   font-size: var(--fs-xs, 0.75rem);
   font-weight: 600;
   color: var(--amber);
   background: transparent;
-  border: 1px solid var(--control);
-  border-radius: var(--r-chip, 6px);
-  padding: 0 var(--sp-2, 8px);
-  height: 32px;
+  border: 0;
   cursor: pointer;
 }
 
-/* 44 px hit area around the 32 px chip. */
-.maxChip::after {
+.maxChip::before {
   content: "";
   position: absolute;
-  inset: -6px -4px;
+  inset: 6px 6px 6px 4px;
+  z-index: -1;
+  border: 1px solid var(--control);
+  border-radius: var(--r-chip, 6px);
 }
 
 .actions {
@@ -634,7 +648,7 @@
   .details summary:hover {
     color: var(--text);
   }
-  .maxChip:hover {
+  .maxChip:hover::before {
     border-color: var(--amber);
   }
 }
@@ -643,6 +657,11 @@
 @media (max-width: 960px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .left,
+  .right {
+    grid-column: auto;
+    grid-row: auto;
   }
   .left {
     position: static;

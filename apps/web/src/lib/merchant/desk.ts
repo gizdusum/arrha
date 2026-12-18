@@ -44,20 +44,25 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-/** Time left in front-desk terms: "2 d 23 h left", "58 min left", "Expired". */
-export function timeLeft(expiresAt: string, now: Date): string {
+/**
+ * Time left in front-desk terms: "2 days 23 h left", "58 min left", "Expired". For a request
+ * still waiting for the guest: "3 days left to approve" (audit A2-33, A2-35).
+ */
+export function timeLeft(expiresAt: string, now: Date, of: "hold" | "request" = "hold"): string {
   const ms = new Date(expiresAt).getTime() - now.getTime();
   if (ms <= 0) return "Expired";
-  if (ms < MIN) return "Less than a minute left";
-  if (ms < HOUR) return `${Math.floor(ms / MIN)} min left`;
+  const left = of === "request" ? "left to approve" : "left";
+  if (ms < MIN) return `Less than a minute ${left}`;
+  if (ms < HOUR) return `${Math.floor(ms / MIN)} min ${left}`;
   if (ms < DAY) {
     const h = Math.floor(ms / HOUR);
     const m = Math.floor((ms % HOUR) / MIN);
-    return m > 0 ? `${h} h ${m} min left` : `${h} h left`;
+    return m > 0 ? `${h} h ${m} min ${left}` : `${h} h ${left}`;
   }
   const d = Math.floor(ms / DAY);
   const h = Math.floor((ms % DAY) / HOUR);
-  return h > 0 ? `${d} d ${h} h left` : `${d} d left`;
+  const days = d === 1 ? "1 day" : `${d} days`;
+  return h > 0 ? `${days} ${h} h ${left}` : `${days} ${left}`;
 }
 
 /** True in the last hour of a hold, when the desk should capture or release soon. */

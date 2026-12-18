@@ -159,7 +159,7 @@ test("a failed capture shows an error and moves no funds", async ({ page, contex
   await expect(
     hold.getByText("More than the 200.00 left. The network will refuse it."),
   ).toBeVisible();
-  await hold.getByRole("button", { name: "Capture", exact: true }).click();
+  await hold.getByRole("button", { name: "Try anyway (will be refused)", exact: true }).click();
   await expect(hold.getByTestId("confirm-action")).toContainText(
     "The hold contract will refuse it",
   );
@@ -248,6 +248,14 @@ test("merchant desk: a request is listed at once and its QR stays reachable afte
   await expect(page.getByRole("heading", { name: "Show this to the guest" })).toBeFocused();
   const row = page.getByTestId("merchant-hold").filter({ hasText: "Room 512" });
   await expect(row).toContainText("Waiting for guest");
+  // Time left reads as a sentence, with the exact end on screen (A2-33, A2-39).
+  await expect(row.getByTestId("time-left")).toHaveText(
+    /^\d+ days?( \d+ h)? left to approve$|^\d+ h( \d+ min)? left to approve$/,
+  );
+  await expect(row).not.toContainText("valid for");
+  await expect(row).toContainText(/· until \d{2} [A-Z][a-z]{2}/);
+  // The offline demo leads with a guest tab, not a QR a phone cannot open (A2-41).
+  await expect(page.getByTestId("open-as-guest")).toHaveAttribute("href", /\/wallet\?hold=/);
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(page.getByTestId("share-card")).toHaveCount(0);
   await row.getByRole("button", { name: "Show QR", exact: true }).click();

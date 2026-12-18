@@ -104,12 +104,17 @@ const NOW = new Date("2026-12-18T10:00:00.000Z");
 const at = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
 
 test("time left reads in front-desk terms, not ledgers", () => {
-  assert.equal(timeLeft(at(2 * 86_400_000 + 23 * 3_600_000 + 5 * 60_000), NOW), "2 d 23 h left");
-  assert.equal(timeLeft(at(3 * 86_400_000), NOW), "3 d left");
+  assert.equal(timeLeft(at(2 * 86_400_000 + 23 * 3_600_000 + 5 * 60_000), NOW), "2 days 23 h left");
+  assert.equal(timeLeft(at(3 * 86_400_000), NOW), "3 days left");
   assert.equal(timeLeft(at(5 * 3_600_000 + 30 * 60_000), NOW), "5 h 30 min left");
   assert.equal(timeLeft(at(58 * 60_000 + 10_000), NOW), "58 min left");
   assert.equal(timeLeft(at(30_000), NOW), "Less than a minute left");
   assert.equal(timeLeft(at(-1), NOW), "Expired");
+  assert.equal(timeLeft(at(86_400_000 + 2 * 3_600_000), NOW), "1 day 2 h left");
+  // A request waiting for the guest (A2-33): never "valid for 3 d left".
+  assert.equal(timeLeft(at(3 * 86_400_000), NOW, "request"), "3 days left to approve");
+  assert.equal(timeLeft(at(58 * 60_000 + 10_000), NOW, "request"), "58 min left to approve");
+  assert.equal(timeLeft(at(-1), NOW, "request"), "Expired");
 });
 
 test("ends soon only in the last hour", () => {
