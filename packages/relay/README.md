@@ -158,18 +158,33 @@ Earlier runs used the kit's shared deployer, which the relay no longer sponsors 
 `CAT7WEREW…BKHV`: deploy tx `1e1ae577…f4b2`, drip tx `3b3b4d4b…202a`; policy `CDAH5MCI…ROAN`:
 deploy tx `57ef6459…88ee`, drip tx `46ddf20c…2e59`).
 
-Fee ceilings per action (defaults, each ~25 % over its measurement):
+Fee ceilings per action (defaults). The fee compared is the simulated resource fee plus a fixed
+100-stroop inclusion bid, with no fee bump; a refusal is `FEE_OVER_CEILING` ("Network fees are high
+right now, above what the fee sponsor pays. Try again later."), and the server log names the
+action, the fee and the ceiling.
 
-| Action                                                 | Ceiling  | Measured                                                                              | Env                                       |
-| ------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------- | ----------------------------------------- |
-| Hold approval (`add_context_rule`)                     | 0.5 XLM  | 0.393 XLM offered, 0.342 charged (web app run)                                        | `ARRHA_FEE_CEILING_ADD_HOLD_STROOPS`      |
-| Wallet deployment (`factory.deploy`)                   | 0.45 XLM | 3,564,429 to 3,593,268 stroops in six runs (e.g. tx `b059b9c4…20a6`, `9ee14326…9c10`) | `ARRHA_FEE_CEILING_CREATE_WALLET_STROOPS` |
-| Capture, spend, release, rule removal, faucet transfer | 0.25 XLM | not yet measured through the relay                                                    | `ARRHA_FEE_CEILING_STROOPS`               |
+| Action                                                 | Ceiling  | Measured (offered)                                                   | Env                                       |
+| ------------------------------------------------------ | -------- | -------------------------------------------------------------------- | ----------------------------------------- |
+| Hold approval (`add_context_rule`)                     | 0.65 XLM | 0.427 XLM on 17 Dec, 0.466 on 18 Dec (0.405 charged)                 | `ARRHA_FEE_CEILING_ADD_HOLD_STROOPS`      |
+| Wallet deployment (`factory.deploy`)                   | 0.6 XLM  | 0.378 to 0.383 XLM on 17 Dec, 0.417 on 18 Dec (simulated)            | `ARRHA_FEE_CEILING_CREATE_WALLET_STROOPS` |
+| Capture, spend, release, rule removal, faucet transfer | 0.25 XLM | capture 0.127 XLM (17 Dec), faucet transfer 0.071 XLM (18 Dec), less | `ARRHA_FEE_CEILING_STROOPS`               |
+
+Testnet rent grows with the network's state size (+9 % between 17 and 18 Dec), so these ceilings
+need checking now and then. A bigger risk is shared TTL extensions. The factory extends its own
+instance and code once a day, and the first deployment after that falls due pays about one day of
+rent on top (0.575 XLM on 18 Dec, so about 0.9 XLM in all). That is over the ceiling, and the
+deployment is refused. While nobody pays, the bill grows by a day's rent each day: every later
+deployment is refused too. This happened on 18 Dec. The arrha-policy never extends its own
+instance or code and is archived when its TTL runs out. Both are kept up by
+`pnpm --filter @arrha/relay ttl:extend` (`scripts/ttl-extend.ts`), run daily: a dry run by
+default, `--send` to submit; it extends only the two contracts' instance and code entries
+(`ExtendFootprintTTL`, checks the factory's wasm hash) and refuses above `--max-xlm`.
 
 ## Config
 
 From process env, falling back to `~/.arrha/testnet.env` (outside the repo, chmod 600). Required:
-`ARRHA_SPONSOR_SECRET`, `ARRHA_POLICY_ID`. Optional overrides are listed in `/.env.example`.
+`ARRHA_SPONSOR_SECRET` (`pnpm demo` creates it on first run). The contract IDs default to the
+deployed testnet contracts. Optional overrides are listed in `/.env.example`.
 
 Client IP: with `ARRHA_TRUSTED_PROXY_HOPS` set, per-IP limits key on the address our proxy saw,
 with IPv6 bucketed by /64 and IPv4-mapped IPv6 counted as IPv4 (`ipBucket`). The nginx zone in

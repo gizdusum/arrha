@@ -12,7 +12,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --experimental-strip-types --no-warnings --test 'test/**/*.test.ts'",
     "test:testnet": "ARRHA_TESTNET=1 node --experimental-strip-types --no-warnings --test test/testnet.e2e.ts",
-    "sponsor:init": "node --experimental-strip-types --no-warnings scripts/init-sponsor.ts"
+    "sponsor:init": "node --experimental-strip-types --no-warnings scripts/init-sponsor.ts",
+    "ttl:extend": "node --experimental-strip-types --no-warnings scripts/ttl-extend.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",
