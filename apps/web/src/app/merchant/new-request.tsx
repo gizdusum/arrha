@@ -5,8 +5,10 @@ import { ActionError } from "@/components/ui";
 import { requireBackend } from "@/components/use-action";
 import { HOLD_TOKEN, parseUsdc, type HoldRecord } from "@/lib/arrha";
 import { errorText } from "@/lib/arrha/action";
+import { config } from "@/lib/arrha/config";
 import { useHoldBackend } from "@/lib/arrha/react";
 import styles from "./desk.module.css";
+import { defaultRequestAmount } from "./request-defaults";
 
 const HOUR = 3600_000;
 const NIGHT = 24 * HOUR;
@@ -31,8 +33,7 @@ export function NewRequest({
   const backend = useHoldBackend();
   const [merchantName, setMerchantName] = useState("Hotel Galata, front desk");
   const [reference, setReference] = useState("Room 204");
-  // The testnet faucet gives a new wallet 50 USDC.
-  const [amount, setAmount] = useState(backend?.isMock === false ? "20" : "200");
+  const [amount, setAmount] = useState(() => defaultRequestAmount(config.backend));
   const [amountError, setAmountError] = useState<string | null>(null);
   const [expiry, setExpiry] = useState(String(DEFAULT_EXPIRY_MS));
   const [busy, setBusy] = useState(false);

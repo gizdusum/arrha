@@ -43,6 +43,8 @@ test("full mock flow: request, approve, partial capture, remainder released", as
 }) => {
   // Merchant creates a 200 USDC hold request.
   await page.goto("/merchant");
+  // The offline demo's default (testnet starts at 20: request-defaults.ts).
+  await expect(page.getByLabel("Amount (USDC)", { exact: true })).toHaveValue("200");
   await page.getByLabel("Amount (USDC)", { exact: true }).fill("200");
   await page.getByRole("button", { name: "Create hold request", exact: true }).click();
   const link = await page.getByTestId("share-link").inputValue();
