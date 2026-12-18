@@ -875,6 +875,35 @@
   color: var(--muted);
 }
 
+/* One field for the whole code, in the mono face, wide enough for ARRHA-XXXXXX at a glance. */
+.beta-code-input {
+  max-width: 18rem;
+  font-family: var(--mono);
+  font-size: max(16px, var(--fs-md));
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+.beta-code-input::placeholder {
+  letter-spacing: 0.08em;
+}
+
+.beta-code-input[aria-invalid="true"] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
+.beta-code-input[aria-invalid="true"]:focus,
+.beta-code-input[aria-invalid="true"]:focus-visible {
+  outline-color: var(--danger);
+}
+
+.beta-hint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
 .beta-consent {
   display: flex;
   align-items: center;

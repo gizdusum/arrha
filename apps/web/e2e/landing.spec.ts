@@ -74,13 +74,40 @@ test.describe("beta gate on", () => {
     );
     await page.goto("/beta");
     const field = page.getByRole("textbox", { name: "Beta code" });
-    await field.fill("nope");
+    await field.fill("ARRHA-ZZZZZZ");
     await page.getByRole("button", { name: "Unlock", exact: true }).click();
     await expect(page.getByTestId("beta-code").getByTestId("action-error")).toContainText(
       "That code did not work",
     );
     await expect(field).toBeFocused();
     await expect(page).toHaveURL(/\/beta$/);
+  });
+
+  test("the code field takes a pasted line, upper-cases it and checks its shape", async ({
+    page,
+  }) => {
+    let calls = 0;
+    await page.route("**/api/beta/unlock", (route) => {
+      calls += 1;
+      return route.fulfill({ status: 401, json: { error: "That code did not work." } });
+    });
+    await page.goto("/beta");
+    const field = page.getByRole("textbox", { name: "Beta code" });
+    await expect(field).toHaveAttribute("autocomplete", "off");
+    await expect(field).toHaveAttribute("spellcheck", "false");
+    await expect(field).toHaveAttribute("inputmode", "text");
+    await expect(field).toHaveCSS("font-family", /mono/i);
+    await field.fill("Your code: arrha k7m2qx.");
+    await expect(field).toHaveValue("ARRHA-K7M2QX");
+    await field.fill("arrha-k7");
+    await page.getByRole("button", { name: "Unlock", exact: true }).click();
+    const err = page.getByTestId("beta-code").getByTestId("action-error");
+    await expect(err).toContainText("Codes look like ARRHA-XXXXXX");
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toBeFocused();
+    expect(calls).toBe(0);
+    await field.fill("arrha-k7m2qx");
+    await expect(err).toBeHidden();
   });
 
   test("the 404 sends its ways in through the beta page", async ({ page }) => {

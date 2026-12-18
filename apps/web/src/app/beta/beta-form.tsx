@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { codeProblem, completeCode, tidyCode } from "@/components/beta/code-input";
 import { ActionError } from "@/components/ui";
 import { CODE_FORMAT } from "@/lib/beta/gate.ts";
 import { useBetaUnlock, type BetaPhase } from "./use-beta-unlock";
@@ -33,10 +34,14 @@ function BetaFormView({
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
+  const [value, setValue] = useState("");
+  // A code of the wrong shape is said here, without asking the server.
+  const [shape, setShape] = useState<string | null>(null);
+  const message = shape ?? error;
   // A refused code: back to the field, which was disabled while it was checked.
   useEffect(() => {
-    if (error) input.current?.focus();
-  }, [error]);
+    if (message) input.current?.focus();
+  }, [message]);
 
   if (phase === "gate-off" || phase === "unlocked") {
     return (
@@ -74,9 +79,15 @@ function BetaFormView({
       <form
         className="beta-form"
         aria-labelledby={`${id}-t`}
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          if (submit) void submit(input.current?.value ?? "");
+          const problem = codeProblem(value);
+          setShape(problem);
+          if (problem) return;
+          const code = completeCode(value);
+          setValue(code);
+          if (submit) void submit(code);
         }}
       >
         <div className="beta-field">
@@ -84,20 +95,31 @@ function BetaFormView({
           <input
             id={`${id}-code`}
             ref={input}
+            className="beta-code-input"
             name="code"
+            value={value}
+            onChange={(e) => {
+              setValue(tidyCode(e.target.value));
+              setShape(null);
+            }}
             placeholder={CODE_FORMAT}
+            inputMode="text"
+            enterKeyHint="go"
             autoCorrect="off"
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}
             required
-            aria-invalid={error !== null}
-            aria-describedby={error ? `${id}-error` : undefined}
+            aria-invalid={message !== null}
+            aria-describedby={message ? `${id}-hint ${id}-error` : `${id}-hint`}
             disabled={phase === "busy"}
           />
+          <p id={`${id}-hint`} className="beta-hint">
+            ARRHA- and 6 letters or digits. Pasting the whole line from the invitation works.
+          </p>
         </div>
         <div id={`${id}-error`}>
-          <ActionError message={error} />
+          <ActionError message={message} />
         </div>
         <button className="btn" type="submit" disabled={phase !== "locked"}>
           {phase === "busy" ? "Checking…" : "Unlock"}
