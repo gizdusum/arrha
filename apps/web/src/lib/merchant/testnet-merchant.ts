@@ -11,6 +11,7 @@ import { getChainReader } from "@/lib/arrha/chain/instances";
 import {
   keypairMerchantSigner,
   merchantReady,
+  payUsdc,
   setupMerchantAccount,
 } from "@/lib/arrha/chain/merchant";
 import { config } from "@/lib/arrha/config";
@@ -25,6 +26,12 @@ export interface TestnetMerchant {
   checkReady(): Promise<boolean>;
   /** Prepares the account to receive captures (`setupMerchantAccount`). */
   setup(): Promise<void>;
+  /** This desk's own USDC balance. */
+  usdcBalance(): Promise<bigint>;
+  /** Whether `address` can receive USDC (has the trustline). */
+  canReceiveUsdc(address: string): Promise<boolean>;
+  /** Pays `amount` of the desk's own USDC to `to` (Fystack settlement); returns the tx hash. */
+  sendUsdc(to: string, amount: bigint, memo: string | null): Promise<string>;
 }
 
 function loadOrCreateKey(): Keypair {
@@ -46,6 +53,10 @@ export function testnetMerchant(): TestnetMerchant {
     signer: keypairMerchantSigner(kp, config.networkPassphrase),
     checkReady: () => merchantReady(getChainReader(), kp.publicKey(), config.usdcAsset),
     setup: () => setupMerchantAccount(getChainReader(), kp, config.usdcAsset),
+    usdcBalance: () => getChainReader().balance(kp.publicKey()),
+    canReceiveUsdc: (address) => merchantReady(getChainReader(), address, config.usdcAsset),
+    sendUsdc: (to, amount, memo) =>
+      payUsdc(getChainReader(), kp, config.usdcAsset, to, amount, memo),
   };
   return cached;
 }

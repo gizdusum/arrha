@@ -4,6 +4,7 @@ eslint-suppressions.json
 node_modules/
 .next/
 .next-testnet/
+.next-fystack/
 dist/
 coverage/
 playwright-report/

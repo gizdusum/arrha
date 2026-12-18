@@ -5,6 +5,7 @@ dist/
 .next/
 .next-testnet/
 .next-mock/
+.next-fystack/
 out/
 coverage/
 *.tsbuildinfo
@@ -46,3 +47,6 @@ scripts/demo-video/out/
 *.mp4
 *.mov
 *.webm
+
+# Fystack sandbox credentials (docs/fystack.md): never commit
+fystack.env

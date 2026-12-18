@@ -20,7 +20,9 @@ export type ChainErrorCode =
   /** No new ledger closed while waiting to retry. */
   | "NO_NEW_LEDGER"
   /** Testnet merchant setup (friendbot, trustline) failed. */
-  | "SETUP_FAILED";
+  | "SETUP_FAILED"
+  /** A merchant USDC payment (settlement to Fystack) was refused or failed. */
+  | "PAYMENT_FAILED";
 
 export class ChainError extends Error {
   readonly code: ChainErrorCode;

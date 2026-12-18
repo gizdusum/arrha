@@ -21,6 +21,7 @@ import {
   Address,
   Asset,
   Keypair,
+  Memo,
   Operation,
   TransactionBuilder,
   authorizeEntry,
@@ -200,6 +201,53 @@ export async function setupMerchantAccount(
   if (res.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
     throw new ChainError("SETUP_FAILED", `The trustline transaction ${res.status.toLowerCase()}`);
   }
+}
+
+/** 125000000n -> "12.5000000": a classic payment amount (7 decimals). */
+export function classicAmount(stroops: bigint): string {
+  const s = stroops.toString().padStart(8, "0");
+  return `${s.slice(0, -7)}.${s.slice(-7)}`;
+}
+
+/**
+ * A plain USDC payment from the merchant's own account to `to` (the Fystack settlement wallet),
+ * signed by the merchant key; the merchant pays the fee. It can only move the merchant's own
+ * balance: guest funds stay in the guest's wallet under the hold rule. Returns the tx hash.
+ */
+export async function payUsdc(
+  reader: ChainReader,
+  kp: Keypair,
+  asset: { code: string; issuer: string },
+  to: string,
+  amount: bigint,
+  memo: string | null,
+): Promise<string> {
+  if (amount <= 0n) throw new ChainError("PAYMENT_FAILED", "Amount must be greater than zero");
+  if (!/^G[A-Z2-7]{55}$/.test(to) || to === kp.publicKey()) {
+    throw new ChainError("PAYMENT_FAILED", "Not a settlement account");
+  }
+  const account = await reader.server.getAccount(kp.publicKey());
+  let b = new TransactionBuilder(account, {
+    fee: "1000",
+    networkPassphrase: reader.cfg.networkPassphrase,
+  }).addOperation(
+    Operation.payment({
+      destination: to,
+      asset: new Asset(asset.code, asset.issuer),
+      amount: classicAmount(amount),
+    }),
+  );
+  if (memo) b = b.addMemo(Memo.text(memo));
+  const tx = b.setTimeout(60).build();
+  tx.sign(kp);
+  const sent = await reader.server.sendTransaction(tx);
+  if (sent.status === "ERROR")
+    throw new ChainError("PAYMENT_FAILED", "The network rejected the payment");
+  const res = await reader.server.pollTransaction(sent.hash, { attempts: 30 });
+  if (res.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
+    throw new ChainError("PAYMENT_FAILED", `The payment ${res.status.toLowerCase()}`);
+  }
+  return sent.hash;
 }
 
 /** True once the merchant has a trustline to the asset (and so can receive captures). */

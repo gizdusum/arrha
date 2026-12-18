@@ -93,6 +93,16 @@ Every item below is marked in the UI with an orchid dashed **Mock** badge (`docs
 - **The service has internet access.** The relay must reach the Stellar testnet RPC and Horizon, so the unit cannot keep the waitlist's localhost-only network rule; it blocks only link-local addresses (cloud metadata).
 - **One instance, one host.** The relay's sponsor lane assumes it is the only sender for its key (see above).
 
+## Fystack settlement (`apps/web/src/lib/fystack`, `docs/fystack.md`)
+
+- **Sandbox and testnet only.** The client talks only to the Fystack sandbox API; production Fystack and mainnet are not supported. Off by default.
+- **Two steps, not one.** A capture cannot pay the Fystack wallet directly (the policy pays only the hold's merchant), so settlement is a second payment the merchant sends by hand from the desk's own balance. If the desk key is lost before that, the USDC stays in the desk account.
+- **Built against the documented API; Stellar parts not yet confirmed by a real run.** Fystack's docs do not cover Stellar deposit addresses, memos, the testnet USDC asset id or the trustline API. The deposit address is read by `asset_id`; a memo is passed on only if Fystack returns one; the trustline is set in the Fystack dashboard and checked on chain. The webhook canonical form and scheme (Ed25519 in the docs, HMAC in `@fystack/sdk` 0.2.0) need confirming on a real delivery.
+- **Settlement state is in memory and per browser.** Received deposits are kept in the server's memory (lost on restart, one instance only); the list of sent settlements lives in the desk browser's localStorage. The desk stops asking after 30 minutes and then shows "Fystack has not confirmed it".
+- **No replay window.** Fystack's webhook carries no timestamp, so an old signed delivery cannot be refused by age; it is counted once and only for the configured wallet, asset and deposit address.
+- **Mock mode** uses a placeholder address and a test-only webhook key that is public in the repository; the server refuses it when `NODE_ENV=production`.
+- **No withdrawals or off-ramp** from the Fystack wallet through Arrha; that stays in Fystack.
+
 ## Holding page and waitlist (`apps/holding`, `apps/waitlist`)
 
 - **The waitlist keeps only the email, the sign-up time and the privacy notice version.** No IP address or user agent is stored, and the service's logs carry fixed outcome codes only. The client IP is held in memory for rate limiting and dropped after the window. nginx logs nothing about requests to `/api/waitlist` (access log off, error log at `crit`, also in its error locations), but its access logs still record visits to the page itself; the notice promises at most 14 days, and that rotation is set on the server, not in this repository.
