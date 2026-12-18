@@ -167,8 +167,22 @@ The desk panel is a build-time switch: `NEXT_PUBLIC_ARRHA_FYSTACK=on`. The relay
 - Found on the way: Fystack refuses a signature it has already seen ("Request signature already
   used", 401), and two identical requests in the same second sign the same. The client now
   gives each identical request its own second, and concurrent wallet reads share one request.
-- **Not yet verified:** a real webhook delivery to `/api/fystack/webhook`. The run was local, so
-  Fystack had no URL to call; it needs the webhook registered against a public host.
+- A real webhook delivery could not be tested in this run: it was local, so Fystack had no URL to
+  call. See the staging run below.
+
+## Staging run with the webhook, 18 Dec 2026
+
+- The webhook was registered for `https://staging.arrha.app/api/fystack/webhook` (nginx lets
+  `POST` to that path past the staging basic auth, nothing else).
+- The staging desk's **Send to Fystack wallet** paid 0.5 USDC from desk account
+  `GDTUYPYJ…NKC65` to the Fystack deposit address `GDY23KDB…C5MYPO`: tx
+  [`2d26be3cdafc391a545b931295d68fa4293826fa4955f26820799ba242469013`](https://stellar.expert/explorer/testnet/tx/2d26be3cdafc391a545b931295d68fa4293826fa4955f26820799ba242469013),
+  ledger 6321668, 22:13 UTC (checked on Horizon testnet on 19 Dec: one payment, Circle testnet
+  USDC, successful).
+- Fystack then delivered a signed `deposit.confirmed` for it; the webhook accepted it and the
+  desk row showed **Received in Fystack wallet**. This is our account of the run: received
+  deposits are kept in the server's memory only, so the repository has no record of the
+  delivery, and a restart forgets it.
 
 ## Tests
 
