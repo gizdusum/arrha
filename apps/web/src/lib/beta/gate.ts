@@ -19,6 +19,8 @@
  *   request id too, so it opens only that request's link.
  */
 
+import { decodeRequest } from "../arrha/chain/requests.ts";
+
 export const PASS_COOKIE = "arrha_beta";
 /** A full pass lasts 30 days. */
 export const PASS_TTL_S = 30 * 24 * 3600;
@@ -313,24 +315,25 @@ export async function readGuestLinkPass(
 }
 
 /**
- * The request id a wallet link carries: `?hold=` (offline demo) or the id inside `?req=`
- * (testnet; base64url JSON, see lib/arrha/chain/requests.ts).
+ * The request id a wallet link carries, read the way the wallet's backends read it: `?hold=`
+ * (offline demo, mock-backend.ts) and `?req=` (testnet, `decodeRequest` in
+ * lib/arrha/chain/requests.ts, the same decoder smart-account-backend.ts uses). Null when the
+ * link is ambiguous, so a pass for one request cannot open another: a parameter given twice,
+ * one that does not decode, or `hold` and `req` naming different requests.
  */
 export function requestIdOf(query: URLSearchParams): string | null {
-  const hold = query.get("hold");
-  if (hold !== null) return REQUEST_ID.test(hold) ? hold : null;
-  const req = query.get("req");
-  if (req === null || req.length > 2048) return null;
-  const bytes = fromB64url(req);
-  if (!bytes) return null;
-  try {
-    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
-    const id =
-      typeof parsed === "object" && parsed !== null ? (parsed as { id?: unknown }).id : null;
-    return typeof id === "string" && REQUEST_ID.test(id) ? id : null;
-  } catch {
-    return null;
+  const holds = query.getAll("hold");
+  const reqs = query.getAll("req");
+  if (holds.length > 1 || reqs.length > 1) return null;
+  const hold = holds[0];
+  const req = reqs[0];
+  const fromHold = hold === undefined ? undefined : REQUEST_ID.test(hold) ? hold : null;
+  const fromReq = req === undefined ? undefined : (decodeRequest(req)?.id ?? null);
+  if (fromHold === null || fromReq === null) return null;
+  if (fromHold !== undefined && fromReq !== undefined) {
+    return fromHold === fromReq ? fromHold : null;
   }
+  return fromHold ?? fromReq ?? null;
 }
 
 /**

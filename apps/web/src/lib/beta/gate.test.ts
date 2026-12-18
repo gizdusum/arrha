@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { encodeRequest } from "../arrha/chain/requests.ts";
 import {
   GUEST_TTL_MAX_S,
   allows,
@@ -20,6 +21,20 @@ import {
   sha256Hex,
   type GateConfig,
 } from "./gate.ts";
+
+/** A request link's `req` blob, as the testnet desk encodes it. */
+function req(id: string): string {
+  return encodeRequest({
+    v: 1,
+    id,
+    merchant: `G${"A".repeat(55)}`,
+    merchantName: "Hotel Galata",
+    reference: "Room 204",
+    token: `C${"B".repeat(55)}`,
+    amount: "1000000",
+    expiresAt: "2027-01-01T00:00:00.000Z",
+  });
+}
 
 const SECRET = "test-secret-test-secret-test-secret-0123";
 const NOW = 1_800_000_000;
@@ -181,7 +196,6 @@ test("a guest pass opens what a guest needs and no more", async () => {
   // Pages: the guest's own request, or the wallet with no request; never another request.
   const q = (s: string) => new URLSearchParams(s);
   const wallet = pathRule("/wallet");
-  const req = (id: string) => Buffer.from(JSON.stringify({ v: 1, id })).toString("base64url");
   assert.equal(passOpens(guest, wallet, q("hold=abc123def0")), true);
   assert.equal(passOpens(guest, wallet, q(`req=${req("abc123def0")}`)), true);
   assert.equal(passOpens(guest, wallet, q("")), true);
@@ -222,13 +236,60 @@ test("a request link pass is bound to its request and ends with it, at most 48 h
   assert.equal(await readGuestLinkPass(full, "abc123def0", c, NOW), null);
 });
 
-test("the request id comes from ?hold= or from inside ?req=", () => {
-  assert.equal(requestIdOf(new URLSearchParams("hold=c2d0471309ffe38f")), "c2d0471309ffe38f");
-  const req = Buffer.from(JSON.stringify({ v: 1, id: "abc123def0" })).toString("base64url");
-  assert.equal(requestIdOf(new URLSearchParams(`req=${req}`)), "abc123def0");
-  assert.equal(requestIdOf(new URLSearchParams("req=%%%")), null);
-  assert.equal(requestIdOf(new URLSearchParams("req=bm90IGpzb24")), null);
-  assert.equal(requestIdOf(new URLSearchParams("")), null);
+test("the request id comes from ?hold= or from inside ?req=, as the backends read them", () => {
+  const q = (s: string) => new URLSearchParams(s);
+  assert.equal(requestIdOf(q("hold=c2d0471309ffe38f")), "c2d0471309ffe38f");
+  assert.equal(requestIdOf(q(`req=${req("abc123def0")}`)), "abc123def0");
+  assert.equal(requestIdOf(q("req=%%%")), null);
+  assert.equal(requestIdOf(q("req=bm90IGpzb24")), null);
+  // Only what the testnet backend's decoder accepts counts: an id alone is not a request.
+  const bare = Buffer.from(JSON.stringify({ v: 1, id: "abc123def0" })).toString("base64url");
+  assert.equal(requestIdOf(q(`req=${bare}`)), null);
+  assert.equal(requestIdOf(q("")), null);
+});
+
+test("an ambiguous link names no request", () => {
+  const q = (s: string) => new URLSearchParams(s);
+  const A = "abc123def0";
+  const B = "zzz123def0";
+  // hold and req: only when both name the same request, in either order.
+  assert.equal(requestIdOf(q(`hold=${A}&req=${req(A)}`)), A);
+  assert.equal(requestIdOf(q(`req=${req(A)}&hold=${A}`)), A);
+  assert.equal(requestIdOf(q(`hold=${A}&req=${req(B)}`)), null);
+  assert.equal(requestIdOf(q(`req=${req(B)}&hold=${A}`)), null);
+  assert.equal(requestIdOf(q(`hold=${A}&req=garbage`)), null);
+  assert.equal(requestIdOf(q(`hold=bad!&req=${req(A)}`)), null);
+  // A parameter given twice, even with the same value.
+  assert.equal(requestIdOf(q(`req=${req(A)}&req=${req(B)}`)), null);
+  assert.equal(requestIdOf(q(`req=${req(A)}&req=${req(A)}`)), null);
+  assert.equal(requestIdOf(q(`hold=${A}&hold=${B}`)), null);
+  assert.equal(requestIdOf(q(`hold=${B}&hold=${A}`)), null);
+});
+
+test("a guest pass for one request never opens another through a mixed link", async () => {
+  const c = await config("judge-42");
+  const kid = keyId(c.hashes[0] ?? "");
+  const guest = await readPass(
+    await makePass(SECRET, "guest", kid, NOW + 60, "abc123def0"),
+    c,
+    NOW,
+  );
+  const wallet = pathRule("/wallet");
+  const opens = (s: string) => passOpens(guest, wallet, new URLSearchParams(s));
+  const A = "abc123def0";
+  const B = "zzz123def0";
+  assert.equal(opens(`hold=${A}&req=${req(B)}`), false);
+  assert.equal(opens(`req=${req(B)}&hold=${A}`), false);
+  assert.equal(opens(`req=${req(A)}&req=${req(B)}`), false);
+  assert.equal(opens(`req=${req(B)}&req=${req(A)}`), false);
+  assert.equal(opens(`hold=${A}&hold=${B}`), false);
+  assert.equal(opens(`hold=${A}&req=${req(A)}`), true);
+  // A link pass is bound the same way.
+  const p = await makeGuestLinkPass(SECRET, kid, A, NOW + 3600, NOW);
+  assert.equal(
+    await readGuestLinkPass(p, requestIdOf(new URLSearchParams(`hold=${A}&req=${req(B)}`)), c, NOW),
+    null,
+  );
 });
 
 test("next is a path on this site, or the landing", () => {

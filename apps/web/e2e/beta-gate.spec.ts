@@ -123,6 +123,10 @@ test("a guest link from an unlocked desk opens on another device without a code"
   // goes to the code page.
   await guest.goto("/wallet?hold=someotherid");
   await expect(guest).toHaveURL(/\/beta\?next=%2Fwallet%3Fhold%3Dsomeotherid$/);
+  // Nor through a link naming two requests (the backend would read only one of them).
+  const own = new URL(link).searchParams.get("hold") ?? "";
+  await guest.goto(`/wallet?hold=${own}&hold=someotherid`);
+  await expect(guest).toHaveURL(/\/beta\?next=/);
   // And the link's guests share a small faucet budget (the relay call above used the relay's).
   for (let i = 0; i < 2; i++) {
     const res = await guest.request.post("/api/faucet", { data: {} });

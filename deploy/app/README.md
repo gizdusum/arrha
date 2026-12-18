@@ -78,8 +78,8 @@ sudo grep -c '^ARRHA_SPONSOR_SECRET=S' /etc/arrha/app.env   # expect: 1
 rm ~/.arrha/testnet.env
 ```
 
-`ARRHA_TRUSTED_PROXY_HOPS=1` and `ARRHA_ALLOWED_ORIGINS=https://staging.arrha.app` are already set
-by the example. The policy id must equal `NEXT_PUBLIC_ARRHA_POLICY_ID` in `build.env`.
+`ARRHA_TRUSTED_PROXY_HOPS=1` and `ARRHA_ALLOWED_ORIGINS=https://staging.arrha.app,https://arrha.app`
+are already set by the example (without an origin listed, the beta unlock answers 403 there). The policy id must equal `NEXT_PUBLIC_ARRHA_POLICY_ID` in `build.env`.
 
 ### Beta access gate
 
@@ -261,8 +261,8 @@ releases by hand when they are no longer needed (`sudo rm -rf
 ## Launch on arrha.app (later, owner's decision)
 
 Passkeys are made for the relying party `arrha.app` (`NEXT_PUBLIC_WEBAUTHN_RP_ID` in `build.env`),
-so wallets created on staging keep working on arrha.app. At launch: add `https://arrha.app` to
-`ARRHA_ALLOWED_ORIGINS`, serve the app from the arrha.app server block (same proxy settings and
+so wallets created on staging keep working on arrha.app. At launch: keep `https://arrha.app` in
+`ARRHA_ALLOWED_ORIGINS` (the example lists it), serve the app from the arrha.app server block (same proxy settings and
 headers), keep the waitlist's `/api/waitlist` location there, and drop basic auth.
 
 ## Removal
