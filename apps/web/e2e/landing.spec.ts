@@ -1,69 +1,177 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test("the hero shows the hold bar above the fold with a legend", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
-  const panel = page.getByTestId("hold-flow-demo");
-  await expect(panel).toBeInViewport({ ratio: 1 });
-  await expect(panel.getByTestId("flow-bar")).toBeVisible();
-  await expect(panel.locator(".flow-legend .flow-p3")).toContainText("Captured");
-});
-
-test("the bar morphs with transforms and the words never blank (A2-11)", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/");
-  const names = await page.evaluate(() =>
-    document
-      .getAnimations()
-      .filter((a) => a instanceof CSSAnimation)
-      .map((a) => a.animationName),
+/** The beta gate as /api/beta/status reports it (`{gate, unlocked}`); 404 is an older build. */
+async function gate(page: Page, state: "on" | "off" | "absent" | "unlocked") {
+  await page.route("**/api/beta/status", (route) =>
+    state === "absent"
+      ? route.fulfill({ status: 404, body: "" })
+      : route.fulfill({
+          json: { gate: state !== "off", unlocked: state === "unlocked" },
+        }),
   );
-  expect(names).toEqual(expect.arrayContaining(["flow-held", "flow-captured", "flow-released"]));
-  // Sample the loop: some phase of the event text is always at least half visible.
-  const darkest = await page.evaluate(async () => {
-    const phases = [...document.querySelectorAll(".flow-event .flow-phase")];
-    let min = 1;
-    for (let i = 0; i < 40; i++) {
-      const best = Math.max(...phases.map((p) => Number(getComputedStyle(p).opacity)));
-      min = Math.min(min, best);
-      await new Promise((r) => setTimeout(r, 60));
-    }
-    return min;
+}
+
+test.describe("beta gate on", () => {
+  test.beforeEach(async ({ page }) => {
+    await gate(page, "on");
   });
-  expect(darkest).toBeGreaterThanOrEqual(0.45);
+
+  test("every way in leads to the beta entry", async ({ page }) => {
+    await page.goto("/");
+    const cta = page.getByTestId("beta-cta");
+    await expect(cta).toHaveAttribute("data-gate", "locked");
+    await expect(cta).toHaveText("Join the beta");
+    await expect(cta).toHaveAttribute("href", "#beta");
+    await expect(page.getByTestId("secondary-cta")).toHaveAttribute("href", "#how");
+    await expect(page.locator('main a[href="/merchant"], main a[href="/wallet"]')).toHaveCount(0);
+
+    await cta.click();
+    const panel = page.getByTestId("beta-panel");
+    await expect(panel).toBeInViewport();
+    await expect(panel).toHaveAttribute("data-gate", "locked");
+    await expect(panel.getByRole("textbox", { name: "Email" })).toBeVisible();
+    await expect(panel.getByRole("link", { name: "privacy notice" })).toHaveAttribute(
+      "href",
+      "https://arrha.app/privacy/",
+    );
+    await expect(panel.getByRole("textbox", { name: "Beta code" })).toHaveAttribute(
+      "placeholder",
+      "ARRHA-XXXXXX",
+    );
+  });
+
+  test("the request form posts to the waitlist on this origin", async ({ page }) => {
+    await page.goto("/beta");
+    const form = page.getByTestId("beta-request").locator("form");
+    await expect(form).toHaveAttribute("action", "/api/waitlist");
+    await expect(form).toHaveAttribute("method", "post");
+    await expect(form.locator('input[name="consent"]')).toHaveAttribute("value", "yes");
+  });
+
+  test("a waitlist answer is shown and focused when the page comes back", async ({ page }) => {
+    await page.goto("/beta?joined=1#joined");
+    await expect(page.getByTestId("beta-request").locator(".beta-note-ok")).toBeFocused();
+    await page.goto("/beta?error=email#error-email");
+    await expect(page.getByTestId("beta-request").locator(".beta-note-err")).toBeVisible();
+  });
+
+  test("a good code unlocks and opens the merchant desk", async ({ page }) => {
+    let sent: unknown = null;
+    await page.route("**/api/beta/unlock", async (route) => {
+      sent = route.request().postDataJSON();
+      await route.fulfill({ json: { ok: true } });
+    });
+    await page.goto("/#beta");
+    await page.getByRole("textbox", { name: "Beta code" }).fill("ARRHA-TEST01");
+    await page.getByRole("button", { name: "Unlock", exact: true }).click();
+    await expect(page).toHaveURL(/\/merchant$/);
+    expect(sent).toEqual({ code: "ARRHA-TEST01" });
+  });
+
+  test("a wrong code says so and keeps the reader on the page", async ({ page }) => {
+    await page.route("**/api/beta/unlock", (route) =>
+      route.fulfill({ status: 401, json: { error: "That code did not work." } }),
+    );
+    await page.goto("/beta");
+    const field = page.getByRole("textbox", { name: "Beta code" });
+    await field.fill("nope");
+    await page.getByRole("button", { name: "Unlock", exact: true }).click();
+    await expect(page.getByTestId("beta-code").getByTestId("action-error")).toContainText(
+      "That code did not work",
+    );
+    await expect(field).toBeFocused();
+    await expect(page).toHaveURL(/\/beta$/);
+  });
+
+  test("the 404 sends its ways in through the beta page", async ({ page }) => {
+    await page.goto("/no-such-page");
+    await expect(page.getByTestId("beta-cta")).toHaveAttribute("href", "/beta");
+    await expect(page.getByTestId("secondary-cta")).toHaveAttribute("href", "/#how");
+  });
 });
 
-test("the landing loop can be paused and played again", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/");
-  const toggle = page.getByRole("button", { name: "Pause the animation" });
-  await expect(toggle).toBeVisible();
-  await toggle.click();
-  await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "paused");
-  const state = await page.evaluate(() =>
-    document
-      .getAnimations()
-      .filter((a) => a instanceof CSSAnimation && a.animationName === "flow-phase")
-      .every((a) => a.playState === "paused"),
-  );
-  expect(state).toBe(true);
-  await page.getByRole("button", { name: "Play the animation" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "running");
-});
+for (const state of ["off", "absent", "unlocked"] as const) {
+  test(`beta gate ${state}: the ways in open the app itself`, async ({ page }) => {
+    await gate(page, state);
+    await page.goto("/");
+    const cta = page.getByTestId("beta-cta");
+    await expect(cta).toHaveText("Open the merchant console");
+    await expect(cta).toHaveAttribute("href", "/merchant");
+    await expect(page.getByTestId("secondary-cta")).toHaveAttribute("href", "/wallet");
+    await expect(page.getByTestId("beta-panel")).toHaveAttribute(
+      "data-gate",
+      state === "unlocked" ? "unlocked" : "open",
+    );
+  });
+}
 
-test("with reduced motion there is nothing to pause and the panel shows the outcome", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
-  await expect(page.getByTestId("motion-toggle")).toBeHidden();
-  const demo = page.getByTestId("hold-flow-demo");
-  await expect(demo.locator(".flow-event .flow-p3")).toHaveCSS("opacity", "1");
-  await expect(demo.locator(".flow-event .flow-p0")).toHaveCSS("opacity", "0");
+test.describe("the hero stage", () => {
+  test("plays the hotel stay and can be paused, walked and played again", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/");
+    const stage = page.getByTestId("hold-stage");
+    await expect(stage).toHaveAttribute("data-step", "0");
+    await expect(stage).toHaveAttribute("data-step", "1", { timeout: 5000 });
+
+    await page.getByRole("button", { name: "Pause the animation" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "paused");
+    await stage.getByRole("button", { name: /^Capture/ }).click();
+    await expect(stage).toHaveAttribute("data-step", "2");
+    await expect(stage.getByRole("button", { name: /^Capture/ })).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    await page.waitForTimeout(3500);
+    await expect(stage).toHaveAttribute("data-step", "2");
+
+    await page.getByRole("button", { name: "Play the animation" }).click();
+    await expect(stage).toHaveAttribute("data-step", "3", { timeout: 5000 });
+  });
+
+  test("with reduced motion it rests on the outcome and has nothing to pause", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await expect(page.getByTestId("motion-toggle")).toBeHidden();
+    await expect(page.getByTestId("hold-stage")).toHaveAttribute("data-step", "3");
+  });
+
+  test("the devices are pictures: inert and out of the accessibility tree", async ({ page }) => {
+    await page.goto("/");
+    const devices = page.locator(".stage-devices");
+    await expect(devices).toHaveAttribute("inert", "");
+    await expect(devices).toHaveAttribute("aria-hidden", "true");
+  });
+
+  test("nothing moves the page while the stage plays (CLS)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/");
+    const shift = await page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          let total = 0;
+          new PerformanceObserver((list) => {
+            for (const e of list.getEntries() as (PerformanceEntry & {
+              value: number;
+              hadRecentInput: boolean;
+            })[])
+              if (!e.hadRecentInput) total += e.value;
+          }).observe({ type: "layout-shift", buffered: true });
+          setTimeout(() => resolve(total), 7000);
+        }),
+    );
+    expect(shift).toBeLessThan(0.05);
+  });
 });
 
 test("the comparison table names both sides", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("columnheader", { name: "Arrha hold" })).toBeVisible();
   await expect(page.getByRole("rowheader", { name: "Where the money sits" })).toBeVisible();
+});
+
+test("the page says plainly what it is: testnet, not audited", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("footer")).toContainText("Testnet prototype. Not audited.");
+  await expect(page.locator("body")).not.toContainText(/\b(earn|yield|interest)\b/i);
 });

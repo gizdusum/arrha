@@ -1,8 +1,10 @@
-import Link from "next/link";
-import { ApprovalPreview } from "@/components/approval-preview";
-import { HoldFlowDemo, HoldFlowSteps } from "@/components/hold-flow";
+import { BetaCta, SecondaryCta } from "@/components/beta/beta-cta";
+import { BetaPanel } from "@/components/beta/beta-panel";
+import { HoldStage } from "@/components/landing/hold-stage";
+import { Developers, Faq, HowItWorks, ProblemTable, Rules } from "@/components/landing/sections";
 import { River } from "@/components/river";
 import { MockBadge, TxLink } from "@/components/ui";
+import "./landing.css";
 import { config } from "@/lib/arrha/config";
 import { PROOF_CONTRACTS, PROOF_RUN, accountUrl, contractUrl, shorten } from "@/lib/testnet-proof";
 
@@ -34,30 +36,6 @@ const COMPARISON = [
     escrow: "When the escrow is settled.",
     arrha:
       "At expiry the chain refuses any capture and the money is free again, with nobody needing to act.",
-  },
-] as const;
-
-/** Illustrations of the pattern, not integrations: the page labels them "Example uses". */
-const EXAMPLE_USES = [
-  {
-    title: "Stays and rentals",
-    kicker: "Hotels, car rental",
-    body: "Hold a deposit at check-in or pickup. At the end, capture the bill and release the rest.",
-  },
-  {
-    title: "Pay as you go",
-    kicker: "EV charging, parking",
-    body: "Hold an upper limit when the session starts. Capture the metered amount when it ends.",
-  },
-  {
-    title: "AI agents and APIs",
-    kicker: "Agents, paid APIs",
-    body: "The customer caps what an agent or an API may take for a job. The service captures what the job used, never more than the cap.",
-  },
-  {
-    title: "Orders",
-    kicker: "By weight, in parts",
-    body: "Hold the order total. Capture once stock and weight are confirmed, or per shipment, and release what was not delivered.",
   },
 ] as const;
 
@@ -96,80 +74,78 @@ export default function Home() {
       />
 
       <section className="land-hero" aria-labelledby="hero-title">
-        <div className="land-title">
-          <p className="land-kicker">Authorize now, capture later.</p>
-          <h1 id="hero-title">
-            Card-style holds for payments whose final amount is only known later.
-          </h1>
+        <div className="land-head">
+          <p className="land-kicker">Card-style holds for USDC payments</p>
+          <h1 id="hero-title">Reserve now. Charge only what was used.</h1>
         </div>
-        <p className="land-lede">
-          Arrha secures the payment without the money leaving the customer&apos;s wallet. The
-          merchant or service captures only what was used; the rest is free again when the merchant
-          releases it or the hold ends. In USDC, on Stellar testnet.
-        </p>
-        <div className="land-panel">
-          <HoldFlowDemo />
-        </div>
-        <div className="land-actions">
-          <div className="land-cta">
-            <Link href="/merchant" className="btn btn-primary land-cta-btn">
-              Open the merchant console
-            </Link>
-            <Link href="/wallet" className="btn land-cta-btn">
-              Open the guest wallet
-            </Link>
-          </div>
-          <p className="land-hint">
-            Try both sides: the console on a laptop, the wallet on your phone.
+        <div className="land-copy">
+          <p className="land-lede">
+            For payments whose final amount comes later: a hotel stay, a car rental, a charging
+            session, an AI agent&apos;s job. The customer approves a hold with a passkey and the
+            money stays in their own wallet. The merchant captures what was used and releases the
+            rest, or the hold ends on its own.
           </p>
+          <div className="land-actions">
+            <div className="land-cta">
+              <BetaCta />
+              <SecondaryCta />
+            </div>
+            <p className="land-hint">Testnet prototype. Built on Stellar. Not audited.</p>
+          </div>
         </div>
-        {isMock ? (
+        <div className="land-stage">
+          <HoldStage />
+        </div>
+        {isMock && (
           <p className="land-mode" data-testid="landing-mode">
             <MockBadge title="Mock backend: holds and balances are not on chain" /> This build runs
             the mock backend: holds are simulated in your browser. The testnet records below are
             real.
           </p>
-        ) : (
-          <p className="land-mode" data-testid="landing-mode">
-            Holds in this app are real Stellar testnet transactions with test USDC. No real funds.
-          </p>
         )}
       </section>
 
-      <section className="land-section" aria-labelledby="flow-title">
-        <h2 id="flow-title" className="land-h2">
-          200 held at check-in. 140 captured, 60 released.
-        </h2>
-        <p className="land-sub">How it works, for one hotel stay.</p>
-        <div className="flow-layout">
-          <HoldFlowSteps />
-          <ApprovalPreview />
-        </div>
-      </section>
-
-      <section className="land-section" aria-labelledby="uses-title">
-        <h2 id="uses-title" className="land-h2">
-          Anywhere the final amount comes later.
+      <section className="land-section" id="problem" aria-labelledby="problem-title">
+        <h2 id="problem-title" className="land-h2">
+          The bill comes after the service.
         </h2>
         <p className="land-sub">
-          Examples of where a hold fits. The demo in this app shows the hotel case.
+          Cards solved this decades ago with holds. With stablecoins today the customer pays the
+          maximum up front and waits for a refund, or locks it away in escrow. Example amounts, in
+          USDC:
         </p>
-        <ul className="land-uses">
-          {EXAMPLE_USES.map((u) => (
-            <li key={u.title}>
-              <h3>{u.title}</h3>
-              <p className="land-use-kicker">{u.kicker}</p>
-              <p className="land-use-body">{u.body}</p>
-            </li>
-          ))}
-        </ul>
+        <ProblemTable />
+      </section>
+
+      <section className="land-section" id="how" aria-labelledby="how-title">
+        <h2 id="how-title" className="land-h2">
+          Three steps, on the real screens.
+        </h2>
+        <p className="land-sub">
+          The hotel example: 200 held at check-in, 140 captured, 60 released.
+        </p>
+        <HowItWorks />
+      </section>
+
+      <section className="land-section" id="rules" aria-labelledby="rules-title">
+        <h2 id="rules-title" className="land-h2">
+          Rules the contract enforces.
+        </h2>
+        <p className="land-sub">
+          Not promises in an app: checks on chain that hold even if the app, the merchant or the
+          payer tries otherwise. Each one next to what you see when it applies.
+        </p>
+        <Rules />
       </section>
 
       <section className="land-section" aria-labelledby="diff-title">
         <h2 id="diff-title" className="land-h2">
           A hold, not a transfer.
         </h2>
-        <p className="land-sub">How an Arrha hold differs from escrow.</p>
+        <p className="land-sub">
+          Escrow moves the money out of the payer&apos;s wallet. A hold leaves it there and reserves
+          it.
+        </p>
         <table className="land-compare">
           <thead>
             <tr>
@@ -241,22 +217,33 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="land-end" aria-labelledby="end-title">
-        <h2 id="end-title" className="land-h2">
-          Try both sides.
+      <section className="land-section" id="developers" aria-labelledby="dev-title">
+        <h2 id="dev-title" className="land-h2">
+          For developers: verify, capture, release.
         </h2>
         <p className="land-sub">
-          Open the console on a laptop and ask for a hold. Scan its code with your phone and approve
-          it in the wallet.
+          A merchant integrates with a TypeScript SDK. The payer side is the passkey wallet in this
+          app.
         </p>
-        <div className="land-cta">
-          <Link href="/merchant" className="btn btn-primary land-cta-btn">
-            Open the merchant console
-          </Link>
-          <Link href="/wallet" className="btn land-cta-btn">
-            Open the guest wallet
-          </Link>
-        </div>
+        <Developers />
+      </section>
+
+      <section className="land-section land-beta" id="beta" aria-labelledby="beta-title">
+        <h2 id="beta-title" className="land-h2">
+          Join the beta.
+        </h2>
+        <p className="land-sub">
+          Arrha runs as a closed beta on Stellar testnet with test USDC. Ask for a code, or enter
+          the one you have.
+        </p>
+        <BetaPanel />
+      </section>
+
+      <section className="land-section" id="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title" className="land-h2">
+          Straight answers.
+        </h2>
+        <Faq />
       </section>
     </div>
   );

@@ -48,6 +48,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <span>Built on Stellar</span>
             <span>Testnet only</span>
             <span>No real funds</span>
+            <span>Testnet prototype. Not audited.</span>
           </footer>
         </LiveRegionProvider>
       </body>

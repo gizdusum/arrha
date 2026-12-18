@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BetaCta, SecondaryCta } from "@/components/beta/beta-cta";
 import { River } from "@/components/river";
 
 export const metadata: Metadata = {
@@ -8,7 +9,8 @@ export const metadata: Metadata = {
 
 /**
  * The 404 in the Bosphorus night style (audit A2-03): a mistyped or stale link is a likely judge
- * path, so it says what happened and offers the two ways into the product.
+ * path, so it says what happened and offers the two ways into the product, through the beta gate when
+ * it is on.
  */
 export default function NotFound() {
   return (
@@ -21,12 +23,8 @@ export default function NotFound() {
           The link may be mistyped or out of date. Nothing was held or charged.
         </p>
         <div className="land-cta">
-          <Link href="/merchant" className="btn btn-primary land-cta-btn">
-            Open the merchant console
-          </Link>
-          <Link href="/wallet" className="btn land-cta-btn">
-            Open the guest wallet
-          </Link>
+          <BetaCta entry="/beta" />
+          <SecondaryCta how="/#how" />
         </div>
         <p className="lost-home">
           <Link href="/">Back to the home page</Link>
