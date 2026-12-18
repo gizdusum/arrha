@@ -105,7 +105,7 @@ export function useWallet() {
     setBusy("drip");
     setError(null);
     setNotice(null);
-    import("@/lib/arrha")
+    import("@/lib/arrha/chain/instances")
       .then(({ getRelayClient }) => getRelayClient().drip(address))
       .then(
         () => {
@@ -131,7 +131,7 @@ export function useWallet() {
         setNotice("Wallet created. This server's test USDC faucet cannot serve it.");
       } else {
         try {
-          const { getRelayClient } = await import("@/lib/arrha");
+          const { getRelayClient } = await import("@/lib/arrha/chain/instances");
           await getRelayClient().drip(w.contractId);
           setDripped(true);
           setNotice("Wallet created. 50 test USDC are on the way.");

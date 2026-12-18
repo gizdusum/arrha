@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { errorText } from "./action.ts";
-import { getHoldBackend } from "./index.ts";
+import { peekHoldBackend, subscribeHoldBackend } from "./index.ts";
 import type {
   Balances,
   HoldBackend,
@@ -11,13 +11,12 @@ import type {
   TransferRecord,
 } from "./types.ts";
 
-// The backend instance never changes after the first client render, so there is nothing to
-// subscribe to.
-const noSubscribe = () => () => undefined;
-
-/** The backend, or null during server render / before hydration. */
+/**
+ * The backend, or null during server render and while its module loads (it is fetched with
+ * `import()`, so the page paints before the backend code arrives). It never changes once set.
+ */
 export function useHoldBackend(): HoldBackend | null {
-  return useSyncExternalStore(noSubscribe, getHoldBackend, () => null);
+  return useSyncExternalStore(subscribeHoldBackend, peekHoldBackend, () => null);
 }
 
 /** A live value and the last load failure (null once a later load succeeds). */

@@ -203,7 +203,7 @@ export async function createPasskeyWallet(
   await assertTrustedFactory();
   const { address } = await checkedStatus(params);
 
-  const { getRelayClient } = await import("@/lib/arrha");
+  const { getRelayClient } = await import("@/lib/arrha/chain/instances");
   const { registered } = await deployThroughRelay({
     address,
     send: () => getRelayClient().deployWallet(buildWalletDeploy(params).hostFunction),
