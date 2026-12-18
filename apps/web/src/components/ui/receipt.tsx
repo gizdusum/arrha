@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useAnnounce } from "./live-region";
 import { receiptText, type ReceiptInput } from "./receipt-model";
+import { formatTime } from "./time";
 import { TxLink } from "./tx-link";
 
 export interface ReceiptProps extends ReceiptInput {
@@ -45,13 +46,13 @@ export function Receipt({
         <p className="receipt-detail">{detail}</p>
         <div className="receipt-foot">
           {mock ? (
-            <span className="badge badge-mock">Mock</span>
+            <span className="mock-note">Offline demo</span>
           ) : txHash ? (
             <TxLink hash={txHash} />
           ) : null}
           {at && (
             <time dateTime={at} className="receipt-time">
-              {new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+              {formatTime(at)}
             </time>
           )}
         </div>

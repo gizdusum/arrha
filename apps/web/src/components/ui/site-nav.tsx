@@ -11,7 +11,8 @@ const LINKS = [
 /**
  * The persona switch in the top bar (audit G-02, G-03). Marks the current page with
  * `aria-current` and an amber underline. On narrow screens it shows short labels so the bar stays
- * on one row; the accessible name is always the full label.
+ * on one row. The accessible name is always the full label, set on the link itself, so it holds
+ * whichever label CSS shows (audit A2-01: "Merchant" had no name on phones).
  */
 export function SiteNav() {
   const path = usePathname();
@@ -24,7 +25,7 @@ export function SiteNav() {
             key={l.href}
             href={l.href}
             aria-current={current ? "page" : undefined}
-            aria-label={l.label === l.short ? undefined : l.label}
+            aria-label={l.label}
           >
             <span className="nav-long">{l.label}</span>
             <span className="nav-short" aria-hidden="true">

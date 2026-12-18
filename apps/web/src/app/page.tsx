@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ApprovalPreview } from "@/components/approval-preview";
 import { HoldFlowDemo, HoldFlowSteps } from "@/components/hold-flow";
 import { River } from "@/components/river";
 import { MockBadge, TxLink } from "@/components/ui";
@@ -21,7 +22,7 @@ const COMPARISON = [
   {
     topic: "What the merchant can take",
     escrow: "What the escrow terms release.",
-    arrha: "Up to the approved amount, never more. The rest goes back to the payer.",
+    arrha: "Up to the approved amount, never more. The rest stays free in the payer's wallet.",
   },
   {
     topic: "Who approves",
@@ -89,7 +90,10 @@ export default function Home() {
 
   return (
     <div className="landing">
-      <River avoid=".land-hero h1, .land-kicker, .land-lede, .land-actions" />
+      <River
+        avoid=".land-hero h1, .land-kicker, .land-lede, .land-actions"
+        activeWhile=".land-hero"
+      />
 
       <section className="land-hero" aria-labelledby="hero-title">
         <div className="land-title">
@@ -100,8 +104,8 @@ export default function Home() {
         </div>
         <p className="land-lede">
           Arrha secures the payment without the money leaving the customer&apos;s wallet. The
-          merchant or service captures only what was used; the rest is released automatically. In
-          USDC, on Stellar testnet.
+          merchant or service captures only what was used; the rest is free again when the merchant
+          releases it or the hold ends. In USDC, on Stellar testnet.
         </p>
         <div className="land-panel">
           <HoldFlowDemo />
@@ -118,18 +122,18 @@ export default function Home() {
           <p className="land-hint">
             Try both sides: the console on a laptop, the wallet on your phone.
           </p>
-          {isMock ? (
-            <p className="land-mode" data-testid="landing-mode">
-              <MockBadge title="Mock backend: holds and balances are not on chain" /> This build
-              runs the mock backend: holds are simulated in your browser. The testnet records below
-              are real.
-            </p>
-          ) : (
-            <p className="land-mode" data-testid="landing-mode">
-              Holds in this app are real Stellar testnet transactions with test USDC. No real funds.
-            </p>
-          )}
         </div>
+        {isMock ? (
+          <p className="land-mode" data-testid="landing-mode">
+            <MockBadge title="Mock backend: holds and balances are not on chain" /> This build runs
+            the mock backend: holds are simulated in your browser. The testnet records below are
+            real.
+          </p>
+        ) : (
+          <p className="land-mode" data-testid="landing-mode">
+            Holds in this app are real Stellar testnet transactions with test USDC. No real funds.
+          </p>
+        )}
       </section>
 
       <section className="land-section" aria-labelledby="flow-title">
@@ -137,7 +141,10 @@ export default function Home() {
           200 held at check-in. 140 captured, 60 released.
         </h2>
         <p className="land-sub">How it works, for one hotel stay.</p>
-        <HoldFlowSteps />
+        <div className="flow-layout">
+          <HoldFlowSteps />
+          <ApprovalPreview />
+        </div>
       </section>
 
       <section className="land-section" aria-labelledby="uses-title">
@@ -188,7 +195,8 @@ export default function Home() {
           Check it on chain.
         </h2>
         <p className="land-sub">
-          Real Stellar testnet records, opened on stellar.expert. Test funds only.
+          Real Stellar testnet records, opened on stellar.expert. Test funds only. The run is the
+          same flow with test amounts: 20 held, 5 captured, 15 released.
         </p>
         <div className="land-proof">
           <div className="land-card">
@@ -230,6 +238,24 @@ export default function Home() {
             </ul>
             <p className="proof-note">{PROOF_RUN.note}</p>
           </div>
+        </div>
+      </section>
+
+      <section className="land-end" aria-labelledby="end-title">
+        <h2 id="end-title" className="land-h2">
+          Try both sides.
+        </h2>
+        <p className="land-sub">
+          Open the console on a laptop and ask for a hold. Scan its code with your phone and approve
+          it in the wallet.
+        </p>
+        <div className="land-cta">
+          <Link href="/merchant" className="btn btn-primary land-cta-btn">
+            Open the merchant console
+          </Link>
+          <Link href="/wallet" className="btn land-cta-btn">
+            Open the guest wallet
+          </Link>
         </div>
       </section>
     </div>

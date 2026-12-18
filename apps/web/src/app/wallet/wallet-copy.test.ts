@@ -52,7 +52,7 @@ const notAllowed = () => {
 test("the request reads as one sentence with merchant, amount and end", () => {
   assert.match(
     requestSentence(hold()),
-    /^Hotel Galata asks to hold 200\.00 USDC until 21 Dec, \d\d:\d\d\.$/,
+    /^Hotel Galata asks to hold 200\.00 USDC until 21 Dec, \d\d:\d\d (GMT|UTC)[+-]?\d*\.$/,
   );
   const l = holdLimits(hold(), true);
   assert.equal(l.cap, "Up to 200.00 USDC");

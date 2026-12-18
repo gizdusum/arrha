@@ -496,7 +496,7 @@ function ChainDetails({ hold }: { hold: HoldRecord }) {
           </>
         )}
         <dt>Expires</dt>
-        <dd>{new Date(hold.expiresAt).toLocaleString()}</dd>
+        <dd>{formatDate(hold.expiresAt, { zone: true })}</dd>
       </dl>
     </details>
   );

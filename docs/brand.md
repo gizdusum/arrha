@@ -198,14 +198,29 @@ chrome. Amounts are `Amount` (bigint, 7 decimals) and formatted with `formatUsdc
   `<main id="main">`.
 - **SiteNav**: the persona links. The current page has `aria-current="page"`, full text colour
   and a 2px amber underline (no weight change). Below 560px the labels shorten to "Merchant" and
-  "Guest" and the Testnet badge shows only its dot, so the bar stays on one row; accessible
-  names stay full.
-- **Top bar**: sticky, content aligned to `--content-max`.
+  "Guest" and the Testnet badge drops its dot but keeps its word, so the bar stays on one row.
+  Every link carries its full label as `aria-label` ("Merchant", "Guest wallet"), whichever
+  label CSS shows (audit A2-01, A2-04).
+- **Top bar**: sticky, content aligned to `--content-max`, on `--bar-scrim` (0.9) with a 16px
+  blur, so text scrolling under it reads as blurred, not overlaid (A2-05).
+- **Footer**: sans at `--fs-xs`, three items that never break inside (A2-07).
+- **404** (`app/not-found.tsx`): the landing's river, "This page does not exist.", the two
+  persona buttons and a link home (A2-03).
 - **LiveRegionProvider**: the page's one `role="status"` polite live region. Pages never add
   their own; call `const announce = useAnnounce(); announce("One sentence.")`.
   `ActionError` keeps `role="alert"` for errors that need attention now.
 - **Buttons** (`.btn`, `.btn-primary`, `.btn-ghost`): 44px high, press scales to 0.98 in
-  `--dur-press`, a 2px amber focus ring with a 2px offset, hover only on fine pointers.
+  `--dur-press`, a 2px amber focus ring with a 2px offset, hover only on fine pointers. Ghost
+  has a `--line-strong` hairline so it reads as a button. Disabled is one look for every
+  variant: `--raised` fill, a solid `--line-strong` border, `--muted` text (ghost: no fill or
+  border, 0.6 opacity). A dashed border means mock and nothing else (A2-09, A2-43). The
+  design-system page shows each variant at rest, hover, focus, pressed and disabled.
+- **Dates** (`components/ui/time.ts`): one format for the whole app (A2-06, G-07). 24-hour
+  en-GB in the reader's zone, "21 Dec, 10:00"; the year only when it is not this year, "3 Jan
+  2027, 10:00"; the zone only where a deadline is the point, "21 Dec, 10:00 GMT+3"
+  (`formatDeadline`: approval terms, chain details). Receipts show the time alone,
+  `formatTime`: "22:24". `formatDate` in the kit and `when`/`until` in the wallet copy wrap
+  these. Content that depends on the reader's clock renders after `useMounted()`.
 
 ### ChainProgress
 
@@ -319,10 +334,13 @@ the confirm button, so a repeated Enter cannot confirm. The way back is never la
 ### MockBanner, MockBadge, TxLink, StatusPill
 
 - **MockBanner**: once per page under the page head on the mock backend. Default text "Offline
-  demo: nothing here is on chain. Holds and balances live in this browser." Keep `MockBadge`
-  only next to behaviour that differs from the real app.
-- **Address** `{ value, full?, label? }`: the address as selectable text (short, or every
-  character with `full`) and a 44 px copy icon button named "Copy {label} {value}" (`label`
+  demo: nothing here is on chain. Holds and balances live in this browser." Keep the orchid
+  `MockBadge` once per screen, next to behaviour that differs from the real app. Marks that
+  repeat (one per row or receipt) use `<MockBadge quiet />`, muted with no orchid; Receipt and
+  ChainProgress say "Offline demo" in muted text (A2-08).
+- **Address** `{ value, full?, label? }`: the address (short, or every character with `full`).
+  The short form is a button, "Show full {label}: G…", that opens the whole address in place,
+  since a `title` never shows on touch (G-08). Then a 44 px copy icon button named "Copy {label} {value}" (`label`
   defaults to "address", e.g. "merchant address"). On copy the icon turns into a check and the
   live region says "Merchant address copied."; if the browser refuses, a cross and "Could not
   copy the merchant address. Select it and copy it by hand." It returns to idle after 1.5 s.

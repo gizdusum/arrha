@@ -50,7 +50,8 @@
   --amber-hatch: rgb(242 165 65 / 0.7); /* second stripe of the held hatch */
   --held-hatch: repeating-linear-gradient(135deg, var(--amber) 0 6px, var(--amber-hatch) 6px 12px);
   --free-fill: rgb(var(--water) / 0.32); /* free funds in a hold bar */
-  --scrim: rgb(5 11 18 / 0.72); /* behind sticky chrome and sheets */
+  --scrim: rgb(5 11 18 / 0.72); /* behind sheets */
+  --bar-scrim: rgb(5 11 18 / 0.9); /* behind the sticky top bar: text under it blurs (A2-05) */
   --qr-ink: #0b1621;
   --qr-paper: #ffffff;
 
@@ -210,9 +211,9 @@ code {
   z-index: var(--z-bar);
   padding-top: var(--safe-t);
   border-bottom: 1px solid var(--line);
-  background: var(--scrim);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--bar-scrim);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
 }
 
 .topbar-inner {
@@ -319,14 +320,20 @@ code {
     calc(var(--pad-x) + var(--safe-l));
 }
 
+/* Sans, and each item kept whole, so a phone never wraps a single word (audit A2-07). */
 .footer {
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-1) var(--sp-4);
   color: var(--muted);
-  font-family: var(--mono);
   font-size: var(--fs-xs);
-  letter-spacing: var(--tracking-label);
   padding: var(--sp-8) calc(var(--sp-4) + var(--safe-r)) calc(var(--sp-10) + var(--safe-b))
     calc(var(--sp-4) + var(--safe-l));
+}
+
+.footer span {
+  white-space: nowrap;
 }
 
 .eyebrow {
@@ -385,8 +392,9 @@ code {
     "title title"
     "lede panel"
     "actions panel"
+    "mode panel"
     ". panel";
-  grid-template-rows: auto auto auto 1fr;
+  grid-template-rows: auto auto auto auto 1fr;
   column-gap: clamp(var(--sp-8), 5vw, var(--sp-12));
   align-items: start;
 }
@@ -447,6 +455,7 @@ code {
 }
 
 .land-mode {
+  grid-area: mode;
   margin-top: var(--sp-5);
   padding-top: var(--sp-4);
   border-top: 1px solid var(--line);
@@ -654,9 +663,67 @@ code {
   opacity: 1;
 }
 
-.flow-demo .hold-bar-legend {
-  font-size: var(--fs-sm);
+/* The morphing bar: a dashed outline is the requested 200; three segments move inside it with
+   transform only. Captured fills the left 70%, held and released share the right 30%. The resting
+   look (no motion, or stopped) is the final phase: 140 captured, 60 released. */
+.flow-bar-wrap {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.flow-bar {
+  position: relative;
+  display: block;
+  height: 28px;
+  border: 1px dashed var(--control);
+  border-radius: var(--r-chip);
+  overflow: hidden;
+}
+
+.flow-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+/* Captured slides over the held hatch from the left, so the 60 still held keeps its true
+   stripes instead of a squeezed copy. */
+.flow-seg-captured {
+  left: 0;
+  z-index: 1;
+  width: 70%;
+  background: var(--sea);
+  box-shadow: 3px 0 0 var(--surface);
+  transform-origin: left;
+}
+
+.flow-seg-held {
+  right: 0;
+  width: 100%;
+  background: var(--held-hatch);
+  transform-origin: right;
+  opacity: 0;
+}
+
+.flow-seg-released {
+  right: 0;
+  width: 30%;
+  background: var(--control);
+  border-left: 3px solid var(--surface);
+}
+
+.flow-legend .hold-bar-legend {
   gap: var(--sp-1) var(--sp-4);
+}
+
+.flow-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hold-bar-swatch-requested {
+  border: 1px dashed var(--control);
 }
 
 .flow-event {
@@ -703,19 +770,27 @@ code {
   font-size: var(--fs-sm);
 }
 
-.motion-toggle {
+/* Sits in the panel's footer band, which already draws its edge: no ghost hairline. */
+.btn.motion-toggle {
   font-size: var(--fs-sm);
   font-weight: 500;
+  border-color: transparent;
 }
 
-/* hotel example: the timeline under it, the text version of the panel */
+/* hotel example: the timeline beside the real approval sheet (audit A2-14) */
+.flow-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
+  gap: clamp(var(--sp-8), 5vw, var(--sp-16));
+  align-items: center;
+}
+
 .flow-steps {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-6);
+  gap: var(--sp-8);
 }
 
 .flow-step {
@@ -723,22 +798,22 @@ code {
   display: grid;
   gap: var(--sp-2);
   align-content: start;
-  padding-top: var(--sp-10);
+  padding: 0 0 0 calc(var(--sp-8) + var(--sp-4));
 }
 
-/* The rail: one line across the three steps, a numbered node on it for each. */
+/* The rail: one line down the three steps, a numbered node on it for each. */
 .flow-step::before {
   content: "" / "";
   position: absolute;
-  top: var(--sp-4);
-  left: 0;
-  right: calc(-1 * var(--sp-6));
-  height: 2px;
+  top: var(--sp-8);
+  bottom: calc(-1 * var(--sp-8));
+  left: 15px;
+  width: 2px;
   background: var(--line-strong);
 }
 
 .flow-step:last-child::before {
-  right: 0;
+  display: none;
 }
 
 .flow-step-n {
@@ -759,9 +834,106 @@ code {
 
 .flow-step-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  min-height: var(--sp-8);
   gap: var(--sp-3);
   flex-wrap: wrap;
+}
+
+/* The approval sheet in a phone frame: a picture of the product, not a control. */
+.phone-preview {
+  margin: 0;
+  display: grid;
+  gap: var(--sp-3);
+  justify-items: center;
+}
+
+.phone {
+  width: 100%;
+  max-width: 360px;
+  padding: var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: calc(var(--r-card) + var(--sp-3) + 12px);
+  background: var(--bg);
+  box-shadow: var(--elev-3);
+  pointer-events: none;
+  user-select: none;
+}
+
+.phone-screen {
+  min-height: 560px;
+  padding: var(--sp-6) var(--sp-3) var(--sp-3);
+  border-radius: calc(var(--r-card) + 12px);
+  background: var(--bg);
+}
+
+.phone-screen .sheet {
+  padding: var(--sp-5) var(--sp-4);
+}
+
+.phone-caption {
+  max-width: 36ch;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+/* The last band: the two ways in again, after the proof (audit A2-13). */
+.land-end {
+  display: grid;
+  justify-items: start;
+  padding: var(--sp-10) 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.land-end .land-sub {
+  max-width: 52ch;
+}
+
+/* 404 (audit A2-03): the landing's river, one message, the two ways in. */
+.lost {
+  min-height: 60svh;
+  display: grid;
+  align-content: center;
+}
+
+.lost-copy {
+  display: grid;
+  justify-items: start;
+  max-width: 40rem;
+}
+
+.lost-kicker {
+  font-weight: 600;
+  color: var(--amber);
+  margin-bottom: var(--sp-3);
+}
+
+.lost h1 {
+  font-size: var(--fs-display);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--tracking-tight);
+  text-wrap: balance;
+  margin-bottom: var(--sp-4);
+}
+
+.lost-lede {
+  font-size: var(--fs-lg);
+  color: var(--muted);
+  margin: 0 0 var(--sp-8);
+  max-width: 44ch;
+}
+
+.lost-home {
+  margin-top: var(--sp-5);
+}
+
+.lost-home a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  text-underline-offset: 3px;
 }
 
 .flow-step-verb {
@@ -798,6 +970,18 @@ code {
   .flow-phase {
     animation: flow-phase 12s linear infinite both;
   }
+  .flow-seg {
+    animation: 12s var(--ease-in-out) infinite both;
+  }
+  .flow-seg-captured {
+    animation-name: flow-captured;
+  }
+  .flow-seg-held {
+    animation-name: flow-held;
+  }
+  .flow-seg-released {
+    animation-name: flow-released;
+  }
   .flow-step-n {
     animation: flow-node 12s linear infinite both;
   }
@@ -813,23 +997,77 @@ code {
   .flow-step-3 .flow-step-n {
     animation-delay: -3s;
   }
-  :root[data-landing-motion="paused"] :is(.flow-phase, .flow-step-n) {
+  :root[data-landing-motion="paused"] :is(.flow-phase, .flow-seg, .flow-step-n) {
     animation-play-state: paused;
   }
-  :root[data-landing-motion="stopped"] :is(.flow-phase, .flow-step-n) {
+  :root[data-landing-motion="stopped"] :is(.flow-phase, .flow-seg, .flow-step-n) {
     animation: none;
   }
 }
 
+/* Each phase fades out over 22% to 25% of its quarter while the next fades in over the same
+   window (its own 97% to 100%), so the words cross-fade and the panel never blanks (A2-11). */
 @keyframes flow-phase {
-  0% {
-    opacity: 0;
-  }
-  3%,
+  0%,
   22% {
     opacity: 1;
   }
   25%,
+  97% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Bar segments, on the global 12 s clock: 0-25% requested, 25-50% held, 50-75% captured,
+   75-100% released. Each change takes 0.6 s (5%) with ease-in-out, since the bar is already on
+   screen; everything clears over the last 0.36 s, back to the dashed outline. */
+@keyframes flow-held {
+  0%,
+  25% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  30%,
+  75% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  80%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+@keyframes flow-captured {
+  0%,
+  50% {
+    transform: scaleX(0);
+    opacity: 1;
+  }
+  55%,
+  97% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+@keyframes flow-released {
+  0%,
+  75% {
+    opacity: 0;
+  }
+  80%,
+  97% {
+    opacity: 1;
+  }
   100% {
     opacity: 0;
   }
@@ -860,7 +1098,7 @@ code {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--sp-4);
-  align-items: stretch;
+  align-items: start;
 }
 
 .proof-run {
@@ -1049,8 +1287,12 @@ select:focus-visible,
   transform: scale(0.98);
 }
 
+/* One disabled look for every variant (audit A2-09, A2-43): flat, a solid quiet border, muted
+   text. Dashed borders mean "mock" and nothing else. */
 .btn:disabled {
-  opacity: 0.55;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
   cursor: not-allowed;
 }
 
@@ -1067,23 +1309,22 @@ select:focus-visible,
   }
 }
 
-/* A dimmed amber fill reads poorly, so a disabled primary turns flat and keeps readable text. */
-.btn-primary:disabled {
-  background: var(--raised);
-  border: 1px dashed var(--control);
-  color: var(--muted);
-  opacity: 1;
-}
-
+/* A quiet hairline so a ghost still reads as a button, not as text (audit A2-43). */
 .btn-ghost {
   background: transparent;
-  border-color: transparent;
+  border-color: var(--line-strong);
   color: var(--muted);
+}
+
+.btn-ghost:disabled {
+  background: transparent;
+  border-color: transparent;
+  opacity: 0.6;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .btn-ghost:hover:not(:disabled) {
-    border-color: var(--line);
+    border-color: var(--control);
     color: var(--text);
   }
 }
@@ -1158,6 +1399,17 @@ select:focus-visible,
   border: 1px dashed var(--mock);
 }
 
+.badge-mock-quiet {
+  color: var(--muted);
+  border: 1px solid var(--line-strong);
+}
+
+/* Receipts and chain progress in the offline demo: plain muted words, no orchid (A2-08). */
+.mock-note {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
 .badge-net {
   color: var(--muted);
   background: transparent;
@@ -1210,6 +1462,7 @@ select:focus-visible,
   align-items: center;
   gap: var(--sp-1);
   min-height: var(--tap);
+  max-width: 100%;
   color: inherit;
 }
 
@@ -1241,6 +1494,42 @@ select:focus-visible,
 
 .address-full code {
   overflow-wrap: anywhere;
+}
+
+/* G-08: the short address is a button that shows the whole address in place. */
+.address-reveal {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--r-chip);
+}
+
+.address-reveal:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.address-reveal .address-text {
+  text-decoration: underline dotted var(--control);
+  text-underline-offset: 4px;
+}
+
+.address.address-open {
+  align-items: flex-start;
+}
+
+.address.address-open .address-reveal code.address-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: var(--sp-3) 0;
 }
 
 /* share */
@@ -2293,15 +2582,164 @@ select:focus-visible,
   gap: var(--sp-2);
 }
 
+/* Tokens (audit A2-42) */
+.ds-tokens {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.ds-tokens h3 {
+  margin-top: var(--sp-4);
+  font-size: var(--fs-md);
+}
+
+.ds-meta {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+.ds-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ds-swatches li {
+  display: grid;
+  gap: var(--sp-1);
+}
+
+.ds-swatch {
+  height: var(--sp-12);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-row);
+}
+
+.ds-type,
+.ds-space {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ds-type li {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: baseline;
+}
+
+.ds-type-sample {
+  line-height: var(--lh-tight);
+}
+
+@media (max-width: 560px) {
+  .ds-type li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-1);
+  }
+}
+
+.ds-space li {
+  display: grid;
+  grid-template-columns: 5rem auto 1fr;
+  gap: var(--sp-3);
+  align-items: center;
+}
+
+.ds-space-bar {
+  height: var(--sp-3);
+  background: var(--amber);
+  border-radius: 2px;
+}
+
+.ds-box {
+  display: grid;
+  place-items: center;
+  min-width: 7rem;
+  height: var(--sp-16);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--control);
+  font-size: var(--fs-xs);
+}
+
+.ds-box-raised {
+  border-color: var(--line);
+  border-radius: var(--r-row);
+  background: var(--raised);
+}
+
+.ds-motion {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.ds-motion dd {
+  margin: 0;
+}
+
+/* Button states, forced (audit A2-43). Values mirror the real :hover, :focus-visible and
+   :active rules above. */
+.ds-states {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
+
+.ds-states th,
+.ds-states td {
+  padding: var(--sp-2);
+  text-align: left;
+  font-size: var(--fs-sm);
+}
+
+.ds-states thead th {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.btn[data-force="hover"] {
+  border-color: var(--amber);
+}
+
+.btn-primary[data-force="hover"] {
+  background: var(--amber-hover);
+  border-color: var(--amber-hover);
+}
+
+.btn-ghost[data-force="hover"] {
+  border-color: var(--control);
+  color: var(--text);
+}
+
+.btn[data-force="focus"] {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.btn[data-force="active"] {
+  transform: scale(0.98);
+}
+
 @media (max-width: 880px) {
-  /* Phones and narrow tablets: title, lede, the panel at the fold, then the actions. */
+  /* Phones and narrow tablets: title, lede and the two ways in above the fold (audit A2-10),
+     then the panel, then what this build runs on. */
   .land-hero {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "title"
       "lede"
+      "actions"
       "panel"
-      "actions";
+      "mode";
     grid-template-rows: none;
   }
   .land-title {
@@ -2311,8 +2749,11 @@ select:focus-visible,
     font-size: var(--fs-md);
     margin-bottom: var(--sp-5);
   }
-  .land-panel {
-    margin-bottom: var(--sp-6);
+  .land-actions {
+    margin-bottom: var(--sp-8);
+  }
+  .land-mode {
+    margin-top: var(--sp-6);
   }
   .land-proof {
     grid-template-columns: minmax(0, 1fr);
@@ -2323,28 +2764,9 @@ select:focus-visible,
   .land-use-body {
     grid-column: 1 / -1;
   }
-  /* The timeline turns vertical: the rail runs down the left. */
-  .flow-steps {
+  /* The sheet comes after the timeline. */
+  .flow-layout {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--sp-6);
-  }
-  .flow-step {
-    padding: 0 0 0 calc(var(--sp-8) + var(--sp-4));
-  }
-  .flow-step::before {
-    top: var(--sp-8);
-    bottom: calc(-1 * var(--sp-6));
-    left: 15px;
-    right: auto;
-    width: 2px;
-    height: auto;
-  }
-  .flow-step:last-child::before {
-    display: none;
-  }
-  .flow-step-head {
-    min-height: var(--sp-8);
-    align-items: center;
   }
   /* The comparison stacks: one block per topic, each cell labelled. */
   .land-compare,
@@ -2432,16 +2854,12 @@ select:focus-visible,
   .nav-short {
     display: inline;
   }
-  .badge-net-text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
+  /* The word stays (audit A2-04): a lone dot in a pill read as a theme toggle. */
+  .badge-net {
+    padding: var(--sp-1) var(--sp-2);
   }
   .badge-net::before {
-    margin-right: 0;
+    display: none;
   }
 }
 

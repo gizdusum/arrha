@@ -11,6 +11,7 @@ import {
 import { confirmText } from "./confirm-model.ts";
 import { holdBarLegend, holdBarSegments, holdBarSummary, MIN_PERCENT } from "./hold-bar-model.ts";
 import { receiptText } from "./receipt-model.ts";
+import { formatDateTime, formatDeadline, formatTime } from "./time.ts";
 
 const u = parseUsdc;
 // "earn", "yield", "interest" and the em dash (built from its code point so no dash sits here).
@@ -239,4 +240,18 @@ describe("confirm", () => {
     }
     assert.equal(confirmText({ kind: "remove", count: 2 }).confirm, "Remove 2 holds");
   });
+});
+
+it("dates: one 24-hour format, the year only when it differs, the zone for deadlines", () => {
+  const now = new Date("2026-12-18T12:00:00Z");
+  const tz = { now, timeZone: "Europe/Istanbul" };
+  assert.equal(formatDateTime("2026-12-21T07:00:00Z", tz), "21 Dec, 10:00");
+  assert.equal(formatDateTime("2027-01-03T07:00:00Z", tz), "3 Jan 2027, 10:00");
+  assert.equal(formatDeadline("2026-12-21T07:00:00Z", tz), "21 Dec, 10:00 GMT+3");
+  assert.equal(
+    formatDeadline("2026-12-21T07:00:00Z", { now, timeZone: "America/New_York" }),
+    "21 Dec, 02:00 GMT-5",
+  );
+  assert.equal(formatTime("2026-12-18T19:24:00Z", { timeZone: "Europe/Istanbul" }), "22:24");
+  assert.equal(formatDateTime("not a date"), "");
 });
