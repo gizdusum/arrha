@@ -26,7 +26,7 @@ test("the preview shows Arri in every state, decorative only", async ({ page }) 
     "peek",
     "greeting",
     "sealing",
-    "guarding",
+    "timekeeping",
     "refusing",
     "releasing",
     "dozing",
@@ -39,6 +39,42 @@ test("the preview shows Arri in every state, decorative only", async ({ page }) 
   // 16 px draws the simplified glyph; 400 px the full rig.
   await expect(page.locator("svg.arri[width='16'][data-tiny]")).toHaveCount(1);
   await expect(page.locator("svg.arri[width='400'] .arri-rig")).toHaveCount(1);
+});
+
+test("every page mode and landing gesture renders, and close-up framing crops to the phone", async ({
+  page,
+}) => {
+  await openPreview(page);
+  const modes = [
+    "choosing",
+    "explaining",
+    "guarding",
+    "inspecting",
+    "building",
+    "stargazing",
+    "posing",
+    "reading",
+    "greeting",
+    "lost",
+    "hush",
+    "waving",
+    "pointing",
+    "shrugging",
+  ];
+  for (const m of modes) {
+    const svg = page.getByTestId(`arri-mode-${m}`).locator("svg.arri");
+    await expect(svg).toHaveAttribute("data-arri", m);
+    await expect(svg).toHaveAttribute("aria-hidden", "true");
+    await expect(svg).toHaveAttribute("data-framing", "full");
+  }
+  // Each prop is its own group.
+  await expect(page.getByTestId("arri-mode-inspecting").locator(".arri-magnifier")).toHaveCount(1);
+  await expect(page.getByTestId("arri-mode-lost").locator(".arri-map")).toHaveCount(1);
+  for (const sc of ["choice", "approve", "held", "released"]) {
+    const svg = page.getByTestId(`arri-closeup-${sc}`).locator("svg.arri");
+    await expect(svg).toHaveAttribute("data-framing", "closeup");
+    await expect(svg.locator(`.arri-screen[data-screen=${sc}]`)).toHaveCount(1);
+  }
 });
 
 test("the Hide Arri switch is remembered", async ({ page }) => {

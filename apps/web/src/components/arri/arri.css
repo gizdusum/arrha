@@ -191,7 +191,7 @@
   --bt: -6deg;
   --hd: -6deg;
 }
-.arri[data-arri="guarding"] {
+.arri[data-arri="timekeeping"] {
   --al: -4deg;
   --ar: 36deg;
   --hd: 6deg;
@@ -268,10 +268,10 @@
   .arri[data-arri="sealing"][data-ring="throw"] .arri-lasso-loop {
     animation: arri-spin 0.35s linear infinite;
   }
-  .arri[data-arri="guarding"] {
+  .arri[data-arri="timekeeping"] {
     animation: arri-guard 2.4s ease-in-out infinite;
   }
-  .arri[data-arri="guarding"] .arri-hourglass-turn {
+  .arri[data-arri="timekeeping"] .arri-hourglass-turn {
     animation: arri-turn 4.8s cubic-bezier(0.6, 0, 0.25, 1.3) infinite;
   }
   .arri[data-arri="refusing"] {

@@ -46,8 +46,8 @@ const ARRI_BY_STEP: ArriState[] = [
   "peek",
   "greeting",
   "sealing",
-  "guarding",
-  "guarding",
+  "timekeeping",
+  "timekeeping",
   "refusing",
   "releasing",
 ];
