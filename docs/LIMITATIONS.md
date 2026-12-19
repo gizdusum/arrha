@@ -69,6 +69,16 @@ Every item below is marked in the UI with an orchid dashed **Mock** badge (`docs
 
 - **One real-device passkey run.** Automated passkey flows use the Playwright virtual authenticator (`pnpm --filter @arrha/web test:e2e:testnet`, opt-in). One manual run used a real passkey, on staging.arrha.app on 18 Dec 2026 (`docs/testnet.md`, "Real passkey run"): a wallet was created for it, it approved a 20 USDC hold on an iPhone (tx `f526b817…3b7a`, WebAuthn origin `https://staging.arrha.app`, user verified), and the merchant captured 5 USDC (`84cc6590…23fd`) and released 15 (`9fab8ae0…d823`) from the merchant console on another device. That is one run, one iPhone, one browser. Android, other browsers and opening a synced passkey's wallet on a second real device have not been tried.
 
+### Local-currency estimate (`apps/web/src/lib/fx`)
+
+- **Indicative only.** The "≈ €…" line under a hold amount is a display estimate. It is never signed, sent, stored or used to decide an amount; the USDC figure is the one the guest approves and the merchant captures.
+- **USDC is taken as 1 USD.** The estimate divides the USDC amount by the oracle's USD price of one EUR. It ignores any USDC depeg and any spread or fee a real conversion would have.
+- **Testnet oracle.** The price comes from Reflector's FX oracle on Stellar testnet (`CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W`), read by a read-only RPC simulation on the server. We do not run or control that feed, and a testnet feed carries no guarantee of accuracy or uptime. Arrha is not affiliated with Reflector.
+- **Freshness.** A price is cached on the server for 3 minutes (a failed read for 30 seconds) and a read gives up after 2.5 seconds. A price whose oracle record is older than 20 minutes (the feed updates every 5) is not shown. On any error, timeout, missing or stale price the line is simply absent. A page left open keeps the line it first showed until it is reloaded.
+- **EUR only by default.** TRY is not a symbol of the oracle. `ARRHA_FX_CURRENCY` can pick another of its currencies (GBP, CHF, CAD, MXN, ARS, BRL, THB); an unsupported value turns the line off.
+- **Mock backend: a fixed demo rate.** With `NEXT_PUBLIC_ARRHA_BACKEND=mock` (offline demo, CI) the line uses 1 EUR = 1.08 USD and says "demo rate, not live". `ARRHA_FX_MODE` (`reflector`, `demo`, `off`) overrides the default.
+- **Closed holds show no estimate**, since today's rate says nothing about a settled amount.
+
 ## Fee sponsor and faucet (`packages/relay`)
 
 - **Mounted in the web app** at `/api/relay` and `/api/faucet` (one route module, `apps/web/src/app/api/[endpoint]/route.ts`, so both share the relay's state). The sponsor key is read on the server from the process env (`/etc/arrha/app.env` in the staging deployment) or `~/.arrha/testnet.env`.

@@ -33,6 +33,8 @@ On Stellar testnet, in one opt-in end-to-end run of the web app on 17 Dec 2026 (
 
 This is one run on testnet with a virtual passkey, not a product: see Limitations for what is mocked, missing or weak. `pnpm dev` alone runs the app on a mock backend with nothing on chain.
 
+Hold amounts also show a quiet local-currency estimate under the USDC figure, on the guest's approval sheet and the desk's open holds ("≈ €186.85 (Reflector, indicative)"), read server-side from the [Reflector](https://reflector.network) FX oracle on testnet. It is display only: the USDC amount is the one that is signed and captured; the mock backend shows a fixed, labelled demo rate instead.
+
 ### Verified on testnet
 
 On 18 Dec 2026 (00:12 to 00:25 Istanbul time) we ran the same flow by hand on
@@ -234,7 +236,9 @@ Horizon testnet. Details, older deployments and every transaction:
 
 External dependency, not ours: Circle testnet USDC, Stellar Asset Contract
 `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (issuer
-`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`). Sample transactions are linked under
+`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`). Read only, for the display estimate:
+Reflector's testnet FX oracle `CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W` (base USD,
+14 decimals, 5-minute resolution). Sample transactions are linked under
 "What works today" (automated web app run) and "Verified on testnet" (real passkey run), and in
 [`docs/submission-readiness.md`](docs/submission-readiness.md) (clean-clone run).
 
@@ -243,7 +247,7 @@ spike, their guard does not check the payer's signature, and nothing in the app 
 ([`docs/testnet.md`](docs/testnet.md)).
 
 Tests on `main` (19 Dec 2026): 157 contract tests (arrha-policy 116, arrha-factory 11, spike
-30), 674 TypeScript unit tests (relay 244, web 252, sdk 146, waitlist 21, holding 11) and 75
+30), 694 TypeScript unit tests (relay 244, web 272, sdk 146, waitlist 21, holding 11) and 75
 Playwright e2e tests on the mock backend (the beta gate included) and the Fystack mock adapter,
 plus opt-in testnet runs.
 

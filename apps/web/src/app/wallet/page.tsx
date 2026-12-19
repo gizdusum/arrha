@@ -1,14 +1,22 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
+import { FxProvider } from "@/components/fx-estimate";
+import { fxQuote } from "@/lib/fx/reflector";
 import { GuestWallet, WalletShell } from "./guest-wallet";
 
 export const metadata: Metadata = { title: "Arrha: guest wallet" };
 
-export default function WalletPage() {
+export default async function WalletPage() {
+  // The local-currency estimate reads the oracle at request time, never at build time. The
+  // page does not wait for it: the promise streams to the estimate line (components/fx-estimate).
+  await connection();
   return (
-    // The head, the mock banner and a card-sized space are in the server HTML (audit A2-30).
-    <Suspense fallback={<WalletShell />}>
-      <GuestWallet />
-    </Suspense>
+    <FxProvider quote={fxQuote()}>
+      {/* The head, the mock banner and a card-sized space are in the server HTML (audit A2-30). */}
+      <Suspense fallback={<WalletShell />}>
+        <GuestWallet />
+      </Suspense>
+    </FxProvider>
   );
 }
