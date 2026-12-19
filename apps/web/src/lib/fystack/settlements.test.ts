@@ -566,13 +566,53 @@ test("Web Locks: a holder's own error is passed on, not read as 'busy'", async (
 });
 
 /**
+ * Virtual time for tests that are about ordering, not speed: `sleep` and `at` queue work at a
+ * virtual instant, and `run` fires the queue one timer at a time, earliest first (ties in the
+ * order they were queued), letting every promise settle in between. Nothing waits on the real
+ * clock, so a busy machine cannot reorder anything.
+ */
+function virtualTime() {
+  let t = 0;
+  let seq = 0;
+  const queue: { at: number; seq: number; fn: () => void }[] = [];
+  const at = (ms: number, fn: () => void) => {
+    queue.push({ at: t + ms, seq: seq++, fn });
+  };
+  const settle = () => new Promise<void>((r) => setImmediate(r));
+  return {
+    now: () => t,
+    at,
+    sleep: (ms: number) => new Promise<void>((r) => at(ms, r)),
+    async run(work: Promise<unknown>): Promise<void> {
+      const state = { done: false };
+      const finish = () => {
+        state.done = true;
+      };
+      work.then(finish, finish);
+      for (;;) {
+        await settle();
+        if (state.done) {
+          await work;
+          return;
+        }
+        queue.sort((a, b) => a.at - b.at || a.seq - b.seq);
+        const next = queue.shift();
+        if (!next) throw new Error("stuck: work pending with no timer queued");
+        t = next.at;
+        next.fn();
+      }
+    },
+  };
+}
+
+/**
  * localStorage as several tabs see it: each tab sees its own write at once; writes reach one
  * shared store `lag` ms later and every tab sees the store's value `lag` ms after that.
  */
-function laggedStorage(lagMs: number) {
+function laggedStorage(lagMs: number, at: (ms: number, fn: () => void) => void) {
   const views: Map<string, string>[] = [];
   const backend = new Map<string, string | null>();
-  const later = (f: () => void) => setTimeout(f, lagMs);
+  const later = (f: () => void) => at(lagMs, f);
   const publish = (k: string, v: string | null) =>
     later(() => {
       backend.set(k, v);
@@ -589,28 +629,47 @@ function laggedStorage(lagMs: number) {
     views.push(own);
     return {
       getItem: (k: string) => own.get(k) ?? null,
-      setItem: (k: string, v: string) => (own.set(k, v), publish(k, v)),
-      removeItem: (k: string) => (own.delete(k), publish(k, null)),
+      setItem: (k: string, v: string) => {
+        own.set(k, v);
+        publish(k, v);
+      },
+      removeItem: (k: string) => {
+        own.delete(k);
+        publish(k, null);
+      },
     };
   };
 }
 
 test("the lease fallback with storage that reaches other tabs late: one holder at a time", async () => {
-  for (let round = 0; round < 15; round++) {
-    const tabStore = laggedStorage(3); // well under the 20 ms the lock waits before reading back
+  // Virtual time: a write is seen by other tabs 2 x 3 ms after it, always before the lock's 20 ms
+  // read-back, however busy the machine is. Each round staggers the three tabs differently, so
+  // the rounds cover tabs that start together, inside one another's lag, and inside the read-back.
+  for (let round = 0; round < 30; round++) {
+    const clock = virtualTime();
+    const tabStore = laggedStorage(3, clock.at);
     let inside = 0;
     let most = 0;
     let done = 0;
-    const work = (store: ReturnType<ReturnType<typeof laggedStorage>>) =>
-      crossTabLock("l", store, undefined, { waitMs: 2_000 })(async () => {
-        inside++;
-        most = Math.max(most, inside);
-        await new Promise((r) => setTimeout(r, 5));
-        inside--;
-        done++;
-      });
-    await Promise.all([work(tabStore()), work(tabStore()), work(tabStore())]);
-    assert.equal(most, 1, `round ${String(round)}`);
+    const work = (startMs: number) => {
+      const store = tabStore();
+      return clock.sleep(startMs).then(() =>
+        crossTabLock("l", store, undefined, {
+          waitMs: 2_000,
+          now: clock.now,
+          sleep: clock.sleep,
+        })(async () => {
+          inside++;
+          most = Math.max(most, inside);
+          await clock.sleep(5);
+          inside--;
+          done++;
+        }),
+      );
+    };
+    const starts = [0, round % 7, (round * 5) % 23];
+    await clock.run(Promise.all(starts.map(work)));
+    assert.equal(most, 1, `round ${String(round)}, starts ${starts.join("/")}`);
     assert.equal(done, 3);
   }
 });
