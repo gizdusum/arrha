@@ -191,9 +191,15 @@ test.describe("on the landing", () => {
   }) => {
     await page.goto("/");
     const canvas = page.locator("[data-testid=counter-track] .cs-canvas");
+    // Hydrated: the scene has measured its anchors (a click before that does nothing).
+    await expect(canvas).toHaveAttribute("style", /--held-x/);
     await expect(canvas).not.toHaveAttribute("data-arri-hidden");
     const other = await context.newPage();
     await other.goto("/");
+    await expect(other.locator("[data-testid=counter-track] .cs-canvas")).toHaveAttribute(
+      "style",
+      /--held-x/,
+    );
     await page.getByTestId("arri-switch").click();
     await expect(canvas).toHaveAttribute("data-arri-hidden", "");
     await expect(canvas.locator(".cs-arri")).toBeHidden();

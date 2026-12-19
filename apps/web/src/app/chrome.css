@@ -394,6 +394,8 @@ body:has(.site-page) .page {
   letter-spacing: -0.06em;
   text-align: center;
   user-select: none;
+  /* Decorative, and its tall line box reaches over the row above (the Hide Arri switch). */
+  pointer-events: none;
 }
 
 /* Each item kept whole, so a phone never wraps a single word (audit A2-07). */
