@@ -449,13 +449,17 @@ test.describe("scroll system v2, with the site's motion paused", () => {
     const stage = page.locator(".cs-stage");
     const seal = page.getByTestId("seal-reveal");
     const moment = page.locator("#rules .moment");
+    // Hydrated: the scene's scroll clock has painted once (a cold server can be slow).
+    await expect(page.locator(".cs-stage[style*='--p']")).toBeAttached({ timeout: 30_000 });
     await scrollTrack(page, 0.3);
     await expect(stage).toHaveAttribute("data-step", "2");
     const p = () => stage.evaluate((el: HTMLElement) => el.style.getPropertyValue("--p"));
     const before = await p();
 
     // Paused from the footer, without a reload: the change applies at once.
-    await page.getByTestId("motion-switch").click();
+    const toggle = page.getByTestId("motion-switch");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
     // The same stills as reduced motion: the counter's four panels, the seal unpinned.
     await expect(page.getByTestId("counter-track")).toBeHidden();
@@ -476,7 +480,8 @@ test.describe("scroll system v2, with the site's motion paused", () => {
     expect(await moment.evaluate((el: HTMLElement) => el.style.getPropertyValue("--mp"))).toBe("");
 
     // Resumed: the scrub follows the scroll again.
-    await page.getByTestId("motion-switch").click();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator("html")).not.toHaveAttribute("data-motion", "paused");
     await expect(page.getByTestId("counter-stills")).toHaveCount(0);
     await scrollTrack(page, 0.6);
