@@ -666,7 +666,8 @@ test.describe("story v3, with the site's motion paused", () => {
     const moment = page.locator("#rules .moment");
     // Hydrated: the story is watching the scroll.
     await expect(stage).toHaveAttribute("data-play", /on|off/, { timeout: 30_000 });
-    await scrollStory(page, 0.38);
+    // The middle of beat 2 (0.21 to 0.39), well clear of its edges.
+    await scrollStory(page, 0.3);
     await expect(stage).toHaveAttribute("data-beat", "2");
     const p = () => stage.evaluate((el: HTMLElement) => el.style.getPropertyValue("--cs"));
 
@@ -676,7 +677,11 @@ test.describe("story v3, with the site's motion paused", () => {
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
+    // Reaching the switch scrolled the page and the story followed until the pause landed:
+    // the frame to keep is that one, and from here on nothing may change.
     const before = await p();
+    const beatBefore = await stage.getAttribute("data-beat");
+    expect(beatBefore).not.toBeNull();
     // The same stills as reduced motion.
     await expect(page.getByTestId("story-track")).toBeHidden();
     await expect(page.getByTestId("story-stills").locator(".st-still")).toHaveCount(6);
@@ -687,8 +692,16 @@ test.describe("story v3, with the site's motion paused", () => {
       await page.mouse.wheel(0, 600);
     }
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await page.waitForTimeout(400);
-    await expect(stage).toHaveAttribute("data-beat", "2");
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.scrollY + innerHeight >= document.body.scrollHeight - 2),
+      )
+      .toBe(true);
+    // A few frames at the bottom, for anything that would still follow the scroll.
+    await page.evaluate(
+      () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+    );
+    await expect(stage).toHaveAttribute("data-beat", beatBefore ?? "");
     expect(await p()).toBe(before);
     expect(await moment.evaluate((el: HTMLElement) => el.style.getPropertyValue("--mp"))).toBe("");
 

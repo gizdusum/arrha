@@ -23,8 +23,18 @@ async function wheelDown(page: Page, steps: number, delta = 100) {
     await page.waitForTimeout(90);
     ys.push(await page.evaluate(() => window.scrollY));
   }
-  // Let the smooth scroller settle, then read once more.
-  await page.waitForTimeout(800);
+  // Let the smooth scroller settle (scrollY unchanged across a few frames), then read once more.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const a = window.scrollY;
+          for (let i = 0; i < 6; i++) await new Promise((r) => requestAnimationFrame(r));
+          return a === window.scrollY;
+        }),
+      { timeout: 10_000 },
+    )
+    .toBe(true);
   ys.push(await page.evaluate(() => window.scrollY));
   return ys;
 }
@@ -47,13 +57,37 @@ async function docHeight(page: Page) {
   return page.evaluate(() => document.documentElement.scrollHeight);
 }
 
+/** Waits until the page is hydrated and its height has stopped changing, then returns it. */
+async function settledHeight(page: Page) {
+  await expect(page.locator("[data-testid=story-track] .st-stage")).toHaveAttribute(
+    "data-play",
+    /on|off/,
+    { timeout: 30_000 },
+  );
+  let last = -1;
+  await expect
+    .poll(
+      async () => {
+        const h = await docHeight(page);
+        const same = h === last;
+        last = h;
+        return same;
+      },
+      { intervals: [250], timeout: 15_000 },
+    )
+    .toBe(true);
+  return last;
+}
+
 test.describe("landing scroll", () => {
   test.use({ viewport: DESKTOP });
+  // Two page loads and up to 30 paced wheel steps: a real-time test, given room under load.
+  test.describe.configure({ timeout: 90_000 });
 
   test("the wheel scrolls the landing continuously and never pulls it back", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("html")).toHaveAttribute("data-js", "");
-    await page.waitForTimeout(600);
+    await settledHeight(page);
     const ys = await wheelDown(page, 30);
     expectContinuous(ys, 30, 100);
     // The first tick moves the page about one tick, not a whole scene.
@@ -62,8 +96,7 @@ test.describe("landing scroll", () => {
 
   test("a release without /theme-init.js still scrolls the same", async ({ page }) => {
     await page.goto("/");
-    await page.waitForTimeout(600);
-    const normal = await docHeight(page);
+    const normal = await settledHeight(page);
 
     const broken = await page.context().newPage();
     await broken.setViewportSize(DESKTOP);
@@ -71,8 +104,14 @@ test.describe("landing scroll", () => {
     await broken.goto("/");
     // The site marks that scripts run by itself, so the scenes keep their scroll length.
     await expect(broken.locator("html")).toHaveAttribute("data-js", "");
-    await expect.poll(() => docHeight(broken)).toBe(normal);
-    await broken.waitForTimeout(600);
+    await settledHeight(broken);
+    // The story's scroll track keeps its full length (the regression collapsed it to one
+    // screen). The document as a whole may differ by a few live testnet rows further down.
+    const track = (pg: Page) =>
+      pg.locator("[data-testid=story-track]").evaluate((el: HTMLElement) => el.offsetHeight);
+    expect(await track(broken)).toBe(await track(page));
+    expect(await track(broken)).toBeGreaterThan(DESKTOP.height * 5);
+    expect(Math.abs((await docHeight(broken)) - normal)).toBeLessThan(DESKTOP.height);
     const ys = await wheelDown(broken, 20);
     expectContinuous(ys, 20, 100);
     await broken.close();
