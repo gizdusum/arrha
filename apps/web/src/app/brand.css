@@ -71,11 +71,7 @@
   }
 }
 
-/* Arri (components/arri/arri.tsx; the rig and its states are in arri.css). */
-.arri {
-  flex: none;
-  overflow: visible;
-}
+/* Arri's own box and motion are in components/arri/arri.css (one .arri rule, clipped). */
 
 /* The site companion: Arri peeks in from the gutter beside the content, then ducks back. */
 .arri-companion {

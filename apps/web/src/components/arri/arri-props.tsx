@@ -1,12 +1,10 @@
 /**
- * Arri's props: each one a separate SVG group, drawn in the body's coordinates (centre 0 0,
- * body radius 36, ground at y 70), so they lean and bob with the body. Arri's mittens are posed
- * (arri-modes.css) to meet them. Motion lives in CSS; every prop has a still key frame.
+ * Arri v1's props, in the v1 rig's coordinates (centre 0 0, body radius 36, ground at y 70).
+ * Arri itself now draws the v2 set (arri-art.tsx, motion in arri.css). This file stays for the
+ * `PhoneScreen` type and the v1 `Phone`, which the landing's close-up steps still draw alone
+ * when Arri is hidden; its screen styles are in arri-props-v1.css.
  *
  * Text on the props is decoration inside an aria-hidden figure; the page says it in words.
- *
- * Arri v1's props. Arri now draws the v2 set (arri-art.tsx); this file stays for the
- * `PhoneScreen` type and the v1 `Phone`, which the landing's close-up steps still draw alone.
  */
 import "./arri-props-v1.css";
 

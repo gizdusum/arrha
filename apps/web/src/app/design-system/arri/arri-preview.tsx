@@ -56,12 +56,22 @@ export function ArriPreview() {
       <section aria-labelledby="ap-facing">
         <h2 id="ap-facing">Facing left (labels stay readable)</h2>
         <ul className="ap-grid">
-          {(["inspecting", "guarding", "building"] as const).map((m) => (
+          {(["inspecting", "guarding", "building", "explaining"] as const).map((m) => (
             <li key={m} className="ap-tile" data-testid={`arri-left-${m}`}>
               <Arri mode={m} size={220} facing="left" />
               <span>{m}, facing left</span>
             </li>
           ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="ap-throw">
+        <h2 id="ap-throw">Sealing, the ring thrown</h2>
+        <ul className="ap-grid">
+          <li className="ap-tile" data-testid="arri-throw">
+            <Arri state="sealing" ring="throw" size={220} />
+            <span>sealing, ring=&quot;throw&quot;</span>
+          </li>
         </ul>
       </section>
 
