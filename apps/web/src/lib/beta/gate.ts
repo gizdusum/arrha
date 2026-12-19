@@ -365,6 +365,8 @@ const PUBLIC_API = [
   /^\/api\/health\/?$/,
   // The landing's waitlist form (served by the waitlist service behind nginx).
   /^\/api\/waitlist\/?$/,
+  // Public, read-only testnet reads for the marketing pages (no relay or faucet budget).
+  /^\/api\/chain\/(ledger|contracts)\/?$/,
 ];
 const GUEST_API = [/^\/api\/relay\/?$/, /^\/api\/faucet\/?$/];
 const GUEST_PAGES = [/^\/wallet(\/|$)/];
@@ -372,7 +374,7 @@ const FULL_PAGES = [/^\/merchant(\/|$)/, /^\/design-system(\/|$)/];
 
 /**
  * Which paths are gated. Public: the landing, `/beta`, `/404`, health, the Fystack webhook,
- * the waitlist, static files. Every other API route needs a pass: a new route is gated until listed here.
+ * the waitlist, the public chain reads, the marketing pages, static files. Every other API route needs a pass: a new route is gated until listed here.
  */
 export function pathRule(pathname: string): PathRule {
   if (pathname === "/api" || pathname.startsWith("/api/")) {

@@ -329,3 +329,23 @@ test("only the desk, the wallet and the APIs they call are gated", () => {
   assert.deepEqual(pathRule("/api/fystack/other"), { kind: "api", needs: "full" });
   assert.deepEqual(pathRule("/api/betaxyz"), { kind: "api", needs: "full" });
 });
+
+test("the marketing pages and their read-only chain reads are public", () => {
+  for (const page of [
+    "/how-it-works",
+    "/safety",
+    "/ledger",
+    "/developers",
+    "/brand",
+    "/roadmap",
+    "/privacy",
+    "/terms",
+  ]) {
+    assert.deepEqual(pathRule(page), { kind: "public" }, page);
+  }
+  assert.deepEqual(pathRule("/api/chain/ledger"), { kind: "public" });
+  assert.deepEqual(pathRule("/api/chain/contracts"), { kind: "public" });
+  // Only those two reads: anything else under /api/chain stays gated.
+  assert.deepEqual(pathRule("/api/chain/relay"), { kind: "api", needs: "full" });
+  assert.deepEqual(pathRule("/api/chainx"), { kind: "api", needs: "full" });
+});
