@@ -67,8 +67,8 @@ test("A2-17: the landing never says the rest is released automatically", async (
 
 test.describe("in a pinned zone", () => {
   test.use({ timezoneId: "Asia/Kolkata" });
-  test("A2-14: the landing shows the wallet's real approval sheet, inert", async ({ page }) => {
-    await page.goto("/");
+  test("A2-14: the hold stage shows the wallet's real approval sheet, inert", async ({ page }) => {
+    await page.goto("/how-it-works");
     const stage = page.getByTestId("hold-stage");
     await stage.getByRole("button", { name: /^Request/ }).click();
     await expect(stage).toHaveAttribute("data-step", "0");

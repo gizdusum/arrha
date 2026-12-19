@@ -53,6 +53,30 @@ signing addresses, not which device made them. Details: [`docs/testnet.md`](docs
 The relay's fee sponsor paid all five fees (0.86 XLM in total). After the run the merchant
 account holds 5 USDC (Horizon).
 
+## The website
+
+The app at arrha.app (`apps/web`) has a public face around the two money screens:
+
+- **Landing** (`/`, design v4, `docs/design-v4-plan.md`): the promise over the night river with the two ways in; the
+  story of one hold in five beats (night, authorize, capture, release, dawn); "the hold, in your
+  hand", a keyboard-operable time slider across one hotel stay; four example uses; the rules the
+  contract enforces next to the screens that show them; **live testnet records** (the newest
+  Arrha holds, captures and releases, read from the policy contract's events); the SDK; the beta
+  entry and plain answers.
+- **Public pages** behind the footer, open with the beta gate on: `/how-it-works` (lifecycle, the
+  two-device stage, escrow comparison, a real run's transactions), `/safety` (the deployed wasm
+  hashes **read live from testnet** and compared with this repository's builds, the rules, who can
+  change what, known limits), `/ledger` (recent events with stellar.expert links), `/developers`
+  (quickstart, contract interface, events, fee sponsor rules), `/brand`, `/roadmap`, `/privacy`
+  and `/terms`.
+- **Night and dawn themes** (toggle in the top bar, remembered, applied before the first paint),
+  a floating top bar and smooth scrolling on the public pages (off under reduced motion), a menu
+  sheet on phones, and a footer with product, project, support and legal links.
+
+The live reads go through `GET /api/chain/ledger` and `GET /api/chain/contracts`: read only,
+cached in the app (a minute and five minutes), failing soft when testnet does not answer. They
+spend no fee sponsor or faucet budget.
+
 ## Repository layout
 
 ```

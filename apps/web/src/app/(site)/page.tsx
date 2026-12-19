@@ -23,7 +23,8 @@ export default function Home() {
 
   return (
     <div className="landing">
-      <section className="land-hero land-open" aria-labelledby="hero-title">
+      {/* The floating bar appears once this opening has scrolled away (SiteChrome). */}
+      <section className="land-hero land-open" aria-labelledby="hero-title" data-nav-sentinel>
         <River avoid=".land-open .land-copy-block" activeWhile=".land-open" />
         <div className="land-copy-block">
           <p className="land-kicker">Card-style holds for USDC payments</p>
@@ -53,8 +54,6 @@ export default function Home() {
         </a>
       </section>
 
-      {/* The floating bar appears once the promise has scrolled away (SiteChrome). */}
-      <div data-nav-sentinel aria-hidden="true" />
       <div id="story">
         <StoryScene />
       </div>

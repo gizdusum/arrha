@@ -245,8 +245,10 @@
   .story-stage {
     aspect-ratio: 16 / 9;
   }
-  .story-beat {
-    min-height: 40svh;
+  /* Room between the beats, so each one crosses the middle of the screen on its own. */
+  .story-beats {
+    gap: 30svh;
+    padding-bottom: 20svh;
   }
 }
 
@@ -257,6 +259,10 @@
   }
   .story-beat {
     min-height: 0;
+  }
+  .story-beats {
+    gap: var(--sp-6);
+    padding-bottom: 0;
   }
 }
 

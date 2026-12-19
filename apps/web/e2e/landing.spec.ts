@@ -226,10 +226,11 @@ for (const state of ["off", "absent", "unlocked"] as const) {
   });
 }
 
-test.describe("the hero stage", () => {
+// The two-device stage moved from the hero to /how-it-works in design v4.
+test.describe("the hold stage on /how-it-works", () => {
   test("plays the hotel stay and can be paused, walked and played again", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.goto("/");
+    await page.goto("/how-it-works");
     const stage = page.getByTestId("hold-stage");
     await expect(stage).toHaveAttribute("data-step", "0");
     await expect(stage).toHaveAttribute("data-step", "1", { timeout: 5000 });
@@ -251,13 +252,13 @@ test.describe("the hero stage", () => {
 
   test("with reduced motion it rests on the outcome and has nothing to pause", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
+    await page.goto("/how-it-works");
     await expect(page.getByTestId("motion-toggle")).toBeHidden();
     await expect(page.getByTestId("hold-stage")).toHaveAttribute("data-step", "3");
   });
 
   test("the devices are pictures: inert and out of the accessibility tree", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/how-it-works");
     const devices = page.locator(".stage-devices");
     await expect(devices).toHaveAttribute("inert", "");
     await expect(devices).toHaveAttribute("aria-hidden", "true");
@@ -266,7 +267,7 @@ test.describe("the hero stage", () => {
   test("nothing moves the page while the stage plays (CLS)", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/");
+    await page.goto("/how-it-works");
     const shift = await page.evaluate(
       () =>
         new Promise<number>((resolve) => {
@@ -286,13 +287,15 @@ test.describe("the hero stage", () => {
 });
 
 test("the comparison table names both sides", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/how-it-works");
   await expect(page.getByRole("columnheader", { name: "Arrha hold" })).toBeVisible();
   await expect(page.getByRole("rowheader", { name: "Where the money sits" })).toBeVisible();
 });
 
 test("the page says plainly what it is: testnet, not audited", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("footer")).toContainText("Testnet prototype. Not audited.");
+  await expect(page.locator("footer")).toContainText(
+    "Testnet prototype. Built on Stellar. Not audited.",
+  );
   await expect(page.locator("body")).not.toContainText(/\b(earn|yield|interest)\b/i);
 });

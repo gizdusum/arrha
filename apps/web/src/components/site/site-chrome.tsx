@@ -8,7 +8,7 @@ import { useEffect } from "react";
  *
  * - **Floating bar.** On the landing the top bar is clear over the opening scene and floats as
  *   a pill once the scene has scrolled away (`data-nav` on <html>; the sentinel is the landing's
- *   `[data-nav-sentinel]`). Other public pages float from the start (CSS default). Only paint
+ *   opening section, `[data-nav-sentinel]`). Other public pages float from the start (CSS default). Only paint
  *   changes, never the bar's size, so nothing below it moves.
  * - **Smooth scrolling** with Lenis, loaded on demand from this app's own bundle. Off under
  *   `prefers-reduced-motion: reduce`, and switched off if that preference changes.
@@ -23,9 +23,15 @@ export function SiteChrome() {
         delete root.dataset.nav;
       };
     }
-    const io = new IntersectionObserver(([e]) => {
-      root.dataset.nav = e && !e.isIntersecting && e.boundingClientRect.top < 0 ? "float" : "clear";
-    });
+    // The sentinel is the opening section itself: it floats once none of it is left under the
+    // bar. (A thin marker would miss a jump past it, which never crosses a threshold.)
+    const io = new IntersectionObserver(
+      ([e]) => {
+        root.dataset.nav =
+          e && !e.isIntersecting && e.boundingClientRect.top < 0 ? "float" : "clear";
+      },
+      { rootMargin: "-64px 0px 0px 0px" },
+    );
     io.observe(sentinel);
     return () => {
       io.disconnect();

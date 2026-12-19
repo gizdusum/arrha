@@ -69,6 +69,15 @@ Every item below is marked in the UI with an orchid dashed **Mock** badge (`docs
 
 - **One real-device passkey run.** Automated passkey flows use the Playwright virtual authenticator (`pnpm --filter @arrha/web test:e2e:testnet`, opt-in). One manual run used a real passkey, on staging.arrha.app on 18 Dec 2026 (`docs/testnet.md`, "Real passkey run"): a wallet was created for it, it approved a 20 USDC hold on an iPhone (tx `f526b817…3b7a`, WebAuthn origin `https://staging.arrha.app`, user verified), and the merchant captured 5 USDC (`84cc6590…23fd`) and released 15 (`9fab8ae0…d823`) from the merchant console on another device. That is one run, one iPhone, one browser. Android, other browsers and opening a synced passkey's wallet on a second real device have not been tried.
 
+## Website (design v4, `apps/web/src/app/(site)`)
+
+- **The opening scene is a placeholder.** The landing's story is five text beats beside a still SVG stage that changes per beat. The scroll-scrubbed river scene from the design v4 brief replaces the stage when it lands; until then the page does not change colour from night to dawn as you scroll.
+- **The ledger feed shows about the last week.** It reads the Arrha policy contract's events through the public testnet RPC, which keeps about seven days. It is cached for a minute in the app process (not shared between processes), searches at most twelve windows of 10 000 ledgers and shows at most 30 events. Events are self-reported by accounts: anyone can make a wallet that emits hold events on the policy, so a row is a record that the call happened, not proof that the hold is a trustworthy Arrha hold (`verifyHold` checks that).
+- **The safety page compares two hashes.** It reads each contract instance's wasm hash from testnet and compares it with the hash recorded in `docs/testnet.md`. It does not rebuild the wasm.
+- **The hold slider is an illustration.** Its ids are made up and labelled so; real records are in the ledger.
+- **Dawn theme.** All tokens have dawn values that pass AA, and the money screens follow the theme, but dawn has been checked in a desktop browser and the 375 px emulation only, not on a real phone. The live night river is hidden in dawn. The theme switch animates with a view transition in browsers that have one (Chromium, Safari 18) and is instant elsewhere and under reduced motion.
+- **Links to the repository** on `/safety` and `/developers` point to github.com/gizdusum/arrha, which answers 404 until the repository is public.
+
 ## Fee sponsor and faucet (`packages/relay`)
 
 - **Mounted in the web app** at `/api/relay` and `/api/faucet` (one route module, `apps/web/src/app/api/[endpoint]/route.ts`, so both share the relay's state). The sponsor key is read on the server from the process env (`/etc/arrha/app.env` in the staging deployment) or `~/.arrha/testnet.env`.

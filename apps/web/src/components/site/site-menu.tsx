@@ -80,7 +80,11 @@ export function SiteMenu() {
           <nav aria-label="Site pages">
             <ul className="menu-list">
               <li>
-                <Link href="/" aria-current={path === "/" ? "page" : undefined}>
+                <Link
+                  href="/"
+                  aria-current={path === "/" ? "page" : undefined}
+                  onClick={() => sheet.current?.close()}
+                >
                   Home
                 </Link>
               </li>

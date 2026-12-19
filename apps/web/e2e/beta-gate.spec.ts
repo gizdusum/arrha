@@ -50,6 +50,29 @@ test("the Fystack webhook and the waitlist are never gated", async ({ request })
   }
 });
 
+test("the public pages and their read-only chain reads are open with the gate on", async ({
+  request,
+}) => {
+  for (const path of [
+    "/how-it-works",
+    "/safety",
+    "/ledger",
+    "/developers",
+    "/brand",
+    "/roadmap",
+    "/privacy",
+    "/terms",
+  ]) {
+    const res = await request.get(path, { maxRedirects: 0 });
+    expect(res.status(), path).toBe(200);
+  }
+  // Public reads answer (live or failing soft), never 401; other names under /api/chain do not.
+  const ledger = await request.get("/api/chain/contracts", { maxRedirects: 0, timeout: 30_000 });
+  expect(ledger.status()).toBe(200);
+  expect(await ledger.json()).toHaveProperty("ok");
+  expect((await request.get("/api/chain/other", { maxRedirects: 0 })).status()).toBe(401);
+});
+
 test("another site cannot sign a visitor out or try codes", async ({ request }) => {
   const crossSite = { origin: "https://evil.example", "sec-fetch-site": "cross-site" };
   for (const action of ["lock", "unlock"]) {

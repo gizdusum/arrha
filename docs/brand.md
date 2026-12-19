@@ -82,6 +82,36 @@ amber or sea-glass: nothing about a closed hold asks for action or reads as a su
 **Mock** is orchid on purpose: it is outside the brand palette so that nothing mocked can be
 mistaken for a real state.
 
+### Dawn (light theme, v4)
+
+Night is the default. Dawn is first light over the same water: the same roles with light values,
+set on `:root[data-theme="dawn"]` in `globals.css`. Contrast is WCAG 2.1 on `--bg`, `--surface`
+and `--raised`, and on each state's own 10% tint (lowest value shown).
+
+| Token        | Night     | Dawn      | Dawn contrast (lowest) |
+| ------------ | --------- | --------- | ---------------------- |
+| `--bg`       | `#050b12` | `#f2ede4` |                        |
+| `--surface`  | `#0b1621` | `#fbf8f2` |                        |
+| `--raised`   | `#102030` | `#ece5d9` |                        |
+| `--line`     | `#1d2a38` | `#ddd3c3` | decorative             |
+| `--control`  | `#56708a` | `#7a6e5f` | 3.97 on raised         |
+| `--text`     | `#e6edf2` | `#14202b` | 10.9                   |
+| `--muted`    | `#93a3b3` | `#4b5866` | 5.1                    |
+| `--amber`    | `#f2a541` | `#8c4e00` | 4.57                   |
+| `--on-amber` | `#1a1105` | `#ffffff` | 6.55 on amber          |
+| `--sea`      | `#4fb3a9` | `#1a665d` | 4.70                   |
+| `--danger`   | `#f3a39a` | `#a3352a` | 4.67                   |
+| `--info`     | `#8fb8de` | `#2c5a85` | 5.02                   |
+| `--mock`     | `#e9a8f5` | `#87289c` | 5.12                   |
+| `--expired`  | `#c9b28a` | `#6e5a30` | 4.64                   |
+
+Amber darkens in dawn so it stays legible as text; a solid amber fill then carries white text,
+so the "solid fill means act" rule holds in both themes. The choice is stored in `localStorage`
+(`arrha-theme`) and applied by `public/theme-init.js` in `<head>` before the first paint (a file,
+so the `script-src 'self'` policy allows it); the toggle is `components/site/theme-toggle.tsx`.
+The switch is a top-down wipe in a view transition (`--dur-theme`, 520ms, `--ease-in-out`)
+where the browser has one and motion is allowed; instant otherwise.
+
 ## Typography
 
 - Headings and body: the system sans stack (`--sans`). Headings at weight 650 with
@@ -216,7 +246,25 @@ escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ
   `/api/waitlist` on the same origin, with the privacy notice link) and "Have a beta code?"
   (posts to `/api/beta/unlock`, then opens `/merchant`). Open or unlocked: the two ways in.
   The `/beta` page is the same panel under a short explainer.
-- Every page footer says "Testnet prototype. Not audited."
+- Every page footer says "Testnet prototype. Built on Stellar. Not audited."
+
+### Site chrome v4 (`app/chrome.css`, `components/site/`)
+
+- **Top bar**: wordmark, the site links (How it works, Safety, Ledger, Developers), the persona
+  links, the Testnet badge and the theme toggle. Below 900px the site links move into a
+  **Menu** sheet (a modal `<dialog>` from the right: focus stays inside, Escape and the backdrop
+  close it, focus returns to Menu); below 560px the theme toggle moves into the sheet too, so the
+  bar stays on one row.
+- **Floating bar** on the landing and the public pages (`app/(site)/layout.tsx`): the bar
+  overlays the page (`--bar-h`) and its background is a pill layer. On the landing it is clear over
+  the opening and floats once the opening has scrolled away (`data-nav` on `<html>`); the other
+  public pages float from the start. Only paint changes, never the bar's size. The money screens
+  keep the solid bar.
+- **Smooth scrolling** (Lenis, from npm, in this app's own bundle) on the landing and the public
+  pages only; off under `prefers-reduced-motion: reduce`, and touch keeps native scrolling.
+- **Footer** on every page: the wordmark and slogan, four columns (Product, Project, Support,
+  Legal), then "Testnet prototype. Built on Stellar. Not audited.", "Test USDC only. No real
+  funds." and "Made in Istanbul, Türkiye."
 
 ### Global chrome (root layout, nothing to add per page)
 
@@ -229,7 +277,7 @@ escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ
   label CSS shows (audit A2-01, A2-04).
 - **Top bar**: sticky, content aligned to `--content-max`, on `--bar-scrim` (0.9) with a 16px
   blur, so text scrolling under it reads as blurred, not overlaid (A2-05).
-- **Footer**: sans at `--fs-xs`, three items that never break inside (A2-07).
+- **Footer**: see Site chrome v4; its base line items never break inside (A2-07).
 - **404** (`app/not-found.tsx`): the landing's river, "This page does not exist.", the two
   ways in (through the beta entry when the gate is on) and a link home (A2-03).
 - **LiveRegionProvider**: the page's one `role="status"` polite live region. Pages never add

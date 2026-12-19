@@ -7,7 +7,7 @@
   var theme = "night";
   try {
     if (localStorage.getItem("arrha-theme") === "dawn") theme = "dawn";
-  } catch (e) {
+  } catch {
     /* storage blocked: night */
   }
   var root = document.documentElement;
