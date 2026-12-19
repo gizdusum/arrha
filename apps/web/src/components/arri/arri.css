@@ -1,0 +1,778 @@
+/*
+ * Arri's rig. Each pose is a set of custom properties on the root svg; every layer of a limb
+ * (rim, fill, mitten or boot) reads the same ones, so a keyframe on the root moves them in step.
+ * Registered with @property so they interpolate. Reduced motion: the key pose, never a loop.
+ */
+@property --ar {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+@property --al {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+@property --as {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+@property --ls {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+@property --hd {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+@property --lr {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+@property --ll {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+@property --wr {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+@property --wl {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+@property --bx {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --by {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --bt {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+@property --ex {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --ey {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --rg {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+.arri {
+  display: block;
+  flex: none;
+  /* idle: one arm waving, a slight lean, the head point bent like a cowlick */
+  --ar: -16deg;
+  --as: 1;
+  --al: 8deg;
+  --ls: 1;
+  --hd: 9deg;
+  --lr: 0deg;
+  --ll: 0deg;
+  --wr: 0deg;
+  --wl: 0deg;
+  --bx: 0px;
+  --by: 0px;
+  --bt: -5deg;
+  --ex: 0px;
+  --ey: 0px;
+  --rg: 0px;
+}
+
+.arri-body {
+  transform: translate(var(--bx), var(--by)) rotate(var(--bt));
+  transform-origin: 0 64px;
+}
+.arri-head .arri-pose {
+  transform: rotate(var(--hd));
+}
+.arri-arm-r .arri-pose {
+  transform: rotate(var(--ar)) scale(1, var(--as));
+}
+.arri-arm-r .arri-reach {
+  transform: rotate(var(--ar)) translateY(calc(var(--as) * -72px));
+}
+.arri-arm-l .arri-pose {
+  transform: rotate(var(--al)) scale(1, var(--ls));
+}
+.arri-arm-l .arri-reach {
+  transform: rotate(var(--al)) translateY(calc(var(--ls) * -72px));
+}
+.arri-leg-r .arri-pose {
+  transform: rotate(var(--lr));
+}
+.arri-leg-r .arri-reach {
+  transform: rotate(var(--lr)) translateY(-57px);
+}
+.arri-leg-l .arri-pose {
+  transform: rotate(var(--ll));
+}
+.arri-leg-l .arri-reach {
+  transform: rotate(var(--ll)) translateY(-57px);
+}
+.arri-arm-r .arri-wrist {
+  transform: rotate(var(--wr));
+}
+.arri-arm-l .arri-wrist {
+  transform: rotate(var(--wl));
+}
+.arri-look {
+  transform: translate(var(--ex), var(--ey));
+}
+.arri-ring {
+  transform: translateY(var(--rg));
+}
+.arri-eye,
+.arri-lasso-loop,
+.arri-hourglass-turn {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.arri-zzz {
+  opacity: 0;
+}
+
+/* ---------- key poses (also the reduced-motion stills) ---------- */
+.arri[data-arri="peek"] {
+  --bx: -46px;
+  --bt: 16deg;
+  --ex: 3px;
+  --ar: -30deg;
+  --al: 16deg;
+  --hd: 2deg;
+}
+.arri[data-arri="greeting"] {
+  --ar: -44deg;
+  --al: 14deg;
+  --bt: -4deg;
+  --wr: 10deg;
+}
+.arri[data-arri="sealing"] {
+  --ar: -38deg;
+  --al: 20deg;
+  --ll: -4deg;
+  --lr: 4deg;
+  --ex: 2px;
+  --ey: -2.5px;
+  --bt: -3deg;
+  --hd: -8deg;
+}
+/* sealing with the ring already thrown (a scene shows it on the amount): point at it */
+.arri[data-ring="throw"] .arri-lasso {
+  opacity: 0;
+}
+.arri[data-arri="sealing"][data-ring="throw"],
+.arri[data-arri="sealing"][data-ring="away"] {
+  --al: -22deg;
+  --ar: 38deg;
+  --ex: -3px;
+  --ey: 0px;
+  --bt: -6deg;
+  --hd: -6deg;
+}
+.arri[data-arri="guarding"] {
+  --al: -4deg;
+  --ar: 36deg;
+  --hd: 6deg;
+  --bt: 2deg;
+  --ex: -1px;
+}
+.arri[data-arri="refusing"] {
+  --ar: 10deg;
+  --as: 1;
+  --al: -10deg;
+  --ls: 1;
+  --hd: 0deg;
+  --bt: 0deg;
+}
+.arri[data-arri="refusing"] .arri-arm-r .arri-wrist,
+.arri[data-arri="refusing"] .arri-arm-l .arri-wrist,
+.arri[data-arri="refusing"] .arri-reach > .arri-ring {
+  display: none;
+}
+.arri[data-arri="releasing"] {
+  --ar: -74deg;
+  --rg: -30px;
+  --al: 20deg;
+  --bt: -2deg;
+  --hd: 4deg;
+}
+.arri[data-arri="dozing"] {
+  --hd: -20deg;
+  --ar: 40deg;
+  --al: -40deg;
+  --bt: -6deg;
+}
+.arri[data-arri="dozing"] .arri-eyes-open {
+  opacity: 0;
+}
+.arri[data-arri="dozing"] .arri-zzz {
+  opacity: 1;
+}
+
+/* ---------- motion ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .arri {
+    animation: arri-idle 3.6s ease-in-out infinite;
+  }
+  .arri .arri-eye {
+    animation: arri-blink 4.4s infinite;
+  }
+  .arri[data-arri="peek"] {
+    animation: arri-peek 4.2s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+  }
+  .arri[data-arri="greeting"] {
+    animation: arri-greet 1.7s ease-in-out infinite;
+  }
+  .arri[data-arri="sealing"] {
+    animation: arri-seal 1.8s ease-in-out infinite;
+  }
+  .arri[data-arri="sealing"][data-ring="away"] {
+    animation: arri-point 1.6s ease-in-out infinite;
+  }
+  .arri[data-arri="sealing"][data-ring="throw"] {
+    animation:
+      arri-seal 0.7s ease-in-out,
+      arri-point 1.6s ease-in-out 0.7s infinite;
+  }
+  .arri[data-arri="sealing"] .arri-lasso-loop {
+    animation: arri-spin 0.6s linear infinite;
+  }
+  .arri[data-arri="sealing"] .arri-lasso {
+    animation: arri-throw 1.8s cubic-bezier(0.3, 0, 0.2, 1) infinite;
+  }
+  .arri[data-arri="sealing"][data-ring="throw"] .arri-lasso {
+    animation: arri-lasso-out 0.7s steps(1, end) both;
+  }
+  .arri[data-arri="sealing"][data-ring="throw"] .arri-lasso-loop {
+    animation: arri-spin 0.35s linear infinite;
+  }
+  .arri[data-arri="guarding"] {
+    animation: arri-guard 2.4s ease-in-out infinite;
+  }
+  .arri[data-arri="guarding"] .arri-hourglass-turn {
+    animation: arri-turn 4.8s cubic-bezier(0.6, 0, 0.25, 1.3) infinite;
+  }
+  .arri[data-arri="refusing"] {
+    animation: arri-refuse 2.4s ease-out infinite;
+  }
+  .arri[data-arri="refusing"] .arri-fold {
+    animation: arri-fold-tight 2.4s ease-out infinite;
+  }
+  .arri[data-arri="releasing"] {
+    animation: arri-release 3.4s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+  }
+  .arri[data-arri="dozing"] {
+    animation: arri-doze 8s ease-in-out infinite;
+  }
+  .arri[data-arri="dozing"] .arri-eyes-open {
+    animation: arri-wake 8s steps(1, end) infinite;
+  }
+  .arri[data-arri="dozing"] .arri-eyes-shut {
+    animation: arri-sleep 8s steps(1, end) infinite;
+  }
+  .arri[data-arri="dozing"] .arri-zzz {
+    animation: arri-zzz 8s ease-out infinite;
+  }
+  .arri[data-arri="dozing"] .arri-eye {
+    animation: none;
+  }
+  /* Off screen, or paused with the landing's motion control (WCAG 2.2.2): freeze the frame.
+     !important because the per-state \`animation\` shorthands above reset the play state. */
+  .arri[data-play="off"],
+  .arri[data-play="off"] *,
+  html[data-landing-motion="paused"] .arri,
+  html[data-landing-motion="paused"] .arri * {
+    animation-play-state: paused !important;
+  }
+  /* Stopped by the landing's control (or after its three cycles): the still key pose. */
+  html[data-landing-motion="stopped"] .arri,
+  html[data-landing-motion="stopped"] .arri * {
+    animation: none !important;
+  }
+}
+
+@keyframes arri-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes arri-idle {
+  0%,
+  100% {
+    --by: 0px;
+    --ar: -16deg;
+    --wr: 0deg;
+    --hd: 9deg;
+  }
+  20% {
+    --wr: -16deg;
+  }
+  40% {
+    --wr: 14deg;
+  }
+  50% {
+    --by: -3px;
+    --ar: -26deg;
+    --hd: 5deg;
+  }
+  60% {
+    --wr: -12deg;
+  }
+  80% {
+    --wr: 4deg;
+  }
+}
+@keyframes arri-greet {
+  0%,
+  100% {
+    --by: 0px;
+    --wr: -18deg;
+    --ar: -42deg;
+  }
+  12% {
+    --by: 2px;
+    --ll: -6deg;
+    --lr: 6deg;
+  }
+  30% {
+    --ll: 0deg;
+    --lr: 0deg;
+    --by: -18px;
+    --wr: 18deg;
+    --ar: -50deg;
+    --hd: 14deg;
+  }
+  46% {
+    --ll: -6deg;
+    --lr: 6deg;
+    --by: 0px;
+    --wr: -18deg;
+    --hd: 6deg;
+  }
+  56% {
+    --ll: 0deg;
+    --lr: 0deg;
+    --wr: 18deg;
+  }
+  68% {
+    --wr: -18deg;
+  }
+  82% {
+    --wr: 16deg;
+  }
+}
+@keyframes arri-peek {
+  0% {
+    --bx: -160px;
+    --bt: 32deg;
+    --ex: 0px;
+  }
+  18% {
+    --bx: -46px;
+    --bt: 12deg;
+  }
+  24% {
+    --bt: 18deg;
+    --ex: 0px;
+  }
+  32% {
+    --ex: 3.5px;
+    --ey: -1px;
+  }
+  40% {
+    --ar: -30deg;
+    --wr: 0deg;
+  }
+  46% {
+    --ar: -46deg;
+    --wr: 18deg;
+  }
+  52% {
+    --wr: -16deg;
+  }
+  58% {
+    --wr: 16deg;
+    --ar: -46deg;
+  }
+  66% {
+    --ar: -30deg;
+    --wr: 0deg;
+    --bx: -46px;
+    --bt: 16deg;
+    --ex: 3.5px;
+  }
+  70% {
+    --bx: -40px;
+    --ex: -1px;
+  }
+  80% {
+    --bx: -160px;
+    --bt: 34deg;
+  }
+  100% {
+    --bx: -160px;
+    --bt: 34deg;
+    --ex: 0px;
+  }
+}
+@keyframes arri-seal {
+  0%,
+  100% {
+    --ar: -36deg;
+    --by: 0px;
+    --wr: -10deg;
+  }
+  25% {
+    --ar: -44deg;
+    --wr: 10deg;
+    --by: -2px;
+  }
+  50% {
+    --ar: -34deg;
+    --wr: -10deg;
+    --by: 0px;
+  }
+  68% {
+    --ar: -46deg;
+    --wr: 6deg;
+  }
+  78% {
+    --ar: -14deg;
+    --wr: 24deg;
+    --bt: 4deg;
+    --by: -4px;
+  }
+  90% {
+    --ar: -30deg;
+    --bt: -3deg;
+    --by: 0px;
+  }
+}
+@keyframes arri-point {
+  0%,
+  100% {
+    --al: -22deg;
+    --wl: 0deg;
+    --by: 0px;
+  }
+  30% {
+    --al: -30deg;
+    --wl: -12deg;
+    --by: -3px;
+  }
+  60% {
+    --al: -20deg;
+    --wl: 6deg;
+    --by: 0px;
+  }
+}
+@keyframes arri-lasso-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes arri-spin {
+  0% {
+    transform: scale(1, 1);
+  }
+  25% {
+    transform: scale(0.3, 1.15);
+  }
+  50% {
+    transform: scale(-1, 1);
+  }
+  75% {
+    transform: scale(-0.3, 1.15);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+@keyframes arri-throw {
+  0%,
+  70% {
+    transform: none;
+    opacity: 1;
+  }
+  82% {
+    transform: translate(46px, -6px) scale(1.25);
+    opacity: 1;
+  }
+  88% {
+    transform: translate(52px, 4px) scale(1.3);
+    opacity: 0;
+  }
+  92% {
+    transform: none;
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes arri-guard {
+  0%,
+  100% {
+    --lr: 0deg;
+    --ex: -1px;
+  }
+  10% {
+    --lr: -14deg;
+  }
+  20% {
+    --lr: 0deg;
+  }
+  30% {
+    --lr: -14deg;
+  }
+  40% {
+    --lr: 0deg;
+    --ex: -1px;
+  }
+  55% {
+    --ex: 2.5px;
+  }
+  80% {
+    --ex: 2.5px;
+  }
+  90% {
+    --ex: -1px;
+  }
+}
+@keyframes arri-turn {
+  0% {
+    transform: rotate(0deg);
+  }
+  12%,
+  50% {
+    transform: rotate(180deg);
+  }
+  62%,
+  100% {
+    transform: rotate(360deg);
+  }
+}
+@keyframes arri-refuse {
+  0% {
+    --hd: 0deg;
+    --bx: 0px;
+  }
+  6% {
+  }
+  12% {
+    --hd: -9deg;
+    --bx: -3px;
+  }
+  22% {
+    --hd: 9deg;
+    --bx: 3px;
+  }
+  32% {
+    --hd: -6deg;
+    --bx: -2px;
+  }
+  42% {
+    --hd: 0deg;
+    --bx: 0px;
+  }
+  100% {
+    --hd: 0deg;
+    --bx: 0px;
+  }
+}
+@keyframes arri-fold-tight {
+  0%,
+  40%,
+  100% {
+    transform: translateY(0);
+  }
+  8% {
+    transform: translateY(-3px);
+  }
+  16% {
+    transform: translateY(1px);
+  }
+}
+@keyframes arri-release {
+  0% {
+    --ar: -16deg;
+    --as: 1;
+    --rg: 0px;
+    --by: 0px;
+    --hd: 9deg;
+    --bt: -4deg;
+  }
+  22% {
+    --ar: -74deg;
+    --rg: 0px;
+  }
+  36%,
+  48% {
+    --ar: -74deg;
+    --rg: -30px;
+    --by: 0px;
+    --as: 1;
+    --hd: 4deg;
+  }
+  60%,
+  78% {
+    --ar: 96deg;
+    --as: 0.5;
+    --rg: 0px;
+    --by: 7px;
+    --hd: 20deg;
+    --bt: 5deg;
+  }
+  92%,
+  100% {
+    --ar: -16deg;
+    --as: 1;
+    --rg: 0px;
+    --by: 0px;
+    --hd: 9deg;
+    --bt: -4deg;
+  }
+}
+@keyframes arri-doze {
+  0%,
+  20% {
+    --al: 22deg;
+    --ar: -22deg;
+    --hd: 4deg;
+    --by: 0px;
+  }
+  6% {
+    --wl: -12deg;
+    --wr: 12deg;
+  }
+  12% {
+    --wl: 12deg;
+    --wr: -12deg;
+  }
+  34% {
+    --al: -40deg;
+    --ar: 40deg;
+    --hd: -20deg;
+    --wl: 0deg;
+    --wr: 0deg;
+    --by: 1px;
+  }
+  55% {
+    --by: -1px;
+  }
+  75% {
+    --by: 1.5px;
+  }
+  92% {
+    --al: -40deg;
+    --ar: 40deg;
+    --hd: -20deg;
+    --by: 0px;
+  }
+  100% {
+    --al: 22deg;
+    --ar: -22deg;
+    --hd: 4deg;
+  }
+}
+@keyframes arri-wake {
+  0% {
+    opacity: 1;
+  }
+  31% {
+    opacity: 0;
+  }
+  97% {
+    opacity: 1;
+  }
+}
+@keyframes arri-sleep {
+  0% {
+    opacity: 0;
+  }
+  31% {
+    opacity: 1;
+  }
+  97% {
+    opacity: 0;
+  }
+}
+@keyframes arri-zzz {
+  0%,
+  36% {
+    opacity: 0;
+    transform: translate(0, 8px);
+  }
+  50% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+    transform: translate(4px, -8px);
+  }
+  96%,
+  100% {
+    opacity: 0;
+    transform: translate(6px, -12px);
+  }
+}
+
+/* ---------- the remembered "Hide Arri" switch ---------- */
+.arri-hide-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 0.9rem;
+  border: 1px solid var(--control, #56708a);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.arri-hide-toggle:focus-visible {
+  outline: 2px solid var(--focus, #f2a541);
+  outline-offset: 2px;
+}
+.arri-hide-toggle-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: #f2a541;
+}
+.arri-hide-toggle[aria-pressed="true"] .arri-hide-toggle-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px #f2a541;
+}

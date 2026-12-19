@@ -1,71 +1,35 @@
 import type { ReactNode } from "react";
-import { Arri } from "@/components/arri/arri";
+import { CounterScene } from "@/components/arri/counter-scene";
 import "./opening.css";
 
 /**
  * The landing's opening (docs/design-v4-plan.md, "The idea: the counter").
  *
- * SWAP POINT. The scroll-scrubbed counter scene (the booking page that Arri takes over in four
- * moves) is built in its own branch as `CounterScene`. When it lands, render it here in place of
- * the still below and keep the rest of this file: `promise` (the h1 and the calls to action,
- * server-rendered) and `OpeningTranscript` (the written story for screen readers, no-JS and
- * reduced motion) stay as they are.
+ * It opens as an ordinary hotel booking page, with nothing about crypto on the first screen:
+ * the counter scene (`CounterScene`, components/arri), which Arri takes over in four
+ * scroll-scrubbed moves. Then the promise, as the calm landing after the story.
  *
- * Until then: the promise beside a still of the counter's first frame, an ordinary hotel booking
- * card with the deposit line, and Arri (slot) on its corner.
+ * The h1 is the first heading in the DOM but visually hidden at the top; the promise shows the
+ * same words as an `aria-hidden` display line, so reading order, focus order and what is seen
+ * all follow the same sequence. `OpeningTranscript` below tells the story in words, for screen
+ * readers, without scripts and under reduced motion.
  */
-export function Opening({ promise }: { promise: ReactNode }) {
+export function Opening({ title, promise }: { title: string; promise: ReactNode }) {
   return (
-    <section
-      className="opening"
-      aria-labelledby="hero-title"
-      data-testid="opening"
-      data-nav-sentinel
-    >
-      <div className="opening-inner">
-        <div className="opening-promise">{promise}</div>
-        <BookingStill />
+    <section className="opening" aria-labelledby="hero-title" data-testid="opening">
+      {/* The bar is clear over the first screen (the booking) and floats once it has gone. */}
+      <div className="opening-first" data-nav-sentinel aria-hidden="true" />
+      <h1 id="hero-title" className="sr-only">
+        {title}
+      </h1>
+      <CounterScene embedded />
+      <div className="opening-promise">
+        <p className="opening-title" aria-hidden="true">
+          {title}
+        </p>
+        {promise}
       </div>
     </section>
-  );
-}
-
-/** The counter's first frame: what the visitor already knows from booking a hotel. */
-function BookingStill() {
-  return (
-    <figure className="booking" data-testid="booking-still">
-      <div className="booking-card" aria-hidden="true">
-        <div className="booking-photo">
-          <span className="booking-sky" />
-          <span className="booking-skyline" />
-          <span className="booking-water" />
-        </div>
-        <div className="booking-body">
-          <p className="booking-name">Hotel Galata</p>
-          <p className="booking-meta">20 to 22 Dec · 2 nights · Room 204</p>
-          <dl className="booking-sum">
-            <div>
-              <dt>Total</dt>
-              <dd>140 USDC</dd>
-            </div>
-            <div>
-              <dt>Deposit held at check-in</dt>
-              <dd>200 USDC</dd>
-            </div>
-          </dl>
-          <span className="booking-reserve">Reserve</span>
-          <p className="booking-fine">
-            A deposit of 200 will be held until 22 Dec, 11:00. You are charged only for what you
-            use.
-          </p>
-        </div>
-        <Arri state="peek" size={72} className="booking-arri" />
-      </div>
-      <figcaption className="booking-caption">
-        A booking you have seen before. With Arrha the deposit stays in the guest&apos;s own wallet,
-        under a hold the hotel cannot exceed.
-      </figcaption>
-    </figure>
   );
 }
 

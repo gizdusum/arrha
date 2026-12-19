@@ -1,0 +1,245 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/** Opens the Arri preview and waits until React has hydrated it (the toggle answers clicks). */
+async function openPreview(page: Page) {
+  await page.goto("/design-system/arri");
+  await expect(page.getByTestId("arri-preview")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".cs-canvas[style*='--held-x']").first()).toBeAttached({
+    timeout: 30_000,
+  });
+}
+
+/** Scrolls the pinned counter track to a share of its length. */
+async function scrollTrack(page: Page, p: number) {
+  await page.evaluate((share) => {
+    const t = document.querySelector<HTMLElement>("[data-testid=counter-track]");
+    if (!t) throw new Error("no counter track");
+    const top = t.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo(0, top + share * (t.offsetHeight - window.innerHeight));
+  }, p);
+}
+
+test("the preview shows Arri in every state, decorative only", async ({ page }) => {
+  await openPreview(page);
+  const states = [
+    "idle",
+    "peek",
+    "greeting",
+    "sealing",
+    "guarding",
+    "refusing",
+    "releasing",
+    "dozing",
+  ];
+  for (const s of states) {
+    const svg = page.getByTestId(`arri-state-${s}`).locator("svg.arri");
+    await expect(svg).toHaveAttribute("data-arri", s);
+    await expect(svg).toHaveAttribute("aria-hidden", "true");
+  }
+  // 16 px draws the simplified glyph; 400 px the full rig.
+  await expect(page.locator("svg.arri[width='16'][data-tiny]")).toHaveCount(1);
+  await expect(page.locator("svg.arri[width='400'] .arri-rig")).toHaveCount(1);
+});
+
+test("the Hide Arri switch is remembered", async ({ page }) => {
+  await openPreview(page);
+  const toggle = page.getByTestId("arri-hide-toggle");
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(page.getByTestId("arri-hide-toggle")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-testid=counter-track] .cs-canvas")).toHaveAttribute(
+    "data-arri-hidden",
+    "",
+  );
+  await page.getByTestId("arri-hide-toggle").click();
+  await expect(page.getByTestId("arri-hide-toggle")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("scrolling plays the four moves in order", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openPreview(page);
+  // The still panels exist only under reduced motion.
+  await expect(page.getByTestId("counter-stills")).toHaveCount(0);
+  const stage = page.locator(".cs-stage");
+  await scrollTrack(page, 0.02);
+  await expect(stage).toHaveAttribute("data-step", "0");
+  await expect(page.locator(".cs-stage .cs-booking")).toBeVisible();
+
+  await scrollTrack(page, 0.3);
+  await expect(stage).toHaveAttribute("data-step", "2");
+  await expect(stage.locator(".cs-caption-line")).toHaveText(/Held, not taken/);
+  await expect(stage.locator(".cs-ring")).toHaveCSS("opacity", "1", { timeout: 5_000 });
+
+  await scrollTrack(page, 0.47);
+  await expect(stage).toHaveAttribute("data-step", "3");
+  await expect(stage.locator(".cs-caption-line")).toHaveText(/22 Dec, 11:00/);
+
+  await scrollTrack(page, 0.6);
+  await expect(stage).toHaveAttribute("data-step", "4");
+  await expect(stage.locator("[data-anchor=till]")).toHaveText("140.00");
+
+  await scrollTrack(page, 0.74);
+  await expect(stage).toHaveAttribute("data-step", "5");
+  await expect(stage.locator(".arri")).toHaveAttribute("data-arri", "refusing");
+  await expect(stage.locator(".cs-pill")).toHaveText("141.00 refused");
+
+  await scrollTrack(page, 0.95);
+  await expect(stage).toHaveAttribute("data-step", "6");
+  await expect(stage.locator(".cs-caption-line")).toHaveText(/yours again/);
+  // The money never goes to Arri: the wallet ends at 360 and the hotel's till at 140.
+  await expect(stage.locator(".cs-balance .cs-num")).toHaveText("360.00");
+});
+
+test("the expiry ending sits behind a toggle", async ({ page }) => {
+  await openPreview(page);
+  const toggle = page.getByTestId("expiry-toggle");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#cs-expiry")).toBeHidden();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#cs-expiry")).toContainText("the hold simply ends");
+});
+
+test.describe("reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("the scene becomes four still panels and Arri stands still", async ({ page }) => {
+    await openPreview(page);
+    await expect(page.getByTestId("counter-track")).toBeHidden();
+    const stills = page.getByTestId("counter-stills").locator(".cs-still");
+    await expect(stills).toHaveCount(4);
+    await expect(stills.first()).toBeVisible();
+    for (const [i, step] of ["2", "3", "5", "6"].entries()) {
+      await expect(stills.nth(i).locator(".cs-canvas")).toHaveAttribute("data-step", step);
+    }
+    // No loops anywhere: every Arri has no animation.
+    const animated = await page.evaluate(
+      () =>
+        [...document.querySelectorAll("svg.arri, svg.arri *")].filter(
+          (el) => getComputedStyle(el).animationName !== "none",
+        ).length,
+    );
+    expect(animated).toBe(0);
+  });
+
+  test("still panels fit a phone without sideways scrolling", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openPreview(page);
+    // The page clips sideways overflow (full bleed), so measure the panels themselves.
+    const widest = await page.evaluate(() =>
+      Math.max(
+        ...[...document.querySelectorAll(".cs-still, .cs-still *")].map(
+          (el) => el.getBoundingClientRect().right,
+        ),
+      ),
+    );
+    expect(widest).toBeLessThanOrEqual(375);
+  });
+});
+
+test.describe("on the landing", () => {
+  for (const size of [
+    { width: 375, height: 812 },
+    { width: 1440, height: 900 },
+  ]) {
+    test(`at ${String(size.width)} px the first screen is the booking page, nothing about crypto`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await page.goto("/");
+      const first = page.locator("[data-demo-shot=hero]");
+      await expect(first).toHaveClass(/cs-stage/);
+      const booking = first.locator(".cs-booking");
+      await expect(booking).toBeInViewport({ ratio: 0.9 });
+      await expect(booking).toContainText("A deposit of 200 will be held on your card.");
+      await expect(first.locator(".cs-hint")).toBeInViewport();
+      // The promise and its calls to action wait below the story.
+      const promise = page.locator(".opening-promise");
+      await expect(promise).not.toBeInViewport();
+      const box = await promise.boundingBox();
+      expect(box?.y ?? 0).toBeGreaterThan(size.height * 5);
+      // The h1 is still the first heading, for readers and search.
+      const firstHeading = await page.evaluate(
+        () => document.querySelector("main h1, main h2, main h3")?.tagName,
+      );
+      expect(firstHeading).toBe("H1");
+      await expect(page.locator(".opening-title")).toHaveAttribute("aria-hidden", "true");
+    });
+  }
+
+  test("the opening is the counter scene with Arri peeking, then the promise", async ({ page }) => {
+    await page.goto("/");
+    const opening = page.getByTestId("opening");
+    const scene = opening.getByTestId("counter-scene");
+    await expect(scene).toHaveAttribute("data-demo-shot", "arri");
+    const stage = scene.locator(".cs-stage");
+    await expect(stage).toContainText("Hotel Galata");
+    await expect(stage).toContainText("A deposit of 200 will be held");
+    const arri = stage.locator("[data-arri]");
+    await expect(arri).toHaveAttribute("data-arri", "peek");
+    await expect(arri).toHaveAttribute("aria-hidden", "true");
+    // The opening section labels it; the landing's transcript tells it in words.
+    await expect(scene).not.toHaveAttribute("aria-labelledby");
+    await expect(page.locator("#cs-title")).toHaveCount(0);
+  });
+
+  test("the footer's Hide Arri also hides the scene's Arri, in step with other tabs", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    const canvas = page.locator("[data-testid=counter-track] .cs-canvas");
+    // Hydrated: the scene has measured its anchors (a click before that does nothing).
+    await expect(canvas).toHaveAttribute("style", /--held-x/);
+    await expect(canvas).not.toHaveAttribute("data-arri-hidden");
+    const other = await context.newPage();
+    await other.goto("/");
+    await expect(other.locator("[data-testid=counter-track] .cs-canvas")).toHaveAttribute(
+      "style",
+      /--held-x/,
+    );
+    await page.getByTestId("arri-switch").click();
+    await expect(canvas).toHaveAttribute("data-arri-hidden", "");
+    await expect(canvas.locator(".cs-arri")).toBeHidden();
+    // The other tab follows through the storage event.
+    await expect(other.locator("[data-testid=counter-track] .cs-canvas")).toHaveAttribute(
+      "data-arri-hidden",
+      "",
+    );
+    await page.getByTestId("arri-switch").click();
+    await expect(canvas).not.toHaveAttribute("data-arri-hidden");
+  });
+
+  test("the bar is clear over the booking and floats once the story starts", async ({ page }) => {
+    await page.goto("/");
+    const html = page.locator("html");
+    await expect(html).toHaveAttribute("data-nav", "clear");
+    await scrollTrack(page, 0.5);
+    await expect(html).toHaveAttribute("data-nav", "float");
+  });
+
+  test("Arri's loops follow the landing's pause control", async ({ page }) => {
+    await page.goto("/");
+    const arri = page.locator("[data-testid=counter-track] svg.arri");
+    await expect(arri).not.toHaveCSS("animation-name", "none");
+    await page.evaluate(() => (document.documentElement.dataset.landingMotion = "paused"));
+    await expect(arri).toHaveCSS("animation-play-state", "paused");
+    await page.evaluate(() => (document.documentElement.dataset.landingMotion = "stopped"));
+    await expect(arri).toHaveCSS("animation-name", "none");
+  });
+});
+
+test.describe("on the landing, without scripts", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("the scene is a still of the booking page, not a long empty scroll", async ({ page }) => {
+    await page.goto("/");
+    const track = page.getByTestId("counter-track");
+    await expect(track).toContainText("Hotel Galata");
+    const box = await track.boundingBox();
+    const vh = page.viewportSize()?.height ?? 0;
+    expect(box?.height ?? Infinity).toBeLessThanOrEqual(vh + 1);
+  });
+});
