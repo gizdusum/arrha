@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Arri, useArriHidden } from "@/components/arri";
 import { River } from "@/components/river";
 import {
@@ -17,12 +17,12 @@ import {
 } from "@/components/site/scroll-clock";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 import {
-  BEAT_STARTS,
   LINES,
   NARROW,
   POSES,
   TRY,
   WIDE,
+  STILLS,
   WORDS,
   amountsAt,
   beatAt,
@@ -30,6 +30,7 @@ import {
   type Layout,
 } from "./story-model";
 import "./story.css";
+import "./story-stage.css";
 
 /**
  * The landing story v3 (owner brief, 19 Dec): the page opens like arrha.app, on a monumental
@@ -54,30 +55,8 @@ import "./story.css";
  * - Decorative: the stage is aria-hidden. The h1 and the transcript carry the story in words.
  */
 
-function at(i: number, x: number) {
-  const a = BEAT_STARTS[i] ?? 1;
-  const b = BEAT_STARTS[i + 1] ?? 1;
-  return a + (b - a) * x;
-}
-
-/** The stills: a scroll share inside each beat that tells it in one frame. */
-const STILLS = [
-  { p: 0, beat: 0 },
-  { p: at(1, 0.95), beat: 1 },
-  { p: at(2, 0.95), beat: 2 },
-  { p: at(3, 0.95), beat: 3 },
-  { p: at(4, 0.42), beat: 4 },
-  { p: at(5, 0.95), beat: 5 },
-] as const;
-
 /** The first screen's line: the payer needs no wallet app (owner's core message). */
 const PASSKEY_LINE = "A passkey is all it takes.";
-
-function toStyle(vars: Record<string, number>): CSSProperties {
-  const style: Record<string, string> = {};
-  for (const [k, v] of Object.entries(vars)) style[`--${k}`] = v.toFixed(4);
-  return style;
-}
 
 /** The amounts as text, in whole test USDC. */
 function Amount({ name, value }: { name: string; value: number }) {
@@ -168,18 +147,17 @@ function Sky() {
 
 /**
  * One frame of the story: the live stage (its custom properties then follow the scroll and the
- * pointer) or a still (fixed at `p`).
+ * pointer) or a still (fixed at `p`). No style attribute is rendered: the site's CSP refuses
+ * them, so the frames come from story-stage.css and the live stage writes through the CSSOM.
  */
 function StoryFrame({
   p,
-  layout,
   beat,
   live = false,
   hidden = false,
   stageRef,
 }: {
   p: number;
-  layout: Layout;
   beat: number;
   live?: boolean;
   /** "Hide Arri" (the footer switch): the plain star plays the part. */
@@ -198,7 +176,6 @@ function StoryFrame({
       data-live={live ? "" : undefined}
       data-arri-hidden={hidden ? "" : undefined}
       data-demo-shot={live ? "hero" : undefined}
-      style={toStyle(frameVars(p, layout))}
       aria-hidden="true"
     >
       {live ? (
@@ -212,11 +189,7 @@ function StoryFrame({
         <div className="st-words">
           {WORDS.map((w, i) =>
             w ? (
-              <span
-                key={w}
-                className="st-word"
-                style={{ "--wi": `var(--w${String(i)})` } as CSSProperties}
-              >
+              <span key={w} className="st-word" data-w={i}>
                 {w}
               </span>
             ) : null,
@@ -226,7 +199,7 @@ function StoryFrame({
         <div className="st-mark">
           <p className="st-wordmark">
             {"Arrha".split("").map((c, i) => (
-              <span key={i} className="st-letter" style={{ "--i": i - 2.5 } as CSSProperties}>
+              <span key={i} className="st-letter">
                 {c}
               </span>
             ))}
@@ -310,11 +283,7 @@ function StoryFrame({
       <div className="st-lines">
         {LINES.map((l, i) =>
           l ? (
-            <p
-              key={l}
-              className="st-line"
-              style={{ "--li": `var(--l${String(i)})` } as CSSProperties}
-            >
+            <p key={l} className="st-line" data-l={i}>
               {l}
             </p>
           ) : null,
@@ -493,14 +462,14 @@ export function Story({ title, children }: { title: string; children: ReactNode 
       </ol>
 
       <div className="st-track" ref={trackRef} data-testid="story-track" data-demo-shot="arri">
-        <StoryFrame p={0} layout={WIDE} beat={beat} live hidden={hidden} stageRef={stageRef} />
+        <StoryFrame p={0} beat={beat} live hidden={hidden} stageRef={stageRef} />
       </div>
 
       <ol className="st-stills" data-testid="story-stills" aria-hidden="true">
-        {STILLS.map((s) => (
-          <li key={s.beat} className="st-still">
+        {STILLS.map((s, i) => (
+          <li key={s.beat} className="st-still" data-still={i}>
             <div className="st-still-frame">
-              <StoryFrame p={s.p} layout={WIDE} beat={s.beat} hidden={hidden} />
+              <StoryFrame p={s.p} beat={s.beat} hidden={hidden} />
             </div>
             <p className="st-still-line">
               {LINES[s.beat] ?? `Authorize now, capture later, in USDC. ${PASSKEY_LINE}`}
