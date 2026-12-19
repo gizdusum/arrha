@@ -124,6 +124,55 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
 }
 
+/*
+ * Dawn: the light theme (v4). The same roles, on first light over the water. Every text colour
+ * passes AA on bg, surface and raised; contrast in docs/brand.md ("Dawn"). Amber darkens to stay
+ * legible as text, and a solid amber fill carries white text.
+ */
+:root[data-theme="dawn"] {
+  color-scheme: light;
+
+  --bg: #f2ede4;
+  --surface: #fbf8f2;
+  --raised: #ece5d9;
+  --line: #ddd3c3;
+  --line-strong: #c9bca9;
+  --control: #7a6e5f;
+
+  --text: #14202b;
+  --muted: #4b5866;
+
+  --amber: #8c4e00;
+  --on-amber: #ffffff;
+  --amber-hover: #723f00;
+  --sea: #1a665d;
+  --water: 60 96 130;
+
+  --held-bg: rgb(140 78 0 / 0.1);
+  --ok-bg: rgb(26 102 93 / 0.1);
+  --danger: #a3352a;
+  --danger-bg: rgb(163 53 42 / 0.1);
+  --info: #2c5a85;
+  --info-bg: rgb(44 90 133 / 0.1);
+  --mock: #87289c;
+  --mock-bg: rgb(135 40 156 / 0.08);
+  --expired: #6e5a30;
+  --expired-bg: rgb(110 90 48 / 0.1);
+  --released-bg: rgb(75 88 102 / 0.1);
+
+  --amber-line: rgb(140 78 0 / 0.35);
+  --amber-wash: rgb(140 78 0 / 0.12);
+  --amber-hatch: rgb(140 78 0 / 0.7);
+  --free-fill: rgb(var(--water) / 0.28);
+  --scrim: rgb(242 237 228 / 0.72);
+  --bar-scrim: rgb(242 237 228 / 0.88);
+  --qr-ink: #14202b;
+
+  --elev-1: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(20 32 43 / 0.08);
+  --elev-2: 0 12px 32px -16px rgb(20 32 43 / 0.25);
+  --elev-3: 0 24px 60px -30px rgb(20 32 43 / 0.3);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -325,21 +374,7 @@ html {
     calc(var(--pad-x) + var(--safe-l));
 }
 
-/* Sans, and each item kept whole, so a phone never wraps a single word (audit A2-07). */
-.footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--sp-1) var(--sp-4);
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  padding: var(--sp-8) calc(var(--sp-4) + var(--safe-r)) calc(var(--sp-10) + var(--safe-b))
-    calc(var(--sp-4) + var(--safe-l));
-}
-
-.footer span {
-  white-space: nowrap;
-}
+/* The footer lives in chrome.css with the rest of the v4 site chrome. */
 
 .eyebrow {
   font-family: var(--mono);

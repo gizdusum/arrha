@@ -2,8 +2,11 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LiveRegionProvider } from "@/components/ui/live-region";
+import { SiteFooter } from "@/components/site/site-footer";
+import { SiteLinks, SiteMenu } from "@/components/site/site-menu";
 import { SiteNav } from "@/components/ui/site-nav";
 import "./globals.css";
+import "./chrome.css";
 
 export const metadata: Metadata = {
   title: "Arrha: card-style holds for stablecoins",
@@ -21,7 +24,14 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    // theme-init.js sets data-theme on <html> before the first paint (no flash of the other
+    // theme); React is told that attribute is not its own.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Synchronous on purpose: it must run before the body paints. A file, so CSP allows it. */}
+        {/* eslint-disable-next-line @next/next/no-sync-scripts */}
+        <script src="/theme-init.js" />
+      </head>
       <body>
         <LiveRegionProvider>
           <a href="#main" className="skip-link">
@@ -35,21 +45,18 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                   .
                 </span>
               </Link>
+              <SiteLinks />
               <SiteNav />
               <span className="badge badge-net" title="Stellar testnet. No real funds.">
                 <span className="badge-net-text">Testnet</span>
               </span>
+              <SiteMenu />
             </div>
           </header>
           <main className="page" id="main" tabIndex={-1}>
             {children}
           </main>
-          <footer className="footer">
-            <span>Built on Stellar</span>
-            <span>Testnet only</span>
-            <span>No real funds</span>
-            <span>Testnet prototype. Not audited.</span>
-          </footer>
+          <SiteFooter />
         </LiveRegionProvider>
       </body>
     </html>

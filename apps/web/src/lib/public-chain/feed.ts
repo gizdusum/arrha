@@ -5,7 +5,7 @@
  * Used by `GET /api/chain/ledger` (the landing's "Live from testnet" and `/ledger`). Nothing
  * here signs or submits, and nothing here spends relay or faucet budget.
  */
-import { rpc, scValToNative, xdr, type rpc as RpcTypes } from "@stellar/stellar-sdk";
+import { scValToNative, xdr, type rpc } from "@stellar/stellar-sdk";
 import { z } from "zod";
 
 export type FeedKind = "hold" | "capture" | "release";
@@ -135,7 +135,7 @@ function sym(s: string): string {
 
 /** Reads events window by window, newest first, until it has `limit` or runs out of history. */
 export async function readFeed(
-  server: Pick<RpcTypes.Server, "getEvents" | "getHealth">,
+  server: Pick<rpc.Server, "getEvents" | "getHealth">,
   policyId: string,
   limit = FEED_LIMIT,
 ): Promise<{ items: FeedItem[]; latestLedger: number; fromLedger: number }> {
