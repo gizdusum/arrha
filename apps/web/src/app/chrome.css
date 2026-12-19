@@ -229,6 +229,9 @@ body:has(.site-page) .topbar {
 
 body:has(.site-page) .topbar-inner {
   position: relative;
+  /* Its own stacking context, so the pill (::before, z-index -1) stays behind the bar's
+     content and never drops behind what scrolls under the bar. */
+  isolation: isolate;
   border-radius: var(--r-pill);
   transition:
     background var(--dur-sheet) ease,
@@ -250,6 +253,20 @@ body:has(.site-page) .topbar-inner::before {
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
   opacity: 1;
   transition: opacity var(--dur-sheet) ease;
+}
+
+/* Floating, the bar always wins over what scrolls under it (a big footer line, a close-up): the
+   pill is near opaque, and a band the width of the screen fades the page out behind it. */
+html[data-nav="float"] body:has(.site-page) .topbar {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg) 92%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 70%, transparent) 70%,
+    transparent 100%
+  );
+}
+html[data-nav="float"] body:has(.site-page) .topbar-inner::before {
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
 }
 
 /* Over the opening scene the bar is clear; it floats once the scene has scrolled away. */

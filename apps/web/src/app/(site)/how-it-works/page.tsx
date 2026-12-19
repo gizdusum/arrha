@@ -79,9 +79,13 @@ export default function HowItWorksPage() {
           eyebrow="How it works"
           title="One hold, from request to release."
           beats={[
-            { word: "Approve.", line: "Approve a hold with a passkey." },
-            { word: "Hold.", line: "The money stays in your wallet." },
-            { word: "Release.", line: "Only what was used moves. The rest is free." },
+            { word: "Approve.", line: "Approve a hold with a passkey.", screen: "approve" },
+            { word: "Hold.", line: "The money stays in your wallet.", screen: "held" },
+            {
+              word: "Release.",
+              line: "Only what was used moves. The rest is free.",
+              screen: "released",
+            },
           ]}
         >
           The money stays in the customer&apos;s wallet. Only what was used ever moves.

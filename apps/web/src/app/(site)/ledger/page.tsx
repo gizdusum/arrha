@@ -19,9 +19,13 @@ export default function LedgerPage() {
           eyebrow="Ledger"
           title="Every recent hold, newest first."
           beats={[
-            { word: "On chain.", line: "Every hold is a public testnet record." },
-            { word: "Read.", line: "Holds, captures and releases, newest first." },
-            { word: "Test.", line: "Test funds only." },
+            {
+              word: "On chain.",
+              line: "Every hold is a public testnet record.",
+              arri: "inspecting",
+            },
+            { word: "Read.", line: "Holds, captures and releases, newest first.", arri: "reading" },
+            { word: "Test.", line: "Test funds only.", arri: "pointing" },
           ]}
         >
           Holds, captures and releases on Stellar testnet. Test funds only.

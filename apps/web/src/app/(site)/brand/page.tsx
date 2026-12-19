@@ -48,9 +48,13 @@ export default function BrandPage() {
           eyebrow="Brand"
           title="Bosphorus night, and first light."
           beats={[
-            { word: "Arrha.", line: "Roman earnest money: a pledge before the price." },
-            { word: "Night.", line: "Bosphorus night, the default theme." },
-            { word: "Dawn.", line: "First light, the day theme." },
+            {
+              word: "Arrha.",
+              line: "Roman earnest money: a pledge before the price.",
+              arri: "posing",
+            },
+            { word: "Night.", line: "Bosphorus night, the default theme.", arri: "stargazing" },
+            { word: "Dawn.", line: "First light, the day theme.", arri: "greeting" },
           ]}
         >
           Arrha is Roman earnest money: a pledge given before the final price is known.

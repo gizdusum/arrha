@@ -5,7 +5,7 @@ import { formatDateTime } from "@/components/ui";
 import { formatUsdc } from "@/lib/arrha/amount";
 import type { ContractsReport } from "@/lib/public-chain/contracts";
 import type { Feed } from "@/lib/public-chain/feed";
-import { Arri, type ArriMode, type PhoneScreen } from "@/components/arri";
+import { Arri, type ArriMode, type ArriState, type PhoneScreen } from "@/components/arri";
 import { Scene, type SceneLive, type SceneName } from "./scenes";
 import { docTop, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
@@ -97,7 +97,26 @@ function useLive(name: SceneName): SceneLive {
  * parallax. Only while on screen. Under reduced motion or with motion paused (the footer's
  * control) every layer is still and the scene shows its finished frame (`--p: 1`).
  */
-export function HeroStage({ scene, closeup = false }: { scene: SceneName; closeup?: boolean }) {
+/** Arri in one beat of a page's mini flow: a state, the phone's screen, the framing. */
+export interface ArriPose {
+  arri?: ArriState;
+  screen?: PhoneScreen;
+  framing?: "full" | "closeup";
+}
+
+export function HeroStage({
+  scene,
+  closeup = false,
+  poses,
+}: {
+  scene: SceneName;
+  closeup?: boolean;
+  /**
+   * One Arri per beat of the page's mini flow, stacked and crossfaded on the same scrub as the
+   * beat's word and line (page-hero.css, "The mini flow"), so each beat shows a different Arri.
+   */
+  poses?: readonly ArriPose[];
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const live = useLive(scene);
 
@@ -209,14 +228,34 @@ export function HeroStage({ scene, closeup = false }: { scene: SceneName; closeu
       </svg>
       <div className="hs-near">
         <Shared name="arri">
-          <Arri
-            mode={MODE[scene]}
-            framing={close ? "closeup" : "full"}
-            facing={FACING[scene]}
-            {...(scene === "explaining" ? { screen } : {})}
-            size={close ? 260 : 180}
-            look="pointer"
-          />
+          {poses && poses.length > 1 ? (
+            <div className="hs-poses">
+              {poses.map((pose, i) => {
+                const near = (pose.framing ?? (close ? "closeup" : "full")) === "closeup";
+                return (
+                  <div key={i} className="hs-pose" data-b={i}>
+                    <Arri
+                      mode={pose.arri ?? MODE[scene]}
+                      framing={near ? "closeup" : "full"}
+                      facing={FACING[scene]}
+                      {...(pose.screen ? { screen: pose.screen } : {})}
+                      size={near ? 260 : 180}
+                      look="pointer"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <Arri
+              mode={MODE[scene]}
+              framing={close ? "closeup" : "full"}
+              facing={FACING[scene]}
+              {...(scene === "explaining" ? { screen } : {})}
+              size={close ? 260 : 180}
+              look="pointer"
+            />
+          )}
         </Shared>
       </div>
     </div>

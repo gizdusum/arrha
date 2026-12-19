@@ -91,9 +91,9 @@ export default function SafetyPage() {
           eyebrow="Safety"
           title="What the chain enforces, and what it does not."
           beats={[
-            { word: "Never more.", line: "No charge above what you approved." },
-            { word: "Never late.", line: "No charge after the end time." },
-            { word: "Yours.", line: "Only your passkey opens a hold." },
+            { word: "Never more.", line: "No charge above what you approved.", arri: "refusing" },
+            { word: "Never late.", line: "No charge after the end time.", arri: "timekeeping" },
+            { word: "Only you.", line: "Only your passkey opens a hold.", arri: "guarding" },
           ]}
         >
           Read live from Stellar testnet. Check any of it on stellar.expert.

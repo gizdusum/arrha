@@ -35,6 +35,7 @@ const STEPS: { screen: PhoneScreen; title: string; body: string }[] = [
  */
 export function CloseSteps() {
   const listRef = useRef<HTMLOListElement>(null);
+  const stickyRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const hidden = useSyncExternalStore(subscribeArri, readArriHidden, () => false);
 
@@ -45,8 +46,23 @@ export function CloseSteps() {
     let mids: number[] = [];
     // Set on every measure, so a fresh layout is read once even if the page has not scrolled.
     let dirty = true;
+    // Where the figure leaves: the bottom of its column, its own height and resting top, and the
+    // bar's bottom edge. As its column scrolls away the figure fades out before it reaches the
+    // bar, so the bar never cuts it.
+    const sticky = stickyRef.current;
+    let colBottom = 0;
+    let stickyH = 0;
+    let rest = 0;
+    let bar = 0;
     const measure = () => {
       mids = items.map((el) => docTop(el) + el.offsetHeight / 2);
+      const col = sticky?.parentElement;
+      if (sticky && col) {
+        colBottom = docTop(col) + col.offsetHeight;
+        stickyH = sticky.offsetHeight;
+        rest = parseFloat(getComputedStyle(sticky).top) || 0;
+        bar = document.querySelector(".topbar-inner")?.getBoundingClientRect().bottom ?? 0;
+      }
       dirty = true;
       wakeClock();
     };
@@ -59,6 +75,13 @@ export function CloseSteps() {
     const off = subscribeClock(({ y, vh, moved }) => {
       if (!moved && !dirty) return;
       dirty = false;
+      if (sticky) {
+        // The figure's top on screen once its column pushes it up; at rest it sits at `rest`.
+        const top = Math.min(rest, colBottom - stickyH - y);
+        const span = Math.max(1, rest - bar);
+        const on = Math.min(1, Math.max(0, (top - bar) / span));
+        sticky.style.setProperty("--leave", on.toFixed(3));
+      }
       // The step whose middle is nearest the reading line: a little above the middle on wide
       // screens, and below the close-up that rides at the top on a phone.
       const line = y + vh * (window.innerWidth < 720 ? 0.72 : 0.45);
@@ -98,7 +121,7 @@ export function CloseSteps() {
         ))}
       </ol>
       <div className="close-steps-media" aria-hidden="true">
-        <div className="close-steps-sticky" data-screen={screen}>
+        <div className="close-steps-sticky" data-screen={screen} ref={stickyRef}>
           <span className="close-steps-glow" />
           {hidden ? (
             // Arri hidden: the phone alone, the same size and place, and still (no mode, so

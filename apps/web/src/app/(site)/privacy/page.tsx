@@ -16,9 +16,9 @@ export default function PrivacyPage() {
           eyebrow="Privacy"
           title="What this beta keeps about you."
           beats={[
-            { word: "Yours.", line: "What stays in your own browser." },
-            { word: "Public.", line: "What the blockchain makes public." },
-            { word: "Kept.", line: "What our server keeps, and why." },
+            { word: "Yours.", line: "What stays in your own browser.", arri: "hush" },
+            { word: "Public.", line: "What the blockchain makes public.", arri: "inspecting" },
+            { word: "Kept.", line: "What our server keeps, and why.", arri: "guarding" },
           ]}
         >
           A testnet prototype from a small team in Istanbul, Türkiye.

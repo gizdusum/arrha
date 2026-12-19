@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BetaCta, SecondaryCta } from "@/components/beta/beta-cta";
-import { HeroStage } from "@/components/page-hero/page-hero";
+import { MiniFlow } from "@/components/site/page-head";
+import { PageFlow } from "@/components/site/page-flow";
 import { SiteFrame } from "@/components/site/site-frame";
 
 export const metadata: Metadata = {
@@ -16,23 +17,37 @@ export const metadata: Metadata = {
 export default function NotFound() {
   return (
     <SiteFrame>
-      <div className="lost" data-testid="not-found">
-        <div className="lost-copy">
-          <p className="lost-kicker">404, page not found</p>
-          <h1>This page does not exist.</h1>
-          <p className="lost-lede">
-            The link may be mistyped or out of date. Nothing was held or charged.
-          </p>
-          <div className="land-cta">
-            <BetaCta entry="/beta" />
-            <SecondaryCta />
+      <PageFlow>
+        <div className="lost" data-testid="not-found">
+          <div className="lost-copy">
+            <p className="lost-kicker">404, page not found</p>
+            <h1>This page does not exist.</h1>
+            <p className="lost-lede">
+              The link may be mistyped or out of date. Nothing was held or charged.
+            </p>
+            <div className="land-cta">
+              <BetaCta entry="/beta" />
+              <SecondaryCta />
+            </div>
+            <p className="lost-home">
+              <Link href="/">Back to the home page</Link>
+            </p>
           </div>
-          <p className="lost-home">
-            <Link href="/">Back to the home page</Link>
-          </p>
+          {/* A one-beat mini flow: the site's grammar, still. */}
+          <div className="mf mf-n-1">
+            <MiniFlow
+              scene="lost"
+              beats={[
+                {
+                  word: "Lost.",
+                  line: "This page does not exist. Nothing was held or charged.",
+                  arri: "lost",
+                },
+              ]}
+            />
+          </div>
         </div>
-        <HeroStage scene="lost" />
-      </div>
+      </PageFlow>
     </SiteFrame>
   );
 }

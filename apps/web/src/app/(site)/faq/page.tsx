@@ -18,9 +18,9 @@ export default function FaqPage() {
           eyebrow="Answers"
           title="Straight answers."
           beats={[
-            { word: "Ask.", line: "What a hold is, and what it is not." },
-            { word: "Yours.", line: "The money stays in your wallet." },
-            { word: "Plain.", line: "Testnet only. Not audited." },
+            { word: "Ask.", line: "What a hold is, and what it is not.", arri: "reading" },
+            { word: "Yours.", line: "The money stays in your wallet.", arri: "guarding" },
+            { word: "Plain.", line: "Testnet only. Not audited.", arri: "shrugging" },
           ]}
         >
           Holds, wallets, fees and limits, in a few lines each.

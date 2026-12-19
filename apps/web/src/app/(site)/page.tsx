@@ -30,11 +30,6 @@ export default function Home() {
         </div>
         {/* The opening; the floating bar appears once it has scrolled away (SiteChrome). */}
         <Story title="Reserve now. Charge only what was used.">
-          <p className="story-kicker">Card-style holds for USDC payments</p>
-          <p className="story-lede">
-            Approve a hold with a passkey. The money stays in your wallet. The merchant takes only
-            what was used.
-          </p>
           <div className="land-cta">
             <BetaCta />
             <SecondaryCta />

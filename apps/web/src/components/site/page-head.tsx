@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
-import { HeroStage } from "@/components/page-hero/page-hero";
+import { HeroStage, type ArriPose } from "@/components/page-hero/page-hero";
 import { SCENE_COPY } from "@/components/page-hero/scene-copy";
 import type { SceneName } from "@/components/page-hero/scenes";
 import { Shared } from "./page-flow";
 
-/** One beat of a page's mini flow: a ghost word behind Arri and one short line. */
-export interface Beat {
+/**
+ * One beat of a page's mini flow: a ghost word behind Arri, one short line, and what Arri does
+ * in it (an existing state, a phone screen), so no two beats look the same.
+ */
+export interface Beat extends ArriPose {
   word: string;
   line: string;
 }
@@ -55,36 +58,48 @@ export function PageHead({
       <div className="page-hero" data-testid="page-hero">
         <span className="hero-dawn" aria-hidden="true" />
         {head}
-        <div className="hero-visual">
-          <Shared name="ghost-word">
-            <div className="mf-words" aria-hidden="true" data-testid="kword">
-              {flow.map((b, i) => (
-                <p
-                  key={b.word}
-                  className={`kword mf-word kn-${String(Math.min(b.word.length, 12))}`}
-                  data-b={i}
-                >
-                  {Array.from(b.word).map((ch, j) => (
-                    <span key={j} className={`kword-ch kch-${String(Math.min(j, 11))}`}>
-                      {ch === " " ? " " : ch}
-                    </span>
-                  ))}
-                </p>
-              ))}
-            </div>
-          </Shared>
-          <HeroStage scene={scene} />
-          {flow.some((b) => b.line) && (
-            <ol className="mf-lines" data-testid="mf-lines">
-              {flow.map((b, i) => (
-                <li key={b.word} className="mf-line" data-b={i}>
-                  {b.line}
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
+        <MiniFlow scene={scene} beats={flow} />
       </div>
+    </div>
+  );
+}
+
+/**
+ * The mini flow's visual: the beats' ghost words behind Arri (one per beat, in the scene's
+ * stage), and their lines under it. Its scrub is `--p` on the nearest `.mf` (a page head's
+ * track); alone (the 404) it is still and shows its last beat.
+ */
+export function MiniFlow({ scene, beats }: { scene: SceneName; beats: readonly Beat[] }) {
+  const flow = beats.slice(0, MAX_BEATS);
+  return (
+    <div className="hero-visual">
+      <Shared name="ghost-word">
+        <div className="mf-words" aria-hidden="true" data-testid="kword">
+          {flow.map((b, i) => (
+            <p
+              key={b.word}
+              className={`kword mf-word kn-${String(Math.min(b.word.length, 12))}`}
+              data-b={i}
+            >
+              {Array.from(b.word).map((ch, j) => (
+                <span key={j} className={`kword-ch kch-${String(Math.min(j, 11))}`}>
+                  {ch === " " ? "\u00a0" : ch}
+                </span>
+              ))}
+            </p>
+          ))}
+        </div>
+      </Shared>
+      <HeroStage scene={scene} poses={flow} />
+      {flow.some((b) => b.line) && (
+        <ol className="mf-lines" data-testid="mf-lines">
+          {flow.map((b, i) => (
+            <li key={b.word} className="mf-line" data-b={i}>
+              {b.line}
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }

@@ -226,6 +226,18 @@
   opacity: var(--mf-on);
 }
 
+/* Arri, one per beat: crossfaded (two at half at a beat's edge, never none), so Arri changes
+   with the beat and is always there. */
+.hs-poses {
+  display: grid;
+}
+.hs-pose {
+  --mf-d: max(calc(var(--mf-c) - var(--b, 0) - 0.5), calc(var(--b, 0) + 0.5 - var(--mf-c)));
+  grid-area: 1 / 1;
+  align-self: end;
+  opacity: clamp(0, calc(1.5 - var(--mf-d) * 2), 1);
+}
+
 .mf-words {
   display: grid;
   justify-items: center;

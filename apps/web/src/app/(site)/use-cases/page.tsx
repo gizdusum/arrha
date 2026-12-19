@@ -18,9 +18,24 @@ export default function UseCasesPage() {
           eyebrow="Use cases"
           title="Whenever the bill comes after the service."
           beats={[
-            { word: "Stay.", line: "A hotel holds 200, then takes the bill." },
-            { word: "Charge.", line: "A charger holds the most a session could cost." },
-            { word: "Budget.", line: "An agent spends inside a limit you signed." },
+            {
+              word: "Stay.",
+              line: "A hotel holds 200, then takes the bill.",
+              arri: "explaining",
+              screen: "approve",
+            },
+            {
+              word: "Charge.",
+              line: "A charger holds the most a session could cost.",
+              arri: "timekeeping",
+              framing: "full",
+            },
+            {
+              word: "Budget.",
+              line: "An agent spends inside a limit you signed.",
+              arri: "guarding",
+              framing: "full",
+            },
           ]}
         >
           With a hold, only what was used ever moves.

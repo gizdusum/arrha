@@ -63,9 +63,9 @@ export default function RoadmapPage() {
           eyebrow="Roadmap"
           title="Built, next, and later."
           beats={[
-            { word: "Built.", line: "What exists today." },
-            { word: "Next.", line: "What comes next." },
-            { word: "Later.", line: "What does not exist yet." },
+            { word: "Built.", line: "What exists today.", arri: "building" },
+            { word: "Next.", line: "What comes next.", arri: "stargazing" },
+            { word: "Later.", line: "What does not exist yet.", arri: "dozing" },
           ]}
         >
           Started on 14 December 2026. What exists today, and what does not yet.

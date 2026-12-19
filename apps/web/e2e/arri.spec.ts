@@ -348,7 +348,7 @@ test.describe("on the landing", () => {
       // The core message on the first screen: a passkey, no wallet app.
       await expect(first.locator(".st-passkey-line")).toHaveText("A passkey is all it takes.");
       await expect(first.locator(".st-passkey-line")).toBeInViewport();
-      // The promise and its calls to action wait below the story.
+      // The calls to action wait below the story.
       const promise = page.locator(".story-promise");
       await expect(promise).not.toBeInViewport();
       const box = await promise.boundingBox();
@@ -358,7 +358,8 @@ test.describe("on the landing", () => {
         () => document.querySelector("main h1, main h2, main h3")?.tagName,
       );
       expect(firstHeading).toBe("H1");
-      await expect(page.locator(".story-title")).toHaveAttribute("aria-hidden", "true");
+      // One wordmark moment: no second, visible hero title after the story.
+      await expect(page.locator(".story-title")).toHaveCount(0);
       // Decorative: the stage is hidden from readers; the transcript tells the story.
       await expect(first).toHaveAttribute("aria-hidden", "true");
       await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(6);

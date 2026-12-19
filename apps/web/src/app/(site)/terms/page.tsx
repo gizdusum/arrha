@@ -16,9 +16,9 @@ export default function TermsPage() {
           eyebrow="Terms"
           title="A testnet beta, on these terms."
           beats={[
-            { word: "Testnet.", line: "What this is: a testnet beta." },
-            { word: "Fair.", line: "What we ask of you." },
-            { word: "As is.", line: "No warranty." },
+            { word: "Testnet.", line: "What this is: a testnet beta.", arri: "pointing" },
+            { word: "Fair.", line: "What we ask of you.", arri: "signing" },
+            { word: "As is.", line: "No warranty.", arri: "shrugging" },
           ]}
         >
           Using this site means accepting the points below.

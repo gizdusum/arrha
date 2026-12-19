@@ -483,12 +483,8 @@ export function Story({ title, children }: { title: string; children: ReactNode 
         ))}
       </ol>
 
-      <div className="story-promise">
-        <p className="story-title" aria-hidden="true">
-          {title}
-        </p>
-        {children}
-      </div>
+      {/* The story ends on the wordmark; under it only the ways in, then the page goes on. */}
+      <div className="story-promise">{children}</div>
     </section>
   );
 }

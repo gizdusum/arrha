@@ -90,9 +90,13 @@ export default function DevelopersPage() {
           eyebrow="Developers"
           title="Verify, capture, release."
           beats={[
-            { word: "Verify.", line: "Check the hold before you hand over the key." },
-            { word: "Capture.", line: "Take what was used, never more." },
-            { word: "Release.", line: "Free the rest at once." },
+            {
+              word: "Verify.",
+              line: "Check the hold before you hand over the key.",
+              arri: "inspecting",
+            },
+            { word: "Capture.", line: "Take what was used, never more.", arri: "building" },
+            { word: "Release.", line: "Free the rest at once.", arri: "releasing" },
           ]}
         >
           A small TypeScript SDK for the merchant. Nothing to build for the customer.

@@ -717,7 +717,8 @@ test.describe("page heroes", () => {
       const stage = page.getByTestId("hero-stage");
       await expect(stage).toHaveAttribute("data-scene", scene);
       await expect(stage).toHaveAttribute("aria-hidden", "true");
-      await expect(stage.locator("[data-arri]")).toHaveCount(1);
+      // One Arri per beat of the page's mini flow, crossfaded; the beat on screen shows one.
+      await expect(stage.locator(".hs-pose [data-arri]")).toHaveCount(3);
       await expect(page.getByTestId("kword")).toHaveAttribute("aria-hidden", "true");
       // The page's own title is still the one h1, beside the stage.
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
@@ -761,8 +762,11 @@ test.describe("page heroes", () => {
     await expect(stage).toBeVisible();
     const running = await stage.evaluate((el) => el.getAnimations({ subtree: true }).length);
     expect(running).toBe(0);
-    // Arri's phone shows the end of the story at once: the hold is in place.
-    await expect(stage.locator("[data-framing='closeup']")).toHaveCount(1);
+    // Arri's phone shows the end of the story at once: the last beat, the rest released.
+    const last = stage.locator(".hs-pose[data-b='2']");
+    await expect(last.locator("[data-framing='closeup']")).toHaveCount(1);
+    await expect(last).toHaveCSS("opacity", "1");
+    await expect(last.locator(".arri-screen")).toHaveAttribute("data-screen", "released");
   });
 
   test("on a wide screen the hero pins for a short scrub; the word fills as the reader scrolls", async ({
@@ -817,6 +821,62 @@ test.describe("page heroes", () => {
     }
   });
 
+  test("no mini flow repeats Arri: each beat shows a different state or screen", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    for (const path of [
+      "/how-it-works",
+      "/use-cases",
+      "/faq",
+      "/safety",
+      "/ledger",
+      "/developers",
+      "/roadmap",
+      "/brand",
+      "/privacy",
+      "/terms",
+    ]) {
+      await page.goto(path);
+      const poses = await page.locator(".hs-pose").evaluateAll((els) =>
+        els.map((el) => {
+          const svg = el.querySelector("svg.arri");
+          const screen = el.querySelector(".arri-screen")?.getAttribute("data-screen") ?? "";
+          return `${svg?.getAttribute("data-arri") ?? ""}/${screen}`;
+        }),
+      );
+      expect(poses.length, path).toBe(3);
+      expect(new Set(poses).size, `${path}: ${poses.join(", ")}`).toBe(3);
+    }
+  });
+
+  test("the floating bar stays on top of what scrolls under it, the footer's line too", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    for (const size of [{ width: 1440, height: 900 }, PHONE]) {
+      await page.setViewportSize(size);
+      for (const path of ["/", "/faq", "/how-it-works"]) {
+        await page.goto(path);
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await expect(page.locator("html")).toHaveAttribute("data-nav", "float");
+        const onTop = await page.evaluate(() => {
+          const bar = document.querySelector(".topbar-inner");
+          if (!bar) return false;
+          const r = bar.getBoundingClientRect();
+          // Across the pill, whatever lies under it, the bar is what is hit first.
+          return [0.1, 0.3, 0.5, 0.7, 0.9].every((f) => {
+            const hit = document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2);
+            return hit !== null && bar.contains(hit);
+          });
+        });
+        expect(onTop, `${path} at ${String(size.width)}`).toBe(true);
+        // The pill is painted in its own layer, above the page (a stacking context).
+        await expect(page.locator(".topbar-inner")).toHaveCSS("isolation", "isolate");
+      }
+    }
+  });
+
   test("a still mini flow (reduced motion, paused, no scripts) shows its last beat only", async ({
     page,
     browser,
@@ -831,6 +891,12 @@ test.describe("page heroes", () => {
     await still.goto(page.url());
     expect(await shownBeats(still)).toEqual({ words: ["2"], lines: ["2"] });
     await ctx.close();
+    // The 404: a one-beat flow, always still.
+    await page.goto("/no-such-page");
+    expect(await shownBeats(page)).toEqual({ words: ["0"], lines: ["0"] });
+    await expect(page.locator(".mf-line")).toHaveText(
+      "This page does not exist. Nothing was held or charged.",
+    );
   });
 
   test("a page change morphs Arri and the ghost word; the sky and the bar stay", async ({
