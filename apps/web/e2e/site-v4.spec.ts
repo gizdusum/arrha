@@ -161,6 +161,10 @@ test.describe("the top bar", () => {
     await expect(html).toHaveAttribute("data-nav", "float");
     await page.goto("/developers");
     await expect(html).toHaveAttribute("data-nav", "float");
+    // Back to the landing by a link (the layout stays mounted): clear over the opening again.
+    await page.locator(".topbar .wordmark").click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(html).toHaveAttribute("data-nav", "clear");
   });
 
   test("on a phone: one row, and a Menu sheet that traps focus and closes with Escape", async ({
@@ -600,6 +604,16 @@ test.describe("the companion", () => {
     await page.mouse.wheel(0, 1200);
     await page.waitForTimeout(600);
     await expect(page.getByTestId("arri-companion")).toHaveCount(0);
+  });
+
+  test("follows client navigation: it watches the new page's sections", async ({ page }) => {
+    await mockChain(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/developers");
+    await page.locator(".topbar").getByRole("link", { name: "Safety" }).click();
+    await expect(page).toHaveURL(/\/safety$/);
+    await page.mouse.wheel(0, 900);
+    await expect(page.getByTestId("arri-companion")).toBeVisible();
   });
 
   test("never on a phone (no gutter) and never inside the beta", async ({ page }) => {

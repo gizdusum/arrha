@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
 /** Sections taller than this many children get no per-child stagger beyond it. */
@@ -18,6 +19,9 @@ const STAGGER_MAX = 6;
  *   reduced motion nothing is hidden or moved.
  */
 export function SiteMotion() {
+  // The (site) layout stays mounted across client navigation: set up for the page shown now.
+  const path = usePathname();
+
   useEffect(() => {
     const root = document.documentElement;
     if (!document.querySelector(".landing")) return;
@@ -40,7 +44,7 @@ export function SiteMotion() {
       window.removeEventListener("resize", onScroll);
       root.style.removeProperty("--dawn");
     };
-  }, []);
+  }, [path]);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -69,7 +73,7 @@ export function SiteMotion() {
       io.disconnect();
       for (const s of sections) s.classList.remove("reveal", "is-revealed");
     };
-  }, []);
+  }, [path]);
 
   return <div className="site-sky" aria-hidden="true" />;
 }

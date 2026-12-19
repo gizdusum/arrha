@@ -196,11 +196,23 @@ test("the door: the code never reaches the address bar; it opens the beta home, 
   // The six slots show what is typed; the prefix is furniture.
   await field.fill(BETA_TEST_CODE.slice(6));
   await expect(page.locator(".door-slots")).toHaveText(BETA_TEST_CODE.slice(6).split("").join(""));
+  // Record where focus goes while the door opens (the page then leaves, so keep it in the tab).
+  await page.evaluate(() => {
+    document.addEventListener("focusin", (e) => {
+      const t = e.target as HTMLElement;
+      sessionStorage.setItem(
+        "door-focus",
+        `${sessionStorage.getItem("door-focus") ?? ""}|${t.className}`,
+      );
+    });
+  });
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   // No next: the door opens onto the beta home.
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.getByTestId("beta-home")).toBeVisible();
   for (const u of urls) expect(u.toUpperCase()).not.toContain(BETA_TEST_CODE.slice(6));
+  // While it opened, focus moved to the answer, never to the page.
+  expect(await page.evaluate(() => sessionStorage.getItem("door-focus"))).toContain("door-ok");
 
   // Inside, the shell offers the way out; it ends the pass and returns to the site.
   const leave = page.getByRole("button", { name: "Leave the beta" });
