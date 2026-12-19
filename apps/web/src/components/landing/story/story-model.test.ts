@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   BEAT_STARTS,
@@ -12,6 +13,7 @@ import {
   WIDE,
   amountsAt,
   frameVars,
+  stageCss,
   beatAt,
   local,
   track,
@@ -122,4 +124,9 @@ test("no figure on screen ever reads 404, at any scroll position", () => {
   }
   // The sweep is fine enough to see every counted figure on either side of 404.
   assert.ok(seen.has(403) && seen.has(405));
+});
+
+test("story-stage.css is the model's frames (run pnpm gen:story after changing the model)", () => {
+  const file = readFileSync(new URL("./story-stage.css", import.meta.url), "utf8");
+  assert.equal(file, stageCss());
 });

@@ -56,21 +56,9 @@ body:has(.st-track) {
 
 /* ------------------------------------------------------------------ the stage */
 
+/* The frame variables (--cx, --ax, --l1 and the rest) come from story-stage.css, generated
+   from the model; the live stage then writes them through the CSSOM. */
 .st-stage {
-  --cx: 0;
-  --cy: 0;
-  --cs: 1;
-  --ax: 0;
-  --ay: -4;
-  --as: 1;
-  --sp: 0;
-  --spin: 0;
-  --squash: 0;
-  --star: 1;
-  --burst: 0;
-  --morph: 0;
-  --unfold: 0;
-  --face: 0;
   --px: 0;
   --py: 0;
   /* The wordmark is monumental; the star floats off its shoulder. Arri stands half the
@@ -219,8 +207,9 @@ body:has(.st-track) {
   -webkit-text-stroke: 1px rgb(242 165 65 / 0.22);
   background: linear-gradient(180deg, rgb(var(--water) / 0.1), rgb(var(--water) / 0.02));
   background-clip: text;
-  opacity: var(--wi);
-  transform: translate3d(0, calc((1 - var(--wi)) * 4cqh), 0) scale(calc(1.14 - var(--wi) * 0.14));
+  opacity: var(--wi, 0);
+  transform: translate3d(0, calc((1 - var(--wi, 0)) * 4cqh), 0)
+    scale(calc(1.14 - var(--wi, 0) * 0.14));
 }
 
 /* ------------------------------------------------------------------ the wordmark */
@@ -751,8 +740,8 @@ body:has(.st-track) {
   letter-spacing: -0.025em;
   text-align: center;
   text-wrap: balance;
-  opacity: var(--li);
-  transform: translate3d(0, calc((1 - var(--li)) * 1.4rem), 0);
+  opacity: var(--li, 0);
+  transform: translate3d(0, calc((1 - var(--li, 0)) * 1.4rem), 0);
 }
 
 .st-cue {
@@ -958,4 +947,49 @@ html[data-landing-motion="stopped"] .st-stage .st-cue::after,
 .st-stage[data-play="off"] :is(.st-letter, .st-dot, .st-slogan span, .st-passkey-line),
 .st-stage[data-play="off"] .st-cue::after {
   animation-play-state: paused !important;
+}
+
+/* Which beat each line, giant word and letter belongs to, keyed in CSS rather than in style
+   attributes (CSP style-src 'self'). A missing value means hidden: every fallback is 0. */
+.st-line[data-l="1"] {
+  --li: var(--l1, 0);
+}
+.st-line[data-l="2"] {
+  --li: var(--l2, 0);
+}
+.st-line[data-l="3"] {
+  --li: var(--l3, 0);
+}
+.st-line[data-l="4"] {
+  --li: var(--l4, 0);
+}
+.st-line[data-l="5"] {
+  --li: var(--l5, 0);
+}
+.st-word[data-w="2"] {
+  --wi: var(--w2, 0);
+}
+.st-word[data-w="3"] {
+  --wi: var(--w3, 0);
+}
+.st-word[data-w="4"] {
+  --wi: var(--w4, 0);
+}
+.st-word[data-w="5"] {
+  --wi: var(--w5, 0);
+}
+.st-letter:nth-child(1) {
+  --i: -2.5;
+}
+.st-letter:nth-child(2) {
+  --i: -1.5;
+}
+.st-letter:nth-child(3) {
+  --i: -0.5;
+}
+.st-letter:nth-child(4) {
+  --i: 0.5;
+}
+.st-letter:nth-child(5) {
+  --i: 1.5;
 }
