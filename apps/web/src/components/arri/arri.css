@@ -63,11 +63,6 @@
   inherits: true;
   initial-value: 0deg;
 }
-@property --sq {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 1;
-}
 @property --ex {
   syntax: "<length>";
   inherits: true;
@@ -100,14 +95,13 @@
   --bx: 0px;
   --by: 0px;
   --bt: -5deg;
-  --sq: 1;
   --ex: 0px;
   --ey: 0px;
   --rg: 0px;
 }
 
 .arri-body {
-  transform: translate(var(--bx), var(--by)) rotate(var(--bt)) scale(calc(2 - var(--sq)), var(--sq));
+  transform: translate(var(--bx), var(--by)) rotate(var(--bt));
   transform-origin: 0 64px;
 }
 .arri-head .arri-pose {
@@ -164,8 +158,8 @@
   --bx: -46px;
   --bt: 16deg;
   --ex: 3px;
-  --ar: -38deg;
-  --al: 30deg;
+  --ar: -30deg;
+  --al: 16deg;
   --hd: 2deg;
 }
 .arri[data-state="greeting"] {
@@ -175,14 +169,14 @@
   --wr: 10deg;
 }
 .arri[data-state="sealing"] {
-  --ar: -50deg;
-  --al: 36deg;
-  --ll: -7deg;
-  --lr: 7deg;
+  --ar: -38deg;
+  --al: 20deg;
+  --ll: -4deg;
+  --lr: 4deg;
   --ex: 2px;
   --ey: -2.5px;
   --bt: -3deg;
-  --hd: 4deg;
+  --hd: -8deg;
 }
 /* sealing with the ring already thrown (a scene shows it on the amount): point at it */
 .arri[data-ring="throw"] .arri-lasso {
@@ -205,10 +199,10 @@
   --ex: -1px;
 }
 .arri[data-state="refusing"] {
-  --ar: 26deg;
-  --as: 0.5;
-  --al: -26deg;
-  --ls: 0.5;
+  --ar: 10deg;
+  --as: 1;
+  --al: -10deg;
+  --ls: 1;
   --hd: 0deg;
   --bt: 0deg;
 }
@@ -229,7 +223,6 @@
   --ar: 40deg;
   --al: -40deg;
   --bt: -6deg;
-  --sq: 0.97;
 }
 .arri[data-state="dozing"] .arri-eyes-open {
   opacity: 0;
@@ -351,33 +344,35 @@
   0%,
   100% {
     --by: 0px;
-    --sq: 1;
     --wr: -18deg;
     --ar: -42deg;
   }
   12% {
-    --sq: 0.9;
     --by: 2px;
+    --ll: -6deg;
+    --lr: 6deg;
   }
   30% {
+    --ll: 0deg;
+    --lr: 0deg;
     --by: -18px;
-    --sq: 1.06;
     --wr: 18deg;
     --ar: -50deg;
     --hd: 14deg;
   }
   46% {
+    --ll: -6deg;
+    --lr: 6deg;
     --by: 0px;
-    --sq: 0.9;
     --wr: -18deg;
     --hd: 6deg;
   }
   56% {
-    --sq: 1.02;
+    --ll: 0deg;
+    --lr: 0deg;
     --wr: 18deg;
   }
   68% {
-    --sq: 1;
     --wr: -18deg;
   }
   82% {
@@ -403,11 +398,11 @@
     --ey: -1px;
   }
   40% {
-    --ar: -38deg;
+    --ar: -30deg;
     --wr: 0deg;
   }
   46% {
-    --ar: -58deg;
+    --ar: -46deg;
     --wr: 18deg;
   }
   52% {
@@ -415,10 +410,10 @@
   }
   58% {
     --wr: 16deg;
-    --ar: -58deg;
+    --ar: -46deg;
   }
   66% {
-    --ar: -38deg;
+    --ar: -30deg;
     --wr: 0deg;
     --bx: -46px;
     --bt: 16deg;
@@ -441,32 +436,32 @@
 @keyframes arri-seal {
   0%,
   100% {
-    --ar: -46deg;
+    --ar: -36deg;
     --by: 0px;
     --wr: -10deg;
   }
   25% {
-    --ar: -56deg;
+    --ar: -44deg;
     --wr: 10deg;
     --by: -2px;
   }
   50% {
-    --ar: -44deg;
+    --ar: -34deg;
     --wr: -10deg;
     --by: 0px;
   }
   68% {
-    --ar: -58deg;
+    --ar: -46deg;
     --wr: 6deg;
   }
   78% {
-    --ar: -22deg;
+    --ar: -14deg;
     --wr: 24deg;
     --bt: 4deg;
     --by: -4px;
   }
   90% {
-    --ar: -40deg;
+    --ar: -30deg;
     --bt: -3deg;
     --by: 0px;
   }
@@ -582,15 +577,12 @@
   0% {
     --hd: 0deg;
     --bx: 0px;
-    --sq: 1;
   }
   6% {
-    --sq: 0.94;
   }
   12% {
     --hd: -9deg;
     --bx: -3px;
-    --sq: 1;
   }
   22% {
     --hd: 9deg;
@@ -628,7 +620,6 @@
     --as: 1;
     --rg: 0px;
     --by: 0px;
-    --sq: 1;
     --hd: 9deg;
     --bt: -4deg;
   }
@@ -641,7 +632,6 @@
     --ar: -74deg;
     --rg: -30px;
     --by: 0px;
-    --sq: 1;
     --as: 1;
     --hd: 4deg;
   }
@@ -651,7 +641,6 @@
     --as: 0.5;
     --rg: 0px;
     --by: 7px;
-    --sq: 0.9;
     --hd: 20deg;
     --bt: 5deg;
   }
@@ -661,64 +650,50 @@
     --as: 1;
     --rg: 0px;
     --by: 0px;
-    --sq: 1;
     --hd: 9deg;
     --bt: -4deg;
   }
 }
 @keyframes arri-doze {
-  0% {
-    --al: 0deg;
-    --ls: 0.18;
-    --wl: -10deg;
-    --hd: 6deg;
-    --ar: 30deg;
-    --sq: 1;
+  0%,
+  20% {
+    --al: 22deg;
+    --ar: -22deg;
+    --hd: 4deg;
+    --by: 0px;
   }
   6% {
-    --wl: 16deg;
-    --ls: 0.22;
+    --wl: -12deg;
+    --wr: 12deg;
   }
   12% {
-    --wl: -10deg;
-    --ls: 0.18;
-  }
-  18% {
-    --wl: 16deg;
-    --ls: 0.22;
-  }
-  24% {
-    --wl: -10deg;
-    --ls: 0.18;
-    --hd: 6deg;
+    --wl: 12deg;
+    --wr: -12deg;
   }
   34% {
     --al: -40deg;
-    --ls: 1;
-    --wl: 0deg;
-    --hd: -20deg;
     --ar: 40deg;
-    --sq: 0.97;
+    --hd: -20deg;
+    --wl: 0deg;
+    --wr: 0deg;
+    --by: 1px;
   }
   55% {
-    --sq: 1;
+    --by: -1px;
   }
   75% {
-    --sq: 0.95;
+    --by: 1.5px;
   }
   92% {
-    --sq: 0.99;
     --al: -40deg;
-    --ls: 1;
+    --ar: 40deg;
     --hd: -20deg;
+    --by: 0px;
   }
   100% {
-    --al: 0deg;
-    --ls: 0.18;
-    --wl: -10deg;
-    --hd: 6deg;
-    --ar: 30deg;
-    --sq: 1;
+    --al: 22deg;
+    --ar: -22deg;
+    --hd: 4deg;
   }
 }
 @keyframes arri-wake {

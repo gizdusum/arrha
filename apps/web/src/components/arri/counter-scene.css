@@ -115,6 +115,8 @@
   min-width: 0;
 }
 .cs-canvas {
+  --lift: 3em;
+  --gk: 1;
   position: relative;
   container-type: size;
   font-size: min(calc(100cqi / 78), calc(var(--avail, 300vh) / 34));
@@ -737,12 +739,30 @@
 .cs-canvas[data-step="5"] .cs-chip-141 {
   opacity: 1;
   transform: translate(
-    calc((var(--hand-x) - var(--till-x)) * 0.55),
-    calc((var(--hand-y) - var(--till-y)) * 0.55 + 6em)
+    calc((var(--hand-x) - var(--till-x)) * 0.68),
+    calc((var(--hand-y) - var(--till-y)) * 0.68 + 6em * var(--gk) - var(--lift))
   );
 }
 .cs-canvas[data-step="5"] .cs-stamp {
   opacity: 1;
+}
+
+/* Move 3 (and the time beat before it): Arri stands a little higher and faces the hotel, so the
+   eye runs wallet, Arri, hotel. */
+.cs-canvas[data-step="3"] .cs-arri,
+.cs-canvas[data-step="4"] .cs-arri,
+.cs-canvas[data-step="5"] .cs-arri {
+  transform: translateY(calc(-1 * var(--lift))) scale(1.06);
+}
+.cs-canvas[data-step="4"] .arri {
+  --ar: 0deg;
+  --wr: -14deg;
+  --ex: 3px;
+  --bt: 3deg;
+}
+.cs-canvas[data-step="5"] .arri {
+  --ex: 3px;
+  --bt: 4deg;
 }
 
 /* ---------------- motion ---------------- */
@@ -890,28 +910,28 @@
   48% {
     transform: translate(
       calc((var(--hand-x) - var(--till-x)) * 0.86),
-      calc((var(--hand-y) - var(--till-y)) * 0.86 + 7em)
+      calc((var(--hand-y) - var(--till-y)) * 0.86 + 7em * var(--gk) - var(--lift))
     );
   }
   56% {
     transform: translate(
         calc((var(--hand-x) - var(--till-x)) * 0.7),
-        calc((var(--hand-y) - var(--till-y)) * 0.7 + 6em)
+        calc((var(--hand-y) - var(--till-y)) * 0.7 + 6em * var(--gk) - var(--lift))
       )
       rotate(-12deg);
   }
   66% {
     transform: translate(
         calc((var(--hand-x) - var(--till-x)) * 0.76),
-        calc((var(--hand-y) - var(--till-y)) * 0.76 + 6.4em)
+        calc((var(--hand-y) - var(--till-y)) * 0.76 + 6.4em * var(--gk) - var(--lift))
       )
       rotate(8deg);
   }
   100% {
     opacity: 1;
     transform: translate(
-      calc((var(--hand-x) - var(--till-x)) * 0.55),
-      calc((var(--hand-y) - var(--till-y)) * 0.55 + 6em)
+      calc((var(--hand-x) - var(--till-x)) * 0.68),
+      calc((var(--hand-y) - var(--till-y)) * 0.68 + 6em * var(--gk) - var(--lift))
     );
   }
 }
@@ -1067,6 +1087,10 @@
 
 /* ---------------- stacked layout (narrow) ---------------- */
 @container cs (max-width: 720px) {
+  .cs-canvas {
+    --lift: 0em;
+    --gk: 0.1;
+  }
   .cs-canvas {
     font-size: min(calc(100cqi / 26), calc(var(--avail, 300vh) / 47));
     width: 25em;

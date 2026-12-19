@@ -374,7 +374,12 @@ export function CounterScene({
   const caption = COUNTER_CAPTIONS[step];
 
   return (
-    <section className="cs" aria-labelledby="cs-title" data-testid="counter-scene">
+    <section
+      className="cs"
+      aria-labelledby="cs-title"
+      data-testid="counter-scene"
+      data-demo-shot="arri"
+    >
       <h2 id="cs-title" className="cs-sr">
         What happens to a hotel deposit with Arrha
       </h2>

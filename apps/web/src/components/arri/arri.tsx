@@ -59,7 +59,8 @@ const C = {
 
 /* One point of the star, drawn pointing up from the body centre. */
 const ARM = "M-30 6C-24-22-15-50-11-62C-7-75 7-75 11-62C15-50 24-22 30 6Z";
-const HEAD = "M-30 6C-24-24-15-54-11-66C-7-80 7-80 11-66C15-54 24-24 30 6Z";
+/* The head is as long as the arms: one star, the same in every state. */
+const HEAD = ARM;
 const LEG = "M-29 6C-23-20-15-42-12-52C-8-64 8-64 12-52C15-42 23-20 29 6Z";
 
 type LimbName = "head" | "arm-r" | "arm-l" | "leg-r" | "leg-l";
@@ -87,7 +88,7 @@ function Limb({ name, fill }: { name: LimbName; fill: string }) {
         {name === "head" && fill === C.base ? (
           <path
             className="arri-sheen"
-            d="M-8-58C-6-66-3-70 1-71"
+            d="M-8-54C-6-62-3-66 1-67"
             fill="none"
             stroke={C.light}
             strokeWidth="4"
@@ -286,30 +287,34 @@ function Mouth({ state }: { state: ArriState }) {
   }
 }
 
-/** Refusing: both arms folded across the belly, drawn over the body; the ring stays on the right wrist. */
+/**
+ * Refusing: the two mittens cross in front of the chest, under the face. The arm points stay where
+ * they are (bare, their mittens hidden), so the five points still read as the star.
+ */
 function FoldedArms({ ring }: { ring: boolean }) {
-  const arm = (d: string) => (
+  const forearm = (d: string) => (
     <>
-      <path d={d} fill="none" stroke={C.dark} strokeWidth="18" strokeLinecap="round" />
-      <path d={d} fill="none" stroke={C.base} strokeWidth="13" strokeLinecap="round" />
+      <path d={d} fill="none" stroke={C.dark} strokeWidth="15" strokeLinecap="round" />
+      <path d={d} fill="none" stroke={C.base} strokeWidth="11" strokeLinecap="round" />
     </>
   );
   return (
     <g className="arri-fold">
-      {arm("M-40 2Q-22 30 10 30")}
-      <g transform="translate(14 29)">
-        <ellipse rx="9.5" ry="8.5" fill={C.light} />
+      {forearm("M-30 10Q-14 27 9 25")}
+      <g transform="translate(12 24)">
+        <ellipse cx="1.2" cy="1" rx="8.6" ry="7.8" fill={C.dark} />
+        <ellipse rx="8.2" ry="7.4" fill={C.light} />
       </g>
-      {arm("M40 2Q22 32-10 32")}
-      <g transform="translate(-15 31)">
-        <ellipse cx="1.5" cy="1" rx="10" ry="9" fill={C.dark} />
-        <ellipse rx="9.5" ry="8.5" fill={C.light} />
-        <ellipse cx="-3" cy="-8" rx="4" ry="4.6" fill={C.light} />
+      {forearm("M30 10Q14 29-9 27")}
+      <g transform="translate(-12 26)">
+        <ellipse cx="1.2" cy="1" rx="8.6" ry="7.8" fill={C.dark} />
+        <ellipse rx="8.2" ry="7.4" fill={C.light} />
+        <ellipse cx="-2.5" cy="-6.5" rx="3.4" ry="4" fill={C.light} />
       </g>
       {ring ? (
-        <g transform="translate(2 32) rotate(78)">
+        <g transform="translate(20 15) rotate(62)">
           <g className="arri-ring">
-            <RingGlyph r={9.5} bezel="front" />
+            <RingGlyph r={7.5} bezel="front" />
           </g>
         </g>
       ) : null}
