@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Arri, type ArriMode } from "@/components/arri/arri";
 import { useArriHidden } from "@/components/arri/hide";
 import { docTop, progress, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
+import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 import "./scroll-v2.css";
 
 /**
@@ -12,8 +13,8 @@ import "./scroll-v2.css";
  * the card's edge in the section's mode (guarding for Safety, inspecting for the chain proof).
  *
  * The scroll progress through the panel (`--mp`, 0 to 1) only brightens the sky and moves the
- * skyline a little; the card is ordinary content in the flow. Without scripts, and under
- * reduced motion, it is the panel at rest.
+ * skyline a little; the card is ordinary content in the flow. Without scripts, under reduced
+ * motion and while the site's motion is paused, it is the panel at rest.
  */
 export function MomentPanel({
   tone,
@@ -47,6 +48,8 @@ export function MomentPanel({
     ro.observe(el);
     ro.observe(document.body);
     let near = false;
+    // Paused (lib/motion/pause.ts): the panel at rest until resumed.
+    let paused = !motionAllowed();
     const io = new IntersectionObserver(([e]) => {
       near = e?.isIntersecting ?? false;
       if (near) {
@@ -56,12 +59,18 @@ export function MomentPanel({
     });
     io.observe(el);
     const off = subscribeClock(({ y, vh, moved }) => {
-      if (!near || (!moved && !dirty)) return;
+      if (!near || paused || (!moved && !dirty)) return;
       dirty = false;
       el.style.setProperty("--mp", progress(y, top - vh, length + vh).toFixed(4));
     });
+    const offMotion = subscribeMotion(() => {
+      paused = !motionAllowed();
+      if (paused) el.style.removeProperty("--mp");
+      else measure();
+    });
     return () => {
       off();
+      offMotion();
       io.disconnect();
       ro.disconnect();
     };

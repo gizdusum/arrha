@@ -1,7 +1,7 @@
 /* Scroll system v2 on the landing: the seal press, the close-up steps, the moment panels.
    Every scroll-linked value comes from the shared scroll clock (site/scroll-clock.ts) as one
    progress number per block; the CSS maps ranges of it to each move. Without scripts, and
-   under reduced motion, each block is its finished still. */
+   under reduced motion or the site's pause control, each block is its finished still. */
 
 /* ---------------- beat 3: the seal press ---------------- */
 @property --sp {
@@ -15,13 +15,14 @@
   margin-inline: auto;
   padding-block: 4rem;
 }
-/* Pinned only with scripts (html[data-js] is set before first paint) and motion allowed. */
+/* Pinned only with scripts (html[data-js] is set before first paint) and motion allowed: no
+   reduced-motion preference and not paused (data-motion, also set before first paint). */
 @media (prefers-reduced-motion: no-preference) {
-  html[data-js] .seal-reveal {
+  html[data-js]:not([data-motion="paused"]) .seal-reveal {
     height: 230svh;
     padding: 0;
   }
-  html[data-js] .seal-reveal .seal-reveal-stage {
+  html[data-js]:not([data-motion="paused"]) .seal-reveal .seal-reveal-stage {
     position: sticky;
     top: 0;
     height: 100svh;
