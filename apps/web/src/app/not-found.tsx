@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BetaCta, SecondaryCta } from "@/components/beta/beta-cta";
-import { River } from "@/components/river";
+import { HeroStage } from "@/components/page-hero/page-hero";
 import { SiteFrame } from "@/components/site/site-frame";
 
 export const metadata: Metadata = {
@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 /**
- * The 404 in the Bosphorus night style (audit A2-03): a mistyped or stale link is a likely judge
+ * The 404 in the Bosphorus night style (audit A2-03), with Arri lost over a map: a mistyped or stale link is a likely judge
  * path, so it says what happened and offers the two ways into the product, through the beta gate when
  * it is on.
  */
@@ -17,7 +17,6 @@ export default function NotFound() {
   return (
     <SiteFrame>
       <div className="lost" data-testid="not-found">
-        <River avoid=".lost-copy" />
         <div className="lost-copy">
           <p className="lost-kicker">404, page not found</p>
           <h1>This page does not exist.</h1>
@@ -32,6 +31,7 @@ export default function NotFound() {
             <Link href="/">Back to the home page</Link>
           </p>
         </div>
+        <HeroStage scene="lost" />
       </div>
     </SiteFrame>
   );

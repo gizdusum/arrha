@@ -361,8 +361,7 @@
   .door-slots span:nth-child(6) {
     animation-delay: 225ms;
   }
-  .is-visible .door-arch[data-arri="greeting"] .door-arri,
-  .is-visible .door-arch[data-unlocked] .door-arri {
+  .is-visible .door-arch[data-arri="greeting"]:not([data-unlocked]) .door-arri {
     animation: door-greet 410ms var(--ease-out);
   }
   .is-visible .door-arch[data-arri="refusing"] .door-arri {
@@ -477,7 +476,9 @@
   .door.is-visible:not(:has(.door-keyway:focus-within))
     .door-arch:not([data-unlocked])
     .door-threshold {
-    animation: door-breathe 5.6s ease-in-out infinite alternate;
+    /* One breath in and out (4.8 s), then it rests: motion stops within five seconds, so it
+       needs no pause control (WCAG 2.2.2). */
+    animation: door-breathe 2.4s ease-in-out 2 alternate both;
   }
 }
 
@@ -504,4 +505,14 @@
 
 .door-submit[aria-disabled="true"] {
   cursor: progress;
+}
+
+/* Arri steps aside once the code is right, so the way in is clear (greeting mode). */
+@media (prefers-reduced-motion: no-preference) {
+  .door-arri {
+    transition: translate 520ms var(--ease-in-out) 120ms;
+  }
+}
+.door-arch[data-unlocked] .door-arri {
+  translate: 40% 0;
 }

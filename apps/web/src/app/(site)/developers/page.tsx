@@ -81,7 +81,7 @@ const EVENTS = [
 export default function DevelopersPage() {
   return (
     <div className="doc">
-      <PageHead eyebrow="Developers" title="Verify, capture, release.">
+      <PageHead scene="building" eyebrow="Developers" title="Verify, capture, release.">
         A merchant integrates with a small TypeScript SDK. The payer side is the passkey wallet in
         this app, so there is nothing to build for the customer.
       </PageHead>

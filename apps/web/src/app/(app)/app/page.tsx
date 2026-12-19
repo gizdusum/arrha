@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Arri } from "@/components/arri/arri";
+import { HeroStage } from "@/components/page-hero/page-hero";
 import { GuestQr } from "./guest-qr";
 import { RecentHolds } from "./recent-holds";
 import "./home.css";
@@ -21,7 +21,7 @@ export default function BetaHome() {
           <h1>Beta workspace</h1>
           <p className="home-lede">Run a hold from check-in to checkout, on both sides.</p>
         </div>
-        <Arri state="greeting" size={96} className="home-arri" />
+        <HeroStage scene="choosing" closeup />
       </header>
 
       <section className="home-panel home-scenario" aria-labelledby="scenario-title">

@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
   return (
     <div className="doc">
-      <PageHead eyebrow="Privacy" title="What this beta keeps about you.">
+      <PageHead scene="reading" eyebrow="Privacy" title="What this beta keeps about you.">
         Short and plain. Arrha is a testnet prototype run by a small team in Istanbul, Türkiye.
       </PageHead>
 

@@ -536,7 +536,14 @@
 
 .doc-section {
   display: grid;
+  /* A wide child (a table, a code block) scrolls inside itself; it never widens the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-4);
+}
+
+.doc-section > .doc-table {
+  display: block;
+  overflow-x: auto;
 }
 
 .doc-section h2 {

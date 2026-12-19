@@ -607,6 +607,20 @@ test.describe("the companion", () => {
     await expect(page.getByTestId("arri-companion")).toHaveCount(0);
   });
 
+  test("Hide Arri also works with a pointer click", async ({ page }) => {
+    await mockChain(page);
+    // Reduced motion turns the smooth scroller off, so the click lands where it was aimed.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/how-it-works");
+    // Wait for the page to be live (the site chrome marks the bar once it has mounted).
+    await expect(page.locator("html")).toHaveAttribute("data-nav", "float");
+    const toggle = page.getByTestId("arri-switch");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  });
+
   test("follows client navigation: it watches the new page's sections", async ({ page }) => {
     await mockChain(page);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -629,5 +643,70 @@ test.describe("the companion", () => {
     await page.mouse.wheel(0, 900);
     await page.waitForTimeout(600);
     await expect(page.getByTestId("arri-companion")).toHaveCount(0);
+  });
+});
+
+test.describe("page heroes", () => {
+  const HEROES = [
+    ["/how-it-works", "explaining"],
+    ["/safety", "guarding"],
+    ["/ledger", "inspecting"],
+    ["/developers", "building"],
+    ["/roadmap", "stargazing"],
+    ["/brand", "posing"],
+    ["/privacy", "reading"],
+    ["/terms", "signing"],
+  ] as const;
+  for (const [path, scene] of HEROES) {
+    test(`${path} opens with its own Arri scene, decorative`, async ({ page }) => {
+      await mockChain(page);
+      await page.goto(path);
+      const stage = page.getByTestId("hero-stage");
+      await expect(stage).toHaveAttribute("data-scene", scene);
+      await expect(stage).toHaveAttribute("aria-hidden", "true");
+      await expect(stage.locator("[data-arri]")).toHaveCount(1);
+      // The page's own title is still the one h1, beside the stage.
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    });
+  }
+
+  test("the ledger and safety heroes show live testnet reads", async ({ page }) => {
+    await mockChain(page);
+    await page.goto("/ledger");
+    await expect(page.getByTestId("hero-stage")).toContainText(
+      /held|captured|released|nothing new/,
+    );
+    await page.goto("/safety");
+    await expect(page.getByTestId("hero-stage")).toContainText(/contracts match|did not answer/);
+  });
+
+  test("the 404 and the beta home have their scenes; nothing overflows a phone", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const [path, scene] of [
+      ["/no-such-page", "lost"],
+      ["/app", "choosing"],
+      ["/developers", "building"],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.getByTestId("hero-stage")).toHaveAttribute("data-scene", scene);
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(wide, path).toBeLessThanOrEqual(375);
+    }
+  });
+
+  test("under reduced motion the scenes are still: their finished frame, no animation", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/how-it-works");
+    const stage = page.getByTestId("hero-stage");
+    await expect(stage).toBeVisible();
+    const running = await stage.evaluate((el) => el.getAnimations({ subtree: true }).length);
+    expect(running).toBe(0);
+    await expect(stage.locator(".hs-swap-b")).toHaveCSS("opacity", "1");
   });
 });

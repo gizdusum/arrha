@@ -20,9 +20,12 @@
   letter-spacing: var(--tracking-tight);
 }
 
-.home-arri {
-  width: clamp(64px, 14vw, 96px);
-  filter: drop-shadow(0 0 15px rgb(242 165 65 / 0.19));
+/* The choosing close-up beside the title: small on phones, a real stage on wide screens. */
+.home-intro .hero-stage {
+  flex: none;
+  width: clamp(132px, 34vw, 340px);
+  max-width: none;
+  margin-block: calc(-1 * var(--sp-4));
 }
 
 .home-kicker {

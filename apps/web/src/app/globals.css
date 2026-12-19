@@ -590,6 +590,14 @@ html {
   min-height: 60svh;
   display: grid;
   align-content: center;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+@media (min-width: 900px) {
+  .lost {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
 }
 
 .lost-copy {
