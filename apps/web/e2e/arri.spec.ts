@@ -206,6 +206,14 @@ test.describe("on the landing", () => {
     await expect(canvas).not.toHaveAttribute("data-arri-hidden");
   });
 
+  test("the bar is clear over the booking and floats once the story starts", async ({ page }) => {
+    await page.goto("/");
+    const html = page.locator("html");
+    await expect(html).toHaveAttribute("data-nav", "clear");
+    await scrollTrack(page, 0.5);
+    await expect(html).toHaveAttribute("data-nav", "float");
+  });
+
   test("Arri's loops follow the landing's pause control", async ({ page }) => {
     await page.goto("/");
     const arri = page.locator("[data-testid=counter-track] svg.arri");

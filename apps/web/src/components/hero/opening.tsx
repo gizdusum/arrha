@@ -16,12 +16,9 @@ import "./opening.css";
  */
 export function Opening({ title, promise }: { title: string; promise: ReactNode }) {
   return (
-    <section
-      className="opening"
-      aria-labelledby="hero-title"
-      data-testid="opening"
-      data-nav-sentinel
-    >
+    <section className="opening" aria-labelledby="hero-title" data-testid="opening">
+      {/* The bar is clear over the first screen (the booking) and floats once it has gone. */}
+      <div className="opening-first" data-nav-sentinel aria-hidden="true" />
       <h1 id="hero-title" className="sr-only">
         {title}
       </h1>
