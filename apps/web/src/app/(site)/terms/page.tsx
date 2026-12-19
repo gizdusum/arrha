@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 export default function TermsPage() {
   return (
     <div className="doc">
-      <PageHead eyebrow="Terms" title="A testnet beta, on these terms.">
+      <PageHead scene="signing" eyebrow="Terms" title="A testnet beta, on these terms.">
         By using this site you accept the points below. They are short on purpose.
       </PageHead>
 

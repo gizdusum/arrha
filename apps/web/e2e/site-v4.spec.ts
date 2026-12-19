@@ -482,7 +482,7 @@ test.describe("inside the beta (gate off here)", () => {
     const recent = page.getByTestId("recent-holds");
     await expect(recent.locator("[data-state=empty]")).toContainText("No holds yet");
     await expect(recent.locator('[data-arri="peek"]')).toBeVisible();
-    await expect(home.locator('[data-arri="greeting"]')).toBeVisible();
+    await expect(home.locator('[data-arri="choosing"]')).toBeVisible();
   });
 
   test("a hold made at the desk shows on the beta home", async ({ page }) => {
@@ -565,7 +565,7 @@ test.describe("brand", () => {
     page,
   }) => {
     await page.goto("/app");
-    const arri = page.getByTestId("beta-home").locator('[data-arri="greeting"]');
+    const arri = page.getByTestId("beta-home").locator('[data-arri="choosing"]');
     await expect(arri).toHaveAttribute("aria-hidden", "true");
     await page.goto("/beta");
     await expect(page.locator(".door-arch [data-arri]")).toHaveCount(1);
@@ -581,6 +581,8 @@ test.describe("the companion", () => {
     await page.goto("/how-it-works");
     const companion = page.getByTestId("arri-companion");
     await expect(companion).toHaveCount(0);
+    // Past the pinned hero (a short scrub track) to the first section.
+    await page.mouse.wheel(0, 900);
     await page.mouse.wheel(0, 900);
     await expect(companion).toBeVisible();
     await expect(companion).toHaveAttribute("aria-hidden", "true");
@@ -607,12 +609,27 @@ test.describe("the companion", () => {
     await expect(page.getByTestId("arri-companion")).toHaveCount(0);
   });
 
+  test("Hide Arri also works with a pointer click", async ({ page }) => {
+    await mockChain(page);
+    // Reduced motion turns the smooth scroller off, so the click lands where it was aimed.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/how-it-works");
+    // Wait for the page to be live (the site chrome marks the bar once it has mounted).
+    await expect(page.locator("html")).toHaveAttribute("data-nav", "float");
+    const toggle = page.getByTestId("arri-switch");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  });
+
   test("follows client navigation: it watches the new page's sections", async ({ page }) => {
     await mockChain(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/developers");
     await page.locator(".topbar").getByRole("link", { name: "Safety" }).click();
     await expect(page).toHaveURL(/\/safety$/);
+    await page.mouse.wheel(0, 900);
     await page.mouse.wheel(0, 900);
     await expect(page.getByTestId("arri-companion")).toBeVisible();
   });
@@ -629,5 +646,134 @@ test.describe("the companion", () => {
     await page.mouse.wheel(0, 900);
     await page.waitForTimeout(600);
     await expect(page.getByTestId("arri-companion")).toHaveCount(0);
+  });
+});
+
+test.describe("page heroes", () => {
+  const HEROES = [
+    ["/how-it-works", "explaining"],
+    ["/safety", "guarding"],
+    ["/ledger", "inspecting"],
+    ["/developers", "building"],
+    ["/roadmap", "stargazing"],
+    ["/brand", "posing"],
+    ["/privacy", "reading"],
+    ["/terms", "signing"],
+  ] as const;
+  for (const [path, scene] of HEROES) {
+    test(`${path} opens with its own Arri scene, decorative`, async ({ page }) => {
+      await mockChain(page);
+      await page.goto(path);
+      const stage = page.getByTestId("hero-stage");
+      await expect(stage).toHaveAttribute("data-scene", scene);
+      await expect(stage).toHaveAttribute("aria-hidden", "true");
+      await expect(stage.locator("[data-arri]")).toHaveCount(1);
+      await expect(page.getByTestId("kword")).toHaveAttribute("aria-hidden", "true");
+      // The page's own title is still the one h1, beside the stage.
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    });
+  }
+
+  test("the ledger and safety heroes show live testnet reads", async ({ page }) => {
+    await mockChain(page);
+    await page.goto("/ledger");
+    await expect(page.getByTestId("hero-stage")).toContainText(
+      /held|captured|released|nothing new/,
+    );
+    await page.goto("/safety");
+    await expect(page.getByTestId("hero-stage")).toContainText(/contracts match|did not answer/);
+  });
+
+  test("the 404 and the beta home have their scenes; nothing overflows a phone", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const [path, scene] of [
+      ["/no-such-page", "lost"],
+      ["/app", "choosing"],
+      ["/developers", "building"],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.getByTestId("hero-stage")).toHaveAttribute("data-scene", scene);
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(wide, path).toBeLessThanOrEqual(375);
+    }
+  });
+
+  test("under reduced motion the scenes are still: their finished frame, no animation", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/how-it-works");
+    const stage = page.getByTestId("hero-stage");
+    await expect(stage).toBeVisible();
+    const running = await stage.evaluate((el) => el.getAnimations({ subtree: true }).length);
+    expect(running).toBe(0);
+    // Arri's phone shows the end of the story at once: the hold is in place.
+    await expect(stage.locator("[data-framing='closeup']")).toHaveCount(1);
+  });
+
+  test("on a wide screen the hero pins for a short scrub; the word fills as the reader scrolls", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/safety");
+    const hero = page.getByTestId("page-hero");
+    await expect(hero).toHaveCSS("position", "sticky");
+    const track = page.getByTestId("hero-track");
+    const p = () => track.evaluate((el) => Number(el.style.getPropertyValue("--p") || "0"));
+    expect(await p()).toBeLessThan(0.2);
+    await page.mouse.wheel(0, 700);
+    await expect.poll(p).toBeGreaterThan(0.6);
+  });
+
+  test("Pause motion stops the scrub, smooth scrolling and animation, and is remembered", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/how-it-works");
+    await expect(page.locator("html")).toHaveAttribute("data-nav", "float");
+    const pause = page.getByTestId("motion-switch");
+    await pause.click();
+    await expect(pause).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
+    await expect(page.getByTestId("motion-switch")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("page-hero")).not.toHaveCSS("position", "sticky");
+    await expect(page.getByTestId("hero-track")).toHaveAttribute("style", /--p:\s*1/);
+    await expect(page.locator("html")).not.toHaveClass(/lenis/);
+    await page.getByTestId("motion-switch").click();
+    await expect(page.locator("html")).not.toHaveAttribute("data-motion", "paused");
+  });
+
+  test("the beta app and the door pause Arri with the landing's shared motion control", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const path of ["/app", "/beta"]) {
+      await page.goto(path);
+      const arri = page.locator("svg.arri").first();
+      await expect(arri).toBeVisible();
+      const loops = () =>
+        arri.evaluate(
+          (el) =>
+            el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length,
+        );
+      await expect
+        .poll(loops, { message: `${path}: Arri moves before the pause` })
+        .toBeGreaterThan(0);
+      const toggle = page.getByTestId("motion-toggle");
+      await toggle.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "paused");
+      await expect.poll(loops, { message: `${path}: Arri is still after the pause` }).toBe(0);
+      await page.keyboard.press("Enter");
+      await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "running");
+    }
   });
 });

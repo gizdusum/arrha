@@ -1,0 +1,816 @@
+/* Page heroes (components/page-hero): the stage, the illustration tokens and their motion.
+   Tokens only, so night and dawn both work. Motion: one entrance, one short action that ends
+   within five seconds (WCAG 2.2.2), a scroll parallax; none under reduced motion. */
+
+/* ---------- layout: the hero beside the page's head ---------- */
+
+.doc:has(> .hero-track) {
+  max-width: none;
+  /* A wide child (a code block) must scroll inside itself, never widen the page. */
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.doc:has(> .hero-track) > :not(.hero-track) {
+  max-width: 52rem;
+}
+
+.doc-wide:has(> .hero-track) > :not(.hero-track) {
+  max-width: none;
+}
+
+.page-hero {
+  position: relative;
+  display: grid;
+  gap: var(--sp-6);
+  align-items: center;
+}
+
+/* ---------- the pinned scrub (scroll system v2, subpage scale) ---------- */
+
+/* Wide screens with motion: the hero holds still while the reader scrolls a short track, and
+   the scrub plays (`--p` from the shared scroll clock). Phones, reduced motion and paused
+   motion keep the hero in the page's flow; scripts off show the finished frame (`--p` 1). */
+@media (min-width: 900px) and (min-height: 640px) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="paused"]) .hero-track {
+    height: 165svh;
+  }
+  :root:not([data-motion="paused"]) .hero-track > .page-hero {
+    position: sticky;
+    top: var(--bar-h);
+    min-height: calc(100svh - var(--bar-h) - var(--sp-8));
+  }
+}
+
+.hero-visual {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  container-type: inline-size;
+}
+
+/* The dawn light, growing as the reader goes on. */
+.hero-dawn {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(
+    34% 32% at 66% 68%,
+    color-mix(in srgb, var(--amber) 22%, transparent),
+    transparent
+  );
+  opacity: calc(0.15 + var(--p, 1) * 0.85);
+  pointer-events: none;
+}
+
+/* The kinetic word: one per page, acted on by Arri's mode. Each letter has its index (`--i`)
+   and the word its length (`--n`); `--lp` is the letter's own progress in the scrub. */
+.kword {
+  --p-own: var(--p, 1);
+  position: relative;
+  z-index: 0;
+  margin: 0 0 calc(-0.22em);
+  /* Sized to its column by the word's length, so a long word never leaves it. */
+  font: 750 clamp(2rem, calc(165cqi / var(--n, 8)), 5.6rem) / 1 var(--display);
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.kword-ch {
+  --lp: clamp(0, calc(var(--p-own) * (var(--n) + 2) - var(--i)), 1);
+  display: inline-block;
+  color: color-mix(in srgb, var(--amber) calc(var(--lp) * 100%), transparent);
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--text) calc((1 - var(--lp)) * 40%), transparent);
+}
+
+.kn-5 {
+  --n: 5;
+}
+.kn-6 {
+  --n: 6;
+}
+.kn-7 {
+  --n: 7;
+}
+.kn-8 {
+  --n: 8;
+}
+.kn-9 {
+  --n: 9;
+}
+.kn-10 {
+  --n: 10;
+}
+.kn-11 {
+  --n: 11;
+}
+.kn-12 {
+  --n: 12;
+}
+.kch-0 {
+  --i: 0;
+}
+.kch-1 {
+  --i: 1;
+}
+.kch-2 {
+  --i: 2;
+}
+.kch-3 {
+  --i: 3;
+}
+.kch-4 {
+  --i: 4;
+}
+.kch-5 {
+  --i: 5;
+}
+.kch-6 {
+  --i: 6;
+}
+.kch-7 {
+  --i: 7;
+}
+.kch-8 {
+  --i: 8;
+}
+.kch-9 {
+  --i: 9;
+}
+.kch-10 {
+  --i: 10;
+}
+.kch-11 {
+  --i: 11;
+}
+
+/* What each mode does to its word. */
+[data-scene="explaining"] .kword-ch {
+  translate: 0 calc((1 - var(--lp)) * 0.18em);
+}
+[data-scene="explaining"] .kword {
+  text-shadow: 0 0 calc(var(--p, 1) * 28px) color-mix(in srgb, var(--sea) 45%, transparent);
+}
+[data-scene="guarding"] .kword {
+  translate: calc((var(--p, 1) - 1) * 18%) 0;
+}
+[data-scene="inspecting"] .kword-ch {
+  --d: calc(var(--p-own) * var(--n) - var(--i));
+  scale: calc(1 + 0.32 * max(0, 1 - max(var(--d), -1 * var(--d))));
+}
+[data-scene="building"] .kword-ch {
+  opacity: var(--lp);
+  -webkit-text-stroke: 0;
+  color: var(--amber);
+}
+[data-scene="stargazing"] .kword {
+  translate: 0 calc((1 - var(--p, 1)) * 0.4em);
+  text-shadow: 0 0 calc(var(--p, 1) * 34px) color-mix(in srgb, var(--amber) 50%, transparent);
+}
+[data-scene="posing"] .kword-ch {
+  scale: calc(1.3 - 0.3 * var(--lp));
+}
+[data-scene="signing"] .kword::after {
+  position: absolute;
+  right: 4%;
+  bottom: 0.12em;
+  left: 2%;
+  height: 0.06em;
+  border-radius: 1em;
+  background: var(--amber);
+  transform-origin: left;
+  scale: var(--p, 1) 1;
+  content: "";
+}
+
+/* The glass-on-night card: arrives with the scrub, sits over the stage's lower edge. */
+.hero-glass {
+  position: absolute;
+  bottom: 2%;
+  left: 0;
+  display: grid;
+  gap: 2px;
+  max-width: min(78%, 20rem);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--surface) 62%, transparent);
+  box-shadow: var(--elev-2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+  opacity: clamp(0, calc((var(--p, 1) - 0.12) * 3), 1);
+  translate: 0 calc((1 - clamp(0, calc((var(--p, 1) - 0.12) * 3), 1)) * 16px);
+}
+
+.hero-glass-label {
+  color: var(--amber);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.hero-glass-line {
+  font-size: var(--fs-sm);
+}
+
+/* Paused motion holds every animation of the heroes at its finished frame. */
+:root[data-motion="paused"] .hero-stage *,
+:root[data-motion="paused"] .hero-stage {
+  animation: none !important;
+}
+
+@media (min-width: 900px) {
+  .page-hero {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: var(--sp-10);
+    min-height: min(58vh, 520px);
+  }
+}
+
+.hero-stage {
+  --hero-p: 0;
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  aspect-ratio: 4 / 3;
+  justify-self: center;
+  isolation: isolate;
+}
+
+@media (max-width: 899px) {
+  .hero-stage {
+    max-width: 420px;
+  }
+}
+
+.hs-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* The backdrop (sky, skyline, water) fades out at the stage's edges instead of ending in a box. */
+.hs-far {
+  mask-image: radial-gradient(ellipse 52% 50% at 50% 50%, #000 62%, transparent 100%);
+}
+
+/* Arri, the near layer: placed per scene in percent of the stage. */
+.hs-near {
+  position: absolute;
+  left: var(--arri-x, 12%);
+  top: var(--arri-y, 42%);
+  width: var(--arri-w, 30%);
+}
+
+.hs-near .arri {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Arri carries its own props in each mode (phone, magnifier, laptop, scroll, map), so the
+   scene only sets the stage around it. */
+.hero-explaining {
+  --arri-x: 31%;
+  --arri-y: 15%;
+  --arri-w: 38%;
+}
+.hero-guarding {
+  --arri-x: 20%;
+  --arri-y: 30%;
+  --arri-w: 30%;
+}
+.hero-inspecting {
+  --arri-x: 64%;
+  --arri-y: 50%;
+  --arri-w: 34%;
+}
+.hero-building {
+  --arri-x: -2%;
+  --arri-y: 44%;
+  --arri-w: 34%;
+}
+.hero-stargazing {
+  --arri-x: 38%;
+  --arri-y: 50%;
+  --arri-w: 30%;
+}
+.hero-posing {
+  --arri-x: 60%;
+  --arri-y: 46%;
+  --arri-w: 34%;
+}
+.hero-reading,
+.hero-signing {
+  --arri-x: 0%;
+  --arri-y: 34%;
+  --arri-w: 38%;
+}
+.hero-lost {
+  --arri-x: 0%;
+  --arri-y: 36%;
+  --arri-w: 38%;
+}
+.hero-choosing {
+  --arri-x: 23%;
+  --arri-y: 9%;
+  --arri-w: 54%;
+}
+
+/* ---------- illustration tokens ---------- */
+
+.hs-star {
+  fill: var(--text);
+  opacity: 0.5;
+}
+.hs-moon {
+  fill: color-mix(in srgb, var(--amber) 35%, var(--text));
+  opacity: 0.85;
+}
+.hs-skyline {
+  fill: color-mix(in srgb, var(--surface) 70%, var(--bg));
+}
+.hs-water rect {
+  fill: color-mix(in srgb, var(--surface) 55%, var(--bg));
+}
+.hs-ripple {
+  fill: none;
+  stroke: color-mix(in srgb, var(--amber) 30%, transparent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.hs-device {
+  fill: var(--raised);
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+}
+.hs-screen,
+.hs-paper {
+  fill: var(--surface);
+}
+
+.hs-panel {
+  fill: color-mix(in srgb, var(--surface) 60%, transparent);
+  stroke: var(--line);
+}
+.hs-row {
+  fill: var(--surface);
+  stroke: var(--line);
+}
+.hs-row-hot {
+  stroke: color-mix(in srgb, var(--amber) 55%, var(--line));
+}
+.hs-kind {
+  fill: var(--raised);
+}
+.hs-chip {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+}
+.hs-dot {
+  fill: var(--muted);
+}
+.hs-dot-ok {
+  fill: var(--ok);
+}
+.hs-tag-no {
+  fill: color-mix(in srgb, var(--danger, #f07178) 16%, transparent);
+  stroke: color-mix(in srgb, var(--danger, #f07178) 60%, transparent);
+}
+.hs-no {
+  fill: var(--danger, #f07178);
+}
+
+.hs-glow {
+  fill: color-mix(in srgb, var(--ok) 22%, transparent);
+  stroke: var(--ok);
+  stroke-width: 1.5;
+}
+.hs-check {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hs-shield {
+  fill: none;
+  stroke: #d9a440;
+  stroke-width: 10;
+  stroke-dasharray: 1;
+}
+.hs-shield-inner {
+  fill: color-mix(in srgb, var(--amber) 7%, transparent);
+  stroke: color-mix(in srgb, #d9a440 40%, transparent);
+}
+.hs-coin-face {
+  fill: var(--raised);
+  stroke: color-mix(in srgb, var(--danger, #f07178) 70%, var(--line-strong));
+  stroke-width: 2;
+}
+
+.hs-caret {
+  fill: var(--amber);
+  opacity: 0;
+}
+.hs-constellation {
+  fill: none;
+  stroke: color-mix(in srgb, var(--amber) 55%, transparent);
+  stroke-width: 1.5;
+  stroke-dasharray: 1;
+}
+.hs-ms {
+  stroke-width: 2;
+}
+.hs-ms-done {
+  fill: var(--ok);
+  stroke: var(--ok);
+}
+.hs-ms-next {
+  fill: var(--amber-fill);
+  stroke: var(--amber);
+}
+.hs-ms-later {
+  fill: none;
+  stroke: var(--muted);
+}
+.hs-roof {
+  fill: color-mix(in srgb, var(--surface) 80%, var(--bg));
+  stroke: var(--line);
+}
+.hs-scope {
+  fill: var(--raised);
+  stroke: #d9a440;
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: 20% 50%;
+  rotate: -28deg;
+}
+.hs-scope-leg {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.hs-halo {
+  fill: color-mix(in srgb, var(--amber) 9%, transparent);
+}
+.hs-ring-gold {
+  fill: none;
+  stroke: #d9a440;
+  stroke-width: 12;
+}
+.hs-ring-bezel {
+  fill: var(--surface);
+  stroke: color-mix(in srgb, #d9a440 50%, transparent);
+}
+.hs-seal {
+  fill: var(--amber-fill);
+}
+.hs-sweep {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text) 50%, transparent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  opacity: 0;
+}
+.hs-sparkle {
+  fill: var(--amber);
+}
+.hs-roll {
+  fill: var(--raised);
+  stroke: var(--line-strong);
+}
+.hs-paper {
+  stroke: var(--line);
+}
+.hs-paper-line {
+  fill: var(--line-strong);
+}
+.hs-signature {
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+}
+.hs-lock {
+  fill: var(--raised);
+  stroke: var(--ok);
+  stroke-width: 1.5;
+}
+.hs-lock-arc {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 3;
+}
+
+.hs-map-route {
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 2.5;
+  stroke-dasharray: 0.03 0.02;
+  stroke-linecap: round;
+}
+.hs-map-x {
+  stroke: var(--danger, #f07178);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.hs-map-here {
+  fill: var(--ok);
+}
+.hs-map {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+/* Text inside the scenes. */
+.hs-svg text {
+  font-family: var(--sans);
+}
+.hs-mono,
+.hs-t-code {
+  font-family: var(--mono) !important;
+  font-variant-numeric: tabular-nums;
+}
+.hs-t-xs {
+  font-size: 10px;
+}
+.hs-t-sm {
+  font-size: 12px;
+  font-weight: 600;
+}
+.hs-t-md {
+  font-size: 16px;
+  font-weight: 650;
+}
+.hs-t-lg {
+  font-size: 30px;
+  font-weight: 650;
+}
+.hs-t-code {
+  font-size: 11px;
+}
+.hs-ink {
+  fill: var(--text);
+}
+.hs-muted {
+  fill: var(--muted);
+}
+.hs-on-amber {
+  fill: var(--on-amber);
+}
+.hs-code {
+  fill: var(--text);
+}
+.hs-code-key {
+  fill: color-mix(in srgb, var(--sea, var(--ok)) 80%, var(--text));
+}
+.hs-code-hot {
+  fill: var(--amber);
+}
+.hs-code-dim {
+  fill: var(--muted);
+}
+
+.hero-guarding .hs-coin {
+  translate: 30px 0;
+  opacity: 0.55;
+}
+
+.hero-building .hs-caret {
+  opacity: 1;
+}
+
+/* ---------- motion ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Parallax while the hero leaves the screen: far drifts slowest, Arri fastest. */
+  .hs-far {
+    translate: 0 calc(var(--hero-p) * 36px);
+  }
+  .hs-mid {
+    translate: 0 calc(var(--hero-p) * 14px);
+  }
+  .hs-near {
+    translate: calc(var(--hero-p) * 10px) calc(var(--hero-p) * -28px);
+  }
+
+  /* Entrance, once. */
+  .hs-in {
+    animation: hs-fade 620ms var(--ease-out) both;
+    transform-box: fill-box;
+  }
+  .hs-rise {
+    animation-name: hs-rise;
+  }
+  .hs-pop {
+    animation-name: hs-pop;
+    transform-origin: 50% 50%;
+  }
+  .hs-unroll {
+    animation-name: hs-unroll;
+    transform-origin: 50% 0;
+  }
+  .hs-draw {
+    animation: hs-draw 1100ms var(--ease-out) both;
+  }
+  .hs-type {
+    animation: hs-type 420ms steps(1, end) both;
+  }
+  .hs-d1 {
+    animation-delay: 80ms;
+  }
+  .hs-d2 {
+    animation-delay: 260ms;
+  }
+  .hs-d3 {
+    animation-delay: 480ms;
+  }
+  .hs-d4 {
+    animation-delay: 700ms;
+  }
+  .hs-d5 {
+    animation-delay: 940ms;
+  }
+  .hs-d6 {
+    animation-delay: 1180ms;
+  }
+  .hs-d7 {
+    animation-delay: 1420ms;
+  }
+  .hs-d8 {
+    animation-delay: 1660ms;
+  }
+  .hs-near {
+    animation: hs-arri-in 760ms var(--ease-out) 360ms both;
+  }
+  .hs-star-twinkle {
+    animation: hs-twinkle 1.6s ease-in-out 3 alternate both;
+  }
+
+  /* Actions: each ends within five seconds of the page opening. */
+  /* The check follows Arri's phone turning to "Held" (page-hero.tsx). */
+  .hero-explaining .hs-in.hs-d4 {
+    animation-delay: 2700ms;
+  }
+  .hero-guarding .hs-coin {
+    animation: hs-bounce 1600ms var(--ease-out) 900ms backwards;
+  }
+  .hero-guarding .hs-shield {
+    animation:
+      hs-draw 1100ms var(--ease-out) 80ms both,
+      hs-tighten 360ms ease-in-out 1500ms 2 alternate;
+  }
+  .hero-building .hs-caret {
+    animation: hs-blink 0.8s steps(1, end) 1600ms 4 both;
+  }
+  .hero-stargazing .hs-ms-next {
+    animation: hs-pulse 1.4s ease-in-out 1600ms 2 alternate;
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+  }
+  .hero-stargazing .hs-scope {
+    animation: hs-aim 1800ms var(--ease-out) 500ms backwards;
+  }
+  .hero-posing .hs-sweep {
+    animation: hs-sweep 1600ms ease-in-out 900ms both;
+    transform-box: view-box;
+    transform-origin: 240px 176px;
+  }
+  .hero-lost .hs-map-route {
+    animation: hs-route 2s linear 2200ms backwards;
+  }
+}
+
+@keyframes hs-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hs-rise {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+@keyframes hs-pop {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+@keyframes hs-unroll {
+  from {
+    opacity: 0;
+    scale: 1 0.2;
+  }
+}
+@keyframes hs-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes hs-type {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hs-arri-in {
+  from {
+    opacity: 0;
+    scale: 0.7;
+    translate: -10% 12%;
+  }
+}
+@keyframes hs-twinkle {
+  to {
+    opacity: 0.15;
+  }
+}
+
+@keyframes hs-bounce {
+  0% {
+    translate: 90px 0;
+    opacity: 0;
+  }
+  45% {
+    translate: -96px 0;
+    opacity: 1;
+  }
+  70% {
+    translate: 36px 0;
+  }
+  100% {
+    translate: 30px 0;
+    opacity: 0.55;
+  }
+}
+@keyframes hs-tighten {
+  to {
+    stroke-width: 14;
+  }
+}
+
+@keyframes hs-blink {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes hs-pulse {
+  to {
+    scale: 1.5;
+  }
+}
+@keyframes hs-aim {
+  from {
+    rotate: -6deg;
+  }
+}
+@keyframes hs-sweep {
+  0% {
+    opacity: 0;
+    rotate: -60deg;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    rotate: 200deg;
+  }
+}
+@keyframes hs-route {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+/* Phones: the card sits under the stage rather than over it, and the light rises from the
+   stage's foot. */
+@media (max-width: 899.98px) {
+  .hero-glass {
+    position: relative;
+    bottom: auto;
+    justify-self: start;
+    max-width: 100%;
+    margin-top: calc(-1 * var(--sp-6));
+  }
+  .hero-dawn {
+    background: radial-gradient(
+      48% 16% at 55% 82%,
+      color-mix(in srgb, var(--amber) 22%, transparent),
+      transparent
+    );
+  }
+}

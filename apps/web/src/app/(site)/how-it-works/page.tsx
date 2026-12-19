@@ -70,7 +70,11 @@ const LIFE = [
 export default function HowItWorksPage() {
   return (
     <div className="doc doc-wide">
-      <PageHead eyebrow="How it works" title="One hold, from request to release.">
+      <PageHead
+        scene="explaining"
+        eyebrow="How it works"
+        title="One hold, from request to release."
+      >
         The money stays in the customer&apos;s own wallet the whole time. Only what was used ever
         moves, and only within the terms they approved.
       </PageHead>

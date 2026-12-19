@@ -194,6 +194,53 @@ same; on money screens it is small and never covers amounts or actions.
   screen where someone signs. "Hide Arri" in the footer (`aria-pressed`) is remembered in this
   browser. Under reduced motion it appears as a still and leaves without motion.
 
+## Page heroes (v4, "Arri on every page")
+
+Every public page, the door, the beta home and the 404 open with a hero: the page's words on the
+left, a stage on the right (below on phones) with an illustration set and Arri in the page's
+mode (`components/page-hero`; `PageHead scene="..."`).
+
+| Page            | Scene      | Set                                                           | Live             |
+| --------------- | ---------- | ------------------------------------------------------------- | ---------------- |
+| `/how-it-works` | explaining | a phone with the hold request; tap, passkey glow, "Held 200"  |                  |
+| `/safety`       | guarding   | the gold ring as a shield; a 141 bounces off, "Refused"       | contracts match  |
+| `/ledger`       | inspecting | three transaction rows under a magnifying glass               | the newest event |
+| `/developers`   | building   | a small laptop typing verifyHold and buildCapture             |                  |
+| `/roadmap`      | stargazing | rooftop and telescope; Built, Next, Later as a constellation  |                  |
+| `/brand`        | posing     | the seal in its gold bezel, a light sweep                     |                  |
+| `/privacy`      | reading    | a scroll unrolling, a lock                                    |                  |
+| `/terms`        | reading    | the same scroll, signed, sealed with the ring                 |                  |
+| 404             | lost       | a folded map turns the right way up; "Home is this way"       |                  |
+| `/app`          | choosing   | close-up: a phone with "Front desk" and "Guest"               |                  |
+| `/beta`         | greeting   | the arch (door-beta); Arri steps aside when the code is right |                  |
+
+- **Arri's modes**: each stage renders `<Arri mode=... framing=... facing=...>`. Arri carries
+  its own props in each mode (phone, magnifier, laptop, scroll, map), so the scene only sets
+  the stage around it. /how-it-works and /app use the close-up framing; on /how-it-works the
+  phone's `screen` turns from `approve` to `held` (at once in still frames).
+- **Motion**: an entrance that plays once (layers rise, strokes draw, props pop in a stagger), one
+  short action per scene that ends within five seconds, and a scroll parallax of three layers
+  (backdrop, props, Arri) while the hero leaves the screen. Under reduced motion the stage shows
+  the scene's finished frame and nothing moves. The backdrop fades out at the stage's edges.
+- **Scroll grammar** (the landing's scroll system v2 at a smaller scale): on wide screens the
+  hero pins for a short scrub (`.hero-track`, 165svh). One kinetic word per page, which the
+  page's Arri mode acts on: Approve. (rises and glows), Never more. (slides up to the shield),
+  On chain. (each letter swells under the lens), Build. (types in), Next. (rises to the
+  stars), Arrha. (letters settle), Yours. and Agreed. (filled, then underlined like a
+  signature). A glass-on-night card with one line about the page arrives with the scrub, and a
+  dawn light grows under the stage. On phones the hero stays in the flow and plays as it comes
+  up the screen.
+- **One clock**: every scrub, parallax and the page's night-to-dawn sky run on one shared
+  scroll clock (`components/site/scroll-clock.ts`, one passive listener, one frame per
+  change, layout measured on resize only, nothing while off screen). Lenis drives the real window scroll, so smooth and native
+  scrolling feed the same clock, on the landing and the subpages alike.
+- **Pause motion**: the footer has a remembered "Pause motion" switch (`lib/motion/pause.ts`;
+  applied before the first paint by `theme-init.js`). Paused works like reduced motion: Lenis
+  stops, heroes unpin and show their finished frame, and every animation and transition jumps
+  to its end.
+- **Decorative**: the stage is `aria-hidden`; the page's words say the same. Live reads use the
+  same cached GET routes as the page (`/api/chain/ledger`, `/api/chain/contracts`).
+
 ## Background and motion
 
 - **Money screens** (`/wallet`, `/merchant` and anything that shows balances or holds): static

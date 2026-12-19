@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function LedgerPage() {
   return (
     <div className="doc doc-wide">
-      <PageHead eyebrow="Ledger" title="Every recent hold, newest first.">
+      <PageHead scene="inspecting" eyebrow="Ledger" title="Every recent hold, newest first.">
         Holds, captures and releases made through Arrha on Stellar testnet, read from the
         contract&apos;s events. Test funds only.
       </PageHead>

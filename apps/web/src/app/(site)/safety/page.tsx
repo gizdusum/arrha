@@ -82,7 +82,11 @@ const LIMITS = [
 export default function SafetyPage() {
   return (
     <div className="doc">
-      <PageHead eyebrow="Safety" title="What the chain enforces, and what it does not.">
+      <PageHead
+        scene="guarding"
+        eyebrow="Safety"
+        title="What the chain enforces, and what it does not."
+      >
         Read live from Stellar testnet where it can be. Everything here can be checked on
         stellar.expert without trusting this page.
       </PageHead>

@@ -1,0 +1,220 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { formatDateTime } from "@/components/ui";
+import { formatUsdc } from "@/lib/arrha/amount";
+import type { ContractsReport } from "@/lib/public-chain/contracts";
+import type { Feed } from "@/lib/public-chain/feed";
+import { Arri, type ArriMode, type PhoneScreen } from "@/components/arri";
+import { Scene, type SceneLive, type SceneName } from "./scenes";
+import { docTop, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
+import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
+import "./page-hero.css";
+
+/** Which Arri mode each scene carries (terms reads too, then signs). */
+/** Close-up scenes: Arri's face, mittens and a big phone fill the stage. */
+const CLOSE = new Set<SceneName>(["explaining", "choosing"]);
+
+/** Which way Arri looks, so it faces the scene's subject. */
+const FACING: Record<SceneName, "left" | "right"> = {
+  choosing: "right",
+  explaining: "right",
+  guarding: "right",
+  inspecting: "left",
+  building: "right",
+  stargazing: "right",
+  posing: "left",
+  reading: "right",
+  signing: "right",
+  lost: "right",
+};
+
+const MODE: Record<SceneName, ArriMode> = {
+  choosing: "choosing",
+  explaining: "explaining",
+  guarding: "guarding",
+  inspecting: "inspecting",
+  building: "building",
+  stargazing: "stargazing",
+  posing: "posing",
+  reading: "reading",
+  signing: "reading",
+  lost: "lost",
+};
+
+/** Live reads for the scenes that show one, through this app's cached GET routes (no relay). */
+function useLive(name: SceneName): SceneLive {
+  const [live, setLive] = useState<SceneLive>({});
+  useEffect(() => {
+    const ctl = new AbortController();
+    if (name === "inspecting") {
+      fetch("/api/chain/ledger", { signal: ctl.signal, headers: { accept: "application/json" } })
+        .then((r) => (r.ok ? (r.json() as Promise<Feed>) : Promise.reject(new Error())))
+        .then((feed) => {
+          const i = feed.ok ? feed.items[0] : undefined;
+          if (!i) {
+            setLive({ event: null });
+            return;
+          }
+          const n = formatUsdc(BigInt(i.amount));
+          const what = i.kind === "hold" ? "held" : i.kind === "capture" ? "captured" : "released";
+          setLive({
+            event: { kind: i.kind.toUpperCase(), what: `${n} ${what}`, when: formatDateTime(i.at) },
+          });
+        })
+        .catch(() => {
+          if (!ctl.signal.aborted) setLive({ event: null });
+        });
+    }
+    if (name === "guarding") {
+      fetch("/api/chain/contracts", { signal: ctl.signal })
+        .then((r) => (r.ok ? (r.json() as Promise<ContractsReport>) : Promise.reject(new Error())))
+        .then((rep) => {
+          if (!rep.ok) {
+            setLive({ match: null });
+            return;
+          }
+          const ok = rep.contracts.filter((c) => c.wasm !== null && c.wasm === c.expectedWasm);
+          setLive({ match: { ok: ok.length, of: rep.contracts.length } });
+        })
+        .catch(() => {
+          if (!ctl.signal.aborted) setLive({ match: null });
+        });
+    }
+    return () => ctl.abort();
+  }, [name]);
+  return live;
+}
+
+/**
+ * A page's hero stage: the scene's illustration set with Arri in the page's mode in front.
+ * Decorative (the page's own words say the same), so hidden from assistive technology.
+ *
+ * Motion: an entrance that plays once and a short action (CSS, page-hero.css), and the scrub:
+ * on the site's one scroll clock (components/site/scroll-clock.ts) it sets `--p` (0 to 1) on the hero's
+ * track, which drives the kinetic word, the glass card, the dawn light and the layers'
+ * parallax. Only while on screen. Under reduced motion or with motion paused (the footer's
+ * control) every layer is still and the scene shows its finished frame (`--p: 1`).
+ */
+export function HeroStage({ scene, closeup = false }: { scene: SceneName; closeup?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const live = useLive(scene);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // In a subpage hero the scrub runs over its track (pinned on wide screens); elsewhere (the
+    // 404, the beta home) only the parallax runs, while the stage leaves the screen.
+    const track = el.closest<HTMLElement>(".hero-track");
+    const hero = track?.querySelector<HTMLElement>(".page-hero") ?? null;
+    const visual = el.closest<HTMLElement>(".hero-visual");
+    // Layout is measured on resize only (the clock's rule): a frame reads no layout.
+    let pinned = false;
+    let trackTop = 0;
+    let trackH = 1;
+    let visualTop = 0;
+    let elTop = 0;
+    let elH = 1;
+    const measure = () => {
+      pinned = hero ? getComputedStyle(hero).position === "sticky" : false;
+      if (track) {
+        trackTop = docTop(track);
+        trackH = track.offsetHeight;
+      }
+      // The visual's own top only matters in the flow (not pinned), where it scrolls normally.
+      visualTop = docTop(visual ?? el);
+      elTop = docTop(el);
+      elH = el.offsetHeight;
+    };
+    measure();
+    const ro = new ResizeObserver(() => {
+      measure();
+      wakeClock();
+    });
+    ro.observe(document.body);
+
+    let on = true;
+    const io = new IntersectionObserver(([e]) => {
+      on = e?.isIntersecting ?? false;
+      if (on) wakeClock();
+    });
+    io.observe(track ?? el);
+
+    const paint = (y: number, vh: number) => {
+      if (!motionAllowed()) {
+        // Still: the finished frame.
+        track?.style.setProperty("--p", "1");
+        el.style.setProperty("--hero-p", "0");
+        return;
+      }
+      if (!on) return;
+      if (track) {
+        // Pinned: over the track. In the flow (phones): as the visual comes up the screen,
+        // complete by the time its top is 40% from the top.
+        const p = pinned
+          ? (y - trackTop) / Math.max(1, trackH - vh)
+          : (vh - (visualTop - y)) / (vh * 0.6);
+        const c = Math.min(1, Math.max(0, p));
+        track.style.setProperty("--p", c.toFixed(3));
+        el.style.setProperty("--hero-p", c.toFixed(3));
+      } else {
+        const p = Math.min(1, Math.max(0, (y - elTop) / Math.max(1, elH)));
+        el.style.setProperty("--hero-p", p.toFixed(3));
+      }
+    };
+    const offClock = subscribeClock(({ y, vh }) => {
+      paint(y, vh);
+    });
+    const offMotion = subscribeMotion(() => {
+      // Pausing changes the hero's position (sticky or not): measure again.
+      measure();
+      paint(window.scrollY, window.innerHeight);
+    });
+    return () => {
+      io.disconnect();
+      ro.disconnect();
+      offClock();
+      offMotion();
+    };
+  }, []);
+
+  // How it works: Arri's phone asks to approve, then shows the hold. Still frames show the
+  // end of the story (held) at once.
+  const close = closeup || CLOSE.has(scene);
+  const [screen, setScreen] = useState<PhoneScreen>("approve");
+  useEffect(() => {
+    if (scene !== "explaining") return;
+    const t = window.setTimeout(
+      () => {
+        setScreen("held");
+      },
+      motionAllowed() ? 2400 : 0,
+    );
+    return () => {
+      window.clearTimeout(t);
+    };
+  }, [scene]);
+
+  return (
+    <div
+      ref={ref}
+      className={`hero-stage hero-${scene}${close ? " hero-closeup" : ""}`}
+      data-testid="hero-stage"
+      data-scene={scene}
+      aria-hidden="true"
+    >
+      <svg className="hs-svg" viewBox="0 0 480 360" focusable="false">
+        <Scene name={scene} live={live} />
+      </svg>
+      <div className="hs-near">
+        <Arri
+          mode={MODE[scene]}
+          framing={close ? "closeup" : "full"}
+          facing={FACING[scene]}
+          {...(scene === "explaining" ? { screen } : {})}
+          size={close ? 260 : 180}
+        />
+      </div>
+    </div>
+  );
+}

@@ -590,6 +590,14 @@ html {
   min-height: 60svh;
   display: grid;
   align-content: center;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+@media (min-width: 900px) {
+  .lost {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
 }
 
 .lost-copy {
@@ -2396,4 +2404,16 @@ select:focus-visible,
   * {
     transition: none !important;
   }
+}
+
+/* The site's pause control (footer, "Pause motion"; lib/motion/pause.ts): every animation
+   jumps to its finished frame and nothing transitions, on every page, until it is resumed. */
+:root[data-motion="paused"] *,
+:root[data-motion="paused"] *::before,
+:root[data-motion="paused"] *::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
 }

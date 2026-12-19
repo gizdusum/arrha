@@ -31,6 +31,7 @@ export function Door() {
   const mounted = useMounted();
   const input = useRef<HTMLInputElement>(null);
   const arch = useRef<HTMLDivElement>(null);
+  const status = useRef<HTMLParagraphElement>(null);
   const [value, setValue] = useState("");
   const [shape, setShape] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -68,6 +69,11 @@ export function Door() {
     if (invalid) input.current?.focus();
   }, [invalid, message]);
 
+  // Once the server says yes, focus moves to the answer while the door opens (never the page).
+  useEffect(() => {
+    if (opening) status.current?.focus();
+  }, [opening]);
+
   const suffix = opening ? "••••••" : suffixOf(value);
   const slots = Array.from({ length: CODE_LENGTH }, (_, i) => suffix[i] ?? null);
   const entering = phase === "locked" || phase === "loading" || phase === "busy" || opening;
@@ -99,7 +105,7 @@ export function Door() {
           <Mark size={24} />
         </div>
         <div className="door-arri" onAnimationEnd={() => setGreet(false)}>
-          <Arri state={opening ? "sealing" : invalid ? "refusing" : "greeting"} size={168} />
+          {invalid ? <Arri state="refusing" size={168} /> : <Arri mode="greeting" size={168} />}
         </div>
       </div>
 
@@ -173,7 +179,7 @@ export function Door() {
             </p>
             <div id="door-error" className="door-feedback">
               {opening ? (
-                <p className="door-ok" role="status" tabIndex={-1} ref={(el) => el?.focus()}>
+                <p className="door-ok" role="status" tabIndex={-1} ref={status}>
                   Access unlocked. Opening the beta.
                 </p>
               ) : (

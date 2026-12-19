@@ -14,6 +14,15 @@
   var root = document.documentElement;
   root.setAttribute("data-js", "");
   root.setAttribute("data-theme", theme);
+  // Motion the reader paused stays paused (src/lib/motion/pause.ts, same key).
+  try {
+    if (localStorage.getItem("arrha-motion") === "paused") {
+      root.setAttribute("data-motion", "paused");
+      root.setAttribute("data-landing-motion", "stopped");
+    }
+  } catch {
+    /* storage blocked: motion on */
+  }
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", theme === "dawn" ? "#e7eff1" : "#050b12");
 })();

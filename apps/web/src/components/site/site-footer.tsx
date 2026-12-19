@@ -3,6 +3,7 @@ import { FooterWave } from "@/components/arri/footer-wave";
 import { Mark, Wordmark } from "@/components/brand/mark";
 import { display } from "@/fonts/display";
 import { FOOTER_COLUMNS } from "./links";
+import { MotionSwitch } from "./motion-switch";
 
 /**
  * The footer on every page: product, project, support and legal links, then the plain line
@@ -50,6 +51,7 @@ export function SiteFooter() {
         <span data-testid="footer-line">Testnet prototype. Built on Stellar. Not audited.</span>
         <span>Test USDC only. No real funds.</span>
         <span>Made in Istanbul, Türkiye.</span>
+        <MotionSwitch />
         <FooterWave />
       </div>
       <p className="footer-giant" aria-hidden="true">

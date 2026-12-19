@@ -56,7 +56,7 @@ const WORD: Record<State, string> = { done: "Built", next: "Next", later: "Later
 export default function RoadmapPage() {
   return (
     <div className="doc">
-      <PageHead eyebrow="Roadmap" title="Built, next, and later.">
+      <PageHead scene="stargazing" eyebrow="Roadmap" title="Built, next, and later.">
         Arrha started on 14 December 2026 for a Stellar hackathon and is planned to continue in
         2027. This page says plainly what exists and what does not.
       </PageHead>

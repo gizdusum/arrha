@@ -536,7 +536,14 @@
 
 .doc-section {
   display: grid;
+  /* A wide child (a table, a code block) scrolls inside itself; it never widens the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-4);
+}
+
+.doc-section > .doc-table {
+  display: block;
+  overflow-x: auto;
 }
 
 .doc-section h2 {
@@ -735,12 +742,13 @@
 
 /* ---------- motion on the public site (components/site/site-motion.tsx) ---------- */
 
-/* Night to dawn: a fixed sky behind the landing, warmed by scroll. Backdrop only. */
+/* Night to dawn: a fixed sky behind every public page, warmed as the reader progresses.
+   Backdrop only. */
 .site-sky {
   display: none;
 }
 
-body:has(.landing) .site-sky {
+.site-page .site-sky {
   position: fixed;
   z-index: -1;
   display: block;

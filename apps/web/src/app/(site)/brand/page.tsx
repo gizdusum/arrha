@@ -41,7 +41,7 @@ function Swatch({ name, hex }: { name: string; hex: string }) {
 export default function BrandPage() {
   return (
     <div className="doc">
-      <PageHead eyebrow="Brand" title="Bosphorus night, and first light.">
+      <PageHead scene="posing" eyebrow="Brand" title="Bosphorus night, and first light.">
         Arrha is the Roman word for earnest money: a pledge given before the final price is known.
         The look is the strait at night, one warm light on cool water.
       </PageHead>
