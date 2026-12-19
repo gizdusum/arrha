@@ -71,31 +71,6 @@ function Water({ y = 250 }: { y?: number }) {
 }
 
 /** A phone, front on. `children` draw on its screen (origin at the screen's top left). */
-function Phone({
-  x,
-  y,
-  w = 128,
-  h = 236,
-  children,
-  className = "",
-}: {
-  x: number;
-  y: number;
-  w?: number;
-  h?: number;
-  children?: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <g className={`hs-phone ${className}`.trim()} transform={`translate(${x} ${y})`}>
-      <rect className="hs-device" width={w} height={h} rx="20" />
-      <rect className="hs-screen" x="7" y="9" width={w - 14} height={h - 18} rx="14" />
-      <rect className="hs-notch" x={w / 2 - 16} y="14" width="32" height="5" rx="2.5" />
-      <g transform="translate(7 9)">{children}</g>
-    </g>
-  );
-}
-
 function Explaining() {
   return (
     <>
@@ -105,36 +80,6 @@ function Explaining() {
         <Water y={262} />
       </g>
       <g className="hs-mid">
-        <Phone x={236} y={58} className="hs-in hs-rise hs-d1">
-          <text className="hs-t-xs hs-muted" x="12" y="34">
-            Hotel Galata
-          </text>
-          <text className="hs-t-sm hs-ink" x="12" y="52">
-            asks to hold
-          </text>
-          <text className="hs-t-lg hs-ink hs-mono" x="12" y="82">
-            200
-          </text>
-          <text className="hs-t-xs hs-muted hs-mono" x="60" y="82">
-            USDC
-          </text>
-          <rect className="hs-bar-free" x="12" y="96" width="58" height="7" rx="2" />
-          <rect className="hs-bar-held" x="72" y="96" width="30" height="7" rx="2" />
-          <text className="hs-t-xs hs-muted" x="12" y="124">
-            until 22 Dec, 11:00
-          </text>
-          <g className="hs-approve">
-            <rect className="hs-btn" x="12" y="150" width="90" height="26" rx="7" />
-            <text className="hs-t-sm hs-on-amber hs-swap-a" x="57" y="167" textAnchor="middle">
-              Approve
-            </text>
-            <text className="hs-t-sm hs-on-amber hs-swap-b" x="57" y="167" textAnchor="middle">
-              Held 200
-            </text>
-          </g>
-          <circle className="hs-tap" cx="57" cy="163" r="10" />
-          <circle className="hs-passkey" cx="57" cy="196" r="9" />
-        </Phone>
         <g className="hs-in hs-d4 hs-pop">
           <circle className="hs-glow" cx="352" cy="58" r="16" />
           <path className="hs-check" d="M344 58l6 6 11-12" />
@@ -226,11 +171,6 @@ function Inspecting({ live }: { live: SceneLive }) {
             </text>
           </g>
         ))}
-        <g className="hs-lens">
-          <circle className="hs-lens-glass" cx="0" cy="0" r="30" />
-          <circle className="hs-lens-rim" cx="0" cy="0" r="30" />
-          <path className="hs-lens-handle" d="M21 21l26 26" />
-        </g>
         <g className="hs-in hs-d6 hs-pop">
           <circle className="hs-glow" cx="424" cy="92" r="15" />
           <path className="hs-check" d="M417 92l5 5 10-11" />
@@ -253,23 +193,25 @@ function Building() {
         <Stars seed={9} n={14} />
         <Skyline y={286} />
       </g>
+      {/* The code sits to the right: Arri types on its own laptop at the left. */}
       <g className="hs-mid">
-        <g className="hs-in hs-rise hs-d1">
-          <rect className="hs-device" x="74" y="76" width="332" height="194" rx="12" />
-          <rect className="hs-screen" x="86" y="88" width="308" height="170" rx="6" />
-          <path className="hs-base" d="M40 270h400l-22 18H62z" />
+        <g transform="translate(58 10) scale(0.86)">
+          <g className="hs-in hs-rise hs-d1">
+            <rect className="hs-device" x="74" y="76" width="332" height="194" rx="12" />
+            <rect className="hs-screen" x="86" y="88" width="308" height="170" rx="6" />
+          </g>
+          {lines.map((l, i) => (
+            <text
+              key={i}
+              className={`hs-t-code ${l.c} hs-type hs-d${i + 2}`}
+              x="102"
+              y={122 + i * 28}
+            >
+              {l.t}
+            </text>
+          ))}
+          <rect className="hs-caret" x="102" y="222" width="7" height="14" />
         </g>
-        {lines.map((l, i) => (
-          <text
-            key={i}
-            className={`hs-t-code ${l.c} hs-type hs-d${i + 2}`}
-            x="102"
-            y={122 + i * 28}
-          >
-            {l.t}
-          </text>
-        ))}
-        <rect className="hs-caret" x="102" y="222" width="7" height="14" />
       </g>
     </>
   );
@@ -396,9 +338,6 @@ function Lost() {
       </g>
       <g className="hs-mid">
         <g className="hs-map">
-          <path className="hs-map-a" d="M150 96l60-20v196l-60 20z" />
-          <path className="hs-map-b" d="M210 76l60 20v196l-60-20z" />
-          <path className="hs-map-a" d="M270 96l60-20v196l-60 20z" />
           <path
             className="hs-map-route"
             d="M170 250c30-30 40-80 80-90s50-40 60-74"
@@ -424,35 +363,7 @@ function Choosing() {
       <g className="hs-far">
         <circle className="hs-halo" cx="300" cy="190" r="150" />
       </g>
-      <g className="hs-mid">
-        <Phone x={214} y={34} w={176} h={300} className="hs-in hs-rise hs-d1">
-          <text className="hs-t-xs hs-muted hs-mono" x="16" y="36">
-            BETA · TESTNET
-          </text>
-          <text className="hs-t-md hs-ink" x="16" y="64">
-            Who are you today?
-          </text>
-          <g className="hs-choice hs-choice-a">
-            <rect className="hs-choice-box" x="16" y="88" width="130" height="58" rx="12" />
-            <text className="hs-t-sm hs-ink" x="30" y="112">
-              Front desk
-            </text>
-            <text className="hs-t-xs hs-muted" x="30" y="130">
-              Request, capture
-            </text>
-          </g>
-          <g className="hs-choice hs-choice-b">
-            <rect className="hs-choice-box" x="16" y="158" width="130" height="58" rx="12" />
-            <text className="hs-t-sm hs-ink" x="30" y="182">
-              Guest
-            </text>
-            <text className="hs-t-xs hs-muted" x="30" y="200">
-              Approve, watch
-            </text>
-          </g>
-          <circle className="hs-tap hs-tap-choice" cx="120" cy="117" r="10" />
-        </Phone>
-      </g>
+      <g className="hs-mid"></g>
     </>
   );
 }

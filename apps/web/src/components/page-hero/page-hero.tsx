@@ -5,13 +5,30 @@ import { formatDateTime } from "@/components/ui";
 import { formatUsdc } from "@/lib/arrha/amount";
 import type { ContractsReport } from "@/lib/public-chain/contracts";
 import type { Feed } from "@/lib/public-chain/feed";
-import { ArriInMode, type ArriMode } from "./arri-mode";
+import { Arri, type ArriMode, type PhoneScreen } from "@/components/arri";
 import { Scene, type SceneLive, type SceneName } from "./scenes";
 import { nudgeScroll, subscribeScroll } from "@/lib/motion/clock";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 import "./page-hero.css";
 
 /** Which Arri mode each scene carries (terms reads too, then signs). */
+/** Close-up scenes: Arri's face, mittens and a big phone fill the stage. */
+const CLOSE = new Set<SceneName>(["explaining", "choosing"]);
+
+/** Which way Arri looks, so it faces the scene's subject. */
+const FACING: Record<SceneName, "left" | "right"> = {
+  choosing: "right",
+  explaining: "right",
+  guarding: "right",
+  inspecting: "left",
+  building: "right",
+  stargazing: "right",
+  posing: "left",
+  reading: "right",
+  signing: "right",
+  lost: "right",
+};
+
 const MODE: Record<SceneName, ArriMode> = {
   choosing: "choosing",
   explaining: "explaining",
@@ -133,10 +150,27 @@ export function HeroStage({ scene, closeup = false }: { scene: SceneName; closeu
     };
   }, []);
 
+  // How it works: Arri's phone asks to approve, then shows the hold. Still frames show the
+  // end of the story (held) at once.
+  const close = closeup || CLOSE.has(scene);
+  const [screen, setScreen] = useState<PhoneScreen>("approve");
+  useEffect(() => {
+    if (scene !== "explaining") return;
+    const t = window.setTimeout(
+      () => {
+        setScreen("held");
+      },
+      motionAllowed() ? 2400 : 0,
+    );
+    return () => {
+      window.clearTimeout(t);
+    };
+  }, [scene]);
+
   return (
     <div
       ref={ref}
-      className={`hero-stage hero-${scene}${closeup ? " hero-closeup" : ""}`}
+      className={`hero-stage hero-${scene}${close ? " hero-closeup" : ""}`}
       data-testid="hero-stage"
       data-scene={scene}
       aria-hidden="true"
@@ -145,7 +179,13 @@ export function HeroStage({ scene, closeup = false }: { scene: SceneName; closeu
         <Scene name={scene} live={live} />
       </svg>
       <div className="hs-near">
-        <ArriInMode mode={MODE[scene]} closeup={closeup} size={closeup ? 220 : 140} />
+        <Arri
+          mode={MODE[scene]}
+          framing={close ? "closeup" : "full"}
+          facing={FACING[scene]}
+          {...(scene === "explaining" ? { screen } : {})}
+          size={close ? 260 : 180}
+        />
       </div>
     </div>
   );

@@ -214,9 +214,10 @@ mode (`components/page-hero`; `PageHead scene="..."`).
 | `/app`          | choosing   | close-up: a phone with "Front desk" and "Guest"               |                  |
 | `/beta`         | greeting   | the arch (door-beta); Arri steps aside when the code is right |                  |
 
-- **Arri's modes**: `ArriInMode` (`components/page-hero/arri-mode.tsx`) passes `mode` and
-  `framing="closeup"` to `<Arri>` and also names the nearest of the seven states, so the stage is
-  right today and becomes the drawn mode when the character lands.
+- **Arri's modes**: each stage renders `<Arri mode=... framing=... facing=...>`. Arri carries
+  its own props in each mode (phone, magnifier, laptop, scroll, map), so the scene only sets
+  the stage around it. /how-it-works and /app use the close-up framing; on /how-it-works the
+  phone's `screen` turns from `approve` to `held` (at once in still frames).
 - **Motion**: an entrance that plays once (layers rise, strokes draw, props pop in a stagger), one
   short action per scene that ends within five seconds, and a scroll parallax of three layers
   (backdrop, props, Arri) while the hero leaves the screen. Under reduced motion the stage shows

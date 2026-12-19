@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Arri } from "@/components/arri/arri";
-import { ArriInMode } from "@/components/page-hero/arri-mode";
 import { Mark } from "@/components/brand/mark";
 import { codeProblem, completeCode, tidyCode } from "@/components/beta/code-input";
 import { ActionError, useMounted } from "@/components/ui";
@@ -106,11 +105,7 @@ export function Door() {
           <Mark size={24} />
         </div>
         <div className="door-arri" onAnimationEnd={() => setGreet(false)}>
-          {invalid ? (
-            <Arri state="refusing" size={168} />
-          ) : (
-            <ArriInMode mode="greeting" size={168} />
-          )}
+          {invalid ? <Arri state="refusing" size={168} /> : <Arri mode="greeting" size={168} />}
         </div>
       </div>
 

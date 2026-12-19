@@ -482,7 +482,7 @@ test.describe("inside the beta (gate off here)", () => {
     const recent = page.getByTestId("recent-holds");
     await expect(recent.locator("[data-state=empty]")).toContainText("No holds yet");
     await expect(recent.locator('[data-arri="peek"]')).toBeVisible();
-    await expect(home.locator('[data-arri="greeting"]')).toBeVisible();
+    await expect(home.locator('[data-arri="choosing"]')).toBeVisible();
   });
 
   test("a hold made at the desk shows on the beta home", async ({ page }) => {
@@ -565,7 +565,7 @@ test.describe("brand", () => {
     page,
   }) => {
     await page.goto("/app");
-    const arri = page.getByTestId("beta-home").locator('[data-arri="greeting"]');
+    const arri = page.getByTestId("beta-home").locator('[data-arri="choosing"]');
     await expect(arri).toHaveAttribute("aria-hidden", "true");
     await page.goto("/beta");
     await expect(page.locator(".door-arch [data-arri]")).toHaveCount(1);
@@ -711,7 +711,8 @@ test.describe("page heroes", () => {
     await expect(stage).toBeVisible();
     const running = await stage.evaluate((el) => el.getAnimations({ subtree: true }).length);
     expect(running).toBe(0);
-    await expect(stage.locator(".hs-swap-b")).toHaveCSS("opacity", "1");
+    // Arri's phone shows the end of the story at once: the hold is in place.
+    await expect(stage.locator("[data-framing='closeup']")).toHaveCount(1);
   });
 
   test("on a wide screen the hero pins for a short scrub; the word fills as the reader scrolls", async ({
