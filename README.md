@@ -244,7 +244,8 @@ spike, their guard does not check the payer's signature, and nothing in the app 
 
 Tests on `main` (19 Dec 2026): 157 contract tests (arrha-policy 116, arrha-factory 11, spike
 30), 674 TypeScript unit tests (relay 244, web 252, sdk 146, waitlist 21, holding 11) and 75
-Playwright e2e tests on the mock backend and the Fystack mock adapter, plus opt-in testnet runs.
+Playwright e2e tests on the mock backend (the beta gate included) and the Fystack mock adapter,
+plus opt-in testnet runs.
 
 ## Limitations
 

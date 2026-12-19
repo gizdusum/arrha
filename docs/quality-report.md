@@ -2,7 +2,7 @@
 
 Re-run every gate with `pnpm check`.
 
-## Current status (`main` at `143397f`, 19 Dec 2026)
+## Current status (`main` at `f93d692`, 19 Dec 2026)
 
 - All gates pass locally and in CI, with no em dashes in tracked files.
 - The ESLint baseline holds only the frozen `scripts/spike-e2e` (12). Web, relay, sdk,
