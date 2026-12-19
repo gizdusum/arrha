@@ -3,6 +3,21 @@
  * app/(site)/layout.tsx only. Tokens only (docs/brand.md); mobile first.
  */
 
+/* Display headings in Manrope (self-hosted); body, amounts and the wordmark stay as they are.
+   Resolved here, where the font's variable is set, not at :root. */
+.site-page {
+  --display: var(--arrha-display-local, var(--sans));
+}
+
+.site-page h1,
+.site-page .land-h2,
+.site-page .doc-section h2,
+.site-page .story-title,
+.site-page .use-name {
+  font-family: var(--display);
+  letter-spacing: var(--tracking-display);
+}
+
 .land-eyebrow {
   font-family: var(--mono);
   font-size: var(--fs-xs);
@@ -62,7 +77,7 @@
   stop-color: #f6d9b0;
 }
 .story-dawn-low {
-  stop-color: #f2ede4;
+  stop-color: #e7eff1;
 }
 .story-glow-in {
   stop-color: var(--amber);

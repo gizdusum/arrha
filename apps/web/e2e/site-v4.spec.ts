@@ -90,11 +90,12 @@ test.describe("themes", () => {
     const html = page.locator("html");
     await expect(html).toHaveAttribute("data-theme", "night");
     await expect(page.locator("body")).toHaveCSS("background-color", "rgb(5, 11, 18)");
+    await expect(page.locator(".skip-link")).toHaveCSS("background-color", "rgb(242, 165, 65)");
 
     const toggle = page.locator(".topbar").getByRole("button", { name: "Switch to dawn theme" });
     await toggle.click();
     await expect(html).toHaveAttribute("data-theme", "dawn");
-    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(242, 237, 228)");
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(231, 239, 241)");
     await expect(
       page.locator(".topbar").getByRole("button", { name: "Switch to night theme" }),
     ).toBeVisible();
@@ -112,10 +113,14 @@ test.describe("themes", () => {
       await page.evaluate(() => (window as unknown as { __firstTheme: string }).__firstTheme),
     ).toBe("dawn");
     await expect(html).toHaveAttribute("data-theme", "dawn");
+    // A solid amber fill means "act" in both themes: the primary button keeps the brand amber
+    // with dark text at dawn too.
+    await expect(page.getByTestId("beta-cta")).toHaveCSS("background-color", "rgb(242, 165, 65)");
+    await expect(page.getByTestId("beta-cta")).toHaveCSS("color", "rgb(26, 17, 5)");
 
     // The money screens follow the same choice.
     await page.goto("/wallet");
-    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(242, 237, 228)");
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(231, 239, 241)");
     await page.locator(".topbar").getByRole("button", { name: "Switch to night theme" }).click();
     await expect(html).toHaveAttribute("data-theme", "night");
   });

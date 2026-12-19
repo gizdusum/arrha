@@ -13,5 +13,5 @@
   var root = document.documentElement;
   root.setAttribute("data-theme", theme);
   var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "dawn" ? "#f2ede4" : "#050b12");
+  if (meta) meta.setAttribute("content", theme === "dawn" ? "#e7eff1" : "#050b12");
 })();

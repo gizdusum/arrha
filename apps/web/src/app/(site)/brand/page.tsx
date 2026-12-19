@@ -16,12 +16,13 @@ const NIGHT = [
 ] as const;
 
 const DAWN = [
-  ["Background", "#f2ede4"],
-  ["Surface", "#fbf8f2"],
-  ["Text", "#14202b"],
-  ["Muted", "#4b5866"],
-  ["Amber", "#8c4e00"],
-  ["Sea-glass", "#1a665d"],
+  ["Background", "#e7eff1"],
+  ["Surface", "#f5f9fa"],
+  ["Text", "#122b37"],
+  ["Muted", "#425e6a"],
+  ["Amber ink", "#804600"],
+  ["Amber fill", "#f2a541"],
+  ["Sea-glass ink", "#1c625c"],
 ] as const;
 
 /** A colour chip as SVG: the fill is an attribute, so no inline style is needed (CSP). */
@@ -76,8 +77,9 @@ export default function BrandPage() {
         </ul>
         <p>
           One warm colour marks the thing to act on: a solid amber fill is a button, amber text on a
-          tint is money that is held. Sea-glass means confirmed on chain. Everything else stays
-          cool. Every text colour passes WCAG AA in both themes.
+          tint is money that is held. At dawn the text amber deepens to an ink; the fill stays the
+          brand amber with dark text on it. Sea-glass means confirmed on chain. Everything else
+          stays cool. Every text colour passes WCAG AA in both themes.
         </p>
       </section>
 

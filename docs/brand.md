@@ -84,33 +84,39 @@ mistaken for a real state.
 
 ### Dawn (light theme, v4)
 
-Night is the default. Dawn is first light over the same water: the same roles with light values,
-set on `:root[data-theme="dawn"]` in `globals.css`. Contrast is WCAG 2.1 on `--bg`, `--surface`
-and `--raised`, and on each state's own 10% tint (lowest value shown).
+Night is the default. Dawn is cold first light on the same water: blue-grey paper and deep water
+ink, adopted from the design v4 token proposal (`design/v4/tokens`). The same roles with light
+values, set on `:root[data-theme="dawn"]` in `globals.css`. Contrast is WCAG 2.1, the lowest of
+`--bg`, `--surface`, `--raised` and the colour's own 10% tint on them.
 
-| Token        | Night     | Dawn      | Dawn contrast (lowest) |
-| ------------ | --------- | --------- | ---------------------- |
-| `--bg`       | `#050b12` | `#f2ede4` |                        |
-| `--surface`  | `#0b1621` | `#fbf8f2` |                        |
-| `--raised`   | `#102030` | `#ece5d9` |                        |
-| `--line`     | `#1d2a38` | `#ddd3c3` | decorative             |
-| `--control`  | `#56708a` | `#7a6e5f` | 3.97 on raised         |
-| `--text`     | `#e6edf2` | `#14202b` | 10.9                   |
-| `--muted`    | `#93a3b3` | `#4b5866` | 5.1                    |
-| `--amber`    | `#f2a541` | `#8c4e00` | 4.57                   |
-| `--on-amber` | `#1a1105` | `#ffffff` | 6.55 on amber          |
-| `--sea`      | `#4fb3a9` | `#1a665d` | 4.70                   |
-| `--danger`   | `#f3a39a` | `#a3352a` | 4.67                   |
-| `--info`     | `#8fb8de` | `#2c5a85` | 5.02                   |
-| `--mock`     | `#e9a8f5` | `#87289c` | 5.12                   |
-| `--expired`  | `#c9b28a` | `#6e5a30` | 4.64                   |
+| Token          | Night     | Dawn      | Dawn contrast (lowest)          |
+| -------------- | --------- | --------- | ------------------------------- |
+| `--bg`         | `#050b12` | `#e7eff1` |                                 |
+| `--surface`    | `#0b1621` | `#f5f9fa` |                                 |
+| `--raised`     | `#102030` | `#dce8eb` |                                 |
+| `--line`       | `#1d2a38` | `#b9cbd1` | decorative                      |
+| `--control`    | `#56708a` | `#597680` | 3.88 on raised                  |
+| `--text`       | `#e6edf2` | `#122b37` | 9.80                            |
+| `--muted`      | `#93a3b3` | `#425e6a` | 4.83                            |
+| `--amber`      | `#f2a541` | `#804600` | 5.21 (text, links, focus)       |
+| `--amber-fill` | `#f2a541` | `#f2a541` | fills only (button, held hatch) |
+| `--on-amber`   | `#1a1105` | `#1a1105` | 9.09 on the fill                |
+| `--sea`        | `#4fb3a9` | `#1c625c` | 4.97                            |
+| `--danger`     | `#f3a39a` | `#8c372e` | 5.33                            |
+| `--info`       | `#8fb8de` | `#2c5a85` | 5.03                            |
+| `--mock`       | `#e9a8f5` | `#87289c` | 5.13                            |
+| `--expired`    | `#c9b28a` | `#695033` | 5.24                            |
 
-Amber darkens in dawn so it stays legible as text; a solid amber fill then carries white text,
-so the "solid fill means act" rule holds in both themes. The choice is stored in `localStorage`
-(`arrha-theme`) and applied by `public/theme-init.js` in `<head>` before the first paint (a file,
-so the `script-src 'self'` policy allows it); the toggle is `components/site/theme-toggle.tsx`.
-The switch is a top-down wipe in a view transition (`--dur-theme`, 520ms, `--ease-in-out`)
-where the browser has one and motion is allowed; instant otherwise.
+**Fill and ink.** `--amber` is the text amber (links, eyebrows, the focus ring, held figures) and
+`--amber-fill` the surface amber (the primary button, the skip link, the held hatch, the active
+chain dot). They are the same colour at night; at dawn the ink deepens so it stays legible, and
+the fill keeps the brand amber with dark text, so a solid amber fill still means "act".
+
+The choice is stored in `localStorage` (`arrha-theme`) and applied by `public/theme-init.js` in
+`<head>` before the first paint (a file, so the `script-src 'self'` policy allows it); the toggle
+is `components/site/theme-toggle.tsx`. The switch is a top-down wipe in a view transition
+(`--dur-theme`, 520ms, `--ease-in-out`) where the browser has one and motion is allowed; instant
+otherwise.
 
 ## Typography
 

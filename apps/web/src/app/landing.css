@@ -264,7 +264,7 @@
   width: 18px;
   height: 18px;
   border-radius: 4px;
-  background: var(--amber);
+  background: var(--amber-fill);
 }
 
 .stage-box::after {
