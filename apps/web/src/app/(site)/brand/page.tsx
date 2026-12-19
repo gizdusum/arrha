@@ -42,8 +42,7 @@ export default function BrandPage() {
   return (
     <div className="doc">
       <PageHead scene="posing" eyebrow="Brand" title="Bosphorus night, and first light.">
-        Arrha is the Roman word for earnest money: a pledge given before the final price is known.
-        The look is the strait at night, one warm light on cool water.
+        Arrha is Roman earnest money: a pledge given before the final price is known.
       </PageHead>
 
       <section className="doc-section" aria-labelledby="mark-title">

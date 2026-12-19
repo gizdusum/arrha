@@ -33,6 +33,12 @@ import {
   type Mood,
 } from "./arri-art";
 import type { PhoneScreen } from "./arri-props";
+import {
+  pointerFine,
+  subscribePointer,
+  subscribePointerKind,
+} from "@/components/site/pointer-clock";
+import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 import "./arri.css";
 
 /**
@@ -121,6 +127,13 @@ export interface ArriProps {
    * go (sealing in a scene); "away" means a scene shows it elsewhere.
    */
   ring?: "wrist" | "throw" | "away";
+  /**
+   * "pointer": the eyes, and a little the head, follow the mouse, and the brows lift when it
+   * comes near. Only with a fine pointer, motion allowed (no reduced motion, site not paused)
+   * and Arri on screen; otherwise Arri looks as drawn. Reads the shared pointer source
+   * (components/site/pointer-clock.ts). Default "none".
+   */
+  look?: "pointer" | "none";
   /** Draw the soft glow behind Arri. Default true above 32 px. */
   glow?: boolean;
   className?: string;
@@ -521,6 +534,7 @@ export function Arri({
   facing = "right",
   size = 96,
   ring = "wrist",
+  look = "none",
   glow,
   className,
 }: ArriProps) {
@@ -536,16 +550,57 @@ export function Arri({
     : undefined;
   const pose = shown ? phonePose(shown, close) : POSES[state as keyof typeof POSES];
 
-  // Pause every loop while Arri is off screen (and resume when it comes back).
+  // Pause every loop while Arri is off screen (and resume when it comes back). With
+  // look="pointer", follow the shared pointer only while on screen and allowed to move.
+  const follows = look === "pointer" && !tiny;
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
+    let visible = false;
+    let off: (() => void) | null = null;
+    const rest = () => {
+      el.style.removeProperty("--lx");
+      el.style.removeProperty("--ly");
+      delete el.dataset.near;
+    };
+    const follow = ({ x, y }: { x: number; y: number }) => {
+      const r = el.getBoundingClientRect();
+      // The eyes sit a little above the middle of the full frame, near the top of a close-up.
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height * (close ? 0.42 : 0.47);
+      const dx = x - cx;
+      const dy = y - cy;
+      const reach = Math.max(r.width, 120) * 1.6;
+      const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+      el.style.setProperty("--lx", clamp(dx / reach).toFixed(3));
+      el.style.setProperty("--ly", clamp(dy / reach).toFixed(3));
+      if (Math.hypot(dx, dy) < Math.max(r.width, 120) * 0.75) el.dataset.near = "";
+      else delete el.dataset.near;
+    };
+    const sync = () => {
+      const on = follows && visible && motionAllowed() && pointerFine();
+      if (on && !off) off = subscribePointer(follow);
+      if (!on && off) {
+        off();
+        off = null;
+        rest();
+      }
+    };
     const io = new IntersectionObserver(([entry]) => {
-      el.dataset.play = entry?.isIntersecting ? "on" : "off";
+      visible = entry?.isIntersecting ?? false;
+      el.dataset.play = visible ? "on" : "off";
+      sync();
     });
     io.observe(el);
-    return () => io.disconnect();
-  }, []);
+    const offMotion = follows ? subscribeMotion(sync) : null;
+    const offKind = follows ? subscribePointerKind(sync) : null;
+    return () => {
+      io.disconnect();
+      offMotion?.();
+      offKind?.();
+      off?.();
+    };
+  }, [follows, close]);
 
   const frame = close ? CLOSE : FRAME;
   return (
@@ -559,6 +614,7 @@ export function Arri({
       data-screen={phone ? (screen ?? undefined) : undefined}
       data-gaze={tiny ? undefined : gazeOf(pose.mood)}
       data-tiny={tiny ? "" : undefined}
+      data-look={follows ? "pointer" : undefined}
       data-small={!tiny && size <= 160 ? "" : undefined}
       viewBox={tiny ? TINY_VIEW : close ? VIEW_CLOSEUP : VIEW}
       width={size}
@@ -590,19 +646,21 @@ export function Arri({
             <g className="arri-enter">
               {close ? null : <Ground />}
               <g className="arri-rig" transform={`rotate(${String(pose.lean ?? 0)} 250 229)`}>
-                <g className="arri-breathe">
-                  {close ? null : (
-                    <>
-                      <Leg side="l" />
-                      <Leg side="r" raised={pose.raised ?? false} />
-                    </>
-                  )}
-                  <Arm side="l" pose={pose.left ?? "reachL"} />
-                  <Arm side="r" pose={pose.right ?? "reachR"} />
-                  <Body />
-                  <Face mood={pose.mood} />
-                  <g className="arri-prop">{pose.prop}</g>
-                  <g className="arri-hands">{pose.hands(ring === "wrist")}</g>
+                <g className="arri-turn">
+                  <g className="arri-breathe">
+                    {close ? null : (
+                      <>
+                        <Leg side="l" />
+                        <Leg side="r" raised={pose.raised ?? false} />
+                      </>
+                    )}
+                    <Arm side="l" pose={pose.left ?? "reachL"} />
+                    <Arm side="r" pose={pose.right ?? "reachR"} />
+                    <Body />
+                    <Face mood={pose.mood} />
+                    <g className="arri-prop">{pose.prop}</g>
+                    <g className="arri-hands">{pose.hands(ring === "wrist")}</g>
+                  </g>
                 </g>
               </g>
             </g>

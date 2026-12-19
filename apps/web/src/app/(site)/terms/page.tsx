@@ -10,7 +10,7 @@ export default function TermsPage() {
   return (
     <div className="doc">
       <PageHead scene="signing" eyebrow="Terms" title="A testnet beta, on these terms.">
-        By using this site you accept the points below. They are short on purpose.
+        Using this site means accepting the points below.
       </PageHead>
 
       <section className="doc-section" aria-labelledby="what-title">
