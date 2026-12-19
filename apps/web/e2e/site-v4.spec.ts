@@ -319,7 +319,6 @@ test.describe("the landing, v4", () => {
       .evaluateAll((els) => els.map((e) => e.getAttribute("aria-labelledby")));
     expect(ids).toEqual([
       "hero-title",
-      "story-title",
       "how-title",
       "uses-title",
       "rules-title",
@@ -330,26 +329,26 @@ test.describe("the landing, v4", () => {
     ]);
   });
 
-  test("the opening: an ordinary booking that Arri peeks into, then the promise", async ({
+  test("the opening: the wordmark, a tiny star that becomes Arri, then the promise", async ({
     page,
   }) => {
     await mockChain(page);
     await page.goto("/");
-    const opening = page.getByTestId("opening");
-    await expect(opening.getByRole("heading", { level: 1 })).toHaveText(
+    const story = page.getByTestId("story");
+    await expect(story.getByRole("heading", { level: 1 })).toHaveText(
       "Reserve now. Charge only what was used.",
     );
-    // The counter scene opens on an ordinary booking page (e2e/arri.spec.ts plays the moves).
-    const booking = opening.getByTestId("counter-scene").locator(".cs-stage");
-    await expect(booking).toContainText("Hotel Galata");
-    await expect(booking).toContainText("A deposit of 200 will be held");
+    // The story opens on the wordmark (e2e/arri.spec.ts plays the beats).
+    const stage = story.locator("[data-testid=story-track] .st-stage");
+    await expect(stage.locator(".st-wordmark")).toHaveText("Arrha.");
+    await expect(stage.locator(".st-star")).toHaveCount(1);
     // Arri is decorative: hidden from assistive technology, in one of its states.
-    const arri = booking.locator(".cs-arri [data-arri]");
-    await expect(arri).toHaveAttribute("data-arri", "peek");
-    await expect(arri).toHaveAttribute("aria-hidden", "true");
+    await expect(stage).toHaveAttribute("aria-hidden", "true");
+    await expect(stage.locator("svg.arri")).toHaveAttribute("aria-hidden", "true");
     // The written story is always there.
-    await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(5);
-    await expect(page.getByTestId("story-transcript")).toContainText("141 is refused");
+    await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(6);
+    await expect(page.getByTestId("story-transcript")).toContainText("141 more is refused");
+    await expect(story.locator(".story-promise")).toContainText("Testnet prototype");
   });
 
   test("the first screen stays steady (CLS)", async ({ page }) => {
@@ -451,9 +450,9 @@ test.describe("without scripts", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Reserve now. Charge only what was used.",
     );
-    // The counter scene is a still of the booking page; the transcript tells the story in words.
-    await expect(page.getByTestId("counter-track")).toContainText("Hotel Galata");
-    await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(5);
+    // The story is its stills; the transcript tells it in words.
+    await expect(page.getByTestId("story-stills")).toContainText("Hotel Galata");
+    await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(6);
     const slider = page.getByTestId("hold-slider");
     await expect(slider).toHaveAttribute("data-hours", "45");
     await expect(slider).toContainText("60 is free again");

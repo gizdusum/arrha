@@ -786,3 +786,167 @@
     translate: 0 0;
   }
 }
+
+/* ---------- theme v3: the arrha.app finish (story v3) ----------
+   One finish for the public site, taken from the holding page: the night water's depth behind
+   everything, large heavy display heads with tight tracking, short centred section openings,
+   generous rhythm between sections, glass surfaces with a hairline and a top light, and a
+   horizon line where one section hands off to the next. Tokens only; dawn keeps its own
+   surfaces through the same variables. */
+
+.site-page {
+  --v3-surface: linear-gradient(180deg, rgb(16 32 48 / 0.72), rgb(11 22 33 / 0.62));
+  --v3-edge: rgb(var(--water) / 0.13);
+  --v3-light: inset 0 1px 0 rgb(var(--water) / 0.09);
+  --v3-shadow: 0 24px 60px -32px rgb(0 0 0 / 0.7);
+  --v3-radius: 1.25rem;
+  --v3-gap: clamp(5rem, 11vw, 9.5rem);
+}
+:root[data-theme="dawn"] .site-page {
+  --v3-surface: var(--surface);
+  --v3-edge: var(--line);
+  --v3-light: inset 0 1px 0 rgb(255 255 255 / 0.5);
+  --v3-shadow: 0 18px 40px -28px rgb(20 40 60 / 0.35);
+}
+
+/* Depth behind every public page: the haze over the water at the top, the far shore's warmth
+   low down (the dawn sky of SiteMotion still rises over it). */
+.site-page .site-sky {
+  background:
+    radial-gradient(
+      120% 60% at 50% 115%,
+      rgb(242 165 65 / calc(0.04 + var(--dawn, 0) * 0.18)),
+      transparent 70%
+    ),
+    radial-gradient(90% 50% at 50% -10%, rgb(var(--water) / 0.07), transparent 70%),
+    linear-gradient(
+      180deg,
+      rgb(13 31 52 / calc(var(--dawn, 0) * 0.55)),
+      rgb(36 30 44 / calc(var(--dawn, 0) * 0.5))
+    );
+}
+
+/* Display heads: the wordmark's weight and tracking, on Manrope. */
+.site-page .land-h2,
+.site-page .page-head h1 {
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+.site-page .land-h2 {
+  max-width: 17ch;
+  margin: 0 0 var(--sp-4);
+  font-size: clamp(2.1rem, 4.8vw, 4rem);
+}
+.site-page .land-eyebrow {
+  margin-bottom: var(--sp-4);
+  letter-spacing: 0.14em;
+}
+.site-page .land-sub {
+  max-width: 44ch;
+  margin-bottom: clamp(var(--sp-8), 5vw, var(--sp-12));
+  font-size: clamp(1.05rem, 1.4vw, 1.2rem);
+  line-height: 1.5;
+}
+.site-page .land-h3 {
+  margin-top: clamp(var(--sp-12), 7vw, 6rem);
+  font: 800 clamp(1.5rem, 2.6vw, 2.2rem) / 1.1 var(--display);
+  letter-spacing: -0.035em;
+  text-align: center;
+}
+.site-page .land-h3 + .land-sub {
+  margin-inline: auto;
+  text-align: center;
+}
+
+/* The landing's sections open centred, with room above and a horizon line where they meet. */
+.landing {
+  gap: 0;
+}
+.landing > .land-section {
+  position: relative;
+  padding-block: var(--v3-gap) 0;
+}
+.landing > .land-section > .land-eyebrow,
+.landing > .land-section > .land-h2,
+.landing > .land-section > .land-sub,
+.landing .moment-body .land-eyebrow,
+.landing .moment-body .land-h2,
+.landing .moment-body .land-sub {
+  align-self: center;
+  margin-inline: auto;
+  text-align: center;
+}
+.landing > .land-section::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: min(100vw, 72rem);
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(var(--water) / 0.16) 25%,
+    rgb(242 165 65 / 0.55) 50%,
+    rgb(var(--water) / 0.16) 75%,
+    transparent
+  );
+  transform: translateX(-50%);
+  content: "";
+}
+/* A soft light where the line is brightest, so the hand-off reads as the shore's glow. */
+.landing > .land-section::after {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 50%;
+  width: min(80vw, 40rem);
+  height: 10rem;
+  background: radial-gradient(closest-side, rgb(242 165 65 / 0.07), transparent);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  content: "";
+}
+.landing > .land-section:last-child {
+  padding-bottom: var(--v3-gap);
+}
+.landing .land-more {
+  align-self: center;
+}
+
+/* Surfaces: glass over the night water, one hairline, a top light. */
+.site-page .land-card,
+.site-page .slider-control,
+.site-page .rule,
+.site-page .dev-code,
+.site-page .faq,
+.site-page .cases,
+.site-page .feed-list,
+.site-page .live-contracts,
+.site-page .beta-card {
+  border-color: var(--v3-edge);
+  border-radius: var(--v3-radius);
+  background: var(--v3-surface);
+  box-shadow: var(--v3-light), var(--v3-shadow);
+}
+
+.site-page .faq {
+  width: 100%;
+  margin-inline: auto;
+  padding: var(--sp-2) clamp(var(--sp-5), 3vw, var(--sp-8));
+  border-top: 0;
+}
+.site-page .faq-item:last-child {
+  border-bottom: 0;
+}
+.landing .beta-panel {
+  width: 100%;
+  max-width: 60rem;
+  margin-inline: auto;
+}
+
+/* Subpage heads: the same scale as the landing's. */
+.site-page .page-head h1 {
+  font-size: clamp(2.4rem, 5.6vw, 4.6rem);
+}

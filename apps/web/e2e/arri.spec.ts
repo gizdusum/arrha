@@ -19,6 +19,16 @@ async function scrollTrack(page: Page, p: number) {
   }, p);
 }
 
+/** Scrolls the landing's story track to a share of its length. */
+async function scrollStory(page: Page, p: number) {
+  await page.evaluate((share) => {
+    const t = document.querySelector<HTMLElement>("[data-testid=story-track]");
+    if (!t) throw new Error("no story track");
+    const top = t.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo(0, top + share * (t.offsetHeight - window.innerHeight));
+  }, p);
+}
+
 test("the preview shows Arri in every state, decorative only", async ({ page }) => {
   await openPreview(page);
   const states = [
@@ -222,19 +232,19 @@ test.describe("on the landing", () => {
     { width: 375, height: 812 },
     { width: 1440, height: 900 },
   ]) {
-    test(`at ${String(size.width)} px the first screen is the booking page, nothing about crypto`, async ({
+    test(`at ${String(size.width)} px the first screen is the wordmark with a tiny star`, async ({
       page,
     }) => {
       await page.setViewportSize(size);
       await page.goto("/");
       const first = page.locator("[data-demo-shot=hero]");
-      await expect(first).toHaveClass(/cs-stage/);
-      const booking = first.locator(".cs-booking");
-      await expect(booking).toBeInViewport({ ratio: 0.9 });
-      await expect(booking).toContainText("A deposit of 200 will be held on your card.");
-      await expect(first.locator(".cs-hint")).toBeInViewport();
+      await expect(first).toHaveClass(/st-stage/);
+      await expect(first.locator(".st-wordmark")).toBeInViewport();
+      await expect(first.locator(".st-wordmark")).toHaveText("Arrha.");
+      await expect(first.locator(".st-star")).toBeInViewport();
+      await expect(first.locator(".st-cue")).toBeInViewport();
       // The promise and its calls to action wait below the story.
-      const promise = page.locator(".opening-promise");
+      const promise = page.locator(".story-promise");
       await expect(promise).not.toBeInViewport();
       const box = await promise.boundingBox();
       expect(box?.y ?? 0).toBeGreaterThan(size.height * 5);
@@ -243,64 +253,86 @@ test.describe("on the landing", () => {
         () => document.querySelector("main h1, main h2, main h3")?.tagName,
       );
       expect(firstHeading).toBe("H1");
-      await expect(page.locator(".opening-title")).toHaveAttribute("aria-hidden", "true");
+      await expect(page.locator(".story-title")).toHaveAttribute("aria-hidden", "true");
+      // Decorative: the stage is hidden from readers; the transcript tells the story.
+      await expect(first).toHaveAttribute("aria-hidden", "true");
+      await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(6);
     });
   }
 
-  test("the opening is the counter scene with Arri peeking, then the promise", async ({ page }) => {
+  test("scrolling plays the hold in order, and the money never goes to Arri", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
-    const opening = page.getByTestId("opening");
-    const scene = opening.getByTestId("counter-scene");
-    await expect(scene).toHaveAttribute("data-demo-shot", "arri");
-    const stage = scene.locator(".cs-stage");
-    await expect(stage).toContainText("Hotel Galata");
-    await expect(stage).toContainText("A deposit of 200 will be held");
-    const arri = stage.locator(".cs-arri [data-arri]");
-    await expect(arri).toHaveAttribute("data-arri", "peek");
-    await expect(arri).toHaveAttribute("aria-hidden", "true");
-    // The opening section labels it; the landing's transcript tells it in words.
-    await expect(scene).not.toHaveAttribute("aria-labelledby");
-    await expect(page.locator("#cs-title")).toHaveCount(0);
+    const stage = page.locator("[data-testid=story-track] .st-stage");
+    const amount = (name: string) => stage.locator(`[data-amount=${name}]`);
+    await expect(page.getByTestId("story-stills")).toBeHidden();
+
+    await scrollStory(page, 0.15);
+    await expect(stage).toHaveAttribute("data-beat", "1");
+    await expect(stage.locator(".st-arri svg.arri")).toHaveAttribute("data-arri", "greeting");
+
+    // Authorize 200 of 500: held, still in the wallet.
+    await scrollStory(page, 0.38);
+    await expect(stage).toHaveAttribute("data-beat", "2");
+    await expect(amount("wallet")).toHaveText("500");
+    await expect(amount("held")).toHaveText("200");
+    await expect(amount("free")).toHaveText("300");
+
+    // Capture 140: only that moves, to the hotel.
+    await scrollStory(page, 0.54);
+    await expect(stage).toHaveAttribute("data-beat", "3");
+    await expect(amount("hotel")).toHaveText("140");
+    await expect(amount("wallet")).toHaveText("360");
+    await expect(amount("held")).toHaveText("60");
+
+    // 141 more is refused.
+    await scrollStory(page, 0.62);
+    await expect(stage).toHaveAttribute("data-beat", "4");
+    await expect(stage.locator(".st-arri svg.arri")).toHaveAttribute("data-arri", "refusing");
+    await expect(amount("hotel")).toHaveText("140");
+
+    // The last 60 is free again; Arri goes back to being the small star.
+    await scrollStory(page, 0.84);
+    await expect(stage).toHaveAttribute("data-beat", "5");
+    await expect(amount("free")).toHaveText("360");
+    await expect(amount("held")).toHaveText("0");
+    await expect(amount("wallet")).toHaveText("360");
+    await expect(amount("hotel")).toHaveText("140");
   });
 
-  test("the footer's Hide Arri also hides the scene's Arri, in step with other tabs", async ({
+  test("the footer's Hide Arri leaves the plain star, in step with other tabs", async ({
     page,
     context,
   }) => {
     await page.goto("/");
-    const canvas = page.locator("[data-testid=counter-track] .cs-canvas");
-    // Hydrated: the scene has measured its anchors (a click before that does nothing).
-    await expect(canvas).toHaveAttribute("style", /--held-x/);
-    await expect(canvas).not.toHaveAttribute("data-arri-hidden");
+    const stage = page.locator("[data-testid=story-track] .st-stage");
+    await expect(stage.locator(".st-arri")).toHaveCount(1);
     const other = await context.newPage();
     await other.goto("/");
-    await expect(other.locator("[data-testid=counter-track] .cs-canvas")).toHaveAttribute(
-      "style",
-      /--held-x/,
-    );
     await page.getByTestId("arri-switch").click();
-    await expect(canvas).toHaveAttribute("data-arri-hidden", "");
-    await expect(canvas.locator(".cs-arri")).toBeHidden();
+    await expect(stage).toHaveAttribute("data-arri-hidden", "");
+    await expect(stage.locator(".st-arri")).toHaveCount(0);
+    await expect(stage.locator(".st-star")).toHaveCount(1);
     // The other tab follows through the storage event.
-    await expect(other.locator("[data-testid=counter-track] .cs-canvas")).toHaveAttribute(
+    await expect(other.locator("[data-testid=story-track] .st-stage")).toHaveAttribute(
       "data-arri-hidden",
       "",
     );
     await page.getByTestId("arri-switch").click();
-    await expect(canvas).not.toHaveAttribute("data-arri-hidden");
+    await expect(stage).not.toHaveAttribute("data-arri-hidden");
   });
 
-  test("the bar is clear over the booking and floats once the story starts", async ({ page }) => {
+  test("the bar is clear over the wordmark and floats once the story starts", async ({ page }) => {
     await page.goto("/");
     const html = page.locator("html");
     await expect(html).toHaveAttribute("data-nav", "clear");
-    await scrollTrack(page, 0.5);
+    await scrollStory(page, 0.5);
     await expect(html).toHaveAttribute("data-nav", "float");
   });
 
   test("Arri's loops follow the landing's pause control", async ({ page }) => {
     await page.goto("/");
-    const arri = page.locator("[data-testid=counter-track] .cs-arri svg.arri");
+    const arri = page.locator("[data-testid=story-track] .st-arri svg.arri");
     await expect(arri).not.toHaveCSS("animation-name", "none");
     // The landing has its own control, docked under the bar from the first screen.
     const toggle = page.getByTestId("motion-toggle");
@@ -311,45 +343,25 @@ test.describe("on the landing", () => {
     await page.evaluate(() => (document.documentElement.dataset.landingMotion = "stopped"));
     await expect(arri).toHaveCSS("animation-name", "none");
   });
+
+  test("the site's pause shows the story as stills", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByTestId("story-track")).toBeVisible();
+    await page.evaluate(() => (document.documentElement.dataset.motion = "paused"));
+    await expect(page.getByTestId("story-track")).toBeHidden();
+    await expect(page.getByTestId("story-stills").locator(".st-still")).toHaveCount(6);
+    await expect(page.getByTestId("story-stills")).toBeVisible();
+  });
 });
 
-test.describe("scroll system v2 on the landing", () => {
-  test("Arri peeks over the booking card with a finger to its lips, then leaves", async ({
-    page,
-  }) => {
-    await page.goto("/");
-    const peek = page.locator(".cs-peek svg.arri");
-    await expect(peek).toHaveAttribute("data-arri", "hush");
-    await expect(peek.locator(".arri-hush")).toHaveCount(1);
-    await scrollTrack(page, 0.3);
-    await expect(page.locator(".cs-peek")).toHaveCount(0);
-  });
-
+test.describe("story v3 on the landing", () => {
   test("the giant words are decorative", async ({ page }) => {
     await page.goto("/");
-    await scrollTrack(page, 0.3);
-    await expect(page.locator(".cs-words")).toHaveAttribute("aria-hidden", "true");
-  });
-
-  test("the seal press ends with the mark in the ring and the whole wordmark", async ({ page }) => {
-    await page.goto("/");
-    const seal = page.getByTestId("seal-reveal");
-    await expect(seal).toHaveAttribute("aria-hidden", "true");
-    // Pinned: a long track with scripts and motion.
-    expect((await seal.boundingBox())?.height ?? 0).toBeGreaterThan(
-      (page.viewportSize()?.height ?? 0) * 2,
+    await scrollStory(page, 0.3);
+    await expect(page.locator("[data-testid=story-track] .st-stage")).toHaveAttribute(
+      "aria-hidden",
+      "true",
     );
-    await seal.evaluate((el: HTMLElement) => {
-      const top = el.getBoundingClientRect().top + window.scrollY;
-      window.scrollTo(0, top + el.offsetHeight - window.innerHeight);
-    });
-    // The spring settles on the end: --sp reaches 1, so the mark and the word are fully in.
-    await expect
-      .poll(() => seal.evaluate((el) => Number(el.style.getPropertyValue("--sp"))), {
-        timeout: 5_000,
-      })
-      .toBeGreaterThan(0.99);
-    await expect(seal.locator(".seal-reveal-mark")).toHaveCSS("opacity", "1");
   });
 
   test("the close-up steps swap the phone's screen as each step is read", async ({ page }) => {
@@ -398,8 +410,10 @@ test.describe("scroll system v2 on the landing", () => {
     await page.goto("/");
     const wave = page.locator(".footer-wave");
     await expect(wave.locator("svg.arri")).toHaveAttribute("data-arri", "waving");
-    await page.waitForFunction(() =>
-      document.querySelector(".cs-canvas")?.getAttribute("style")?.includes("--held-x"),
+    // Hydrated: the story has started watching the scroll.
+    await expect(page.locator("[data-testid=story-track] .st-stage")).toHaveAttribute(
+      "data-play",
+      /on|off/,
     );
     await wave.getByTestId("arri-switch").click();
     await expect(wave.locator("svg.arri")).toHaveCount(0);
@@ -412,15 +426,16 @@ test.describe("scroll system v2 on the landing", () => {
 });
 
 test.describe("scroll system v2, arriving mid-page", () => {
-  test("a reload in the middle of the story paints the right move without a scroll", async ({
+  test("a reload in the middle of the story paints the right beat without a scroll", async ({
     page,
   }) => {
     await page.goto("/");
-    await scrollTrack(page, 0.47);
-    await expect(page.locator(".cs-stage")).toHaveAttribute("data-step", "3");
+    await scrollStory(page, 0.54);
+    const stage = page.locator("[data-testid=story-track] .st-stage");
+    await expect(stage).toHaveAttribute("data-beat", "3");
     await page.reload();
-    // The browser restores the scroll; the scene must follow before anyone scrolls again.
-    await expect(page.locator(".cs-stage")).toHaveAttribute("data-step", "3");
+    // The browser restores the scroll; the story must follow before anyone scrolls again.
+    await expect(stage).toHaveAttribute("data-beat", "3");
   });
 
   test("with Arri hidden, the close-up's phone is a still", async ({ page }) => {
@@ -440,35 +455,48 @@ test.describe("scroll system v2, arriving mid-page", () => {
   });
 });
 
-test.describe("scroll system v2, under reduced motion", () => {
+test.describe("story v3, under reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
-  test("each beat is its finished still", async ({ page }) => {
+  test("the story is six stills with one line each, and nothing moves", async ({ page }) => {
     await page.goto("/");
-    const seal = page.getByTestId("seal-reveal");
-    // Unpinned: the still lockup, no long track.
-    expect((await seal.boundingBox())?.height ?? Infinity).toBeLessThan(
-      page.viewportSize()?.height ?? 0,
+    await expect(page.getByTestId("story-track")).toBeHidden();
+    const stills = page.getByTestId("story-stills").locator(".st-still");
+    await expect(stills).toHaveCount(6);
+    await expect(stills.first()).toBeVisible();
+    await expect(stills.nth(2).locator(".st-still-line")).toHaveText(/Hold 200/);
+    await expect(stills.nth(4).locator("[data-amount=hotel]")).toHaveText("140");
+    const animated = await page.evaluate(
+      () =>
+        [...document.querySelectorAll(".st-stills svg.arri, .st-stills svg.arri *")].filter(
+          (el) => getComputedStyle(el).animationName !== "none",
+        ).length,
     );
-    await expect(seal.locator(".seal-reveal-mark")).toHaveCSS("opacity", "1");
-    // The word is typed in whole: nothing of it is clipped away.
-    const clip = await seal
-      .locator(".seal-reveal-word > span")
-      .first()
-      .evaluate((el) => getComputedStyle(el).clipPath.replace(/\s+/g, " "));
-    expect(clip).toMatch(/^inset\(-10% 0(px|%)? -10% 0(px|%)?\)$/);
+    expect(animated).toBe(0);
+  });
+
+  test("the stills fit a phone without sideways scrolling", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/");
+    const widest = await page.evaluate(() =>
+      Math.max(
+        ...[...document.querySelectorAll(".st-still-frame")].map(
+          (el) => el.getBoundingClientRect().right,
+        ),
+      ),
+    );
+    expect(widest).toBeLessThanOrEqual(375);
   });
 });
 
 test.describe("on the landing, without scripts", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("the scene is a still of the booking page, not a long empty scroll", async ({ page }) => {
+  test("the story is stills, not a long empty scroll", async ({ page }) => {
     await page.goto("/");
-    const track = page.getByTestId("counter-track");
-    await expect(track).toContainText("Hotel Galata");
-    const box = await track.boundingBox();
-    const vh = page.viewportSize()?.height ?? 0;
-    expect(box?.height ?? Infinity).toBeLessThanOrEqual(vh + 1);
+    await expect(page.getByTestId("story-track")).toBeHidden();
+    const stills = page.getByTestId("story-stills");
+    await expect(stills).toBeVisible();
+    await expect(stills.locator(".st-wordmark").first()).toHaveText("Arrha.");
   });
 });

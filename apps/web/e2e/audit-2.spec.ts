@@ -49,14 +49,12 @@ test("A2-03: an unknown path gets the branded 404 on the dark page", async ({ pa
   await expect(page).toHaveURL(/\/$/);
 });
 
-test("A2-10: the two ways in close the opening's story, after the booking page", async ({
-  page,
-}) => {
+test("A2-10: the two ways in close the opening's story, after the wordmark", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.goto("/");
-  // The first screen is the ordinary booking page (owner's call); the promise follows the story.
-  await expect(page.getByTestId("counter-track")).toContainText("Hotel Galata");
-  const hero = page.locator(".opening-promise");
+  // The first screen is the wordmark (story v3); the promise follows the story.
+  await expect(page.getByTestId("story-track").locator(".st-wordmark")).toBeInViewport();
+  const hero = page.locator(".story-promise");
   const links = ["Open the app", "Open the guest wallet"].map((name) =>
     hero.getByRole("link", { name }),
   );
