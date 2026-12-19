@@ -26,7 +26,7 @@ test("the preview shows Arri in every state, decorative only", async ({ page }) 
     "peek",
     "greeting",
     "sealing",
-    "guarding",
+    "timekeeping",
     "refusing",
     "releasing",
     "dozing",
@@ -39,6 +39,80 @@ test("the preview shows Arri in every state, decorative only", async ({ page }) 
   // 16 px draws the simplified glyph; 400 px the full rig.
   await expect(page.locator("svg.arri[width='16'][data-tiny]")).toHaveCount(1);
   await expect(page.locator("svg.arri[width='400'] .arri-rig")).toHaveCount(1);
+});
+
+test("every page mode and landing gesture renders, and close-up framing crops to the phone", async ({
+  page,
+}) => {
+  await openPreview(page);
+  const modes = [
+    "choosing",
+    "explaining",
+    "guarding",
+    "inspecting",
+    "building",
+    "stargazing",
+    "posing",
+    "reading",
+    "greeting",
+    "lost",
+    "hush",
+    "waving",
+    "pointing",
+    "shrugging",
+  ];
+  for (const m of modes) {
+    const svg = page.getByTestId(`arri-mode-${m}`).locator("svg.arri");
+    await expect(svg).toHaveAttribute("data-arri", m);
+    await expect(svg).toHaveAttribute("aria-hidden", "true");
+    await expect(svg).toHaveAttribute("data-framing", "full");
+  }
+  // Each prop is its own group.
+  await expect(page.getByTestId("arri-mode-inspecting").locator(".arri-magnifier")).toHaveCount(1);
+  await expect(page.getByTestId("arri-mode-lost").locator(".arri-map")).toHaveCount(1);
+  for (const sc of ["choice", "approve", "held", "released"]) {
+    const svg = page.getByTestId(`arri-closeup-${sc}`).locator("svg.arri");
+    await expect(svg).toHaveAttribute("data-framing", "closeup");
+    await expect(svg.locator(`.arri-screen[data-screen=${sc}]`)).toHaveCount(1);
+  }
+  // Holding the phone: short forearms from the side points, and the eyes follow the step.
+  const approve = page.getByTestId("arri-closeup-approve").locator("svg.arri");
+  await expect(approve.locator(".arri-hold-r > path")).toHaveCount(2);
+  await expect(approve).toHaveAttribute("data-screen", "approve");
+  await expect(page.getByTestId("arri-closeup-held").locator("svg.arri")).toHaveAttribute(
+    "data-screen",
+    "held",
+  );
+});
+
+test("facing left mirrors Arri but never its labels", async ({ page }) => {
+  await openPreview(page);
+  for (const m of ["inspecting", "guarding", "building"]) {
+    const svg = page.getByTestId(`arri-left-${m}`).locator("svg.arri");
+    await expect(svg).toHaveAttribute("data-facing", "left");
+    // Each label's on-screen matrix (the rig's flip times its own) keeps a positive x scale.
+    const flips = await svg
+      .locator("text")
+      .evaluateAll((els) => els.map((el) => (el as SVGGraphicsElement).getScreenCTM()?.a ?? 0));
+    expect(flips.length).toBeGreaterThan(0);
+    for (const a of flips) expect(a).toBeGreaterThan(0);
+  }
+});
+
+test.describe("held phone, still poses", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("Arri looks at the phone to approve, then at the viewer", async ({ page }) => {
+    await openPreview(page);
+    const ey = (id: string) =>
+      page
+        .getByTestId(id)
+        .locator("svg.arri")
+        .evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue("--ey")));
+    expect(await ey("arri-closeup-approve")).toBeGreaterThan(2);
+    expect(await ey("arri-closeup-held")).toBe(0);
+    expect(await ey("arri-closeup-released")).toBe(0);
+  });
 });
 
 test("the Hide Arri switch is remembered", async ({ page }) => {
@@ -222,9 +296,13 @@ test.describe("on the landing", () => {
 
   test("Arri's loops follow the landing's pause control", async ({ page }) => {
     await page.goto("/");
-    const arri = page.locator("[data-testid=counter-track] svg.arri");
+    const arri = page.locator("[data-testid=counter-track] .cs-arri svg.arri");
     await expect(arri).not.toHaveCSS("animation-name", "none");
-    await page.evaluate(() => (document.documentElement.dataset.landingMotion = "paused"));
+    // The landing has its own control, docked under the bar from the first screen.
+    const toggle = page.getByTestId("motion-toggle");
+    await expect(toggle).toBeInViewport();
+    await toggle.click();
+    await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "paused");
     await expect(arri).toHaveCSS("animation-play-state", "paused");
     await page.evaluate(() => (document.documentElement.dataset.landingMotion = "stopped"));
     await expect(arri).toHaveCSS("animation-name", "none");

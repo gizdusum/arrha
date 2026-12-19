@@ -6,6 +6,7 @@ import { LedgerFeed } from "@/components/landing/ledger-feed";
 import { Developers, Faq, Rules } from "@/components/landing/sections";
 import { UseCases } from "@/components/landing/use-cases";
 import { Opening, OpeningTranscript } from "@/components/hero/opening";
+import { MotionToggle } from "@/components/motion-toggle";
 import { ExplorerLink } from "@/components/site/explorer-link";
 import { MockBadge } from "@/components/ui";
 import "../landing.css";
@@ -23,6 +24,10 @@ export default function Home() {
 
   return (
     <div className="landing">
+      {/* Pause, play or replay every loop on the page (html[data-landing-motion]). */}
+      <div className="landing-motion-dock">
+        <MotionToggle />
+      </div>
       {/* The opening; the floating bar appears once it has scrolled away (SiteChrome). */}
       <Opening
         title="Reserve now. Charge only what was used."

@@ -1,4 +1,16 @@
-export { Arri, ARRI_STATES, RingGlyph, type ArriProps, type ArriState } from "./arri";
+export {
+  Arri,
+  ARRI_STATES,
+  ARRI_STORY_STATES,
+  ARRI_PAGE_MODES,
+  ARRI_GESTURES,
+  RingGlyph,
+  type ArriProps,
+  type ArriState,
+  type ArriMode,
+  type ArriFraming,
+  type PhoneScreen,
+} from "./arri";
 export { ArriHideToggle, useArriHidden } from "./hide";
 export { readArriHidden, setArriHidden, subscribeArri } from "./arri-pref";
 export {
