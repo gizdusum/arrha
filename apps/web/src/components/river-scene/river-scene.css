@@ -1,0 +1,425 @@
+/* The landing's opening scene, after design/v4/scene-river/river.css. A night photograph in
+   both themes, so its words use fixed light colours; the theme starts below it. */
+
+body:has(.river) {
+  overflow-x: clip;
+}
+
+/* The scene is full bleed and starts under the clear bar. */
+body:has(.river) .page {
+  padding-top: 0;
+}
+
+.river {
+  --dawn: 0;
+  --reflection: 0;
+  position: relative;
+  width: 100vw;
+  margin-inline: calc(50% - 50vw);
+  background: #050b12;
+  color: #e6edf2;
+}
+
+.river-stage {
+  position: relative;
+  isolation: isolate;
+  height: 100svh;
+  min-height: 600px;
+  overflow: clip;
+}
+
+.river-enhanced {
+  height: 430svh;
+}
+
+.river-enhanced .river-stage {
+  position: sticky;
+  top: 0;
+}
+
+.river-world,
+.river-water-mask,
+.river-shade {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.river-world {
+  z-index: -1;
+  background: #08141f;
+}
+
+.river-plate {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 54%;
+}
+
+.river-shore {
+  opacity: 0.9;
+}
+
+.river-water-mask {
+  clip-path: inset(55.4% 0 0);
+  transform: translateY(calc(var(--reflection) * 1px));
+}
+
+.river-water {
+  top: 55.4%;
+  height: 44.6%;
+  object-fit: fill;
+}
+
+.river-lights {
+  mix-blend-mode: screen;
+  opacity: 0.54;
+}
+
+.river-dawn {
+  opacity: var(--dawn);
+}
+
+.river-shade {
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    #050b12d6,
+    #050b1245 34%,
+    transparent 58%,
+    #050b12b8 91%,
+    #050b12f5
+  );
+}
+
+.river-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.river-content {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  height: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: calc(var(--bar-h) + var(--sp-2)) calc(var(--pad-x) + var(--safe-r))
+    max(var(--sp-3), env(safe-area-inset-bottom)) calc(var(--pad-x) + var(--safe-l));
+}
+
+.river-copy {
+  position: relative;
+  display: grid;
+  align-content: start;
+  padding-top: clamp(0.5rem, 5vh, 3.5rem);
+}
+
+.river-chapter {
+  margin: 0;
+  color: #ffd196;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+/* Beat one is the promise (real text, the page's h1 and the ways in); later beats replace it
+   with the beat's words. Both sit in the same grid cell, so nothing below moves. */
+.river-open,
+.river-beat {
+  grid-area: 2 / 1;
+  transition: opacity 180ms ease-out;
+}
+
+.river-beat {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.river[data-beat]:not([data-beat="0"]) .river-open {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.river[data-beat]:not([data-beat="0"]) .river-beat {
+  opacity: 1;
+}
+
+.river-kicker {
+  margin: var(--sp-3) 0 0;
+  color: #ffd196;
+  font-weight: 600;
+}
+
+.river .river-open h1,
+.river-headline {
+  max-width: 14ch;
+  margin: 0.15em 0 0.2em;
+  color: #f0f4f6;
+  font: 680 clamp(2.6rem, 6vw, 6.2rem) / 0.99 var(--display);
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.river-headline {
+  margin-top: var(--sp-3);
+}
+
+.river-lede,
+.river-beat-lede {
+  max-width: 43ch;
+  margin: 0;
+  color: #e3edf1;
+  font-size: clamp(1rem, 1.4vw, 1.2rem);
+}
+
+.river .land-cta {
+  margin-top: var(--sp-5);
+}
+
+/* Wide screens: the promise on the left, the lede and the ways in beside it, so the whole first
+   beat stays above Fener on the water. */
+@media (min-width: 1000px) {
+  .river-open {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: var(--sp-8);
+    align-items: end;
+  }
+  .river .river-open h1 {
+    max-width: 16ch;
+    margin-bottom: 0;
+    font-size: min(5.6vw, 8.4vh, 5.4rem);
+  }
+  .river-ways {
+    padding-bottom: var(--sp-2);
+  }
+  .river-ways .land-cta {
+    margin-top: var(--sp-4);
+  }
+}
+
+/* The secondary way in stays legible on the photograph in either theme. */
+.river .land-cta .btn:not(.btn-primary) {
+  border-color: #8095a5;
+  background: rgb(8 20 33 / 0.72);
+  color: #f0f4f6;
+}
+
+.river .land-cta .btn:not(.btn-primary):hover {
+  background: rgb(8 20 33 / 0.9);
+}
+
+.river-hint,
+.river .land-mode {
+  margin: var(--sp-3) 0 0;
+  color: #b5c6cf;
+  font-size: var(--fs-sm);
+}
+
+.river-waterline {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-4);
+  width: min(100%, 55rem);
+  margin: 0 auto var(--sp-4);
+}
+
+.river-shore-label {
+  display: grid;
+  gap: 2px;
+  width: min(100%, 15rem);
+  padding: var(--sp-3);
+  border: 1px solid #638093;
+  border-radius: var(--r-control);
+  background: #081421eb;
+  color: #e6edf2;
+  font-size: var(--fs-sm);
+}
+
+.river-shore-label strong {
+  font-family: var(--mono);
+  font-size: clamp(1rem, 2vw, 1.4rem);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.river-shore-label small {
+  color: #a4bacb;
+  font-size: var(--fs-xs);
+}
+
+.river-shore-label:last-child {
+  justify-self: end;
+  text-align: right;
+}
+
+.river-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: 44px;
+  border-top: 1px solid #5e758180;
+}
+
+.river-sample {
+  color: #b5c6cf;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.river-read {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: #dbe6ed;
+  font-size: var(--fs-sm);
+}
+
+.river-progress {
+  display: flex;
+  gap: 4px;
+}
+
+.river-progress[hidden] {
+  display: none;
+}
+
+.river-progress button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.river-progress button::after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 2px;
+  background: #8095a5;
+}
+
+.river-progress button[aria-current]::after {
+  background: #ffd196;
+}
+
+.river-progress button:focus-visible,
+.river-read:focus-visible {
+  outline: 2px solid #ffd196;
+  outline-offset: 2px;
+}
+
+.river-still-fener {
+  position: absolute;
+  z-index: 0;
+  left: 23%;
+  top: 60%;
+  width: clamp(70px, 11vw, 165px);
+  height: auto;
+  translate: -50% -50%;
+  filter: drop-shadow(0 0 20px #f2a54175);
+}
+
+.river-still-fener[hidden] {
+  display: none;
+}
+
+/* The story in words. */
+.river-transcript {
+  padding-block: var(--sp-12) var(--sp-4);
+}
+
+.river-transcript ol {
+  display: grid;
+  gap: var(--sp-3);
+  max-width: 56rem;
+  margin: var(--sp-5) 0 0;
+  padding-left: var(--sp-5);
+}
+
+.river-transcript li p {
+  margin: var(--sp-1) 0 0;
+  color: var(--muted);
+}
+
+/* The bar over the scene: clear and light-on-night in both themes until it floats. */
+html:not([data-nav="float"]) body:has(.river) .topbar {
+  --text: #e6edf2;
+  --muted: #c4d2dc;
+  --line: #5e7581;
+  --line-strong: #8095a5;
+  --raised: rgb(255 255 255 / 0.08);
+  --control: #8095a5;
+  color: #e6edf2;
+}
+
+@media (max-width: 700px) {
+  .river-enhanced {
+    height: 380svh;
+  }
+  .river .river-open h1,
+  .river-headline {
+    font-size: clamp(2.1rem, 9vw, 3.4rem);
+  }
+  /* The bar and the footer say it on phones; the first beat keeps clear of Fener. */
+  .river-hint {
+    display: none;
+  }
+  .river-sample {
+    display: none;
+  }
+  .river-read {
+    white-space: nowrap;
+  }
+  .river .land-cta {
+    margin-top: var(--sp-4);
+  }
+  .river-waterline {
+    margin-bottom: var(--sp-2);
+  }
+  .river-shore-label {
+    padding: var(--sp-2);
+  }
+  .river-sample-context {
+    display: none;
+  }
+  .river-progress {
+    gap: 0;
+  }
+  .river-still-fener {
+    top: 69%;
+  }
+}
+
+@media (max-height: 535px), (prefers-reduced-motion: reduce) {
+  .river-enhanced {
+    height: auto;
+  }
+  .river-enhanced .river-stage {
+    position: relative;
+  }
+  .river-open,
+  .river-beat {
+    transition: none;
+  }
+}
+
+/* The mock build's note sits under the scene, never over the water. */
+.river-mode {
+  margin-top: var(--sp-6);
+}

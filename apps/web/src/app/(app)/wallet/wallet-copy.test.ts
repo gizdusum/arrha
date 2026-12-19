@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseUsdc } from "../../lib/arrha/amount.ts";
-import { HoldError, type HoldRecord } from "../../lib/arrha/types.ts";
+import { parseUsdc } from "../../../lib/arrha/amount.ts";
+import { HoldError, type HoldRecord } from "../../../lib/arrha/types.ts";
 import {
   actionFailure,
   cannotCreateText,

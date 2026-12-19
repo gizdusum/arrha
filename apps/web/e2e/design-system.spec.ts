@@ -23,8 +23,11 @@ test("skip link is first in tab order and moves focus to the main content", asyn
 
 test("the nav marks the current page", async ({ page }) => {
   await page.goto("/merchant");
-  const nav = page.getByRole("navigation", { name: "Personas" });
-  await expect(nav.getByRole("link", { name: "Merchant" })).toHaveAttribute("aria-current", "page");
+  const nav = page.getByRole("navigation", { name: "Beta app" });
+  await expect(nav.getByRole("link", { name: "Front desk" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(nav.getByRole("link", { name: "Guest wallet" })).not.toHaveAttribute(
     "aria-current",
     /.*/,

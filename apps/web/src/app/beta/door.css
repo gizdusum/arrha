@@ -1,0 +1,462 @@
+/* The door (/beta), after design/v4/door-beta. The arch plate is a night photograph in both
+   themes; the form side follows the theme. */
+
+.door-world {
+  --display: var(--arrha-display-local, var(--sans));
+  flex: 1;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background:
+    radial-gradient(ellipse at 95% 52%, rgb(var(--water) / 0.1), transparent 52%), var(--bg);
+}
+
+.door-mast,
+.door-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  width: min(calc(100% - 2 * var(--pad-x)), 73rem);
+  margin-inline: auto;
+}
+
+.door-mast {
+  min-height: 68px;
+  padding-top: var(--safe-t);
+}
+
+.door-mast-note {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.door-back {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.door-foot {
+  padding-block: var(--sp-4) calc(var(--sp-6) + var(--safe-b, 0px));
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.door-foot p {
+  margin: 0;
+}
+
+.door-main {
+  display: grid;
+  align-content: start;
+  padding-bottom: var(--sp-4);
+}
+
+.door {
+  display: grid;
+  width: min(calc(100% - 2 * var(--pad-x)), 73rem);
+  min-height: 560px;
+  margin-inline: auto;
+  overflow: clip;
+  border: 1px solid #293845;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--elev-3, 0 24px 60px rgb(0 0 0 / 0.4));
+}
+
+/* The arch: photograph, two dark leaves, the warm spill, the seal and Fener. */
+.door-arch {
+  position: relative;
+  isolation: isolate;
+  min-height: 260px;
+  overflow: hidden;
+  background: #08131d;
+}
+
+.door-stone,
+.door-stone img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.door-stone img {
+  object-fit: cover;
+  object-position: 50% 75%;
+}
+
+.door-arch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, #050b1255, transparent 24% 64%, #050b1288);
+}
+
+.door-opening {
+  position: absolute;
+  inset: 10% 24% 15%;
+  display: flex;
+  overflow: hidden;
+  border-radius: 48% 48% 4px 4px / 52% 52% 4px 4px;
+  opacity: 0.6;
+}
+
+.door-leaf {
+  width: 50%;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, #091d2bf6 0 12px, #365569e0 13px 14px);
+  border-inline: 1px solid #b9844f75;
+}
+
+.door-threshold {
+  position: absolute;
+  inset: 0;
+  opacity: 0.44;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 78%, #f5a7498a, #ed9a3633 21%, transparent 52%);
+  mix-blend-mode: screen;
+}
+
+.door-seal {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 48%;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  width: 45px;
+  height: 45px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #32271d, #15191a);
+  border: 1px solid #a37b4b;
+  box-shadow:
+    0 0 0 3px #0b131ad0,
+    inset 0 0 12px #ed9a3633;
+  opacity: 0.84;
+}
+
+.door-seal .mark {
+  fill: #f2a541;
+}
+
+.door-fener {
+  position: absolute;
+  z-index: 1;
+  bottom: 10%;
+  left: 50%;
+  width: clamp(88px, 23%, 168px);
+  height: auto;
+  translate: -50% 0;
+  filter: drop-shadow(0 13px 5px #0c0707c0);
+}
+
+/* The form side. */
+.door-side {
+  display: grid;
+  align-content: center;
+  gap: var(--sp-4);
+  min-width: 0;
+  padding: var(--sp-5);
+}
+
+.door-kicker {
+  margin: 0 0 var(--sp-2);
+  color: var(--amber);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.door-intro h1 {
+  margin: 0;
+  font: 680 clamp(2.25rem, 4.2vw, 4rem) / 1.02 var(--display);
+  letter-spacing: var(--tracking-display);
+}
+
+.door-intro p:last-child {
+  max-width: 34ch;
+  margin: var(--sp-3) 0 0;
+  color: var(--muted);
+}
+
+.door-form {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.door-form label {
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+
+.door-keyway {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(0.25rem, 1vw, 0.65rem);
+  min-height: 56px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--control);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  box-shadow: inset 0 3px 12px rgb(0 0 0 / 0.25);
+  color: var(--muted);
+  font: 600 var(--fs-md) / 1 var(--mono);
+}
+
+.door-keyway:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.door-keyway[data-invalid] {
+  border-color: var(--danger);
+}
+
+.door-lock {
+  display: grid;
+  place-items: center;
+}
+
+.door-slots {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.door-slots span {
+  display: grid;
+  place-items: center;
+  min-height: 29px;
+  border-bottom: 1px solid var(--control);
+  color: var(--text);
+}
+
+.door-slots span[data-empty] {
+  color: var(--muted);
+}
+
+.door-keyway:focus-within .door-slots span[data-empty]:first-of-type {
+  border-bottom-color: var(--amber-fill);
+}
+
+/* One real text field over the slots: it holds the value, the caret and the selection. */
+.door-keyway input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  opacity: 0;
+  font-family: inherit;
+  font-size: 16px;
+  cursor: text;
+}
+
+.door-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.door-feedback {
+  min-height: 1.6em;
+}
+
+.door-feedback .error,
+.door-ok {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.door-ok {
+  color: var(--sea);
+}
+
+.door-state {
+  margin: 0;
+  color: var(--muted);
+}
+
+.door-submit {
+  justify-self: start;
+  min-width: 12rem;
+}
+
+.door-nocode summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--amber);
+  text-decoration: underline;
+  text-underline-offset: 0.23em;
+  cursor: pointer;
+}
+
+.door-nocode p {
+  margin: 0 0 var(--sp-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* Opening, only after the server's yes: the seal presses, the leaves part, the light grows. */
+.door-arch[data-unlocked] .door-threshold {
+  opacity: 1;
+}
+
+.door-arch[data-unlocked] .door-leaf:first-child {
+  translate: -104% 0;
+}
+
+.door-arch[data-unlocked] .door-leaf:last-child {
+  translate: 104% 0;
+}
+
+.door-arch[data-unlocked] .door-seal {
+  opacity: 0;
+}
+
+.door[data-unlocked] .door-slots span {
+  color: var(--amber);
+  border-color: var(--amber-fill);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .is-visible .door-leaf {
+    transition: translate 520ms var(--ease-in-out) 160ms;
+  }
+  .is-visible .door-threshold {
+    transition: opacity 650ms var(--ease-out) 140ms;
+  }
+  .is-visible .door-arch[data-unlocked] .door-seal {
+    animation: door-seal-press 520ms var(--ease-out) both;
+  }
+  .is-visible[data-unlocked] .door-slots span {
+    animation: door-key 235ms ease both;
+  }
+  .door-slots span:nth-child(2) {
+    animation-delay: 45ms;
+  }
+  .door-slots span:nth-child(3) {
+    animation-delay: 90ms;
+  }
+  .door-slots span:nth-child(4) {
+    animation-delay: 135ms;
+  }
+  .door-slots span:nth-child(5) {
+    animation-delay: 180ms;
+  }
+  .door-slots span:nth-child(6) {
+    animation-delay: 225ms;
+  }
+  .is-visible .door-arch[data-fener="greeting"] .door-fener,
+  .is-visible .door-arch[data-unlocked] .door-fener {
+    animation: door-greet 410ms var(--ease-out);
+  }
+  .is-visible .door-arch[data-fener="refusing"] .door-fener {
+    animation: door-refuse 300ms ease both;
+  }
+  .is-visible .door-keyway[data-invalid] {
+    animation: door-refuse-field 300ms ease both;
+  }
+}
+
+@keyframes door-key {
+  from {
+    color: var(--text);
+    border-color: var(--control);
+    text-shadow: none;
+  }
+  to {
+    color: var(--amber);
+    border-color: var(--amber-fill);
+    text-shadow: 0 0 10px #f2a54180;
+  }
+}
+
+@keyframes door-greet {
+  45% {
+    translate: -50% -7px;
+    filter: drop-shadow(0 0 18px #f5a74988);
+  }
+}
+
+@keyframes door-refuse {
+  28% {
+    rotate: -3deg;
+  }
+  68% {
+    rotate: 3deg;
+  }
+}
+
+@keyframes door-refuse-field {
+  28% {
+    translate: -3px 0;
+  }
+  68% {
+    translate: 3px 0;
+  }
+}
+
+@keyframes door-seal-press {
+  0% {
+    scale: 1.2;
+    opacity: 1;
+  }
+  28% {
+    scale: 0.92;
+    opacity: 1;
+    box-shadow:
+      0 0 30px #f2a541cf,
+      inset 0 0 10px #ffd09b78;
+  }
+  58% {
+    scale: 1;
+    opacity: 1;
+  }
+  100% {
+    scale: 1.25;
+    opacity: 0;
+  }
+}
+
+@media (min-width: 701px) {
+  .door-mast {
+    min-height: 78px;
+  }
+  .door {
+    grid-template-columns: 1.16fr 1fr;
+  }
+  .door-arch {
+    min-height: clamp(560px, 73vh, 730px);
+  }
+  .door-stone img {
+    object-position: 50% 62%;
+  }
+  .door-opening {
+    inset: 9% 24% 16%;
+  }
+  .door-side {
+    gap: var(--sp-6);
+    padding: clamp(2rem, 5vw, 5rem);
+  }
+}
+
+@media (max-width: 700px) {
+  .door {
+    min-height: 0;
+  }
+}

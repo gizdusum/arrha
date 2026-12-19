@@ -10,14 +10,14 @@ import {
   formatDeadline,
   formatTime,
   type TimeOptions,
-} from "../../components/ui/time.ts";
-import { formatUsdc } from "../../lib/arrha/amount.ts";
+} from "../../../components/ui/time.ts";
+import { formatUsdc } from "../../../lib/arrha/amount.ts";
 import {
   HoldError,
   type Amount,
   type HoldRecord,
   type TransferRecord,
-} from "../../lib/arrha/types.ts";
+} from "../../../lib/arrha/types.ts";
 
 /** "21 Dec, 10:00", with the year when it is not this year: the app's one format (time.ts). */
 export function when(iso: string, opts?: TimeOptions): string {

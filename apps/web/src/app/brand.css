@@ -1,0 +1,176 @@
+/* Brand pieces shared by every world (design v4): the seal mark, the seal press, Fener. */
+
+.mark {
+  display: inline-block;
+  flex: none;
+  fill: var(--amber-fill);
+  vertical-align: middle;
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.wordmark-mark {
+  translate: 0 -1px;
+}
+
+/* The seal press: the confirmation that a passkey approval went through. */
+.seal-press {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2);
+  border: 1px solid var(--amber-line);
+  border-radius: var(--r-chip, 8px);
+  font-weight: 650;
+}
+
+.seal-press-mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #32271d, #15191a);
+  border: 1px solid #a37b4b;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .seal-press {
+    animation: seal-contact 250ms var(--ease-out, ease-out);
+  }
+  .seal-press-mark .mark {
+    animation: seal-stamp 250ms var(--ease-out, ease-out);
+  }
+}
+
+@keyframes seal-stamp {
+  from {
+    opacity: 0.55;
+    scale: 1.18;
+    translate: 0 -3px;
+  }
+  57% {
+    opacity: 1;
+    scale: 0.94;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes seal-contact {
+  48% {
+    border-color: var(--amber);
+    background: color-mix(in srgb, var(--amber-fill) 12%, transparent);
+  }
+}
+
+/* Fener: the render is a still; motion is a short transform, the SVG carries its own. */
+.fener {
+  display: block;
+  flex: none;
+  height: auto;
+  max-width: 100%;
+  transform-origin: 50% 85%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fener-play.fener-idle {
+    animation: fener-breathe 4.8s ease-in-out infinite alternate;
+  }
+  .fener-play.fener-greeting {
+    animation: fener-lift 420ms ease-out both;
+  }
+  .fener-play.fener-guarding {
+    animation: fener-glow 240ms ease-out both;
+  }
+  .fener-play.fener-approving {
+    animation: fener-nod 280ms ease-in-out both;
+  }
+  .fener-play.fener-refusing {
+    animation: fener-shake 300ms ease-in-out both;
+  }
+  .fener-play.fener-releasing {
+    animation: fener-glow 320ms ease-out both;
+  }
+  .fener-play.fener-sleeping {
+    animation: fener-settle 380ms ease-out both;
+  }
+}
+
+@keyframes fener-breathe {
+  from {
+    filter: drop-shadow(0 0 6px rgb(242 165 65 / 0.15));
+  }
+  to {
+    filter: drop-shadow(0 0 18px rgb(242 165 65 / 0.4));
+  }
+}
+
+@keyframes fener-lift {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  42% {
+    translate: 0 -7%;
+    filter: drop-shadow(0 0 18px rgb(245 167 73 / 0.55));
+  }
+}
+
+@keyframes fener-glow {
+  from {
+    filter: drop-shadow(0 0 0 rgb(242 165 65 / 0));
+  }
+  50% {
+    filter: drop-shadow(0 0 16px rgb(242 165 65 / 0.55));
+  }
+}
+
+@keyframes fener-nod {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  50% {
+    rotate: 5deg;
+    scale: 1 0.96;
+  }
+}
+
+@keyframes fener-shake {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  28% {
+    rotate: -3deg;
+  }
+  67% {
+    rotate: 3deg;
+  }
+}
+
+@keyframes fener-settle {
+  from {
+    translate: 0 -4%;
+  }
+  to {
+    translate: 0 1%;
+    opacity: 0.8;
+  }
+}
+
+/* The approval's confirmation row in the wallet: Fener and the seal, above the receipt. */
+.sealed-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}

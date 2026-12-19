@@ -4,27 +4,27 @@ import Link from "next/link";
 import { useBetaGate } from "./beta-gate";
 
 /**
- * The landing's way into the app. With the beta gate on it leads to the beta entry (`#beta` on
- * the landing, or `/beta`); with the gate off or this browser unlocked it opens the app itself.
+ * The landing's way into the app. With the beta gate on it leads to the door (`/beta`); with
+ * the gate off or this browser unlocked it opens the beta home (`/app`).
  */
 export function BetaCta({
   className = "btn btn-primary land-cta-btn",
-  entry = "#beta",
+  entry = "/beta",
 }: {
   className?: string;
-  /** Where the locked state leads: the landing's own beta section, or the `/beta` page. */
+  /** Where the locked state leads: the door by default. */
   entry?: string;
 }) {
   const gate = useBetaGate();
   const locked = gate === "locked";
   return (
     <Link
-      href={locked ? entry : "/merchant"}
+      href={locked ? entry : "/app"}
       className={className}
       data-testid="beta-cta"
       data-gate={gate}
     >
-      {locked ? "Join the beta" : "Open the merchant console"}
+      {locked ? "Join the beta" : "Open the app"}
     </Link>
   );
 }

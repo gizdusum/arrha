@@ -4,13 +4,21 @@ import { expect, test } from "@playwright/test";
 
 const PHONE = { width: 375, height: 812 };
 
-for (const path of ["/", "/merchant", "/wallet"]) {
-  test(`A2-01: both persona links have a name on a phone (${path})`, async ({ page }) => {
+for (const path of ["/", "/app", "/merchant", "/wallet"]) {
+  test(`A2-01: the bar's links have a name on a phone (${path})`, async ({ page }) => {
     await page.setViewportSize(PHONE);
     await page.goto(path);
-    const nav = page.getByRole("navigation", { name: "Personas" });
-    await expect(nav.getByRole("link", { name: "Merchant", exact: true })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Guest wallet", exact: true })).toBeVisible();
+    if (path === "/") {
+      // Outside: one way in (the gate is off here, so it opens the app).
+      const nav = page.getByRole("navigation", { name: "Beta" });
+      await expect(nav.getByRole("link", { name: "Open the app", exact: true })).toBeVisible();
+    } else {
+      // Inside: the app's own sections, short on a phone but fully named.
+      const nav = page.getByRole("navigation", { name: "Beta app" });
+      await expect(nav.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
+      await expect(nav.getByRole("link", { name: "Front desk", exact: true })).toBeVisible();
+      await expect(nav.getByRole("link", { name: "Guest wallet", exact: true })).toBeVisible();
+    }
     // Every link in the bar has a non-empty accessible name.
     for (const link of await page.locator(".topbar a").all()) {
       const name = await link.evaluate((el) =>
@@ -35,7 +43,7 @@ test("A2-03: an unknown path gets the branded 404 on the dark page", async ({ pa
   await expect(page.getByTestId("not-found")).toBeVisible();
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(5, 11, 18)");
   await expect(page.locator(".footer")).toHaveCSS("color", "rgb(147, 163, 179)");
-  await expect(page.getByRole("link", { name: "Open the merchant console" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open the app" }).last()).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the guest wallet" })).toBeVisible();
   await page.getByRole("link", { name: "Back to the home page" }).click();
   await expect(page).toHaveURL(/\/$/);
@@ -44,8 +52,9 @@ test("A2-03: an unknown path gets the branded 404 on the dark page", async ({ pa
 test("A2-10: the two ways in sit above the fold on a 375x812 phone", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.goto("/");
-  const hero = page.locator(".land-hero");
-  for (const name of ["Open the merchant console", "Open the guest wallet"]) {
+  // The opening scene's first beat carries them (it is also the still under reduced motion).
+  const hero = page.locator(".river-open");
+  for (const name of ["Open the app", "Open the guest wallet"]) {
     const link = hero.getByRole("link", { name });
     await expect(link).toBeInViewport({ ratio: 1 });
     const box = await link.boundingBox();

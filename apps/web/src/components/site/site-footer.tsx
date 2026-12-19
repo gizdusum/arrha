@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Wordmark } from "@/components/brand/mark";
 import { FOOTER_COLUMNS } from "./links";
 
 /**
@@ -10,12 +11,7 @@ export function SiteFooter() {
     <footer className="footer">
       <div className="footer-inner">
         <div className="footer-brand">
-          <Link href="/" className="wordmark footer-wordmark">
-            Arrha
-            <span className="wordmark-dot" aria-hidden="true">
-              .
-            </span>
-          </Link>
+          <Wordmark className="footer-wordmark" />
           <p className="footer-tag">Authorize now, capture later, in USDC.</p>
         </div>
         <nav className="footer-cols" aria-label="Footer">

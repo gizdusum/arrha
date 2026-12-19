@@ -814,6 +814,7 @@ select:focus-visible,
   background: var(--raised);
   color: var(--text);
   cursor: pointer;
+  text-decoration: none;
   transition:
     background var(--dur-state) ease,
     border-color var(--dur-state) ease,

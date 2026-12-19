@@ -1,12 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { LiveRegionProvider } from "@/components/ui/live-region";
-import { SiteFooter } from "@/components/site/site-footer";
-import { SiteLinks, SiteMenu } from "@/components/site/site-menu";
-import { SiteNav } from "@/components/ui/site-nav";
 import "./globals.css";
 import "./chrome.css";
+import "./brand.css";
 
 export const metadata: Metadata = {
   title: "Arrha: card-style holds for stablecoins",
@@ -37,26 +34,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <a href="#main" className="skip-link">
             Skip to content
           </a>
-          <header className="topbar">
-            <div className="topbar-inner">
-              <Link href="/" className="wordmark">
-                Arrha
-                <span className="wordmark-dot" aria-hidden="true">
-                  .
-                </span>
-              </Link>
-              <SiteLinks />
-              <SiteNav />
-              <span className="badge badge-net" title="Stellar testnet. No real funds.">
-                <span className="badge-net-text">Testnet</span>
-              </span>
-              <SiteMenu />
-            </div>
-          </header>
-          <main className="page" id="main" tabIndex={-1}>
-            {children}
-          </main>
-          <SiteFooter />
+          {/* Each world brings its own frame with a <main id="main">: the public site
+              (SiteFrame), the door (/beta) and the beta app (AppShell). */}
+          {children}
         </LiveRegionProvider>
       </body>
     </html>

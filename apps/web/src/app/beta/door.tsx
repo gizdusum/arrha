@@ -1,0 +1,226 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { Mark } from "@/components/brand/mark";
+import { codeProblem, completeCode, tidyCode } from "@/components/beta/code-input";
+import { ActionError, useMounted } from "@/components/ui";
+import { CODE_FORMAT, CODE_LENGTH, CODE_PREFIX } from "@/lib/beta/gate.ts";
+import { useBetaUnlock } from "./use-beta-unlock";
+
+/** How long the opening plays before the beta home loads (design/v4/door-beta: 780 ms). */
+const OPEN_MS = 780;
+
+/** The six characters after the prefix, as the slots show them. */
+function suffixOf(value: string): string {
+  const v = value.startsWith(CODE_PREFIX) ? value.slice(CODE_PREFIX.length) : value;
+  return /^ARRHA$/.test(v) ? "" : v.replace(/[^A-Z0-9]/g, "").slice(0, CODE_LENGTH);
+}
+
+/**
+ * The door (design/v4/door-beta). Fener waits under a stone arch over the night water; the
+ * code goes into one ordinary text field, shown in six slots. The server decides
+ * (`/api/beta/unlock`, use-beta-unlock.ts); only after its yes does the seal press, the leaves
+ * part and the light grow, and the beta home loads. A wrong code gets a written answer and a
+ * small shake. The code is never in the URL: the field has no name, the form never submits
+ * natively, and the button stays disabled until React has hydrated.
+ */
+export function Door() {
+  const { phase, error, next, submit } = useBetaUnlock("/app", OPEN_MS);
+  const mounted = useMounted();
+  const input = useRef<HTMLInputElement>(null);
+  const arch = useRef<HTMLDivElement>(null);
+  const [value, setValue] = useState("");
+  const [shape, setShape] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+  // Fener greets once when the arch is on screen; a refusal shakes it.
+  const [fener, setFener] = useState<"greeting" | "refusing" | null>(null);
+  const [visible, setVisible] = useState(false);
+  const message = shape ?? error;
+  const invalid = shape !== null || (submitted && error !== null);
+  const opening = phase === "opening";
+
+  useEffect(() => {
+    const el = arch.current;
+    if (!el) return;
+    let greeted = false;
+    const io = new IntersectionObserver(([e]) => {
+      const on = (e?.isIntersecting ?? false) && !document.hidden;
+      setVisible(on);
+      if (on && !greeted) {
+        greeted = true;
+        setFener("greeting");
+      }
+    });
+    io.observe(el);
+    const onVisibility = () => {
+      if (document.hidden) setVisible(false);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      io.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (invalid) input.current?.focus();
+  }, [invalid, message]);
+
+  const suffix = opening ? "••••••" : suffixOf(value);
+  const slots = Array.from({ length: CODE_LENGTH }, (_, i) => suffix[i] ?? null);
+  const entering = phase === "locked" || phase === "loading" || phase === "busy" || opening;
+
+  return (
+    <div
+      className={`door${visible ? " is-visible" : ""}`}
+      data-testid="door"
+      data-phase={phase}
+      data-unlocked={opening ? "" : undefined}
+    >
+      <div
+        className="door-arch"
+        ref={arch}
+        aria-hidden="true"
+        data-fener={invalid ? "refusing" : (fener ?? undefined)}
+        data-unlocked={opening ? "" : undefined}
+      >
+        <picture className="door-stone">
+          <source media="(max-width: 700px)" srcSet="/door/arch-mobile.webp" />
+          {}
+          <img src="/door/arch.webp" width={1000} height={1250} alt="" fetchPriority="high" />
+        </picture>
+        <div className="door-opening">
+          <span className="door-leaf" />
+          <span className="door-leaf" />
+        </div>
+        <span className="door-threshold" />
+        <div className="door-seal">
+          <Mark size={24} />
+        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          className="door-fener"
+          src="/fener/front-small.webp"
+          width={336}
+          height={336}
+          alt=""
+          onAnimationEnd={() => setFener(null)}
+        />
+      </div>
+
+      <section className="door-side" aria-labelledby="door-title">
+        <div className="door-intro">
+          <p className="door-kicker">Closed beta · Stellar testnet</p>
+          <h1 id="door-title">Enter the beta.</h1>
+          <p>Try an Arrha hold from the front desk and the guest wallet, with test USDC.</p>
+        </div>
+
+        {entering ? (
+          <form
+            className="door-form"
+            aria-labelledby="door-title"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              const problem = codeProblem(value);
+              setShape(problem);
+              setSubmitted(true);
+              if (problem) return;
+              const code = completeCode(value);
+              setValue(code);
+              void submit(code);
+            }}
+          >
+            <label htmlFor="door-code">Beta code</label>
+            <div className="door-keyway" data-invalid={invalid ? "" : undefined}>
+              <span className="door-lock" aria-hidden="true">
+                <Mark size={18} />
+              </span>
+              <span className="door-prefix" aria-hidden="true">
+                {CODE_PREFIX}
+              </span>
+              <span className="door-slots" aria-hidden="true">
+                {slots.map((c, i) => (
+                  <span key={i} data-empty={c === null ? "" : undefined}>
+                    {c ?? "·"}
+                  </span>
+                ))}
+              </span>
+              <input
+                id="door-code"
+                ref={input}
+                value={opening ? "" : value}
+                onChange={(e) => {
+                  setValue(tidyCode(e.target.value));
+                  setShape(null);
+                  setFener(null);
+                }}
+                placeholder={CODE_FORMAT}
+                inputMode="text"
+                enterKeyHint="go"
+                autoCorrect="off"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                maxLength={40}
+                required
+                aria-invalid={invalid}
+                aria-describedby={message ? "door-hint door-error" : "door-hint"}
+                disabled={phase === "busy" || opening}
+              />
+            </div>
+            <p id="door-hint" className="door-hint">
+              Enter or paste the code from your invitation. Pasting the whole line works.
+            </p>
+            <div id="door-error" className="door-feedback">
+              {opening ? (
+                <p className="door-ok" role="status">
+                  Access unlocked. Opening the beta.
+                </p>
+              ) : (
+                <ActionError message={message} />
+              )}
+            </div>
+            <button
+              className="btn btn-primary door-submit"
+              type="submit"
+              disabled={!mounted || (phase !== "locked" && phase !== "loading")}
+            >
+              {phase === "busy" ? "Checking…" : opening ? "Opening…" : "Unlock"}
+            </button>
+          </form>
+        ) : (
+          <div className="door-form" data-testid="beta-code">
+            <p className="door-state">
+              {phase === "gate-off"
+                ? "This build is not gated: the beta is open."
+                : phase === "unlocked"
+                  ? "This browser already has beta access."
+                  : "Beta access is not set up on this server yet. Please try again later."}
+            </p>
+            {phase !== "unconfigured" ? (
+              <Link className="btn btn-primary door-submit" href={next}>
+                Continue
+              </Link>
+            ) : null}
+          </div>
+        )}
+
+        <details className="door-nocode">
+          <summary>No code yet?</summary>
+          <p>
+            Join the waitlist with your email and we will send a code when a place opens. One
+            message, no newsletter.
+          </p>
+          <Link href="/#beta" data-testid="door-waitlist">
+            Go to the waitlist
+          </Link>
+        </details>
+        <noscript>
+          <p className="door-hint">Turn on JavaScript to enter the beta.</p>
+        </noscript>
+      </section>
+    </div>
+  );
+}

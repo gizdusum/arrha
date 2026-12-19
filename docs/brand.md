@@ -124,7 +124,12 @@ otherwise.
   `--tracking-tight`.
 - Monospace (`--mono`) for addresses, amounts, balances, hashes, badges and status pills. Every
   number that can change uses `font-variant-numeric: tabular-nums`.
-- No web fonts, no external font requests.
+- **Display (v4)**: Manrope, a variable face (SIL Open Font License 1.1), self-hosted from
+  `apps/web/src/fonts/manrope` with its licence beside it and loaded through `next/font/local`
+  (`src/fonts/display.ts`, variable `--arrha-display-local`, read as `--display`). Weights 600 to
+  750, `--tracking-display` -0.03em. Display headings on the public site and at the door only;
+  the beta app, the wordmark, amounts and labels keep the system sans and mono.
+- No external font requests.
 
 One 7-step scale, shared by sans and mono. No other font size is allowed in `globals.css`.
 
@@ -148,12 +153,37 @@ Solid **Arrha** in `--text`, weight 800, -0.03em tracking, followed by a full st
 **Arrha.** The dot is the only colour in the wordmark. No gradient anywhere. In HTML the dot is
 `aria-hidden`, so the accessible name stays "Arrha".
 
+**Lockup (v4)**: the seal mark (below) sits before the wordmark in the top bars and the footer
+(`components/brand/mark.tsx`, `Wordmark`). The mark is decorative; the link's name is "Arrha". On
+phones the app bar shows the mark alone, with "Arrha" kept as the link's name.
+
+## The seal (emblem, v4)
+
+An original seal (design/v4/emblem-seal): two angular piers and a dropped diamond between them,
+the two sides of a hold and the pledge between them (in Roman law an arrha was often a ring). One
+path on a 24 grid, `MARK_PATH` in `components/brand/mark.tsx`, filled `--amber-fill`. The ring
+artwork (`public/emblem/ring.svg`) shows it set in a gold octagonal bezel.
+
+- **Seal press**: the confirmation that a passkey approval went through (`SealPress`), only after
+  the approval is confirmed, never before. One 250 ms press; reduced motion shows the sealed end
+  state. At the door the seal presses before the leaves open.
+
 ## Favicon
 
-A bold "A" in `#e6edf2` with a small amber (`#f2a541`) dot at its bottom right, on a `#050b12`
-rounded square (64 x 64, corner radius 14). The "A" spans x 10.5 to 45.5 and y 12 to 52; the
-dot is centred at (51.5, 48) with radius 4.5. `apps/web/src/app/icon.svg` and
-`apps/holding/src/favicon.svg` must stay byte-identical.
+The seal on a `#050b12` rounded square: `apps/web/src/app/icon.svg` (64 x 64, corner radius 14,
+the mark scaled 2x from (8, 8)), and the designer's PNGs at 16, 32 and 48 px (`icon1` to `icon3`)
+and the 180 px touch icon (`apple-icon.png`). The arrha.app holding page
+(`apps/holding/src/favicon.svg`) still has the earlier "A" mark until it is replaced at launch.
+
+## Fener (character, v4)
+
+Fener, an amber Bosphorus lantern with two light points for eyes (design/v4/character-fener;
+`components/fener/fener.tsx`, `<Fener state size play />`). Seven states: idle, greeting,
+guarding, approving, refusing, releasing, sleeping. Rendered stills (WebP, 192 and 384 px, made
+from the designer's 768 px renders) at medium and large sizes; the layered SVGs below 48 px and
+for their designed motion. Motion plays once (idle loops), only on screen and in a visible tab,
+and never under reduced motion. Always decorative (`alt=""`) next to words that say the same; on
+money screens it is small and never covers amounts or actions.
 
 ## Background and motion
 
@@ -256,8 +286,9 @@ escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ
 
 ### Site chrome v4 (`app/chrome.css`, `components/site/`)
 
-- **Top bar**: wordmark, the site links (How it works, Safety, Ledger, Developers), the persona
-  links, the Testnet badge and the theme toggle. Below 900px the site links move into a
+- **Top bar**: the lockup, the site links (How it works, Safety, Ledger, Developers), one way
+  inside ("Enter the beta" to the door while locked, "Open the app" once open), the Testnet badge
+  and the theme toggle. Below 900px the site links move into a
   **Menu** sheet (a modal `<dialog>` from the right: focus stays inside, Escape and the backdrop
   close it, focus returns to Menu); below 560px the theme toggle moves into the sheet too, so the
   bar stays on one row.
@@ -272,11 +303,26 @@ escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ
   Legal), then "Testnet prototype. Built on Stellar. Not audited.", "Test USDC only. No real
   funds." and "Made in Istanbul, Türkiye."
 
+### Two worlds (v4): the door and the app shell
+
+- **The door** (`/beta`, `app/beta/door.tsx`): its own frame (lockup, "Testnet beta", "Back to
+  the site"). A night photograph of a stone arch with two dark leaves, the seal and Fener; the
+  form beside it. The code is one ordinary text field shown as `ARRHA-` and six slots. A wrong code
+  is answered in words, with a 300 ms shake of the field and Fener; a right one lights the slots,
+  presses the seal, parts the leaves (520 ms) and loads the beta home after 780 ms (at once under
+  reduced motion). "No code yet?" leads to the waitlist.
+- **The app shell** (`components/app-shell`, `app/(app)/layout.tsx`) for `/app`, `/merchant` and
+  `/wallet`: a solid bar on phones and tablets, a side rail from 1100px. The lockup, a "Beta"
+  chip, the sections (Overview, Front desk, Guest wallet; "Home", "Desk", "Guest" on phones), the
+  Testnet badge, the theme toggle and "Leave the beta" (ends the pass; "Back to the site" when the
+  build has no gate). A one-line footer: testnet, not audited, test USDC only. No site links, no
+  rich footer, no smooth scrolling.
+
 ### Global chrome (root layout, nothing to add per page)
 
 - **Skip link**: "Skip to content", the first tab stop, visible only when focused; jumps to
   `<main id="main">`.
-- **SiteNav**: the persona links. The current page has `aria-current="page"`, full text colour
+- **SiteNav** (v3, kept for reference; the app shell's `AppNav` follows the same rules): the persona links. The current page has `aria-current="page"`, full text colour
   and a 2px amber underline (no weight change). Below 560px the labels shorten to "Merchant" and
   "Guest" and the Testnet badge drops its dot but keeps its word, so the bar stays on one row.
   Every link carries its full label as `aria-label` ("Merchant", "Guest wallet"), whichever

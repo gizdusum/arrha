@@ -370,7 +370,8 @@ const PUBLIC_API = [
 ];
 const GUEST_API = [/^\/api\/relay\/?$/, /^\/api\/faucet\/?$/];
 const GUEST_PAGES = [/^\/wallet(\/|$)/];
-const FULL_PAGES = [/^\/merchant(\/|$)/, /^\/design-system(\/|$)/];
+// The beta home (/app), the front desk and the component sheet.
+const FULL_PAGES = [/^\/app(\/|$)/, /^\/merchant(\/|$)/, /^\/design-system(\/|$)/];
 
 /**
  * Which paths are gated. Public: the landing, `/beta`, `/404`, health, the Fystack webhook,

@@ -4,9 +4,8 @@ import { BetaPanel } from "@/components/beta/beta-panel";
 import { HoldSlider } from "@/components/landing/hold-slider";
 import { LedgerFeed } from "@/components/landing/ledger-feed";
 import { Developers, Faq, Rules } from "@/components/landing/sections";
-import { StoryScene } from "@/components/landing/story-scene";
 import { UseCases } from "@/components/landing/use-cases";
-import { River } from "@/components/river";
+import { RiverScene, RiverTranscript } from "@/components/river-scene/river-scene";
 import { ExplorerLink } from "@/components/site/explorer-link";
 import { MockBadge } from "@/components/ui";
 import "../landing.css";
@@ -15,7 +14,8 @@ import { PROOF_CONTRACTS, contractUrl } from "@/lib/testnet-proof";
 
 /**
  * The landing, design v4 (docs/design-v4-plan.md): the opening scene (the promise over the
- * night river, then the five beats of one hold), the hold in your hand, where it fits, the rules
+ * night river, then the five beats of one hold, design/v4/scene-river) and its transcript, the
+ * hold in your hand, where it fits, the rules
  * on chain, live testnet records, developers, beta and answers. The footer is the layout's.
  */
 export default function Home() {
@@ -23,40 +23,36 @@ export default function Home() {
 
   return (
     <div className="landing">
-      {/* The floating bar appears once this opening has scrolled away (SiteChrome). */}
-      <section className="land-hero land-open" aria-labelledby="hero-title" data-nav-sentinel>
-        <River avoid=".land-open .land-copy-block" activeWhile=".land-open" />
-        <div className="land-copy-block">
-          <p className="land-kicker">Card-style holds for USDC payments</p>
-          <h1 id="hero-title">Reserve now. Charge only what was used.</h1>
-          <p className="land-lede">
-            For payments whose final amount comes later. The customer approves a hold with a
-            passkey, the money stays in their own wallet, and the merchant captures only what was
-            used.
-          </p>
-          <div className="land-actions">
-            <div className="land-cta">
-              <BetaCta />
-              <SecondaryCta />
+      {/* The opening scene; the floating bar appears once it has scrolled away (SiteChrome). */}
+      <RiverScene
+        opening={
+          <>
+            <div className="river-promise">
+              <p className="river-kicker">Card-style holds for USDC payments</p>
+              <h1 id="hero-title">Reserve now. Charge only what was used.</h1>
             </div>
-            <p className="land-hint">Testnet prototype. Built on Stellar. Not audited.</p>
-          </div>
-          {isMock && (
-            <p className="land-mode" data-testid="landing-mode">
-              <MockBadge title="Mock backend: holds and balances are not on chain" /> This build
-              runs the mock backend: holds are simulated in your browser. The testnet records below
-              are real.
-            </p>
-          )}
-        </div>
-        <a className="land-scroll" href="#story">
-          Follow one hold
-        </a>
-      </section>
-
-      <div id="story">
-        <StoryScene />
-      </div>
+            <div className="river-ways">
+              <p className="river-lede">
+                For payments whose final amount comes later. The guest approves a hold with a
+                passkey, the money stays in their own wallet, and the merchant captures only what
+                was used.
+              </p>
+              <div className="land-cta">
+                <BetaCta />
+                <SecondaryCta />
+              </div>
+              <p className="river-hint">Testnet prototype. Built on Stellar. Not audited.</p>
+            </div>
+          </>
+        }
+      />
+      {isMock && (
+        <p className="land-mode river-mode" data-testid="landing-mode">
+          <MockBadge title="Mock backend: holds and balances are not on chain" /> This build runs
+          the mock backend: holds are simulated in your browser. The testnet records below are real.
+        </p>
+      )}
+      <RiverTranscript />
 
       <section className="land-section" id="how" aria-labelledby="how-title">
         <p className="land-eyebrow">The hold, in your hand</p>

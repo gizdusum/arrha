@@ -57,23 +57,38 @@ account holds 5 USDC (Horizon).
 
 ## The website
 
-The app at arrha.app (`apps/web`) has a public face around the two money screens:
+The app at arrha.app (`apps/web`) has two worlds (design v4, `docs/design-v4-plan.md`): the
+public mission site outside, the beta product inside, and a door between them.
 
-- **Landing** (`/`, design v4, `docs/design-v4-plan.md`): the promise over the night river with the two ways in; the
-  story of one hold in five beats (night, authorize, capture, release, dawn); "the hold, in your
-  hand", a keyboard-operable time slider across one hotel stay; four example uses; the rules the
-  contract enforces next to the screens that show them; **live testnet records** (the newest
-  Arrha holds, captures and releases, read from the policy contract's events); the SDK; the beta
-  entry and plain answers.
+- **Landing** (`/`): an opening scene on the Bosphorus at night, scrubbed by scroll in five beats
+  (check-in, authorize, capture with a refused 141, release, and expiry at dawn). The promise and
+  the ways in are its first beat; a still and a written transcript stand in for it without
+  JavaScript, under reduced motion and on short screens. Then "the hold, in your hand", a
+  keyboard-operable time slider across one hotel stay; four example uses; the rules the contract
+  enforces next to the screens that show them; **live testnet records** (the newest Arrha holds,
+  captures and releases, read from the policy contract's events); the SDK; the beta and plain
+  answers.
 - **Public pages** behind the footer, open with the beta gate on: `/how-it-works` (lifecycle, the
   two-device stage, escrow comparison, a real run's transactions), `/safety` (the deployed wasm
   hashes **read live from testnet** and compared with this repository's builds, the rules, who can
   change what, known limits), `/ledger` (recent events with stellar.expert links), `/developers`
   (quickstart, contract interface, events, fee sponsor rules), `/brand`, `/roadmap`, `/privacy`
   and `/terms`.
-- **Night and dawn themes** (toggle in the top bar, remembered, applied before the first paint),
-  a floating top bar and smooth scrolling on the public pages (off under reduced motion), a menu
-  sheet on phones, and a footer with product, project, support and legal links.
+- **The door** (`/beta`): a stone arch over the night water where Fener, the amber lantern,
+  waits. The beta code goes into one ordinary field (never into the URL); only after the server
+  accepts it does the seal press and the door open onto the beta home. Without a code it points
+  to the waitlist.
+- **Inside the beta**: the beta home (`/app`: the guided Hotel Galata scenario with desk and
+  wallet side by side or the wallet on a phone by QR, the two roles, this browser's recent holds)
+  and the front desk and guest wallet, all in one app shell with its own navigation, the beta
+  badge, the testnet note and "Leave the beta". `/app` is gated like `/merchant`.
+- **Brand**: the Arrha seal (two piers and the pledge between them) beside the wordmark and as
+  the favicon; the seal presses when a passkey approval is confirmed. Fener has seven states
+  (idle, greeting, guarding, approving, refusing, releasing, sleeping), as stills under reduced
+  motion. Night and dawn themes (remembered, applied before the first paint), a floating top bar
+  and smooth scrolling on the public pages (off under reduced motion), a menu sheet on phones, a
+  footer with product, project, support and legal links. Display headings in Manrope,
+  self-hosted (SIL OFL 1.1, `apps/web/src/fonts/manrope`).
 
 The live reads go through `GET /api/chain/ledger` and `GET /api/chain/contracts`: read only,
 cached in the app (a minute and five minutes), failing soft when testnet does not answer. They

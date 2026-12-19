@@ -13,6 +13,15 @@ import { useEffect } from "react";
  * - **Smooth scrolling** with Lenis, loaded on demand from this app's own bundle. Off under
  *   `prefers-reduced-motion: reduce`, and switched off if that preference changes.
  */
+/** The live smooth scroller, if any: a jump must go through it, or it glides back. */
+let scroller: { scrollTo(target: number, options: { immediate: boolean }): void } | null = null;
+
+/** Jumps to `top` at once, through the smooth scroller when it runs. */
+export function jumpTo(top: number) {
+  if (scroller) scroller.scrollTo(top, { immediate: true });
+  else window.scrollTo({ top, behavior: "instant" });
+}
+
 export function SiteChrome() {
   useEffect(() => {
     const root = document.documentElement;
@@ -41,7 +50,10 @@ export function SiteChrome() {
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const live: { lenis: { destroy(): void } | null; cancelled: boolean } = {
+    const live: {
+      lenis: { destroy(): void; scrollTo(t: number, o: { immediate: boolean }): void } | null;
+      cancelled: boolean;
+    } = {
       lenis: null,
       cancelled: false,
     };
@@ -60,10 +72,12 @@ export function SiteChrome() {
         // Touch keeps the platform's own scrolling (momentum and rubber band on iPhone).
         syncTouch: false,
       });
+      scroller = live.lenis;
     }
     function stop() {
       live.lenis?.destroy();
       live.lenis = null;
+      scroller = null;
     }
     const onChange = () => (media.matches ? stop() : void start());
 

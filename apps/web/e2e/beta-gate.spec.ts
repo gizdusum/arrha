@@ -16,7 +16,12 @@ test("locked: the landing is open, the desk and wallet redirect to /beta, APIs a
 
   await page.goto("/merchant");
   await expect(page).toHaveURL(/\/beta\?next=%2Fmerchant$/);
-  await expect(page.getByRole("heading", { name: "Enter your beta code" })).toBeVisible();
+  // The door (design v4).
+  await expect(page.getByRole("heading", { name: "Enter the beta." })).toBeVisible();
+
+  // The beta home is inside too, gated like the desk.
+  await page.goto("/app");
+  await expect(page).toHaveURL(/\/beta\?next=%2Fapp$/);
 
   await page.goto("/wallet?hold=abc");
   await expect(page).toHaveURL(/\/beta\?next=%2Fwallet%3Fhold%3Dabc$/);
@@ -176,4 +181,46 @@ test("a guest link from an unlocked desk opens on another device without a code"
   await expect(stranger).toHaveURL(/\/beta\?next=%2Fwallet%3Fhold%3Dsomeotherid$/);
   await phone.close();
   await other.close();
+});
+
+test("the door: the code never reaches the address bar; it opens the beta home, and leaving locks again", async ({
+  page,
+}) => {
+  const urls: string[] = [];
+  page.on("framenavigated", (f) => {
+    if (f === page.mainFrame()) urls.push(f.url());
+  });
+  await page.goto("/beta");
+  await expect(page.getByRole("button", { name: "Unlock", exact: true })).toBeEnabled();
+  const field = page.getByLabel("Beta code", { exact: true });
+  // The six slots show what is typed; the prefix is furniture.
+  await field.fill(BETA_TEST_CODE.slice(6));
+  await expect(page.locator(".door-slots")).toHaveText(BETA_TEST_CODE.slice(6).split("").join(""));
+  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  // No next: the door opens onto the beta home.
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(page.getByTestId("beta-home")).toBeVisible();
+  for (const u of urls) expect(u.toUpperCase()).not.toContain(BETA_TEST_CODE.slice(6));
+
+  // Inside, the shell offers the way out; it ends the pass and returns to the site.
+  const leave = page.getByRole("button", { name: "Leave the beta" });
+  await expect(leave).toBeVisible();
+  await leave.click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goto("/app");
+  await expect(page).toHaveURL(/\/beta\?next=%2Fapp$/);
+});
+
+test("the door answers a wrong code calmly and keeps the field", async ({ page }) => {
+  await page.goto("/beta");
+  await expect(page.getByRole("button", { name: "Unlock", exact: true })).toBeEnabled();
+  const field = page.getByLabel("Beta code", { exact: true });
+  await field.fill("ARRHA-ZZZZZZ");
+  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(page.getByTestId("action-error")).toHaveText(
+    "That code did not work. Check it and try again.",
+  );
+  await expect(page.locator(".door-keyway")).toHaveAttribute("data-invalid", "");
+  await expect(field).toBeFocused();
+  await expect(page).toHaveURL(/\/beta$/);
 });
