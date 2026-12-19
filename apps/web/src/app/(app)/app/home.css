@@ -278,3 +278,64 @@
     grid-template-columns: 1fr 9rem 9rem;
   }
 }
+
+/* Polish: the workspace settles in once (calm, short), and the route reads as a timeline:
+   a thin amber line fills across authorize, capture and release. No motion under reduced
+   motion; nothing moves after the first second. */
+@media (prefers-reduced-motion: no-preference) {
+  .home > * {
+    animation: home-in 520ms var(--ease-out) both;
+  }
+  .home > :nth-child(2) {
+    animation-delay: 60ms;
+  }
+  .home > :nth-child(3) {
+    animation-delay: 120ms;
+  }
+  .home > :nth-child(4) {
+    animation-delay: 180ms;
+  }
+  .home-route::after {
+    animation: home-route-fill 1100ms var(--ease-out) 320ms both;
+  }
+}
+
+@keyframes home-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+@keyframes home-route-fill {
+  from {
+    scale: 0 1;
+  }
+}
+
+.home-route {
+  position: relative;
+}
+
+.home-route::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--amber-fill), var(--sea) 50%, var(--muted));
+  transform-origin: left;
+  content: "";
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .home-roles .home-panel {
+    transition:
+      border-color 160ms ease,
+      translate 200ms var(--ease-out);
+  }
+  .home-roles .home-panel:hover {
+    border-color: var(--line-strong);
+    translate: 0 -2px;
+  }
+}

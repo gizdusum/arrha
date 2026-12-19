@@ -466,3 +466,38 @@
   width: 100%;
   height: auto;
 }
+
+/* Ambient life at the door (polish): the stone settles in once, the threshold light breathes
+   while the arch is on screen, and it warms when the visitor is at the code field. Paused off
+   screen (`.is-visible`) and absent under reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .door-stone img {
+    animation: door-settle 1600ms var(--ease-out) both;
+  }
+  .door.is-visible:not(:has(.door-keyway:focus-within))
+    .door-arch:not([data-unlocked])
+    .door-threshold {
+    animation: door-breathe 5.6s ease-in-out infinite alternate;
+  }
+}
+
+.door:has(.door-keyway:focus-within) .door-threshold {
+  opacity: 0.68;
+  transition: opacity 400ms ease;
+}
+
+@keyframes door-settle {
+  from {
+    scale: 1.05;
+    opacity: 0.6;
+  }
+}
+
+@keyframes door-breathe {
+  from {
+    opacity: 0.36;
+  }
+  to {
+    opacity: 0.56;
+  }
+}

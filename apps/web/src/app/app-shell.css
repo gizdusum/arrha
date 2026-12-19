@@ -109,6 +109,13 @@
     display: grid;
     grid-template-columns: 224px minmax(0, 1fr);
     grid-template-rows: 1fr auto;
+    /* The rail's colour runs the full page, under the sticky rail. */
+    background: linear-gradient(
+      90deg,
+      var(--surface) 223px,
+      var(--line) 223px 224px,
+      transparent 224px
+    );
   }
   .app-bar {
     grid-row: 1 / span 2;
@@ -132,6 +139,10 @@
   .app-bar .badge-net {
     align-self: flex-start;
     margin-left: var(--sp-2);
+  }
+  /* Status and the way out sit at the foot of the rail. */
+  .app-bar .badge-net {
+    margin-top: auto;
   }
   .app-nav {
     flex: 1;

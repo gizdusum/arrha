@@ -590,7 +590,9 @@ test.describe("the companion", () => {
     const toggle = page.getByTestId("arri-switch");
     await expect(toggle).toHaveAccessibleName("Hide Arri");
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await toggle.click();
+    // From the keyboard (the smooth scroller would glide a pointer click off its target).
+    await toggle.focus();
+    await page.keyboard.press("Enter");
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await expect(companion).toHaveCount(0);
     await page.reload();

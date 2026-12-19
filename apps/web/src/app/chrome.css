@@ -264,6 +264,9 @@ body:has(.site-page) .page {
 /* ---------- footer ---------- */
 
 .footer {
+  --display: var(--arrha-display-local, var(--sans));
+  position: relative;
+  overflow: clip;
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: var(--fs-sm);
@@ -329,6 +332,68 @@ body:has(.site-page) .page {
   flex-wrap: wrap;
   gap: var(--sp-1) var(--sp-5);
   font-size: var(--fs-xs);
+}
+
+/* The sign-off: one plain statement over a horizon line with the seal on it. */
+.footer-signoff {
+  max-width: var(--content-max);
+  margin: 0 auto var(--sp-12);
+}
+
+.footer-statement {
+  max-width: 22ch;
+  margin: 0 0 var(--sp-8);
+  color: var(--text);
+  font: 650 clamp(1.9rem, 4.6vw, 3.4rem) / 1.04 var(--display);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.footer-statement span {
+  color: var(--muted);
+}
+
+.footer-horizon {
+  position: relative;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--amber) 55%, var(--line)) 50%,
+    transparent
+  );
+}
+
+.footer-seal {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line));
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: 0 0 28px color-mix(in srgb, var(--amber) 22%, transparent);
+  translate: -50% -50%;
+}
+
+/* The name, large and quiet, as the page's last line. */
+.footer-giant {
+  max-width: var(--content-max);
+  margin: var(--sp-8) auto calc(-0.2em - var(--sp-8) - var(--safe-b));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--text) 9%, transparent),
+    transparent 85%
+  );
+  background-clip: text;
+  color: transparent;
+  font: 750 clamp(5rem, 22vw, 17rem) / 0.9 var(--display);
+  letter-spacing: -0.06em;
+  text-align: center;
+  user-select: none;
 }
 
 /* Each item kept whole, so a phone never wraps a single word (audit A2-07). */

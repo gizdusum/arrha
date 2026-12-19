@@ -308,9 +308,17 @@ escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ
   keep the solid bar.
 - **Smooth scrolling** (Lenis, from npm, in this app's own bundle) on the landing and the public
   pages only; off under `prefers-reduced-motion: reduce`, and touch keeps native scrolling.
-- **Footer** on every page: the wordmark and slogan, four columns (Product, Project, Support,
+- **Motion on the public site** (`components/site/site-motion.tsx`): on the landing a fixed sky
+  behind the page warms from night towards dawn as the visitor reads to the end (backdrop only,
+  so text contrast stays the night theme's; off in the dawn theme). Sections below the first
+  screen rise in once with a 70 ms stagger of their children (opacity and transform only, never
+  for sections already on screen, none without scripts or under reduced motion). Page titles
+  rise in on load over a short amber horizon line.
+- **Footer** on every page: a sign-off ("The money stays where it is. Only what was used ever
+  moves.") over a horizon line with the seal, then the wordmark and slogan, four columns (Product, Project, Support,
   Legal), then "Testnet prototype. Built on Stellar. Not audited.", "Test USDC only. No real
-  funds." and "Made in Istanbul, Türkiye."
+  funds.", "Made in Istanbul, Türkiye." and the Hide Arri switch, and the name set large and
+  faint as the last line (decorative).
 
 ### Two worlds (v4): the door and the app shell
 
