@@ -253,7 +253,8 @@ test.describe("public pages", () => {
       await expect(page.locator("footer")).toContainText("Not audited.");
       const text = await page.locator("main").innerText();
       expect(text).not.toMatch(/\b(earn|earning|yield|interest)\b/i);
-      expect(text).not.toContain("—");
+      // The em dash, built from its code point so this file never contains one.
+      expect(text).not.toContain(String.fromCharCode(0x2014));
     });
   }
 
