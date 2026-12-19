@@ -5,6 +5,8 @@ export {
   ARRI_PAGE_MODES,
   ARRI_GESTURES,
   RingGlyph,
+  VIEW,
+  VIEW_CLOSEUP,
   type ArriProps,
   type ArriState,
   type ArriMode,

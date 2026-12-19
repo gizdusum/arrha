@@ -1,0 +1,34 @@
+/* The v1 phone screen (arri-props.tsx `Phone`), kept for the landing's lone phone in the
+   close-up steps (components/landing/close-steps.tsx). Arri itself draws the v2 phone. */
+
+/* Phone screens */
+.arri:not([data-arri]) .arri-btn-a rect,
+.arri:not([data-arri]) .arri-btn-b rect {
+  fill: #16283a;
+  stroke: #24384a;
+  stroke-width: 0.8;
+}
+.arri:not([data-arri]) .arri-btn-a text,
+.arri:not([data-arri]) .arri-btn-b text {
+  fill: #e6edf2;
+}
+.arri:not([data-arri]) .arri-btn-a rect {
+  fill: #f2a541;
+  stroke: #f2a541;
+}
+.arri:not([data-arri]) .arri-btn-a text {
+  fill: #2a1606;
+}
+.arri:not([data-arri]) .arri-thumb {
+  transform: translate(15px, -5px);
+}
+.arri:not([data-arri]) .arri-screen[data-screen="approve"] .arri-thumb {
+  transform: translate(14px, 16px);
+}
+.arri:not([data-arri]) .arri-passkey {
+  stroke-width: 1.4;
+  opacity: 0;
+}
+.arri:not([data-arri]) .arri-approved {
+  opacity: 0;
+}

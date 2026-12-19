@@ -2,38 +2,58 @@
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import {
-  CodeLine,
-  HushFinger,
+  Arm,
+  ArtDefs,
+  Body,
+  Bracelet,
+  CLOSE,
+  Face,
+  Flight,
+  FoldedArms,
+  FRAME,
+  gazeOf,
+  Ground,
+  Hand,
+  HushArm,
   Laptop,
-  LedgerLine,
+  Ledger,
+  Leg,
   Magnifier,
-  MapProp,
-  Phone,
-  Scroll,
+  MapArt,
+  Parchment,
+  PhoneArt,
+  PhoneGrip,
+  Question,
   Shield,
-  Sparkle,
+  Spark,
   Telescope,
-  type PhoneScreen,
-} from "./arri-props";
+  Zzz,
+  type ArmKey,
+  type ArtScreen,
+  type Mood,
+} from "./arri-art";
+import type { PhoneScreen } from "./arri-props";
+import {
+  pointerFine,
+  subscribePointer,
+  subscribePointerKind,
+} from "@/components/site/pointer-clock";
+import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 import "./arri.css";
-import "./arri-modes.css";
 
 /**
- * Arri, Arrha's mascot: one soft five-point star whose points are its head, arms and legs, with
- * mitten hands, tiny boots and the gold seal ring worn as a bracelet. Hand-drawn SVG, no raster.
+ * Arri, Arrha's mascot: one amber five-point star whose points are its head, arms and legs,
+ * with mitten hands, small boots and the gold seal ring worn as a bracelet. Hand-drawn SVG, no
+ * raster and no fetched file: the v2 drawing (design/v4/character-arri/v2, ported part by part
+ * in arri-art.tsx) composed per state below.
  *
- * The drawing is a layered rig. Every limb is drawn three times (rim shadow, fill, and the
- * extremity layer with the mitten or boot), and all three copies read the same CSS custom
- * properties (`--ar` right arm angle, `--as` right arm reach, and so on), so one keyframe on the
- * root moves every layer in step. Poses and timings live in arri.css. Under
- * prefers-reduced-motion every state is a still key pose.
+ * Each state is one key pose: arm shapes, a lean, a mood for the face, and what the mittens
+ * hold. That pose is also the still under reduced motion, while the site's motion is paused,
+ * and after the landing's pause control stops. With motion allowed, arri.css adds an entrance
+ * and a small loop on named parts (a blink, a breath, a wave, the thumb on the phone). Every
+ * loop pauses while Arri is off screen.
  *
- * Modes with props (arri-props.tsx) draw each prop as its own group in the body's coordinates and
- * pose the mittens to meet it (arri-modes.css). Every mode has an entrance, idle micro motion
- * (blink, breath, a small gesture) and a still key pose for reduced motion and the landing's
- * pause control.
- *
- * Decorative only: always aria-hidden. Animation pauses while the figure is off screen.
+ * Decorative only: always aria-hidden. Phone screens are pictures; real controls stay HTML.
  */
 
 /** The counter scene's beats. */
@@ -58,6 +78,7 @@ export const ARRI_PAGE_MODES = [
   "stargazing",
   "posing",
   "reading",
+  "signing",
   "greeting",
   "lost",
 ] as const;
@@ -75,6 +96,7 @@ export const ARRI_STATES = [
   "stargazing",
   "posing",
   "reading",
+  "signing",
   "lost",
   ...ARRI_GESTURES,
 ] as const;
@@ -91,494 +113,417 @@ export interface ArriProps {
   mode?: ArriMode;
   /**
    * "full" (default): the whole figure. "closeup": face, mittens and the prop fill the frame
-   * (the head point and the feet are cropped), for a phone held up to the viewer.
+   * (the top of the head point and the legs are cropped), for a phone held up to the viewer.
    */
   framing?: ArriFraming;
   /** The phone's screen in choosing and explaining. Defaults: choice, approve. */
   screen?: PhoneScreen;
   /** Mirror the figure, for an Arri at the left edge looking right ("right") or the reverse. Default: right. */
   facing?: "left" | "right";
-  /** Width in px. Height follows the drawing (about 0.95 of the width). Under 32 px a simplified glyph is drawn. */
+  /** Width in px. Height follows the drawing (470:500 full, 452:418 close up), set as attributes so the space is reserved before paint. Under 32 px a simplified glyph is drawn. */
   size?: number;
   /**
    * Where the gold ring is: on the right wrist (default); "throw" swings it overhead once and lets
    * go (sealing in a scene); "away" means a scene shows it elsewhere.
    */
   ring?: "wrist" | "throw" | "away";
+  /**
+   * "pointer": the eyes, and a little the head, follow the mouse, and the brows lift when it
+   * comes near. Only with a fine pointer, motion allowed (no reduced motion, site not paused)
+   * and Arri on screen; otherwise Arri looks as drawn. Reads the shared pointer source
+   * (components/site/pointer-clock.ts). Default "none".
+   */
+  look?: "pointer" | "none";
   /** Draw the soft glow behind Arri. Default true above 32 px. */
   glow?: boolean;
   className?: string;
 }
 
-const VIEW = "-112 -120 224 214";
-const RATIO = 214 / 224;
-export const VIEW_CLOSE = "-70 -60 140 150";
-const RATIO_CLOSE = 150 / 140;
-
-const C = {
-  base: "#f2a541",
-  dark: "#c8731f",
-  light: "#ffd690",
-  boot: "#9c5214",
-  ink: "#2a1606",
-  shine: "#fff8ea",
-  cheek: "#e5702f",
-  mitt: "#f6c472",
-  gold: "#ffd27a",
-  goldEdge: "#6b3c0e",
-} as const;
-
-/* One point of the star, drawn pointing up from the body centre. */
-const ARM = "M-30 6C-24-22-15-50-11-62C-7-75 7-75 11-62C15-50 24-22 30 6Z";
-/* The head is as long as the arms: one star, the same in every state. */
-const HEAD = ARM;
-const LEG = "M-29 6C-23-20-15-42-12-52C-8-64 8-64 12-52C15-42 23-20 29 6Z";
-
-type LimbName = "head" | "arm-r" | "arm-l" | "leg-r" | "leg-l";
-const ANGLE: Record<LimbName, number> = {
-  head: 0,
-  "arm-r": 72,
-  "arm-l": -72,
-  "leg-r": 144,
-  "leg-l": -144,
-};
-const SHAPE: Record<LimbName, string> = {
-  head: HEAD,
-  "arm-r": ARM,
-  "arm-l": ARM,
-  "leg-r": LEG,
-  "leg-l": LEG,
-};
-
-/** A limb's body shape, placed at its star angle; `.arri-pose` reads the limb's CSS pose. */
-function Limb({ name, fill }: { name: LimbName; fill: string }) {
-  return (
-    <g className={`arri-${name}`} transform={`rotate(${String(ANGLE[name])})`}>
-      <g className="arri-pose">
-        <path d={SHAPE[name]} fill={fill} />
-        {(name === "head" || name === "arm-l") && fill === C.base ? (
-          <path
-            className="arri-sheen"
-            d="M-8-54C-6-62-3-66 1-67"
-            fill="none"
-            stroke={C.light}
-            strokeWidth="4"
-            strokeLinecap="round"
-          />
-        ) : null}
-      </g>
-    </g>
-  );
-}
-
+/** The full frame and the close-up crop, as viewBox strings (Arri v2: 500 by 470, and 418 by 452). */
+export const VIEW = `${String(FRAME.x)} ${String(FRAME.y)} ${String(FRAME.w)} ${String(FRAME.h)}`;
+export const VIEW_CLOSEUP = `${String(CLOSE.x)} ${String(CLOSE.y)} ${String(CLOSE.w)} ${String(CLOSE.h)}`;
 /**
- * The tip of a limb in the extremity layer: follows the limb's angle and reach, then turns back
- * to the world so mittens and boots stay upright.
+ * The v1 close-up frame, kept only for the landing's lone phone (components/landing/close-steps,
+ * which draws the v1 `Phone` from arri-props in it). New code uses VIEW_CLOSEUP.
  */
-function Tip({ name, cuff, children }: { name: LimbName; cuff?: ReactNode; children: ReactNode }) {
-  return (
-    <g className={`arri-${name}`} transform={`rotate(${String(ANGLE[name])})`}>
-      <g className="arri-reach">
-        <g transform={`rotate(${String(-ANGLE[name])})`}>
-          <g className="arri-wrist">{children}</g>
-        </g>
-        {cuff}
-      </g>
-    </g>
-  );
-}
+export const VIEW_CLOSE = "-70 -60 140 150";
 
-function Mitten({ flip = false }: { flip?: boolean }) {
-  return (
-    <g className="arri-mitten" transform={flip ? "scale(-1 1)" : undefined}>
-      {/* three steps: the dark rim, the warm fill with its shaded underside, a highlight */}
-      <ellipse cx="2" cy="1.2" rx="12.8" ry="11.8" fill={C.dark} />
-      <ellipse cx="-9" cy="-8" rx="5.8" ry="6.8" transform="rotate(-28 -9 -8)" fill={C.dark} />
-      <ellipse cx="0" cy="-1" rx="12" ry="11" fill={C.light} />
-      <path
-        d="M-11 2C-9 9-1 11 6 9C10 7.5 12 4 12 0C9 5 2 8-4 7C-7 6.5-9.5 5-11 2Z"
-        fill={C.mitt}
-      />
-      <ellipse cx="-9" cy="-9" rx="5.4" ry="6.4" transform="rotate(-28 -9 -9)" fill={C.light} />
-      <ellipse
-        cx="-10.5"
-        cy="-12"
-        rx="1.8"
-        ry="2.6"
-        transform="rotate(-28 -10.5 -12)"
-        fill={C.shine}
-        opacity=".7"
-      />
-      <ellipse
-        cx="-2"
-        cy="-6.5"
-        rx="4"
-        ry="2.4"
-        transform="rotate(-20 -2 -6.5)"
-        fill={C.shine}
-        opacity=".55"
-      />
-      <path
-        d="M-6 7C-1 10 5 9 9 5"
-        fill="none"
-        stroke={C.dark}
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        opacity=".5"
-      />
-    </g>
-  );
-}
+/* ---------- the tiny glyph (under 32 px): the star and two eyes ---------- */
 
-function Boot({ flip = false }: { flip?: boolean }) {
+const TINY_VIEW = "-112 -120 224 214";
+const TINY_ARM = "M-30 6C-24-22-15-50-11-62C-7-75 7-75 11-62C15-50 24-22 30 6Z";
+const TINY_LEG = "M-29 6C-23-20-15-42-12-52C-8-64 8-64 12-52C15-42 23-20 29 6Z";
+const TINY_LIMBS: [number, string][] = [
+  [0, TINY_ARM],
+  [72, TINY_ARM],
+  [-72, TINY_ARM],
+  [144, TINY_LEG],
+  [-144, TINY_LEG],
+];
+
+function Tiny() {
   return (
-    <g transform={flip ? "translate(0 3) scale(-1 1)" : "translate(0 3)"}>
-      <path d="M-11-8Q-11-12-7-12H3Q11-12 15-3Q17 2 15 5H-11Z" fill={C.boot} />
-      <path d="M-12 4H16Q17 9 12 9H-9Q-12 9-12 4Z" fill={C.ink} opacity=".72" />
-      <path d="M-7-9H2" stroke={C.dark} strokeWidth="2.4" strokeLinecap="round" />
+    <g transform="translate(0 -12) rotate(-4)">
+      {TINY_LIMBS.map(([a, d]) => (
+        <path key={a} d={d} transform={`rotate(${String(a)}) scale(1.08)`} fill="#f2a541" />
+      ))}
+      <circle r="38" fill="#f2a541" />
+      <ellipse cx="-13" cy="-3" rx="8" ry="11" fill="#342019" />
+      <ellipse cx="13" cy="-3" rx="8" ry="11" fill="#342019" />
     </g>
   );
 }
 
 /**
- * The gold seal ring: a band with a small octagonal bezel carrying the Arrha seal. `bezel`
- * "top" shows the seal above the band (the ring on its own); "front" puts a small seal on the
- * band's near side (worn as a bracelet).
+ * The gold seal ring on its own, for scenes that show it away from Arri's wrist. `bezel` "top"
+ * shows the seal above the band; "front" puts a small seal on the band's near side. Drawn in
+ * a 26 by 10 box around 0 0 at r = 13.
  */
 export function RingGlyph({ r = 13, bezel = "top" }: { r?: number; bezel?: "top" | "front" }) {
   const k = r / 13;
   return (
     <g transform={`scale(${String(k)})`}>
-      <ellipse rx="13" ry="5.2" fill="none" stroke={C.goldEdge} strokeWidth="5.4" />
-      <ellipse rx="13" ry="5.2" fill="none" stroke={C.gold} strokeWidth="2.6" />
+      <ellipse rx="13" ry="5.2" fill="none" stroke="#6b3c0e" strokeWidth="5.4" />
+      <ellipse rx="13" ry="5.2" fill="none" stroke="#ffd27a" strokeWidth="2.6" />
       <g transform={bezel === "top" ? undefined : "translate(0 10.4) scale(.62)"}>
-        <path d="M-5-12H5L9-8V-2L5 2H-5L-9-2V-8Z" fill={C.goldEdge} />
-        <path d="M-4-10.5H4L7.2-7.5V-2.5L4 .5H-4L-7.2-2.5V-7.5Z" fill={C.gold} />
-        <path d="M0-8 2.6-5 0-2-2.6-5Z" fill={C.goldEdge} />
+        <path d="M-5-12H5L9-8V-2L5 2H-5L-9-2V-8Z" fill="#6b3c0e" />
+        <path d="M-4-10.5H4L7.2-7.5V-2.5L4 .5H-4L-7.2-2.5V-7.5Z" fill="#ffd27a" />
+        <path d="M0-8 2.6-5 0-2-2.6-5Z" fill="#6b3c0e" />
       </g>
     </g>
   );
 }
 
-function Brows() {
-  return (
-    <g className="arri-brows" fill="none" stroke={C.ink} strokeWidth="2.6" strokeLinecap="round">
-      <g className="arri-brow-l">
-        <path d="M-18-17.5Q-13-21-7-18.5" />
-      </g>
-      <g className="arri-brow-r">
-        <path d="M18-17.5Q13-21 7-18.5" />
-      </g>
-    </g>
-  );
+/* ---------- the poses ---------- */
+
+const SCREEN_ART: Record<PhoneScreen, ArtScreen> = {
+  choice: "choosing",
+  approve: "approving",
+  held: "surprised",
+  released: "pleased",
+};
+
+interface Pose {
+  mood: Mood;
+  left?: ArmKey;
+  right?: ArmKey;
+  lean?: number;
+  /** The right heel lifts. */
+  raised?: boolean;
+  /** Behind the mittens. */
+  prop?: ReactNode;
+  /** The mittens (and the ring, when `ring` is true). */
+  hands: (ring: boolean) => ReactNode;
 }
 
-function Hourglass() {
-  return (
-    <g className="arri-hourglass" transform="translate(0 -26)">
-      <g className="arri-hourglass-turn">
-        <rect x="-11" y="-17" width="22" height="4.5" rx="2" fill={C.goldEdge} />
-        <rect x="-11" y="12.5" width="22" height="4.5" rx="2" fill={C.goldEdge} />
-        <path
-          d="M-8-12.5H8C8-4 1-2 1 0C1 2 8 4 8 12.5H-8C-8 4-1 2-1 0C-1-2-8-4-8-12.5Z"
-          fill="#e9f3f4"
-        />
-        <path
-          className="arri-sand-top"
-          d="M-5.5-8H5.5C4.5-4 1-2.5 0-1C-1-2.5-4.5-4-5.5-8Z"
-          fill={C.base}
-        />
-        <path
-          className="arri-sand-bottom"
-          d="M-7 12.5H7C6 8 2 6.5 0 6.5C-2 6.5-6 8-7 12.5Z"
-          fill={C.base}
-        />
-        <path d="M0-1V6" stroke={C.base} strokeWidth="1.2" className="arri-sand-stream" />
-      </g>
-    </g>
-  );
-}
+const holdLeft = <Hand side="l" x={135} y={326} a={106} type="grip" s={0.88} />;
+const holdRight = (ring: boolean) => (
+  <>
+    <Hand side="r" x={363} y={332} a={-118} type="grip" s={0.88} />
+    {ring ? <Bracelet x={378} y={319} a={42} s={0.84} /> : null}
+  </>
+);
+const restRight = <Hand side="r" x={366} y={239} a={-135} type="rest" s={0.91} />;
+/** The waving right mitten with the ring, in its own group so CSS can swing it. */
+const waveRight = (ring: boolean, a = 33, s = 0.97, ra = 33, rs = 0.92) => (
+  <g className="arri-wave">
+    <Hand side="r" x={403} y={139} a={a} type="open" s={s} />
+    {ring ? <Bracelet x={400} y={143} a={ra} s={rs} /> : null}
+  </g>
+);
 
-function Lasso() {
-  return (
-    <g className="arri-lasso">
-      <path
-        d="M0-6C2-18 4-26 6-34"
-        fill="none"
-        stroke={C.goldEdge}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
-      <g transform="translate(6 -44)">
-        <g className="arri-lasso-loop">
-          <ellipse rx="26" ry="9" fill="none" stroke={C.goldEdge} strokeWidth="5.4" />
-          <ellipse rx="26" ry="9" fill="none" stroke={C.gold} strokeWidth="2.6" />
-        </g>
-      </g>
-    </g>
-  );
-}
-
-function Eyes({ state }: { state: ArriState }) {
-  const open = (
-    <g className="arri-eyes-open">
-      {[-12, 12].map((x) => (
-        <g key={x} transform={`translate(${String(x)} -4)`}>
-          <g className="arri-eye">
-            <ellipse rx="5.8" ry="8.2" fill={C.ink} />
-            <circle cx="2" cy="-3.2" r="2.3" fill={C.shine} />
-          </g>
-        </g>
-      ))}
-    </g>
-  );
-  const arc = (down: boolean) => (
-    <g className={down ? "arri-eyes-shut" : "arri-eyes-happy"}>
-      {[-12, 12].map((x) => (
-        <path
-          key={x}
-          d={
-            down
-              ? `M${String(x - 6)} -4Q${String(x)} 2 ${String(x + 6)} -4`
-              : `M${String(x - 6)} -1Q${String(x)} -10 ${String(x + 6)} -1`
-          }
-          fill="none"
-          stroke={C.ink}
-          strokeWidth="3.4"
-          strokeLinecap="round"
-        />
-      ))}
-    </g>
-  );
-  if (state === "releasing" || state === "posing") return arc(false);
-  if (state === "dozing")
-    return (
+const POSES: Record<Exclude<ArriState, "choosing" | "explaining">, Pose> = {
+  idle: {
+    mood: "idle",
+    left: "low",
+    right: "wave",
+    raised: true,
+    lean: -4,
+    hands: (ring) => (
       <>
-        {open}
-        {arc(true)}
+        <Hand side="l" x={89} y={206} a={-76} type="rest" s={0.93} />
+        {waveRight(ring)}
       </>
-    );
-  if (state === "refusing")
-    return (
-      <g>
-        {open}
-        {/* lids: the inner corners lower, a firm look */}
-        <path d="M-19-13L-5-8V-17H-19Z" fill={C.base} />
-        <path d="M19-13L5-8V-17H19Z" fill={C.base} />
-        <path
-          d="M-18-12.5L-6-8.5M18-12.5L6-8.5"
-          stroke={C.ink}
-          strokeWidth="2.6"
-          strokeLinecap="round"
-        />
-      </g>
-    );
-  return open;
-}
-
-function Mouth({ state }: { state: ArriState }) {
-  const stroke = { fill: "none", stroke: C.ink, strokeWidth: 3, strokeLinecap: "round" as const };
-  switch (state) {
-    case "greeting":
-    case "releasing":
-    case "waving":
-    case "posing":
-      return <path d="M-7 7Q0 7 7 7Q6 16 0 16Q-6 16-7 7Z" fill={C.ink} />;
-    case "peek":
-    case "dozing":
-    case "hush":
-      return <ellipse cx="1" cy="10" rx="3" ry="3.6" fill={C.ink} />;
-    case "lost":
-      return <ellipse className="arri-mouth-lost" cx="0" cy="10" rx="3.4" ry="4.2" fill={C.ink} />;
-    case "refusing":
-      return <path d="M-6 11Q0 8 6 11" {...stroke} />;
-    case "timekeeping":
-    case "guarding":
-    case "reading":
-      return <path d="M-5 9Q0 12 5 9" {...stroke} />;
-    case "shrugging":
-      return <path d="M-7 10Q-3.5 7 0 10T7 10" {...stroke} />;
-    case "inspecting":
-    case "building":
-      return <path d="M-4 9Q1 12 5 8" {...stroke} />;
-    case "idle":
-    case "sealing":
-    case "choosing":
-    case "explaining":
-    case "stargazing":
-    case "pointing":
-      return <path d="M-6 7Q1 15 8 6" {...stroke} />;
-  }
-}
-
-/**
- * Refusing: the two mittens cross in front of the chest, under the face. The arm points stay where
- * they are (bare, their mittens hidden), so the five points still read as the star.
- */
-function FoldedArms({ ring }: { ring: boolean }) {
-  const forearm = (d: string) => (
-    <>
-      <path d={d} fill="none" stroke={C.dark} strokeWidth="15" strokeLinecap="round" />
-      <path d={d} fill="none" stroke={C.base} strokeWidth="11" strokeLinecap="round" />
-    </>
-  );
-  return (
-    <g className="arri-fold">
-      {forearm("M-30 10Q-14 27 9 25")}
-      <g transform="translate(12 24)">
-        <ellipse cx="1.2" cy="1" rx="8.6" ry="7.8" fill={C.dark} />
-        <ellipse rx="8.2" ry="7.4" fill={C.light} />
-      </g>
-      {forearm("M30 10Q14 29-9 27")}
-      <g transform="translate(-12 26)">
-        <ellipse cx="1.2" cy="1" rx="8.6" ry="7.8" fill={C.dark} />
-        <ellipse rx="8.2" ry="7.4" fill={C.light} />
-        <ellipse cx="-2.5" cy="-6.5" rx="3.4" ry="4" fill={C.light} />
-      </g>
-      {ring ? (
-        <g transform="translate(20 15) rotate(62)">
-          <g className="arri-ring">
-            <RingGlyph r={7.5} bezel="front" />
-          </g>
+    ),
+  },
+  peek: {
+    mood: "peek",
+    left: "low",
+    right: "wave",
+    lean: -17,
+    hands: (ring) => (
+      <>
+        <Hand side="l" x={89} y={206} a={-59} type="rest" s={0.92} />
+        {waveRight(ring)}
+      </>
+    ),
+  },
+  greeting: {
+    mood: "greeting",
+    left: "low",
+    right: "wave",
+    raised: true,
+    lean: -8,
+    prop: <Flight />,
+    hands: (ring) => (
+      <>
+        <Hand side="l" x={90} y={210} a={-94} type="rest" s={0.92} />
+        <g className="arri-wave">
+          <Hand side="r" x={404} y={137} a={19} type="open" s={1.05} />
+          {ring ? <Bracelet x={399} y={142} a={32} s={0.95} /> : null}
         </g>
-      ) : null}
-    </g>
-  );
-}
-
-/**
- * Holding a phone: forearms come round from the body's sides to the phone's bottom corners, with
- * the thumbs toward the screen. The arm points stay star points (their own mittens hidden), as in
- * refusing, so the silhouette is still the star.
- */
-/**
- * Holding the phone: a short forearm grows from each side point (the star's arm, angled down),
- * tapering to the mitten that grips the phone's edge. Drawn as filled shapes in the rim and
- * fill steps, the thickness of the star's own points near their tips.
- */
-const FOREARM_R =
-  "M30.9 6.6 32.6 8.0 33.9 9.4 34.9 10.8 35.7 12.3 36.2 14.0 36.5 15.8 36.5 18.0 36.1 20.6 35.3 23.4 34.1 26.5 32.4 29.8 30.2 33.4 39.8 40.6 42.9 36.6 45.5 32.7 47.7 28.7 49.5 24.8 50.7 20.8 51.5 16.7 51.7 12.5 51.2 8.4 50.1 4.3 48.3 0.4 46.0 -3.2 43.1 -6.6Z";
-const FOREARM_L =
-  "M-30.9 6.6 -32.6 8.0 -33.9 9.4 -34.9 10.8 -35.7 12.3 -36.2 14.0 -36.5 15.8 -36.5 18.0 -36.1 20.6 -35.3 23.4 -34.1 26.5 -32.4 29.8 -30.2 33.4 -39.8 40.6 -42.9 36.6 -45.5 32.7 -47.7 28.7 -49.5 24.8 -50.7 20.8 -51.5 16.7 -51.7 12.5 -51.2 8.4 -50.1 4.3 -48.3 0.4 -46.0 -3.2 -43.1 -6.6Z";
-
-function HoldingArms({ ring }: { ring: boolean }) {
-  // The root is rounded and sits inside the arm point, so the limb grows out of it seamlessly.
-  const forearm = (d: string, x: number) => (
-    <>
-      <path d={d} fill={C.dark} transform="translate(2 2.5)" />
-      <path d={d} fill={C.base} stroke={C.dark} strokeWidth="1.2" strokeLinejoin="round" />
-      <circle cx={x} cy="0" r="9.6" fill={C.base} />
-    </>
-  );
-  return (
-    <g className="arri-hold">
-      <g className="arri-hold-r">
-        {forearm(FOREARM_R, 37)}
-        {ring ? (
-          <g transform="translate(46 17) rotate(70)">
-            <g className="arri-ring">
-              <RingGlyph r={7.5} bezel="front" />
-            </g>
-          </g>
-        ) : null}
-        <g transform="translate(35 40) rotate(-18) scale(.8)">
-          <Mitten />
+      </>
+    ),
+  },
+  // The seal is off the wrist from the cast to the release: the amount wears it.
+  sealing: {
+    mood: "sealing",
+    left: "point",
+    right: "proud",
+    lean: -9,
+    hands: () => (
+      <>
+        <Hand side="l" x={86} y={175} a={-84} type="point" s={0.81} />
+        {restRight}
+      </>
+    ),
+  },
+  timekeeping: {
+    mood: "timekeeping",
+    left: "low",
+    right: "proud",
+    hands: () => (
+      <>
+        <Hand side="l" x={89} y={206} a={-79} type="rest" s={0.91} />
+        {restRight}
+      </>
+    ),
+  },
+  refusing: {
+    mood: "refusing",
+    lean: 2,
+    hands: () => (
+      <>
+        <FoldedArms />
+        <Hand side="l" x={284} y={313} a={78} type="grip" s={0.78} />
+        <Hand side="r" x={219} y={311} a={-73} type="grip" s={0.78} />
+      </>
+    ),
+  },
+  releasing: {
+    mood: "releasing",
+    left: "point",
+    right: "wave",
+    lean: -10,
+    hands: (ring) => (
+      <>
+        <Hand side="l" x={86} y={175} a={-74} type="open" s={0.9} />
+        {waveRight(ring)}
+      </>
+    ),
+  },
+  dozing: {
+    mood: "dozing",
+    lean: 10,
+    prop: <Zzz />,
+    hands: (ring) => (
+      <>
+        {holdLeft}
+        {holdRight(ring)}
+      </>
+    ),
+  },
+  guarding: {
+    mood: "guarding",
+    lean: 2,
+    // The guarded ring is the shield's own insignia, so none on the wrist.
+    prop: <Shield />,
+    hands: () => (
+      <>
+        {holdLeft}
+        <Hand side="r" x={366} y={329} a={-131} type="grip" s={0.94} />
+      </>
+    ),
+  },
+  inspecting: {
+    mood: "inspecting",
+    left: "point",
+    lean: -4,
+    prop: (
+      <>
+        <Ledger />
+        <Magnifier />
+      </>
+    ),
+    hands: (ring) => (
+      <>
+        <Hand side="l" x={86} y={180} a={-57} type="rest" s={1.04} />
+        <Hand side="r" x={384} y={336} a={-24} type="grip" s={0.85} />
+        {ring ? <Bracelet x={388} y={340} a={12} s={0.8} /> : null}
+      </>
+    ),
+  },
+  building: {
+    mood: "building",
+    prop: <Laptop />,
+    hands: (ring) => (
+      <>
+        <g className="arri-type-l">
+          <Hand side="l" x={122} y={326} a={152} type="grip" s={0.83} />
         </g>
-      </g>
-      <g className="arri-hold-l">
-        {forearm(FOREARM_L, -37)}
-        <g transform="translate(-35 40) rotate(18) scale(.8)">
-          <Mitten flip />
+        <g className="arri-type-r">
+          <Hand side="r" x={373} y={326} a={-160} type="grip" s={0.83} />
+          {ring ? <Bracelet x={381} y={318} a={35} s={0.91} /> : null}
         </g>
+      </>
+    ),
+  },
+  stargazing: {
+    mood: "stargazing",
+    left: "up",
+    prop: (
+      <>
+        <Telescope />
+        <Spark x={447} y={40} s={1.35} />
+        <Spark x={386} y={60} s={0.7} />
+        <Spark x={102} y={29} s={0.61} />
+      </>
+    ),
+    hands: (ring) => (
+      <>
+        <Hand side="l" x={88} y={121} a={-16} type="point" s={0.88} />
+        <Hand side="r" x={354} y={322} a={-41} type="grip" s={0.85} />
+        {ring ? <Bracelet x={375} y={321} a={40} s={0.86} /> : null}
+      </>
+    ),
+  },
+  posing: {
+    mood: "posing",
+    left: "low",
+    right: "proud",
+    lean: 5,
+    prop: (
+      <>
+        <Spark x={101} y={83} s={0.92} />
+        <Spark x={418} y={134} s={1.14} />
+        <Spark x={445} y={165} s={0.53} />
+      </>
+    ),
+    hands: (ring) => (
+      <>
+        <Hand side="l" x={84} y={212} a={-57} type="open" s={0.9} />
+        {restRight}
+        {ring ? <Bracelet x={375} y={230} a={31} s={0.94} /> : null}
+      </>
+    ),
+  },
+  reading: {
+    mood: "reading",
+    lean: 3,
+    prop: <Parchment signed={false} />,
+    hands: (ring) => (
+      <>
+        {holdLeft}
+        {holdRight(ring)}
+      </>
+    ),
+  },
+  signing: {
+    mood: "signing",
+    prop: <Parchment signed />,
+    hands: (ring) => (
+      <>
+        {holdLeft}
+        {holdRight(ring)}
+      </>
+    ),
+  },
+  lost: {
+    mood: "lost",
+    lean: 5,
+    prop: (
+      <>
+        <MapArt />
+        <Question />
+      </>
+    ),
+    hands: (ring) => (
+      <>
+        {holdLeft}
+        {holdRight(ring)}
+      </>
+    ),
+  },
+  hush: {
+    mood: "hush",
+    right: "proud",
+    lean: -13,
+    hands: (ring) => (
+      <>
+        <HushArm />
+        {restRight}
+        {ring ? <Bracelet x={377} y={231} a={30} s={0.92} /> : null}
+      </>
+    ),
+  },
+  waving: {
+    mood: "greeting",
+    left: "low",
+    right: "wave",
+    raised: true,
+    lean: -6,
+    hands: (ring) => (
+      <>
+        <Hand side="l" x={90} y={210} a={-94} type="rest" s={0.92} />
+        {waveRight(ring, 19, 1.05, 32, 0.95)}
+      </>
+    ),
+  },
+  pointing: {
+    mood: "greeting",
+    left: "point",
+    right: "proud",
+    lean: -9,
+    hands: (ring) => (
+      <>
+        <g className="arri-point">
+          <Hand side="l" x={86} y={175} a={-84} type="point" s={0.81} />
+        </g>
+        {restRight}
+        {ring ? <Bracelet x={377} y={231} a={30} s={0.92} /> : null}
+      </>
+    ),
+  },
+  shrugging: {
+    mood: "surprised",
+    left: "up",
+    right: "wave",
+    hands: (ring) => (
+      <>
+        <Hand side="l" x={88} y={121} a={-16} type="open" s={0.88} />
+        {waveRight(ring)}
+      </>
+    ),
+  },
+};
+
+/** The phone poses: both mittens on the phone, the screen by step. */
+function phonePose(screen: PhoneScreen, close: boolean): Pose {
+  const art = SCREEN_ART[screen];
+  const t = close ? "rotate(-5 250 338)" : "translate(38 50) scale(.85) rotate(-5 250 338)";
+  return {
+    mood: art,
+    prop: (
+      <g transform={t}>
+        <PhoneArt screen={art} data={screen} />
       </g>
-    </g>
-  );
-}
-
-function Zzz() {
-  return (
-    <g
-      className="arri-zzz"
-      fill="none"
-      stroke={C.light}
-      strokeWidth="2.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path className="arri-z1" d="M30-66h8l-8 9h8" />
-      <path className="arri-z2" d="M44-86h10l-10 11h10" />
-    </g>
-  );
-}
-
-/** At 16 to 31 px: the star and two eyes, nothing else. */
-function Tiny() {
-  return (
-    <g transform="translate(0 -12) rotate(-4)">
-      {(Object.keys(ANGLE) as LimbName[]).map((n) => (
-        <path
-          key={n}
-          d={SHAPE[n]}
-          transform={`rotate(${String(ANGLE[n])}) scale(1.08)`}
-          fill={C.base}
-        />
-      ))}
-      <circle r="38" fill={C.base} />
-      <ellipse cx="-13" cy="-3" rx="8" ry="11" fill={C.ink} />
-      <ellipse cx="13" cy="-3" rx="8" ry="11" fill={C.ink} />
-    </g>
-  );
-}
-
-/** Props drawn between the face and the mittens (held in front, gripped by the mittens). */
-function HeldProp({
-  state,
-  screen,
-  uid,
-}: {
-  state: ArriState;
-  screen: PhoneScreen | undefined;
-  uid: string;
-}) {
-  switch (state) {
-    case "choosing":
-      return <Phone screen={screen ?? "choice"} x={0} y={60} tilt={-5} />;
-    case "explaining":
-      return <Phone screen={screen ?? "approve"} x={0} y={60} tilt={-7} />;
-    case "reading":
-      return <Scroll clip={`${uid}-scroll`} />;
-    case "lost":
-      return <MapProp />;
-    case "guarding":
-      return <Shield />;
-    case "inspecting":
-      return <LedgerLine />;
-    case "stargazing":
-      return (
-        <>
-          <Telescope />
-          <Sparkle x={-72} y={-92} r={7} />
-          <Sparkle x={70} y={-84} r={5} />
-        </>
-      );
-    case "building":
-      return <CodeLine clip={`${uid}-code`} />;
-    case "posing":
-      return <Sparkle x={44} y={-80} r={6} />;
-    case "idle":
-    case "peek":
-    case "greeting":
-    case "sealing":
-    case "timekeeping":
-    case "refusing":
-    case "releasing":
-    case "dozing":
-    case "hush":
-    case "waving":
-    case "pointing":
-    case "shrugging":
-      return null;
-  }
+    ),
+    hands: (ring) => (
+      <g transform={t}>
+        <PhoneGrip screen={art} ring={ring} />
+      </g>
+    ),
+  };
 }
 
 export function Arri({
@@ -589,30 +534,75 @@ export function Arri({
   facing = "right",
   size = 96,
   ring = "wrist",
+  look = "none",
   glow,
   className,
 }: ArriProps) {
   const state = mode ?? stateProp;
   const ref = useRef<SVGSVGElement>(null);
-  const uid = `arri-${useId().replace(/:/g, "")}`;
-  const glowId = `${uid}-glow`;
+  const uid = `arri-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const tiny = size < 32;
   const close = framing === "closeup" && !tiny;
   const showGlow = (glow ?? !tiny) && !close;
+  const phone = state === "choosing" || state === "explaining";
+  const shown: PhoneScreen | undefined = phone
+    ? (screen ?? (state === "choosing" ? "choice" : "approve"))
+    : undefined;
+  const pose = shown ? phonePose(shown, close) : POSES[state as keyof typeof POSES];
 
-  // Pause every loop while Arri is off screen (and resume when it comes back).
+  // Pause every loop while Arri is off screen (and resume when it comes back). With
+  // look="pointer", follow the shared pointer only while on screen and allowed to move.
+  const follows = look === "pointer" && !tiny;
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
+    let visible = false;
+    let off: (() => void) | null = null;
+    const rest = () => {
+      el.style.removeProperty("--lx");
+      el.style.removeProperty("--ly");
+      delete el.dataset.near;
+    };
+    const follow = ({ x, y }: { x: number; y: number }) => {
+      const r = el.getBoundingClientRect();
+      // The eyes sit a little above the middle of the full frame, near the top of a close-up.
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height * (close ? 0.42 : 0.47);
+      const dx = x - cx;
+      const dy = y - cy;
+      const reach = Math.max(r.width, 120) * 1.6;
+      const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+      el.style.setProperty("--lx", clamp(dx / reach).toFixed(3));
+      el.style.setProperty("--ly", clamp(dy / reach).toFixed(3));
+      if (Math.hypot(dx, dy) < Math.max(r.width, 120) * 0.75) el.dataset.near = "";
+      else delete el.dataset.near;
+    };
+    const sync = () => {
+      const on = follows && visible && motionAllowed() && pointerFine();
+      if (on && !off) off = subscribePointer(follow);
+      if (!on && off) {
+        off();
+        off = null;
+        rest();
+      }
+    };
     const io = new IntersectionObserver(([entry]) => {
-      el.dataset.play = entry?.isIntersecting ? "on" : "off";
+      visible = entry?.isIntersecting ?? false;
+      el.dataset.play = visible ? "on" : "off";
+      sync();
     });
     io.observe(el);
-    return () => io.disconnect();
-  }, []);
+    const offMotion = follows ? subscribeMotion(sync) : null;
+    const offKind = follows ? subscribePointerKind(sync) : null;
+    return () => {
+      io.disconnect();
+      offMotion?.();
+      offKind?.();
+      off?.();
+    };
+  }, [follows, close]);
 
-  const limbs: LimbName[] = ["leg-l", "leg-r", "head", "arm-l", "arm-r"];
-
+  const frame = close ? CLOSE : FRAME;
   return (
     <svg
       ref={ref}
@@ -621,124 +611,61 @@ export function Arri({
       data-ring={ring}
       data-framing={close ? "closeup" : "full"}
       data-facing={facing === "left" ? "left" : undefined}
-      data-screen={
-        state === "choosing" || state === "explaining" ? (screen ?? undefined) : undefined
-      }
+      data-screen={phone ? (screen ?? undefined) : undefined}
+      data-gaze={tiny ? undefined : gazeOf(pose.mood)}
       data-tiny={tiny ? "" : undefined}
-      viewBox={close ? VIEW_CLOSE : VIEW}
+      data-look={follows ? "pointer" : undefined}
+      data-small={!tiny && size <= 160 ? "" : undefined}
+      viewBox={tiny ? TINY_VIEW : close ? VIEW_CLOSEUP : VIEW}
       width={size}
-      height={Math.round(size * (close ? RATIO_CLOSE : RATIO))}
+      height={Math.round(size * (tiny ? 214 / 224 : frame.h / frame.w))}
       aria-hidden="true"
       focusable="false"
     >
-      {showGlow ? (
-        <>
-          <defs>
-            <radialGradient id={glowId}>
-              <stop offset="0" stopColor={C.base} stopOpacity=".42" />
-              <stop offset=".55" stopColor={C.base} stopOpacity=".12" />
-              <stop offset="1" stopColor={C.base} stopOpacity="0" />
-            </radialGradient>
-          </defs>
-          <circle className="arri-glow" cx="0" cy="-8" r="104" fill={`url(#${glowId})`} />
-        </>
-      ) : null}
       {tiny ? (
         <Tiny />
       ) : (
-        <g className="arri-rig" transform={facing === "left" ? "scale(-1 1)" : undefined}>
-          <g className="arri-enter">
-            <ellipse
-              className="arri-ground"
-              cx="0"
-              cy="70"
-              rx="46"
-              ry="6"
-              fill="#000"
-              opacity=".22"
-            />
-            <g className="arri-body">
-              {/* rim: the whole silhouette in the dark step, nudged down and right */}
-              <g transform="translate(3.5 4.5)">
-                <circle r="36" fill={C.dark} />
-                {limbs.map((n) => (
-                  <Limb key={n} name={n} fill={C.dark} />
-                ))}
-              </g>
-              {/* fill */}
-              <circle r="36" fill={C.base} />
-              {limbs.map((n) => (
-                <Limb key={n} name={n} fill={C.base} />
-              ))}
-              {/* a soft rim light on the upper left, a shade step on the lower right */}
-              <path
-                className="arri-rim-light"
-                d="M-33-10A35 35 0 0 1-12-33"
-                fill="none"
-                stroke={C.light}
-                strokeWidth="3"
-                strokeLinecap="round"
-                opacity=".55"
-              />
-              <path
-                d="M30 18A35 35 0 0 1 12 33"
-                fill="none"
-                stroke={C.dark}
-                strokeWidth="4"
-                strokeLinecap="round"
-                opacity=".35"
-              />
-              {/* face */}
-              <g className="arri-face">
-                <ellipse cx="-22" cy="8" rx="6.4" ry="3.8" fill={C.cheek} opacity=".42" />
-                <ellipse cx="22" cy="8" rx="6.4" ry="3.8" fill={C.cheek} opacity=".42" />
-                <g className="arri-look">
-                  <Eyes state={state} />
+        <ArtDefs prefix={uid}>
+          {showGlow ? (
+            <>
+              <defs>
+                <radialGradient id={`${uid}-glow`}>
+                  <stop offset="0" stopColor="#f2a541" stopOpacity=".34" />
+                  <stop offset=".55" stopColor="#f2a541" stopOpacity=".1" />
+                  <stop offset="1" stopColor="#f2a541" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+              <circle className="arri-glow" cx="250" cy="226" r="226" fill={`url(#${uid}-glow)`} />
+            </>
+          ) : null}
+          {/* Facing left mirrors the actor only; arri.css flips each label and seal back. */}
+          <g
+            className="arri-mirror"
+            transform={facing === "left" ? "translate(500 0) scale(-1 1)" : undefined}
+          >
+            <g className="arri-enter">
+              {close ? null : <Ground />}
+              <g className="arri-rig" transform={`rotate(${String(pose.lean ?? 0)} 250 229)`}>
+                <g className="arri-turn">
+                  <g className="arri-breathe">
+                    {close ? null : (
+                      <>
+                        <Leg side="l" />
+                        <Leg side="r" raised={pose.raised ?? false} />
+                      </>
+                    )}
+                    <Arm side="l" pose={pose.left ?? "reachL"} />
+                    <Arm side="r" pose={pose.right ?? "reachR"} />
+                    <Body />
+                    <Face mood={pose.mood} />
+                    <g className="arri-prop">{pose.prop}</g>
+                    <g className="arri-hands">{pose.hands(ring === "wrist")}</g>
+                  </g>
                 </g>
-                {state === "refusing" ? null : <Brows />}
-                <Mouth state={state} />
               </g>
-              {/* extremities */}
-              <Tip name="leg-l">
-                <Boot flip />
-              </Tip>
-              <Tip name="leg-r">
-                <Boot />
-              </Tip>
-              {/* the held prop sits in front of the boots, behind the mittens */}
-              <g className="arri-prop-in">
-                <HeldProp state={state} screen={screen} uid={uid} />
-              </g>
-              <Tip name="arm-l">
-                {state === "timekeeping" ? <Hourglass /> : null}
-                <Mitten flip />
-              </Tip>
-              <Tip
-                name="arm-r"
-                cuff={
-                  ring === "wrist" ? (
-                    <g className="arri-ring">
-                      <g transform="translate(0 15)">
-                        <RingGlyph r={10.5} bezel="front" />
-                      </g>
-                    </g>
-                  ) : null
-                }
-              >
-                {state === "sealing" && ring !== "away" ? <Lasso /> : null}
-                {state === "inspecting" ? <Magnifier /> : null}
-                <Mitten />
-              </Tip>
-              {state === "refusing" ? <FoldedArms ring={ring === "wrist"} /> : null}
-              {state === "dozing" ? <Zzz /> : null}
-              {state === "choosing" || state === "explaining" ? (
-                <HoldingArms ring={ring === "wrist"} />
-              ) : null}
-              {state === "building" ? <Laptop /> : null}
-              {state === "hush" ? <HushFinger /> : null}
             </g>
           </g>
-        </g>
+        </ArtDefs>
       )}
     </svg>
   );

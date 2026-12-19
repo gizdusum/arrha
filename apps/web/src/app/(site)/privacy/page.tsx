@@ -10,7 +10,7 @@ export default function PrivacyPage() {
   return (
     <div className="doc">
       <PageHead scene="reading" eyebrow="Privacy" title="What this beta keeps about you.">
-        Short and plain. Arrha is a testnet prototype run by a small team in Istanbul, Türkiye.
+        A testnet prototype from a small team in Istanbul, Türkiye.
       </PageHead>
 
       <section className="doc-section" aria-labelledby="browser-title">

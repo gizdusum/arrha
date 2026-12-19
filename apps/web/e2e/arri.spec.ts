@@ -64,6 +64,7 @@ test("every page mode and landing gesture renders, and close-up framing crops to
     "stargazing",
     "posing",
     "reading",
+    "signing",
     "greeting",
     "lost",
     "hush",
@@ -109,19 +110,63 @@ test("facing left mirrors Arri but never its labels", async ({ page }) => {
   }
 });
 
+test.describe("look: pointer", () => {
+  const arri = (page: Page) => page.getByTestId("arri-size-400").locator("svg.arri");
+  const lx = (page: Page) =>
+    arri(page).evaluate((el: SVGSVGElement) => Number(el.style.getPropertyValue("--lx") || 0));
+
+  test("the eyes follow the mouse, and the brows lift when it comes near", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPreview(page);
+    await arri(page).scrollIntoViewIfNeeded();
+    await expect(arri(page)).toHaveAttribute("data-look", "pointer");
+    const box = await arri(page).boundingBox();
+    if (!box) throw new Error("no Arri");
+    // Far to the right: the gaze turns right, nothing lifts.
+    await page.mouse.move(box.x + box.width * 2.2, box.y + box.height / 2);
+    await expect.poll(() => lx(page)).toBeGreaterThan(0.5);
+    await expect(arri(page)).not.toHaveAttribute("data-near", /.*/);
+    // Close by on the left: the gaze turns left and the brows lift.
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.45);
+    await expect.poll(() => lx(page)).toBeLessThan(0);
+    await expect(arri(page)).toHaveAttribute("data-near", "");
+    // The site's Pause motion: Arri goes back to the drawn pose and stops following.
+    await page.evaluate(() => {
+      localStorage.setItem("arrha-motion", "paused");
+    });
+    await page.reload();
+    await arri(page).scrollIntoViewIfNeeded();
+    await page.mouse.move(box.x + box.width * 2.2, box.y + box.height / 2);
+    await page.waitForTimeout(300);
+    expect(await lx(page)).toBe(0);
+    await page.evaluate(() => {
+      localStorage.removeItem("arrha-motion");
+    });
+  });
+
+  test.describe("under reduced motion", () => {
+    test.use({ reducedMotion: "reduce" });
+    test("Arri does not follow the pointer", async ({ page }) => {
+      await openPreview(page);
+      await arri(page).scrollIntoViewIfNeeded();
+      const box = await arri(page).boundingBox();
+      if (!box) throw new Error("no Arri");
+      await page.mouse.move(box.x + box.width * 2, box.y);
+      await page.waitForTimeout(300);
+      expect(await lx(page)).toBe(0);
+    });
+  });
+});
+
 test.describe("held phone, still poses", () => {
   test.use({ reducedMotion: "reduce" });
 
   test("Arri looks at the phone to approve, then at the viewer", async ({ page }) => {
     await openPreview(page);
-    const ey = (id: string) =>
-      page
-        .getByTestId(id)
-        .locator("svg.arri")
-        .evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue("--ey")));
-    expect(await ey("arri-closeup-approve")).toBeGreaterThan(2);
-    expect(await ey("arri-closeup-held")).toBe(0);
-    expect(await ey("arri-closeup-released")).toBe(0);
+    const gaze = (id: string) => page.getByTestId(id).locator("svg.arri");
+    await expect(gaze("arri-closeup-approve")).toHaveAttribute("data-gaze", "down");
+    await expect(gaze("arri-closeup-held")).toHaveAttribute("data-gaze", "out");
+    await expect(gaze("arri-closeup-released")).toHaveAttribute("data-gaze", "out");
   });
 });
 
@@ -333,15 +378,24 @@ test.describe("on the landing", () => {
   test("Arri's loops follow the landing's pause control", async ({ page }) => {
     await page.goto("/");
     const arri = page.locator("[data-testid=story-track] .st-arri svg.arri");
-    await expect(arri).not.toHaveCSS("animation-name", "none");
+    // Arri's loops run on its named parts (a breath, a blink, a wave).
+    const loops = (state: AnimationPlayState) =>
+      arri.evaluate(
+        (el, st) => el.getAnimations({ subtree: true }).filter((a) => a.playState === st).length,
+        state,
+      );
+    await expect.poll(() => loops("running")).toBeGreaterThan(0);
     // The landing has its own control, docked under the bar from the first screen.
     const toggle = page.getByTestId("motion-toggle");
     await expect(toggle).toBeInViewport();
     await toggle.click();
     await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "paused");
-    await expect(arri).toHaveCSS("animation-play-state", "paused");
+    await expect.poll(() => loops("running")).toBe(0);
+    await expect.poll(() => loops("paused")).toBeGreaterThan(0);
     await page.evaluate(() => (document.documentElement.dataset.landingMotion = "stopped"));
-    await expect(arri).toHaveCSS("animation-name", "none");
+    await expect
+      .poll(() => arri.evaluate((el) => el.getAnimations({ subtree: true }).length))
+      .toBe(0);
   });
 
   test("the site's pause shows the story as stills", async ({ page }) => {
@@ -452,6 +506,50 @@ test.describe("scroll system v2, arriving mid-page", () => {
     );
     expect(running).toBe(0);
     await page.evaluate(() => localStorage.removeItem("arrha-arri"));
+  });
+});
+
+test.describe("story v3, with the site's motion paused", () => {
+  test("Pause motion stops every landing scrub, live, and shows the reduced-motion stills", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    const stage = page.locator("[data-testid=story-track] .st-stage");
+    const moment = page.locator("#rules .moment");
+    // Hydrated: the story is watching the scroll.
+    await expect(stage).toHaveAttribute("data-play", /on|off/, { timeout: 30_000 });
+    await scrollStory(page, 0.38);
+    await expect(stage).toHaveAttribute("data-beat", "2");
+    const p = () => stage.evaluate((el: HTMLElement) => el.style.getPropertyValue("--cs"));
+    const before = await p();
+
+    // Paused from the footer, without a reload: the change applies at once.
+    const toggle = page.getByTestId("motion-switch");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
+    // The same stills as reduced motion.
+    await expect(page.getByTestId("story-track")).toBeHidden();
+    await expect(page.getByTestId("story-stills").locator(".st-still")).toHaveCount(6);
+
+    // Scrolling through every beat moves none of them.
+    for (const el of [moment, page.getByTestId("close-steps")]) {
+      await el.scrollIntoViewIfNeeded();
+      await page.mouse.wheel(0, 600);
+    }
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(400);
+    await expect(stage).toHaveAttribute("data-beat", "2");
+    expect(await p()).toBe(before);
+    expect(await moment.evaluate((el: HTMLElement) => el.style.getPropertyValue("--mp"))).toBe("");
+
+    // Resumed: the story follows the scroll again.
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("story-track")).toBeVisible();
+    await scrollStory(page, 0.62);
+    await expect(stage).toHaveAttribute("data-beat", "4");
   });
 });
 
