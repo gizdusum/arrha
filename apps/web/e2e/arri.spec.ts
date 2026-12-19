@@ -440,6 +440,50 @@ test.describe("scroll system v2, arriving mid-page", () => {
   });
 });
 
+test.describe("scroll system v2, with the site's motion paused", () => {
+  test("Pause motion stops every landing scrub, live, and shows the reduced-motion stills", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    const stage = page.locator(".cs-stage");
+    const seal = page.getByTestId("seal-reveal");
+    const moment = page.locator("#rules .moment");
+    await scrollTrack(page, 0.3);
+    await expect(stage).toHaveAttribute("data-step", "2");
+    const p = () => stage.evaluate((el: HTMLElement) => el.style.getPropertyValue("--p"));
+    const before = await p();
+
+    // Paused from the footer, without a reload: the change applies at once.
+    await page.getByTestId("motion-switch").click();
+    await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
+    // The same stills as reduced motion: the counter's four panels, the seal unpinned.
+    await expect(page.getByTestId("counter-track")).toBeHidden();
+    await expect(page.getByTestId("counter-stills").locator(".cs-still")).toHaveCount(4);
+    expect((await seal.boundingBox())?.height ?? Infinity).toBeLessThan(900);
+    await expect(seal.locator(".seal-reveal-mark")).toHaveCSS("opacity", "1");
+
+    // Scrolling through every beat moves none of them.
+    for (const el of [seal, moment, page.getByTestId("close-steps")]) {
+      await el.scrollIntoViewIfNeeded();
+      await page.mouse.wheel(0, 600);
+    }
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(400);
+    await expect(stage).toHaveAttribute("data-step", "2");
+    expect(await p()).toBe(before);
+    expect(await seal.evaluate((el: HTMLElement) => el.style.getPropertyValue("--sp"))).toBe("");
+    expect(await moment.evaluate((el: HTMLElement) => el.style.getPropertyValue("--mp"))).toBe("");
+
+    // Resumed: the scrub follows the scroll again.
+    await page.getByTestId("motion-switch").click();
+    await expect(page.locator("html")).not.toHaveAttribute("data-motion", "paused");
+    await expect(page.getByTestId("counter-stills")).toHaveCount(0);
+    await scrollTrack(page, 0.6);
+    await expect(stage).toHaveAttribute("data-step", "4");
+  });
+});
+
 test.describe("scroll system v2, under reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 

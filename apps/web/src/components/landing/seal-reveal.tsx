@@ -10,6 +10,7 @@ import {
   wakeClock,
   type Spring,
 } from "@/components/site/scroll-clock";
+import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 import "./scroll-v2.css";
 
 /**
@@ -18,9 +19,10 @@ import "./scroll-v2.css";
  * then the wordmark types in beside it.
  *
  * One number drives it all: `--sp`, the scroll progress through the pinned track, smoothed by a
- * spring on the shared scroll clock; the CSS maps ranges of it to each move. Without scripts and
- * under reduced motion it is the sealed end state, unpinned (the pin is keyed on html[data-js]). Decorative: the wordmark is in the
- * bar and the footer, so the whole block is aria-hidden.
+ * spring on the shared scroll clock; the CSS maps ranges of it to each move. Without scripts,
+ * under reduced motion and while the site's motion is paused it is the sealed end state,
+ * unpinned (the pin is keyed on html[data-js] and data-motion, both set before first paint).
+ * Decorative: the wordmark is in the bar and the footer, so the whole block is aria-hidden.
  */
 export function SealReveal() {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -30,6 +32,8 @@ export function SealReveal() {
     if (!track) return;
     // The pin itself is CSS (html[data-js] and motion allowed), so nothing shifts on hydration.
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // Paused (lib/motion/pause.ts): the sealed end state, the CSS default, until resumed.
+    let paused = !motionAllowed();
     let top = 0;
     let length = 0;
     const measure = () => {
@@ -54,7 +58,7 @@ export function SealReveal() {
     );
     io.observe(track);
     const off = subscribeClock(({ y, vh, dt }) => {
-      if (!near) return false;
+      if (!near || paused) return false;
       const target = progress(y, top - vh * 0.15, length - vh * 0.85);
       // Arriving mid-track (a reload, the back button): start where the scroll already is.
       if (fresh) {
@@ -66,8 +70,19 @@ export function SealReveal() {
       track.style.setProperty("--sp", s.x.toFixed(4));
       return moving;
     });
+    const offMotion = subscribeMotion(() => {
+      paused = !motionAllowed();
+      if (paused) {
+        track.style.removeProperty("--sp");
+      } else {
+        // Resumed: the pin is back, so measure again and start where the scroll is.
+        fresh = true;
+        measure();
+      }
+    });
     return () => {
       off();
+      offMotion();
       io.disconnect();
       ro.disconnect();
     };

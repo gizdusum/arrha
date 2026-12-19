@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { docTop, progress, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
+import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 import { Arri, type ArriState } from "./arri";
 import { useArriHidden } from "./hide";
 import { Bell, HotelPhoto, KeyTag, SceneRing, Skyline } from "./scene-art";
@@ -368,13 +369,8 @@ export interface CounterSceneProps {
   embedded?: boolean;
 }
 
-const REDUCED = "(prefers-reduced-motion: reduce)";
-function subscribeReduced(listener: () => void): () => void {
-  const mq = window.matchMedia(REDUCED);
-  mq.addEventListener("change", listener);
-  return () => mq.removeEventListener("change", listener);
-}
-const readReduced = () => window.matchMedia(REDUCED).matches;
+/** Reduced motion or the site's pause control: the stills, not the scrub. */
+const readStill = () => !motionAllowed();
 
 export function CounterScene({
   primary = { href: "/beta", label: "Get a beta code" },
@@ -386,13 +382,15 @@ export function CounterScene({
   const stageRef = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState<CounterStep>(0);
   const hidden = useArriHidden();
-  const reduced = useSyncExternalStore(subscribeReduced, readReduced, () => false);
+  const still = useSyncExternalStore(subscribeMotion, readStill, () => false);
 
   useEffect(() => {
     const track = trackRef.current;
     const stage = stageRef.current;
     if (!track || !stage) return;
-    const still = window.matchMedia(REDUCED);
+    // Reduced motion or paused: the track is hidden (counter-scene.css) and the scrub stops.
+    // Read on change, not per frame; resuming repaints at once.
+    let still = readStill();
     let active = false;
     let last = -1;
     // The track's place in the page, measured on resize (not per frame). `dirty` makes the next
@@ -413,7 +411,7 @@ export function CounterScene({
     ro.observe(document.body);
 
     const off = subscribeClock(({ y, vh, moved }) => {
-      if (!active || still.matches || (!moved && !dirty)) return;
+      if (!active || still || (!moved && !dirty)) return;
       dirty = false;
       const p = progress(y, top, length - vh);
       stage.style.setProperty("--p", p.toFixed(4));
@@ -432,8 +430,13 @@ export function CounterScene({
       }
     });
     io.observe(track);
+    const offMotion = subscribeMotion(() => {
+      still = readStill();
+      if (!still) measure();
+    });
     return () => {
       off();
+      offMotion();
       io.disconnect();
       ro.disconnect();
     };
@@ -502,7 +505,7 @@ export function CounterScene({
         </div>
       </div>
 
-      {reduced ? (
+      {still ? (
         <ol className="cs-stills" data-testid="counter-stills" aria-hidden="true">
           {STILLS.map((s) => {
             const c = COUNTER_CAPTIONS[s];

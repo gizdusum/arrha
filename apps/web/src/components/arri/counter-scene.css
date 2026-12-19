@@ -1220,6 +1220,7 @@ html[data-js] .cs-track {
 .cs-stills {
   display: none;
 }
+/* Reduced motion, or the site's pause control (lib/motion/pause.ts): the stills, no track. */
 @media (prefers-reduced-motion: reduce) {
   .cs-track {
     display: none;
@@ -1232,6 +1233,17 @@ html[data-js] .cs-track {
     padding: 0;
     list-style: none;
   }
+}
+:root[data-motion="paused"] .cs-track {
+  display: none;
+}
+:root[data-motion="paused"] .cs-stills {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .cs-still {
   --p: 0;
