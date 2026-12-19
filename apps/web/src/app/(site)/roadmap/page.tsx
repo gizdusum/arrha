@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { PageHead } from "@/components/site/page-head";
+import { PageFlow } from "@/components/site/page-flow";
 
 export const metadata: Metadata = {
   title: "Roadmap: Arrha",
@@ -55,26 +56,37 @@ const WORD: Record<State, string> = { done: "Built", next: "Next", later: "Later
 
 export default function RoadmapPage() {
   return (
-    <div className="doc">
-      <PageHead scene="stargazing" eyebrow="Roadmap" title="Built, next, and later.">
-        Started on 14 December 2026. What exists today, and what does not yet.
-      </PageHead>
+    <PageFlow>
+      <div className="doc">
+        <PageHead
+          scene="stargazing"
+          eyebrow="Roadmap"
+          title="Built, next, and later."
+          beats={[
+            { word: "Built.", line: "What exists today." },
+            { word: "Next.", line: "What comes next." },
+            { word: "Later.", line: "What does not exist yet." },
+          ]}
+        >
+          Started on 14 December 2026. What exists today, and what does not yet.
+        </PageHead>
 
-      <section className="doc-section" aria-labelledby="road-title">
-        <h2 id="road-title" className="sr-only">
-          Roadmap items
-        </h2>
-        <ol className="roadmap-list">
-          {ITEMS.map((i) => (
-            <li key={i.title} className="roadmap-item">
-              <span className={`roadmap-state roadmap-${i.state}`}>{WORD[i.state]}</span>
-              <span>
-                <strong>{i.title}.</strong> {i.text}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
-    </div>
+        <section className="doc-section" aria-labelledby="road-title">
+          <h2 id="road-title" className="sr-only">
+            Roadmap items
+          </h2>
+          <ol className="roadmap-list">
+            {ITEMS.map((i) => (
+              <li key={i.title} className="roadmap-item">
+                <span className={`roadmap-state roadmap-${i.state}`}>{WORD[i.state]}</span>
+                <span>
+                  <strong>{i.title}.</strong> {i.text}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+    </PageFlow>
   );
 }

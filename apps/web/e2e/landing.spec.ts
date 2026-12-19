@@ -34,7 +34,7 @@ test.describe("beta gate on", () => {
     // The door (/beta) first; the bar's way in goes there too.
     await expect(cta).toHaveAttribute("href", "/beta");
     await expect(page.getByTestId("site-enter")).toHaveAttribute("href", "/beta");
-    await expect(page.getByTestId("secondary-cta")).toHaveAttribute("href", "#how");
+    await expect(page.getByTestId("secondary-cta")).toHaveAttribute("href", "/how-it-works");
     await expect(page.locator('main a[href="/merchant"], main a[href="/wallet"]')).toHaveCount(0);
 
     // The landing's own beta section still offers the waitlist and the code.
@@ -217,7 +217,7 @@ test.describe("beta gate on", () => {
   test("the 404 sends its ways in through the beta page", async ({ page }) => {
     await page.goto("/no-such-page");
     await expect(page.getByTestId("beta-cta")).toHaveAttribute("href", "/beta");
-    await expect(page.getByTestId("secondary-cta")).toHaveAttribute("href", "/#how");
+    await expect(page.getByTestId("secondary-cta")).toHaveAttribute("href", "/how-it-works");
   });
 });
 

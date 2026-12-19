@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Developers } from "@/components/landing/sections";
+import "../../landing.css";
 import { PageHead } from "@/components/site/page-head";
+import { PageFlow } from "@/components/site/page-flow";
 
 export const metadata: Metadata = {
   title: "Developers: Arrha",
@@ -80,113 +83,129 @@ const EVENTS = [
 
 export default function DevelopersPage() {
   return (
-    <div className="doc">
-      <PageHead scene="building" eyebrow="Developers" title="Verify, capture, release.">
-        A small TypeScript SDK for the merchant. Nothing to build for the customer.
-      </PageHead>
+    <PageFlow>
+      <div className="doc">
+        <PageHead
+          scene="building"
+          eyebrow="Developers"
+          title="Verify, capture, release."
+          beats={[
+            { word: "Verify.", line: "Check the hold before you hand over the key." },
+            { word: "Capture.", line: "Take what was used, never more." },
+            { word: "Release.", line: "Free the rest at once." },
+          ]}
+        >
+          A small TypeScript SDK for the merchant. Nothing to build for the customer.
+        </PageHead>
 
-      <section className="doc-section" aria-labelledby="quick-title">
-        <h2 id="quick-title">Quickstart</h2>
-        <p>
-          The SDK lives in this repository as <code>packages/sdk</code> (<code>@arrha/sdk</code>,
-          not yet on npm). It builds calls as base64 XDR; your own key or signer signs them.
-        </p>
-        <pre className="doc-code">
-          <code>{QUICKSTART}</code>
-        </pre>
-        <p>
-          <code>verifyHold</code> runs six on-chain checks: the wallet came from the Arrha factory
-          and runs the expected code, the guard is on its main rule, the hold rule names only you
-          and only the Arrha policy, the hold is active with time left, and every read is from
-          nearly the same ledger.
-        </p>
-      </section>
+        <section className="doc-section" aria-labelledby="glance-title">
+          <h2 id="glance-title">In three calls</h2>
+          <Developers />
+        </section>
 
-      <section className="doc-section" aria-labelledby="iface-title">
-        <h2 id="iface-title">Contract interface</h2>
-        <p>
-          The policy (<code>arrha-policy</code>) is attached to each wallet as a rule; captures go
-          through the wallet&apos;s hold rule as a token transfer signed by the merchant, and the
-          policy checks the amount and the end time.
-        </p>
-        <table className="doc-table">
-          <thead>
-            <tr>
-              <th scope="col">Call</th>
-              <th scope="col">Who</th>
-              <th scope="col">What it does</th>
-            </tr>
-          </thead>
-          <tbody>
-            {INTERFACE.map((r) => (
-              <tr key={r.fn}>
-                <th scope="row">
-                  <code>{r.fn}</code>
-                </th>
-                <td>{r.who}</td>
-                <td>{r.what}</td>
+        <section className="doc-section" aria-labelledby="quick-title">
+          <h2 id="quick-title">Quickstart</h2>
+          <p>
+            The SDK lives in this repository as <code>packages/sdk</code> (<code>@arrha/sdk</code>,
+            not yet on npm). It builds calls as base64 XDR; your own key or signer signs them.
+          </p>
+          <pre className="doc-code">
+            <code>{QUICKSTART}</code>
+          </pre>
+          <p>
+            <code>verifyHold</code> runs six on-chain checks: the wallet came from the Arrha factory
+            and runs the expected code, the guard is on its main rule, the hold rule names only you
+            and only the Arrha policy, the hold is active with time left, and every read is from
+            nearly the same ledger.
+          </p>
+        </section>
+
+        <section className="doc-section" aria-labelledby="iface-title">
+          <h2 id="iface-title">Contract interface</h2>
+          <p>
+            The policy (<code>arrha-policy</code>) is attached to each wallet as a rule; captures go
+            through the wallet&apos;s hold rule as a token transfer signed by the merchant, and the
+            policy checks the amount and the end time.
+          </p>
+          <table className="doc-table">
+            <thead>
+              <tr>
+                <th scope="col">Call</th>
+                <th scope="col">Who</th>
+                <th scope="col">What it does</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+            </thead>
+            <tbody>
+              {INTERFACE.map((r) => (
+                <tr key={r.fn}>
+                  <th scope="row">
+                    <code>{r.fn}</code>
+                  </th>
+                  <td>{r.who}</td>
+                  <td>{r.what}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
 
-      <section className="doc-section" aria-labelledby="events-title">
-        <h2 id="events-title">Events</h2>
-        <p>
-          Every topic starts with <code>&quot;arrha&quot;</code> and the event name, so a merchant
-          can follow its holds without reading storage. The <Link href="/ledger">ledger</Link> page
-          reads exactly these.
-        </p>
-        <table className="doc-table">
-          <thead>
-            <tr>
-              <th scope="col">Event</th>
-              <th scope="col">Indexed</th>
-              <th scope="col">Data</th>
-            </tr>
-          </thead>
-          <tbody>
-            {EVENTS.map(([name, topics, data]) => (
-              <tr key={name}>
-                <th scope="row">
-                  <code>{name}</code>
-                </th>
-                <td>{topics}</td>
-                <td>{data}</td>
+        <section className="doc-section" aria-labelledby="events-title">
+          <h2 id="events-title">Events</h2>
+          <p>
+            Every topic starts with <code>&quot;arrha&quot;</code> and the event name, so a merchant
+            can follow its holds without reading storage. The <Link href="/ledger">ledger</Link>{" "}
+            page reads exactly these.
+          </p>
+          <table className="doc-table">
+            <thead>
+              <tr>
+                <th scope="col">Event</th>
+                <th scope="col">Indexed</th>
+                <th scope="col">Data</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+            </thead>
+            <tbody>
+              {EVENTS.map(([name, topics, data]) => (
+                <tr key={name}>
+                  <th scope="row">
+                    <code>{name}</code>
+                  </th>
+                  <td>{topics}</td>
+                  <td>{data}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
 
-      <section className="doc-section" aria-labelledby="relay-title">
-        <h2 id="relay-title">Relay and fee sponsor</h2>
-        <p>
-          On testnet, Arrha&apos;s relay pays network fees so a guest needs no XLM. It is
-          fail-closed:
-        </p>
-        <ul>
-          <li>
-            It signs only expected Arrha calls: a factory wallet deployment, a hold rule of at most
-            31 days, a capture or release through the hold rule, a spend through the wallet.
-            Anything else is refused with <code>CONTRACT_UNKNOWN</code>.
-          </li>
-          <li>
-            Each action has a fee ceiling; a call above it is refused with{" "}
-            <code>FEE_OVER_CEILING</code>.
-          </li>
-          <li>
-            It is rate limited per wallet, per address and per day (<code>RATE_LIMITED</code>).
-          </li>
-          <li>It never signs for the payer or the merchant: it only pays the fee.</li>
-        </ul>
-        <p>
-          Source and tests: <a href={`${REPO}/tree/main/packages/sdk`}>packages/sdk</a>,{" "}
-          <a href={`${REPO}/tree/main/packages/relay`}>packages/relay</a>,{" "}
-          <a href={`${REPO}/tree/main/contracts`}>contracts</a>.
-        </p>
-      </section>
-    </div>
+        <section className="doc-section" aria-labelledby="relay-title">
+          <h2 id="relay-title">Relay and fee sponsor</h2>
+          <p>
+            On testnet, Arrha&apos;s relay pays network fees so a guest needs no XLM. It is
+            fail-closed:
+          </p>
+          <ul>
+            <li>
+              It signs only expected Arrha calls: a factory wallet deployment, a hold rule of at
+              most 31 days, a capture or release through the hold rule, a spend through the wallet.
+              Anything else is refused with <code>CONTRACT_UNKNOWN</code>.
+            </li>
+            <li>
+              Each action has a fee ceiling; a call above it is refused with{" "}
+              <code>FEE_OVER_CEILING</code>.
+            </li>
+            <li>
+              It is rate limited per wallet, per address and per day (<code>RATE_LIMITED</code>).
+            </li>
+            <li>It never signs for the payer or the merchant: it only pays the fee.</li>
+          </ul>
+          <p>
+            Source and tests: <a href={`${REPO}/tree/main/packages/sdk`}>packages/sdk</a>,{" "}
+            <a href={`${REPO}/tree/main/packages/relay`}>packages/relay</a>,{" "}
+            <a href={`${REPO}/tree/main/contracts`}>contracts</a>.
+          </p>
+        </section>
+      </div>
+    </PageFlow>
   );
 }

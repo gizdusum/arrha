@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ContractsLive } from "@/components/site/contracts-live";
+import { MomentPanel } from "@/components/landing/moment-panel";
+import { Rules } from "@/components/landing/sections";
 import { PageHead } from "@/components/site/page-head";
+import { PageFlow } from "@/components/site/page-flow";
 import "../../landing.css";
 
 export const metadata: Metadata = {
@@ -81,75 +84,92 @@ const LIMITS = [
 
 export default function SafetyPage() {
   return (
-    <div className="doc">
-      <PageHead
-        scene="guarding"
-        eyebrow="Safety"
-        title="What the chain enforces, and what it does not."
-      >
-        Read live from Stellar testnet. Check any of it on stellar.expert.
-      </PageHead>
+    <PageFlow>
+      <div className="doc">
+        <PageHead
+          scene="guarding"
+          eyebrow="Safety"
+          title="What the chain enforces, and what it does not."
+          beats={[
+            { word: "Never more.", line: "No charge above what you approved." },
+            { word: "Never late.", line: "No charge after the end time." },
+            { word: "Yours.", line: "Only your passkey opens a hold." },
+          ]}
+        >
+          Read live from Stellar testnet. Check any of it on stellar.expert.
+        </PageHead>
 
-      <section className="doc-section" aria-labelledby="contracts-title">
-        <h2 id="contracts-title">The contracts, read now</h2>
-        <p>
-          The deployed code is identified by its wasm hash. If the hash on testnet matches the one
-          built from the repository, the rules below are the code that runs.
-        </p>
-        <ContractsLive />
-      </section>
+        <section className="doc-section" id="rules" aria-labelledby="checks-title">
+          <MomentPanel tone="night" mode="guarding">
+            <h2 id="checks-title" className="land-h2">
+              Checks the contract makes, every time.
+            </h2>
+            <p className="land-sub">Whatever the app, the merchant or the payer tries.</p>
+          </MomentPanel>
+          <Rules />
+        </section>
 
-      <section className="doc-section" aria-labelledby="rules-title">
-        <h2 id="rules-title">What each rule checks</h2>
-        <table className="doc-table">
-          <thead>
-            <tr>
-              <th scope="col">Rule</th>
-              <th scope="col">What the contract checks</th>
-            </tr>
-          </thead>
-          <tbody>
-            {RULES.map((r) => (
-              <tr key={r.rule}>
-                <th scope="row">{r.rule}</th>
-                <td>{r.check}</td>
+        <section className="doc-section" aria-labelledby="contracts-title">
+          <h2 id="contracts-title">The contracts, read now</h2>
+          <p>
+            The deployed code is identified by its wasm hash. If the hash on testnet matches the one
+            built from the repository, the rules below are the code that runs.
+          </p>
+          <ContractsLive />
+        </section>
+
+        <section className="doc-section" aria-labelledby="rules-title">
+          <h2 id="rules-title">What each rule checks</h2>
+          <table className="doc-table">
+            <thead>
+              <tr>
+                <th scope="col">Rule</th>
+                <th scope="col">What the contract checks</th>
               </tr>
+            </thead>
+            <tbody>
+              {RULES.map((r) => (
+                <tr key={r.rule}>
+                  <th scope="row">{r.rule}</th>
+                  <td>{r.check}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        <section className="doc-section" aria-labelledby="powers-title">
+          <h2 id="powers-title">Who can change what</h2>
+          <div className="doc-grid">
+            {POWERS.map((p) => (
+              <article className="doc-card" key={p.who}>
+                <h3>{p.who}</h3>
+                <p>
+                  <strong>Can:</strong> {p.can}
+                </p>
+                <p>
+                  <strong>Cannot:</strong> {p.cannot}
+                </p>
+              </article>
             ))}
-          </tbody>
-        </table>
-      </section>
+          </div>
+        </section>
 
-      <section className="doc-section" aria-labelledby="powers-title">
-        <h2 id="powers-title">Who can change what</h2>
-        <div className="doc-grid">
-          {POWERS.map((p) => (
-            <article className="doc-card" key={p.who}>
-              <h3>{p.who}</h3>
-              <p>
-                <strong>Can:</strong> {p.can}
-              </p>
-              <p>
-                <strong>Cannot:</strong> {p.cannot}
-              </p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="doc-section" id="limits" aria-labelledby="limits-title">
-        <h2 id="limits-title">Known limits</h2>
-        <ul>
-          {LIMITS.map((l) => (
-            <li key={l}>{l}</li>
-          ))}
-        </ul>
-        <p>
-          The complete list, kept current with the build, is{" "}
-          <a href={`${REPO}/blob/main/docs/LIMITATIONS.md`}>docs/LIMITATIONS.md</a>; the threat
-          model is <a href={`${REPO}/blob/main/docs/threat-model.md`}>docs/threat-model.md</a>.
-          Questions about a limit are welcome through the <Link href="/beta">beta</Link>.
-        </p>
-      </section>
-    </div>
+        <section className="doc-section" id="limits" aria-labelledby="limits-title">
+          <h2 id="limits-title">Known limits</h2>
+          <ul>
+            {LIMITS.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+          <p>
+            The complete list, kept current with the build, is{" "}
+            <a href={`${REPO}/blob/main/docs/LIMITATIONS.md`}>docs/LIMITATIONS.md</a>; the threat
+            model is <a href={`${REPO}/blob/main/docs/threat-model.md`}>docs/threat-model.md</a>.
+            Questions about a limit are welcome through the <Link href="/beta">beta</Link>.
+          </p>
+        </section>
+      </div>
+    </PageFlow>
   );
 }

@@ -25,7 +25,7 @@ export default function NotFound() {
           </p>
           <div className="land-cta">
             <BetaCta entry="/beta" />
-            <SecondaryCta how="/#how" />
+            <SecondaryCta />
           </div>
           <p className="lost-home">
             <Link href="/">Back to the home page</Link>

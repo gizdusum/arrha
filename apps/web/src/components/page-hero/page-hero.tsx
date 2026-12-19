@@ -9,6 +9,7 @@ import { Arri, type ArriMode, type PhoneScreen } from "@/components/arri";
 import { Scene, type SceneLive, type SceneName } from "./scenes";
 import { docTop, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
+import { Shared } from "@/components/site/page-flow";
 import "./page-hero.css";
 
 /** Which Arri mode each scene carries. */
@@ -149,11 +150,11 @@ export function HeroStage({ scene, closeup = false }: { scene: SceneName; closeu
       }
       if (!on) return;
       if (track) {
-        // Pinned: over the track. In the flow (phones): as the visual comes up the screen,
-        // complete by the time its top is 40% from the top.
+        // Pinned: over the track. In the flow (phones): over the first screen of scrolling
+        // once the visual is on screen, so the beats play while it passes, first to last.
         const p = pinned
           ? (y - trackTop) / Math.max(1, trackH - vh)
-          : (vh - (visualTop - y)) / (vh * 0.6);
+          : (y - Math.max(0, visualTop - vh)) / (vh * 0.9);
         const c = Math.min(1, Math.max(0, p));
         track.style.setProperty("--p", c.toFixed(3));
         el.style.setProperty("--hero-p", c.toFixed(3));
@@ -207,14 +208,16 @@ export function HeroStage({ scene, closeup = false }: { scene: SceneName; closeu
         <Scene name={scene} live={live} />
       </svg>
       <div className="hs-near">
-        <Arri
-          mode={MODE[scene]}
-          framing={close ? "closeup" : "full"}
-          facing={FACING[scene]}
-          {...(scene === "explaining" ? { screen } : {})}
-          size={close ? 260 : 180}
-          look="pointer"
-        />
+        <Shared name="arri">
+          <Arri
+            mode={MODE[scene]}
+            framing={close ? "closeup" : "full"}
+            facing={FACING[scene]}
+            {...(scene === "explaining" ? { screen } : {})}
+            size={close ? 260 : 180}
+            look="pointer"
+          />
+        </Shared>
       </div>
     </div>
   );
