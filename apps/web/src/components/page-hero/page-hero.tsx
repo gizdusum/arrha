@@ -7,7 +7,7 @@ import type { ContractsReport } from "@/lib/public-chain/contracts";
 import type { Feed } from "@/lib/public-chain/feed";
 import { Arri, type ArriMode, type PhoneScreen } from "@/components/arri";
 import { Scene, type SceneLive, type SceneName } from "./scenes";
-import { nudgeScroll, subscribeScroll } from "@/lib/motion/clock";
+import { docTop, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 import "./page-hero.css";
 
@@ -91,7 +91,7 @@ function useLive(name: SceneName): SceneLive {
  * Decorative (the page's own words say the same), so hidden from assistive technology.
  *
  * Motion: an entrance that plays once and a short action (CSS, page-hero.css), and the scrub:
- * on the site's one scroll clock (lib/motion/clock.ts) it sets `--p` (0 to 1) on the hero's
+ * on the site's one scroll clock (components/site/scroll-clock.ts) it sets `--p` (0 to 1) on the hero's
  * track, which drives the kinetic word, the glass card, the dawn light and the layers'
  * parallax. Only while on screen. Under reduced motion or with motion paused (the footer's
  * control) every layer is still and the scene shows its finished frame (`--p: 1`).
@@ -108,15 +108,39 @@ export function HeroStage({ scene, closeup = false }: { scene: SceneName; closeu
     const track = el.closest<HTMLElement>(".hero-track");
     const hero = track?.querySelector<HTMLElement>(".page-hero") ?? null;
     const visual = el.closest<HTMLElement>(".hero-visual");
-    const pinned = () => (hero ? getComputedStyle(hero).position === "sticky" : false);
+    // Layout is measured on resize only (the clock's rule): a frame reads no layout.
+    let pinned = false;
+    let trackTop = 0;
+    let trackH = 1;
+    let visualTop = 0;
+    let elTop = 0;
+    let elH = 1;
+    const measure = () => {
+      pinned = hero ? getComputedStyle(hero).position === "sticky" : false;
+      if (track) {
+        trackTop = docTop(track);
+        trackH = track.offsetHeight;
+      }
+      // The visual's own top only matters in the flow (not pinned), where it scrolls normally.
+      visualTop = docTop(visual ?? el);
+      elTop = docTop(el);
+      elH = el.offsetHeight;
+    };
+    measure();
+    const ro = new ResizeObserver(() => {
+      measure();
+      wakeClock();
+    });
+    ro.observe(document.body);
+
     let on = true;
     const io = new IntersectionObserver(([e]) => {
       on = e?.isIntersecting ?? false;
-      if (on) nudgeScroll();
+      if (on) wakeClock();
     });
     io.observe(track ?? el);
 
-    const paint = ({ vh }: { vh: number }) => {
+    const paint = (y: number, vh: number) => {
       if (!motionAllowed()) {
         // Still: the finished frame.
         track?.style.setProperty("--p", "1");
@@ -127,25 +151,29 @@ export function HeroStage({ scene, closeup = false }: { scene: SceneName; closeu
       if (track) {
         // Pinned: over the track. In the flow (phones): as the visual comes up the screen,
         // complete by the time its top is 40% from the top.
-        const r = track.getBoundingClientRect();
-        const v = (visual ?? el).getBoundingClientRect();
-        const p = pinned() ? -r.top / Math.max(1, r.height - vh) : (vh - v.top) / (vh * 0.6);
+        const p = pinned
+          ? (y - trackTop) / Math.max(1, trackH - vh)
+          : (vh - (visualTop - y)) / (vh * 0.6);
         const c = Math.min(1, Math.max(0, p));
         track.style.setProperty("--p", c.toFixed(3));
         el.style.setProperty("--hero-p", c.toFixed(3));
       } else {
-        const r = el.getBoundingClientRect();
-        const p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height)));
+        const p = Math.min(1, Math.max(0, (y - elTop) / Math.max(1, elH)));
         el.style.setProperty("--hero-p", p.toFixed(3));
       }
     };
-    const offScroll = subscribeScroll(paint);
+    const offClock = subscribeClock(({ y, vh }) => {
+      paint(y, vh);
+    });
     const offMotion = subscribeMotion(() => {
-      paint({ vh: window.innerHeight });
+      // Pausing changes the hero's position (sticky or not): measure again.
+      measure();
+      paint(window.scrollY, window.innerHeight);
     });
     return () => {
       io.disconnect();
-      offScroll();
+      ro.disconnect();
+      offClock();
       offMotion();
     };
   }, []);

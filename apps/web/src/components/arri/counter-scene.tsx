@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { docTop, progress, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
 import { Arri, type ArriState } from "./arri";
 import { useArriHidden } from "./hide";
 import { Bell, HotelPhoto, KeyTag, SceneRing, Skyline } from "./scene-art";
@@ -284,6 +285,11 @@ export function CounterSet({ step, hideArri = false }: { step: CounterStep; hide
         <Booking />
         <Phone step={step} />
         <Desk step={step} />
+        {step < 2 ? (
+          <div className="cs-peek">
+            <Arri mode="hush" size={160} />
+          </div>
+        ) : null}
         <div className="cs-arri-home">
           <span className="cs-hand" />
         </div>
@@ -309,6 +315,41 @@ function CaptionView({ caption, live }: { caption: Caption; live?: boolean }) {
     <div className="cs-caption" aria-hidden={live ? "true" : undefined}>
       <p className="cs-caption-kicker">{caption.kicker}</p>
       <p className="cs-caption-line">{caption.line}</p>
+    </div>
+  );
+}
+
+/**
+ * One giant word per move, which the ring or Arri acts on (scroll system v2): the ring closes
+ * around Held., the word turns over like the hourglass on Until., the 141 bounces off Never more.
+ * and the ring lifts off Yours. as it warms to dawn.
+ */
+const WORD_BY_STEP: Partial<Record<CounterStep, string>> = {
+  2: "Held.",
+  3: "Until.",
+  4: "Never more.",
+  5: "Never more.",
+  6: "Yours.",
+};
+
+function KineticWord({ word }: { word: string }) {
+  return (
+    <div className="cs-word" data-word={word.replace(/\W/g, "").toLowerCase()}>
+      <p className="cs-word-text">
+        {Array.from({ length: word.length }, (_, i) => word.charAt(i)).map((ch, i) =>
+          ch === " " ? (
+            <span key={i} className="cs-word-gap" />
+          ) : (
+            <span key={i} className="cs-word-ch">
+              {ch}
+            </span>
+          ),
+        )}
+      </p>
+      <svg className="cs-word-ring" viewBox="0 0 100 40" preserveAspectRatio="none">
+        <ellipse cx="50" cy="20" rx="48" ry="17" pathLength={1} />
+      </svg>
+      <span className="cs-word-chip">141</span>
     </div>
   );
 }
@@ -352,38 +393,49 @@ export function CounterScene({
     const stage = stageRef.current;
     if (!track || !stage) return;
     const still = window.matchMedia(REDUCED);
-    let raf = 0;
     let active = false;
     let last = -1;
+    // The track's place in the page, measured on resize (not per frame). `dirty` makes the next
+    // frame paint even without a scroll: a reload or the back button can land mid-track.
+    let top = 0;
+    let length = 0;
+    let dirty = true;
+    const measure = () => {
+      top = docTop(track);
+      length = track.offsetHeight;
+      dirty = true;
+      wakeClock();
+    };
+    measure();
+    // Its own size, and the page's: content above it can change height (a font swap).
+    const ro = new ResizeObserver(measure);
+    ro.observe(track);
+    ro.observe(document.body);
 
-    const update = () => {
-      raf = 0;
-      const r = track.getBoundingClientRect();
-      const total = Math.max(1, r.height - window.innerHeight);
-      const p = Math.min(1, Math.max(0, -r.top / total));
+    const off = subscribeClock(({ y, vh, moved }) => {
+      if (!active || still.matches || (!moved && !dirty)) return;
+      dirty = false;
+      const p = progress(y, top, length - vh);
       stage.style.setProperty("--p", p.toFixed(4));
       const s = stepAt(p);
       if (s !== last) {
         last = s;
         setStep(s);
       }
-    };
-    const onScroll = () => {
-      if (active && !still.matches && raf === 0) raf = requestAnimationFrame(update);
-    };
+    });
     const io = new IntersectionObserver(([entry]) => {
       active = entry?.isIntersecting ?? false;
       stage.dataset.play = active ? "on" : "off";
-      if (active) onScroll();
+      if (active) {
+        dirty = true;
+        wakeClock();
+      }
     });
     io.observe(track);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
     return () => {
+      off();
       io.disconnect();
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-      if (raf) cancelAnimationFrame(raf);
+      ro.disconnect();
     };
   }, []);
 
@@ -423,6 +475,11 @@ export function CounterScene({
           <div className="cs-sky">
             <span className="cs-sun" />
             <Skyline />
+          </div>
+          <div className="cs-words" aria-hidden="true">
+            {WORD_BY_STEP[step] ? (
+              <KineticWord key={WORD_BY_STEP[step]} word={WORD_BY_STEP[step]} />
+            ) : null}
           </div>
           <CounterSet step={step} hideArri={hidden} />
           <div className="cs-captions">

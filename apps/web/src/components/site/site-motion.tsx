@@ -2,8 +2,8 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
-import { subscribeScroll } from "@/lib/motion/clock";
 import { motionAllowed } from "@/lib/motion/pause";
+import { subscribeClock } from "./scroll-clock";
 
 /** Sections taller than this many children get no per-child stagger beyond it. */
 const STAGGER_MAX = 6;
@@ -27,13 +27,21 @@ export function SiteMotion() {
 
   useEffect(() => {
     const root = document.documentElement;
-    const off = subscribeScroll(({ y, vh }) => {
-      const max = root.scrollHeight - vh;
+    // On every site page, not only the landing: the sky shows on all of them (site.css).
+    // On the shared scroll clock (scroll-clock.ts), with every other scroll-linked part.
+    // The page's height is read on resize only, not per frame.
+    let height = root.scrollHeight;
+    const ro = new ResizeObserver(() => (height = root.scrollHeight));
+    ro.observe(document.body);
+    const off = subscribeClock(({ y, vh, moved }) => {
+      if (!moved) return;
+      const max = height - vh;
       const p = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
       root.style.setProperty("--dawn", p.toFixed(3));
     });
     return () => {
       off();
+      ro.disconnect();
       root.style.removeProperty("--dawn");
     };
   }, [path]);

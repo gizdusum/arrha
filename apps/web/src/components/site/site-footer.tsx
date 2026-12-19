@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArriSwitch } from "@/components/arri/companion";
+import { FooterWave } from "@/components/arri/footer-wave";
 import { Mark, Wordmark } from "@/components/brand/mark";
 import { display } from "@/fonts/display";
 import { FOOTER_COLUMNS } from "./links";
@@ -18,6 +18,10 @@ export function SiteFooter() {
           <span> Only what was used ever moves.</span>
         </p>
         <div className="footer-horizon" aria-hidden="true">
+          {/* The skyline at first light: the night ends here. */}
+          <svg className="footer-skyline" viewBox="0 0 1200 90" preserveAspectRatio="none">
+            <path d="M0 90V70h70V58h36v12h64V44l12-20 12 20v26h84V40a36 36 0 0 1 72 0v30h70V54h28v16h96V24l9-22 9 22v46h80V60h48v10h116V48a30 30 0 0 1 60 0v22h90V58h36v12h208v20z" />
+          </svg>
           <span className="footer-seal">
             <Mark size={22} />
           </span>
@@ -48,7 +52,7 @@ export function SiteFooter() {
         <span>Test USDC only. No real funds.</span>
         <span>Made in Istanbul, Türkiye.</span>
         <MotionSwitch />
-        <ArriSwitch />
+        <FooterWave />
       </div>
       <p className="footer-giant" aria-hidden="true">
         Arrha

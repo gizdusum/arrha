@@ -144,11 +144,14 @@ test("scrolling plays the four moves in order", async ({ page }) => {
   await scrollTrack(page, 0.3);
   await expect(stage).toHaveAttribute("data-step", "2");
   await expect(stage.locator(".cs-caption-line")).toHaveText(/Held, not taken/);
+  // One giant word per move, behind the set, for the eye only.
+  await expect(stage.locator(".cs-word")).toHaveAttribute("data-word", "held");
   await expect(stage.locator(".cs-ring")).toHaveCSS("opacity", "1", { timeout: 5_000 });
 
   await scrollTrack(page, 0.47);
   await expect(stage).toHaveAttribute("data-step", "3");
   await expect(stage.locator(".cs-caption-line")).toHaveText(/22 Dec, 11:00/);
+  await expect(stage.locator(".cs-word")).toHaveAttribute("data-word", "until");
 
   await scrollTrack(page, 0.6);
   await expect(stage).toHaveAttribute("data-step", "4");
@@ -162,6 +165,7 @@ test("scrolling plays the four moves in order", async ({ page }) => {
   await scrollTrack(page, 0.95);
   await expect(stage).toHaveAttribute("data-step", "6");
   await expect(stage.locator(".cs-caption-line")).toHaveText(/yours again/);
+  await expect(stage.locator(".cs-word")).toHaveAttribute("data-word", "yours");
   // The money never goes to Arri: the wallet ends at 360 and the hotel's till at 140.
   await expect(stage.locator(".cs-balance .cs-num")).toHaveText("360.00");
 });
@@ -251,7 +255,7 @@ test.describe("on the landing", () => {
     const stage = scene.locator(".cs-stage");
     await expect(stage).toContainText("Hotel Galata");
     await expect(stage).toContainText("A deposit of 200 will be held");
-    const arri = stage.locator("[data-arri]");
+    const arri = stage.locator(".cs-arri [data-arri]");
     await expect(arri).toHaveAttribute("data-arri", "peek");
     await expect(arri).toHaveAttribute("aria-hidden", "true");
     // The opening section labels it; the landing's transcript tells it in words.
@@ -306,6 +310,153 @@ test.describe("on the landing", () => {
     await expect(arri).toHaveCSS("animation-play-state", "paused");
     await page.evaluate(() => (document.documentElement.dataset.landingMotion = "stopped"));
     await expect(arri).toHaveCSS("animation-name", "none");
+  });
+});
+
+test.describe("scroll system v2 on the landing", () => {
+  test("Arri peeks over the booking card with a finger to its lips, then leaves", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const peek = page.locator(".cs-peek svg.arri");
+    await expect(peek).toHaveAttribute("data-arri", "hush");
+    await expect(peek.locator(".arri-hush")).toHaveCount(1);
+    await scrollTrack(page, 0.3);
+    await expect(page.locator(".cs-peek")).toHaveCount(0);
+  });
+
+  test("the giant words are decorative", async ({ page }) => {
+    await page.goto("/");
+    await scrollTrack(page, 0.3);
+    await expect(page.locator(".cs-words")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  test("the seal press ends with the mark in the ring and the whole wordmark", async ({ page }) => {
+    await page.goto("/");
+    const seal = page.getByTestId("seal-reveal");
+    await expect(seal).toHaveAttribute("aria-hidden", "true");
+    // Pinned: a long track with scripts and motion.
+    expect((await seal.boundingBox())?.height ?? 0).toBeGreaterThan(
+      (page.viewportSize()?.height ?? 0) * 2,
+    );
+    await seal.evaluate((el: HTMLElement) => {
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      window.scrollTo(0, top + el.offsetHeight - window.innerHeight);
+    });
+    // The spring settles on the end: --sp reaches 1, so the mark and the word are fully in.
+    await expect
+      .poll(() => seal.evaluate((el) => Number(el.style.getPropertyValue("--sp"))), {
+        timeout: 5_000,
+      })
+      .toBeGreaterThan(0.99);
+    await expect(seal.locator(".seal-reveal-mark")).toHaveCSS("opacity", "1");
+  });
+
+  test("the close-up steps swap the phone's screen as each step is read", async ({ page }) => {
+    await page.goto("/");
+    const media = page.locator(".close-steps-sticky");
+    for (const [i, screen] of [
+      [1, "approve"],
+      [2, "held"],
+      [3, "released"],
+    ] as const) {
+      await page.getByTestId(`close-step-${String(i)}`).evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const line = window.innerWidth < 720 ? 0.72 : 0.45;
+        window.scrollTo(0, r.top + window.scrollY + r.height / 2 - window.innerHeight * line);
+      });
+      await expect(media).toHaveAttribute("data-screen", screen);
+      await expect(page.getByTestId(`close-step-${String(i)}`)).toHaveAttribute("data-active", "");
+      await expect(media.locator(`.arri-screen[data-screen=${screen}]`)).toHaveCount(1);
+    }
+    // The steps are real headings a screen reader reads; the figure is not.
+    await expect(page.locator(".close-step h3")).toHaveCount(3);
+    await expect(page.locator(".close-steps-media")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  test("moment panels: Safety with Arri guarding, the chain proof with Arri inspecting", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const rules = page.locator("#rules .moment");
+    const live = page.locator("#live .moment");
+    await expect(rules.locator(".moment-card h2")).toHaveText(/Checks the contract makes/);
+    await expect(live.locator(".moment-card h2")).toHaveText(/Recent holds/);
+    await expect(rules.locator("svg.arri")).toHaveAttribute("data-arri", "guarding");
+    await expect(live.locator("svg.arri")).toHaveAttribute("data-arri", "inspecting");
+    // Full bleed, without a sideways scroll.
+    const box = await rules.boundingBox();
+    expect(box?.width).toBe(page.viewportSize()?.width);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  });
+
+  test("the footer waves goodbye beside the switch that hides Arri everywhere", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const wave = page.locator(".footer-wave");
+    await expect(wave.locator("svg.arri")).toHaveAttribute("data-arri", "waving");
+    await page.waitForFunction(() =>
+      document.querySelector(".cs-canvas")?.getAttribute("style")?.includes("--held-x"),
+    );
+    await wave.getByTestId("arri-switch").click();
+    await expect(wave.locator("svg.arri")).toHaveCount(0);
+    await expect(page.locator(".moment svg.arri")).toHaveCount(0);
+    await expect(page.locator(".close-steps svg.arri .arri-rig")).toHaveCount(0);
+    // The phone stays: it carries the steps' content.
+    await expect(page.locator(".close-steps .arri-screen")).toHaveCount(1);
+    await wave.getByTestId("arri-switch").click();
+  });
+});
+
+test.describe("scroll system v2, arriving mid-page", () => {
+  test("a reload in the middle of the story paints the right move without a scroll", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await scrollTrack(page, 0.47);
+    await expect(page.locator(".cs-stage")).toHaveAttribute("data-step", "3");
+    await page.reload();
+    // The browser restores the scroll; the scene must follow before anyone scrolls again.
+    await expect(page.locator(".cs-stage")).toHaveAttribute("data-step", "3");
+  });
+
+  test("with Arri hidden, the close-up's phone is a still", async ({ page }) => {
+    await page.goto("/");
+    await page.evaluate(() => localStorage.setItem("arrha-arri", "hidden"));
+    await page.reload();
+    const phone = page.locator(".close-steps-phone");
+    await expect(phone).not.toHaveAttribute("data-arri", /.+/);
+    const running = await phone.evaluate(
+      (svg) =>
+        [svg, ...svg.querySelectorAll("*")].filter(
+          (el) => getComputedStyle(el).animationName !== "none",
+        ).length,
+    );
+    expect(running).toBe(0);
+    await page.evaluate(() => localStorage.removeItem("arrha-arri"));
+  });
+});
+
+test.describe("scroll system v2, under reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("each beat is its finished still", async ({ page }) => {
+    await page.goto("/");
+    const seal = page.getByTestId("seal-reveal");
+    // Unpinned: the still lockup, no long track.
+    expect((await seal.boundingBox())?.height ?? Infinity).toBeLessThan(
+      page.viewportSize()?.height ?? 0,
+    );
+    await expect(seal.locator(".seal-reveal-mark")).toHaveCSS("opacity", "1");
+    // The word is typed in whole: nothing of it is clipped away.
+    const clip = await seal
+      .locator(".seal-reveal-word > span")
+      .first()
+      .evaluate((el) => getComputedStyle(el).clipPath.replace(/\s+/g, " "));
+    expect(clip).toMatch(/^inset\(-10% 0(px|%)? -10% 0(px|%)?\)$/);
   });
 });
 

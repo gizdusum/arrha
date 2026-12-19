@@ -231,8 +231,8 @@ mode (`components/page-hero`; `PageHead scene="..."`).
   dawn light grows under the stage. On phones the hero stays in the flow and plays as it comes
   up the screen.
 - **One clock**: every scrub, parallax and the page's night-to-dawn sky run on one shared
-  scroll clock (`lib/motion/clock.ts`, one passive listener, one frame per change, nothing
-  while off screen or hidden). Lenis drives the real window scroll, so smooth and native
+  scroll clock (`components/site/scroll-clock.ts`, one passive listener, one frame per
+  change, layout measured on resize only, nothing while off screen). Lenis drives the real window scroll, so smooth and native
   scrolling feed the same clock, on the landing and the subpages alike.
 - **Pause motion**: the footer has a remembered "Pause motion" switch (`lib/motion/pause.ts`;
   applied before the first paint by `theme-init.js`). Paused works like reduced motion: Lenis
