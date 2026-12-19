@@ -98,6 +98,8 @@
   font: 720 clamp(3.4rem, 12vw, 9rem) / 1 var(--display, inherit);
   letter-spacing: -0.045em;
   white-space: nowrap;
+  /* Room for the dot, which the tight tracking pushes past the box. */
+  padding-right: 0.12em;
   /* Typed in from the left; the caret rides the edge while it types. */
   clip-path: inset(-10% calc((1 - var(--type)) * 100%) -10% 0);
 }

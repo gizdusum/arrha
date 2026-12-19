@@ -103,7 +103,7 @@ export function CloseSteps() {
               viewBox={VIEW_CLOSE}
               focusable="false"
             >
-              <Phone screen={screen} x={0} y={56} tilt={-4} />
+              <Phone screen={screen} x={0} y={60} tilt={-7} />
             </svg>
           ) : (
             <Arri
