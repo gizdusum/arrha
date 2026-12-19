@@ -131,7 +131,7 @@ export const SHOTS: readonly Shot[] = [
     seconds: 8,
     source: { kind: "clip", clip: "guest", from: "approved", to: "sendStart" },
     subtitles: ["30 free, 20 held. All 50 still in the guest's wallet."],
-    onScreen: "Phone: Available 30.00, Held 20.00, Total 50.00.",
+    onScreen: "Phone: Free 30.00, Held 20.00, Total 50.00.",
     proof: "Balances read from the chain.",
   },
   {
@@ -180,7 +180,7 @@ export const SHOTS: readonly Shot[] = [
     seconds: 7,
     source: { kind: "clip", clip: "guest", from: "finalStart", to: "finalBalances+4" },
     subtitles: ["The guest has 45 USDC left. Nothing is held."],
-    onScreen: "Phone: Available 45.00, Held 0.00.",
+    onScreen: "Phone: Free 45.00, Held 0.00.",
     proof: "Balances read from the chain.",
   },
   {

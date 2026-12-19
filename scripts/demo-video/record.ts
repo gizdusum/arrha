@@ -78,7 +78,15 @@ async function betaPass(): Promise<StorageState | undefined> {
   });
   try {
     const status = await api.get("/api/beta/status");
-    // 404: a build from before the gate. Anything else unreadable: let the run show it.
+    // 404: a build from before the gate. Any other failure stops here, before anything is
+    // filmed: a 401 is most likely the HTTP login in front of the site (ARRHA_HTTP_*).
+    if (!status.ok() && status.status() !== 404) {
+      const hint =
+        status.status() === 401
+          ? " The site asks for a login: set ARRHA_HTTP_USER and ARRHA_HTTP_PASSWORD."
+          : "";
+      throw new Error(`${BASE}/api/beta/status answered HTTP ${String(status.status())}.${hint}`);
+    }
     const body = status.ok() ? ((await status.json()) as { gate?: boolean }) : { gate: false };
     if (body.gate !== true) {
       console.log("[record] beta gate: off on this build");
