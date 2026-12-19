@@ -6,8 +6,8 @@ import type { SceneName } from "@/components/page-hero/scenes";
 /**
  * The head of a public page: eyebrow, title and one lede. With `scene`, it becomes the page's
  * hero in the scroll grammar of the landing at a smaller scale (docs/design-v4-plan.md, "Scroll
- * system v2"): a short pinned scrub in which one kinetic word is acted on by Arri's mode, a
- * glass-on-night card, and dawn light growing as the reader goes on. Without scripts, under
+ * system v2"): a short pinned scrub in which one kinetic word is acted on by Arri's mode, and
+ * dawn light grows as the reader goes on. Nothing else: the title and one lede say the rest. Without scripts, under
  * reduced motion or with motion paused, it is a still hero in the page's flow.
  */
 export function PageHead({
@@ -48,10 +48,6 @@ export function PageHead({
             ))}
           </p>
           <HeroStage scene={scene} />
-          <div className="hero-glass" aria-hidden="true">
-            <span className="hero-glass-label">{copy.label}</span>
-            <span className="hero-glass-line">{copy.card}</span>
-          </div>
         </div>
       </div>
     </div>

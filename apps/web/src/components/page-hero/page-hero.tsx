@@ -213,6 +213,7 @@ export function HeroStage({ scene, closeup = false }: { scene: SceneName; closeu
           facing={FACING[scene]}
           {...(scene === "explaining" ? { screen } : {})}
           size={close ? 260 : 180}
+          look="pointer"
         />
       </div>
     </div>

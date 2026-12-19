@@ -87,8 +87,7 @@ export default function SafetyPage() {
         eyebrow="Safety"
         title="What the chain enforces, and what it does not."
       >
-        Read live from Stellar testnet where it can be. Everything here can be checked on
-        stellar.expert without trusting this page.
+        Read live from Stellar testnet. Check any of it on stellar.expert.
       </PageHead>
 
       <section className="doc-section" aria-labelledby="contracts-title">

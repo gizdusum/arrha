@@ -131,6 +131,33 @@
     animation: arri-refuse 0.42s ease-in-out 0.5s 2;
   }
 
+  /* Pointer awareness (look="pointer"): arri.tsx sets --lx and --ly (-1 to 1, where the mouse is
+     from Arri's eyes) and data-near. Transforms only, eased by a short transition; without the
+     variables (touch, paused, off screen) everything sits at the drawn pose. */
+  .arri[data-look] .arri-gaze {
+    transform: translate(calc(var(--lx, 0) * 7px), calc(var(--ly, 0) * 6px));
+    transition: transform 0.18s ease-out;
+  }
+  .arri[data-look] .arri-head {
+    transform: translate(calc(var(--lx, 0) * 4px), calc(var(--ly, 0) * 3px));
+    transition: transform 0.3s ease-out;
+  }
+  .arri[data-look] .arri-turn {
+    transform-origin: 250px 400px;
+    transform: rotate(calc(var(--lx, 0) * 2.2deg));
+    transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  /* Near: the brows lift and the waving mitten waves a little more. */
+  .arri[data-look] .arri-brow-lift {
+    transition: transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+  .arri[data-near] .arri-brow-lift {
+    transform: translateY(-7px);
+  }
+  .arri[data-near] .arri-wave {
+    animation: arri-wave-big 1.2s ease-in-out infinite;
+  }
+
   /* Off screen, or paused with the landing's control (WCAG 2.2.2): freeze the frame.
      !important because the per-state shorthands above reset the play state. */
   .arri[data-play="off"] *,

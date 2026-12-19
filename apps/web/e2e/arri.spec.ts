@@ -100,6 +100,54 @@ test("facing left mirrors Arri but never its labels", async ({ page }) => {
   }
 });
 
+test.describe("look: pointer", () => {
+  const arri = (page: Page) => page.getByTestId("arri-size-400").locator("svg.arri");
+  const lx = (page: Page) =>
+    arri(page).evaluate((el: SVGSVGElement) => Number(el.style.getPropertyValue("--lx") || 0));
+
+  test("the eyes follow the mouse, and the brows lift when it comes near", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPreview(page);
+    await arri(page).scrollIntoViewIfNeeded();
+    await expect(arri(page)).toHaveAttribute("data-look", "pointer");
+    const box = await arri(page).boundingBox();
+    if (!box) throw new Error("no Arri");
+    // Far to the right: the gaze turns right, nothing lifts.
+    await page.mouse.move(box.x + box.width * 2.2, box.y + box.height / 2);
+    await expect.poll(() => lx(page)).toBeGreaterThan(0.5);
+    await expect(arri(page)).not.toHaveAttribute("data-near", /.*/);
+    // Close by on the left: the gaze turns left and the brows lift.
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.45);
+    await expect.poll(() => lx(page)).toBeLessThan(0);
+    await expect(arri(page)).toHaveAttribute("data-near", "");
+    // The site's Pause motion: Arri goes back to the drawn pose and stops following.
+    await page.evaluate(() => {
+      localStorage.setItem("arrha-motion", "paused");
+    });
+    await page.reload();
+    await arri(page).scrollIntoViewIfNeeded();
+    await page.mouse.move(box.x + box.width * 2.2, box.y + box.height / 2);
+    await page.waitForTimeout(300);
+    expect(await lx(page)).toBe(0);
+    await page.evaluate(() => {
+      localStorage.removeItem("arrha-motion");
+    });
+  });
+
+  test.describe("under reduced motion", () => {
+    test.use({ reducedMotion: "reduce" });
+    test("Arri does not follow the pointer", async ({ page }) => {
+      await openPreview(page);
+      await arri(page).scrollIntoViewIfNeeded();
+      const box = await arri(page).boundingBox();
+      if (!box) throw new Error("no Arri");
+      await page.mouse.move(box.x + box.width * 2, box.y);
+      await page.waitForTimeout(300);
+      expect(await lx(page)).toBe(0);
+    });
+  });
+});
+
 test.describe("held phone, still poses", () => {
   test.use({ reducedMotion: "reduce" });
 

@@ -57,8 +57,7 @@ export default function RoadmapPage() {
   return (
     <div className="doc">
       <PageHead scene="stargazing" eyebrow="Roadmap" title="Built, next, and later.">
-        Arrha started on 14 December 2026 for a Stellar hackathon and is planned to continue in
-        2027. This page says plainly what exists and what does not.
+        Started on 14 December 2026. What exists today, and what does not yet.
       </PageHead>
 
       <section className="doc-section" aria-labelledby="road-title">
