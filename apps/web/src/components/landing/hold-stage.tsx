@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { RequestTerms } from "@/app/wallet/approval-sheet";
+import { RequestTerms } from "@/app/(app)/wallet/approval-sheet";
 import { HoldBar, Receipt, StatusPill, useMounted } from "@/components/ui";
 import { parseUsdc, type HoldRecord, type HoldStatus } from "@/lib/arrha";
 import { getMotion, getServerMotion, setMotion, subscribeMotion } from "../landing-motion";

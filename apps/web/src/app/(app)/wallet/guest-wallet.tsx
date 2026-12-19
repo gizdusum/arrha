@@ -1,5 +1,7 @@
 "use client";
 
+import { SealPress } from "@/components/brand/seal-press";
+import { Arri } from "@/components/arri/arri";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
@@ -297,6 +299,14 @@ function SignedIn({
           className={styles.focusTarget}
           data-testid="wallet-receipt"
         >
+          {outcome.kind === "approve" && (
+            // The seal presses once the approval is confirmed on chain (never before); Arri
+            // nods beside it, small and above the receipt's amounts.
+            <div className="sealed-row">
+              <Arri state="sealing" size={40} />
+              <SealPress label="Hold approved and sealed" />
+            </div>
+          )}
           <Receipt {...outcome} onDismiss={() => setOutcome(null)} mock={mock} announce={false} />
         </div>
       )}

@@ -1,0 +1,92 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
+import { useBetaGate } from "@/components/beta/beta-gate";
+
+const LINKS = [
+  { href: "/app", label: "Overview", short: "Home" },
+  { href: "/merchant", label: "Front desk", short: "Desk" },
+  { href: "/wallet", label: "Guest wallet", short: "Guest" },
+] as const;
+
+/**
+ * The app's sections. Marks the current one with `aria-current`. Short labels on phones keep
+ * the bar on one row; the accessible name is always the full label (audit A2-01).
+ */
+export function AppNav() {
+  const path = usePathname();
+  return (
+    <nav aria-label="Beta app" className="site-nav app-nav">
+      {LINKS.map((l) => {
+        const current = path === l.href || path.startsWith(`${l.href}/`);
+        return (
+          <Link
+            key={l.href}
+            href={l.href}
+            aria-current={current ? "page" : undefined}
+            aria-label={l.label}
+          >
+            <span className="nav-long">{l.label}</span>
+            <span className="nav-short" aria-hidden="true">
+              {l.short}
+            </span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+/**
+ * The way out. With beta access in this browser it ends the pass (`POST /api/beta/lock`, the
+ * server clears the cookie) and goes back to the public site; a build without a gate just
+ * links back to the site.
+ */
+export function LeaveBeta() {
+  const gate = useBetaGate();
+  const [busy, setBusy] = useState(false);
+  if (gate !== "unlocked") {
+    return (
+      <Link className="app-leave" href="/" aria-label="Back to the site" data-testid="leave-beta">
+        <LeaveIcon />
+        <span className="nav-long">Back to the site</span>
+      </Link>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="app-leave"
+      data-testid="leave-beta"
+      aria-label="Leave the beta"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void fetch("/api/beta/lock", { method: "POST" })
+          .catch(() => undefined)
+          .finally(() => window.location.assign(new URL("/", window.location.href).href));
+      }}
+    >
+      <LeaveIcon />
+      <span className="nav-long">Leave the beta</span>
+    </button>
+  );
+}
+
+/** A door with an arrow out: the way back to the public site. */
+function LeaveIcon() {
+  return (
+    <svg className="app-leave-icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+      <path
+        d="M8 3H4v14h4M12 6l4 4-4 4M16 10H8"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

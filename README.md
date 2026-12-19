@@ -55,6 +55,47 @@ signing addresses, not which device made them. Details: [`docs/testnet.md`](docs
 The relay's fee sponsor paid all five fees (0.86 XLM in total). After the run the merchant
 account holds 5 USDC (Horizon).
 
+## The website
+
+The app at arrha.app (`apps/web`) has two worlds (design v4, `docs/design-v4-plan.md`): the
+public mission site outside, the beta product inside, and a door between them.
+
+- **Landing** (`/`): the promise beside what looks like an ordinary hotel booking (Hotel Galata,
+  a 200 deposit held at check-in), then the story of one stay in five moments, written out. The
+  scroll-driven counter scene (the guest's wallet, the hotel, and Arri with the hourglass) is in
+  progress and will replace the booking still. Then "the hold, in your hand", a
+  keyboard-operable time slider across one hotel stay; four example uses; the rules the contract
+  enforces next to the screens that show them; **live testnet records** (the newest Arrha holds,
+  captures and releases, read from the policy contract's events); the SDK; the beta and plain
+  answers.
+- **Public pages** behind the footer, open with the beta gate on: `/how-it-works` (lifecycle, the
+  two-device stage, escrow comparison, a real run's transactions), `/safety` (the deployed wasm
+  hashes **read live from testnet** and compared with this repository's builds, the rules, who can
+  change what, known limits), `/ledger` (recent events with stellar.expert links), `/developers`
+  (quickstart, contract interface, events, fee sponsor rules), `/brand`, `/roadmap`, `/privacy`
+  and `/terms`.
+- **The door** (`/beta`): a stone arch over the night water where Arri, the character, waits. The beta code goes into one ordinary field (never into the URL); only after the server
+  accepts it does the seal press and the door open onto the beta home. Without a code it points
+  to the waitlist.
+- **Inside the beta**: the beta home (`/app`: the guided Hotel Galata scenario with desk and
+  wallet side by side or the wallet on a phone by QR, the two roles, this browser's recent holds)
+  and the front desk and guest wallet, all in one app shell with its own navigation, the beta
+  badge, the testnet note and "Leave the beta". `/app` is gated like `/merchant`.
+- **Brand**: the Arrha seal (two piers and the pledge between them) beside the wordmark and as
+  the favicon; the seal presses when a passkey approval is confirmed. Arri, a small amber star
+  with a gold seal ring, is the character (seven states: peek, greeting, sealing, guarding,
+  refusing, releasing, dozing); until its drawing lands the app shows a placeholder in its slot.
+  On the public pages Arri peeks in from the side now and then (decorative, never over text, at
+  most once per section, "Hide Arri" in the footer). Night and dawn themes (remembered, applied
+  before the first paint), a floating top bar and smooth scrolling on the public pages (off
+  under reduced motion), a menu sheet on phones, a footer with product, project, support and
+  legal links. Display headings in Manrope, self-hosted (SIL OFL 1.1,
+  `apps/web/src/fonts/manrope`).
+
+The live reads go through `GET /api/chain/ledger` and `GET /api/chain/contracts`: read only,
+cached in the app (a minute and five minutes), failing soft when testnet does not answer. They
+spend no fee sponsor or faucet budget.
+
 ## Repository layout
 
 ```

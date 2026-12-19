@@ -1,0 +1,384 @@
+/*
+ * Site chrome v4: the top bar's site links, theme toggle and menu sheet, the floating bar on the
+ * public pages, the footer and the theme switch transition. Tokens only (docs/brand.md).
+ */
+
+/* ---------- top bar additions ---------- */
+
+:root {
+  /* v4 motion: the night to dawn wipe (docs/brand.md). */
+  --dur-theme: 520ms;
+  /* The bar's own height (44px row, 2 x 8px padding, 1px border), plus the iPhone notch. */
+  --bar-h: calc(var(--tap) + 2 * var(--sp-2) + 1px + var(--safe-t));
+}
+
+/* Wide: wordmark, the site links, then the personas, the testnet badge and the theme. */
+.site-links {
+  display: flex;
+  flex: 1;
+  gap: var(--sp-1);
+}
+
+.topbar .site-nav {
+  flex: none;
+}
+
+.site-links a,
+.menu-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-control);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color var(--dur-state) ease,
+    background var(--dur-state) ease;
+}
+
+.site-links a[aria-current="page"] {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--amber);
+  text-decoration-thickness: 2px;
+  text-underline-offset: var(--sp-2);
+}
+
+.theme-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    background var(--dur-state) ease,
+    border-color var(--dur-state) ease;
+}
+
+.menu-button {
+  display: none;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.theme-toggle:focus-visible,
+.menu-button:focus-visible,
+.site-links a:focus-visible,
+.footer a:focus-visible,
+.menu-list a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.theme-toggle:active,
+.menu-button:active {
+  transform: scale(0.96);
+  transition: transform var(--dur-press) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .site-links a:hover,
+  .menu-button:hover,
+  .theme-toggle:hover {
+    color: var(--text);
+    background: var(--raised);
+  }
+}
+
+/* Narrow: the site links go into the sheet. */
+@media (max-width: 900px) {
+  .site-links {
+    display: none;
+  }
+  .topbar .site-nav {
+    flex: 1;
+  }
+  .menu-button {
+    display: inline-flex;
+  }
+}
+
+/* Phones: the theme switch moves into the sheet too, so the bar stays on one row. */
+@media (max-width: 560px) {
+  .theme-toggle-bar {
+    display: none;
+  }
+  .menu-button {
+    padding: 0 var(--sp-3);
+  }
+}
+
+/* ---------- menu sheet ---------- */
+
+.menu-sheet {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+
+.menu-sheet::backdrop {
+  background: var(--scrim);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.menu-panel {
+  margin-left: auto;
+  width: min(100%, 360px);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  padding: calc(var(--sp-4) + var(--safe-t)) calc(var(--pad-x) + var(--safe-r))
+    calc(var(--sp-6) + var(--safe-b)) var(--pad-x);
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--elev-3);
+  overflow-y: auto;
+}
+
+.menu-sheet[open] .menu-panel {
+  animation: menu-in var(--dur-sheet) var(--ease-out);
+}
+
+@keyframes menu-in {
+  from {
+    transform: translateX(var(--sp-8));
+    opacity: 0;
+  }
+}
+
+.menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.menu-title {
+  font-size: var(--fs-lg);
+}
+
+.menu-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.menu-list a {
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--tap) + var(--sp-2));
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: var(--fs-lg);
+  text-decoration: none;
+}
+
+.menu-list a[aria-current="page"] {
+  color: var(--amber);
+}
+
+.menu-theme {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+}
+
+.menu-note {
+  margin-top: auto;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* ---------- the public site: a clear bar that floats ---------- */
+
+/*
+ * On the landing and the public pages (app/(site)/layout.tsx wraps them in .site-page) the bar
+ * overlays the page instead of pushing it down: its negative margin equals its height, and the
+ * page makes room itself. Only paint changes between clear and float, so nothing ever shifts.
+ */
+body:has(.site-page) .topbar {
+  height: var(--bar-h);
+  margin-bottom: calc(-1 * var(--bar-h));
+  background: transparent;
+  border-bottom-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+body:has(.site-page) .topbar-inner {
+  position: relative;
+  border-radius: var(--r-pill);
+  transition:
+    background var(--dur-sheet) ease,
+    box-shadow var(--dur-sheet) ease;
+}
+
+/* The pill behind the bar's content: drawn as a layer so it can fade without moving anything. */
+body:has(.site-page) .topbar-inner::before {
+  content: "";
+  position: absolute;
+  inset: var(--sp-1) calc(var(--pad-x) + var(--safe-r) - var(--sp-3)) var(--sp-1)
+    calc(var(--pad-x) + var(--safe-l) - var(--sp-3));
+  z-index: -1;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--bar-scrim);
+  box-shadow: var(--elev-2);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  opacity: 1;
+  transition: opacity var(--dur-sheet) ease;
+}
+
+/* Over the opening scene the bar is clear; it floats once the scene has scrolled away. */
+html:not([data-nav="float"]) body:has(.landing) .topbar-inner::before {
+  opacity: 0;
+}
+
+body:has(.site-page) .page {
+  padding-top: calc(var(--bar-h) + clamp(var(--sp-5), 4vw, var(--sp-10)));
+}
+
+/* ---------- footer ---------- */
+
+.footer {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  padding: var(--sp-12) calc(var(--pad-x) + var(--safe-r)) calc(var(--sp-8) + var(--safe-b))
+    calc(var(--pad-x) + var(--safe-l));
+}
+
+.footer-inner {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 3fr;
+  gap: var(--sp-10);
+}
+
+.footer-tag {
+  margin-top: var(--sp-2);
+  max-width: 24ch;
+}
+
+.footer-cols {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-6);
+}
+
+.footer-title {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: var(--sp-2);
+}
+
+.footer-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.footer-col a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--text);
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .footer-col a:hover {
+    color: var(--amber);
+  }
+}
+
+.footer-base {
+  max-width: var(--content-max);
+  margin: var(--sp-10) auto 0;
+  padding-top: var(--sp-5);
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-5);
+  font-size: var(--fs-xs);
+}
+
+/* Each item kept whole, so a phone never wraps a single word (audit A2-07). */
+.footer-base span {
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .footer-inner {
+    grid-template-columns: 1fr;
+    gap: var(--sp-8);
+  }
+}
+
+@media (max-width: 560px) {
+  .footer-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- theme switch ---------- */
+
+/* Dawn over night (or back) as one soft wipe from the top, like light reaching the water. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: theme-wipe var(--dur-theme) var(--ease-in-out);
+}
+
+@keyframes theme-wipe {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* The live night river has no dawn version yet: dawn shows the still haze instead. */
+:root[data-theme="dawn"] .river {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-sheet[open] .menu-panel,
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}

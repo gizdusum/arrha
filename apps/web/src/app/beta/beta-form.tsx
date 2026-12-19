@@ -9,16 +9,16 @@ import { useBetaUnlock, type BetaPhase } from "./use-beta-unlock";
 
 /**
  * The beta code card, in the landing's beta section and on `/beta`. The logic is in
- * use-beta-unlock.ts; this file is the look. Without a `?next=` the code opens the merchant desk.
+ * use-beta-unlock.ts; this file is the look. Without a `?next=` the code opens the beta home (/app).
  */
 export function BetaForm({ primary = false }: { primary?: boolean }) {
-  const { phase, error, next, submit } = useBetaUnlock("/merchant");
+  const { phase, error, next, submit } = useBetaUnlock("/app");
   return <BetaFormView phase={phase} error={error} next={next} submit={submit} primary={primary} />;
 }
 
 /** The same card before the search params are read (the static render): nothing shifts. */
 export function BetaFormFallback({ primary = false }: { primary?: boolean }) {
-  return <BetaFormView phase="loading" error={null} next="/merchant" primary={primary} />;
+  return <BetaFormView phase="loading" error={null} next="/app" primary={primary} />;
 }
 
 function BetaFormView({
@@ -83,8 +83,8 @@ function BetaFormView({
     <div className="beta-card" data-testid="beta-code">
       <h3 id={`${id}-t`}>Enter your beta code</h3>
       <p className="beta-copy">
-        Use the code from your invitation. It unlocks this browser for 30 days and opens the
-        merchant desk.
+        Use the code from your invitation. It unlocks this browser for 30 days and opens the beta
+        home.
       </p>
       <form
         className="beta-form"

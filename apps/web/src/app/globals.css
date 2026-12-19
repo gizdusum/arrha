@@ -19,7 +19,8 @@
   --muted: #93a3b3; /* 7.1:1, 6.4:1 on --raised */
 
   /* brand */
-  --amber: #f2a541; /* accent text 8.9:1; links, eyebrow, focus, primary fill */
+  --amber: #f2a541; /* accent text 8.9:1; links, eyebrow, focus ring */
+  --amber-fill: var(--amber); /* solid amber: primary button, skip link, held hatch, active dot */
   --on-amber: #1a1105; /* text on an amber fill, 9.1:1 */
   --amber-hover: #f6b860;
   --sea: #4fb3a9; /* success and "Verified on chain", 7.3:1 */
@@ -48,7 +49,11 @@
   --amber-line: rgb(242 165 65 / 0.35); /* amber hairlines, selection */
   --amber-wash: rgb(242 165 65 / 0.2); /* hover wash on amber-tinted rows */
   --amber-hatch: rgb(242 165 65 / 0.7); /* second stripe of the held hatch */
-  --held-hatch: repeating-linear-gradient(135deg, var(--amber) 0 6px, var(--amber-hatch) 6px 12px);
+  --held-hatch: repeating-linear-gradient(
+    135deg,
+    var(--amber-fill) 0 6px,
+    var(--amber-hatch) 6px 12px
+  );
   --free-fill: rgb(var(--water) / 0.32); /* free funds in a hold bar */
   --scrim: rgb(5 11 18 / 0.72); /* behind sheets */
   --bar-scrim: rgb(5 11 18 / 0.9); /* behind the sticky top bar: text under it blurs (A2-05) */
@@ -68,6 +73,7 @@
   --lh-body: 1.5;
   --tracking-tight: -0.02em; /* headings */
   --tracking-label: 0.04em; /* mono labels */
+  --tracking-display: -0.03em; /* display headings in Manrope (v4) */
 
   /* space: 4px base. Every margin, padding and gap is one of these. */
   --sp-1: 4px;
@@ -115,6 +121,8 @@
     ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto,
     "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  /* Display headings (v4): the sans here; Manrope inside .site-page (site.css). */
+  --display: var(--sans);
 
   /* iPhone safe areas (viewport-fit=cover is set in layout.tsx) */
   --pad-x: clamp(var(--sp-4), 4vw, var(--sp-10));
@@ -122,6 +130,57 @@
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
+}
+
+/*
+ * Dawn: the light theme (v4, tokens from design/v4/tokens). Cold first light on the water: blue
+ * grey paper and deep water ink. Amber splits in two: deep amber ink for text and links, the
+ * bright brand amber for fills, with dark text on it. Every text colour passes AA on bg, surface
+ * and raised and on its own tint; contrast in docs/brand.md ("Dawn").
+ */
+:root[data-theme="dawn"] {
+  color-scheme: light;
+
+  --bg: #e7eff1;
+  --surface: #f5f9fa;
+  --raised: #dce8eb;
+  --line: #b9cbd1;
+  --line-strong: #9fb5bc;
+  --control: #597680;
+
+  --text: #122b37;
+  --muted: #425e6a;
+
+  --amber: #804600;
+  --amber-fill: #f2a541;
+  --on-amber: #1a1105;
+  --amber-hover: #f6b860;
+  --sea: #1c625c;
+  --water: 21 60 72;
+
+  --held-bg: rgb(128 70 0 / 0.1);
+  --ok-bg: rgb(28 98 92 / 0.1);
+  --danger: #8c372e;
+  --danger-bg: rgb(140 55 46 / 0.1);
+  --info: #2c5a85;
+  --info-bg: rgb(44 90 133 / 0.1);
+  --mock: #87289c;
+  --mock-bg: rgb(135 40 156 / 0.08);
+  --expired: #695033;
+  --expired-bg: rgb(105 80 51 / 0.1);
+  --released-bg: rgb(66 94 106 / 0.1);
+
+  --amber-line: rgb(128 70 0 / 0.35);
+  --amber-wash: rgb(128 70 0 / 0.12);
+  --amber-hatch: rgb(242 165 65 / 0.6);
+  --free-fill: rgb(var(--water) / 0.22);
+  --scrim: rgb(231 239 241 / 0.72);
+  --bar-scrim: rgb(231 239 241 / 0.88);
+  --qr-ink: #122b37;
+
+  --elev-1: 0 2px 5px rgb(21 60 72 / 0.08);
+  --elev-2: 0 12px 30px rgb(21 60 72 / 0.13);
+  --elev-3: 0 24px 64px rgb(21 60 72 / 0.2);
 }
 
 * {
@@ -242,7 +301,7 @@ html {
   min-height: var(--tap);
   padding: 0 var(--sp-4);
   border-radius: var(--r-control);
-  background: var(--amber);
+  background: var(--amber-fill);
   color: var(--on-amber);
   font-weight: 600;
   text-decoration: none;
@@ -325,21 +384,7 @@ html {
     calc(var(--pad-x) + var(--safe-l));
 }
 
-/* Sans, and each item kept whole, so a phone never wraps a single word (audit A2-07). */
-.footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--sp-1) var(--sp-4);
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  padding: var(--sp-8) calc(var(--sp-4) + var(--safe-r)) calc(var(--sp-10) + var(--safe-b))
-    calc(var(--sp-4) + var(--safe-l));
-}
-
-.footer span {
-  white-space: nowrap;
-}
+/* The footer lives in chrome.css with the rest of the v4 site chrome. */
 
 .eyebrow {
   font-family: var(--mono);
@@ -769,6 +814,7 @@ select:focus-visible,
   background: var(--raised);
   color: var(--text);
   cursor: pointer;
+  text-decoration: none;
   transition:
     background var(--dur-state) ease,
     border-color var(--dur-state) ease,
@@ -795,8 +841,8 @@ select:focus-visible,
 }
 
 .btn-primary {
-  background: var(--amber);
-  border-color: var(--amber);
+  background: var(--amber-fill);
+  border-color: var(--amber-fill);
   color: var(--on-amber);
 }
 
@@ -1703,7 +1749,7 @@ select:focus-visible,
 }
 
 .chain-stage-active .chain-dot {
-  background: var(--amber);
+  background: var(--amber-fill);
 }
 
 .chain-stage-failed {
@@ -1941,7 +1987,7 @@ select:focus-visible,
 }
 
 .hold-bar-hatch-a {
-  fill: var(--amber);
+  fill: var(--amber-fill);
 }
 
 .hold-bar-hatch-b {

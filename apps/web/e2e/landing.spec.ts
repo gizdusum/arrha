@@ -31,11 +31,14 @@ test.describe("beta gate on", () => {
     const cta = page.getByTestId("beta-cta");
     await expect(cta).toHaveAttribute("data-gate", "locked");
     await expect(cta).toHaveText("Join the beta");
-    await expect(cta).toHaveAttribute("href", "#beta");
+    // The door (/beta) first; the bar's way in goes there too.
+    await expect(cta).toHaveAttribute("href", "/beta");
+    await expect(page.getByTestId("site-enter")).toHaveAttribute("href", "/beta");
     await expect(page.getByTestId("secondary-cta")).toHaveAttribute("href", "#how");
     await expect(page.locator('main a[href="/merchant"], main a[href="/wallet"]')).toHaveCount(0);
 
-    await cta.click();
+    // The landing's own beta section still offers the waitlist and the code.
+    await page.goto("/#beta");
     const panel = page.getByTestId("beta-panel");
     await expect(panel).toBeInViewport();
     await expect(panel).toHaveAttribute("data-gate", "locked");
@@ -51,7 +54,7 @@ test.describe("beta gate on", () => {
   });
 
   test("the request form posts to the waitlist on this origin", async ({ page }) => {
-    await page.goto("/beta");
+    await page.goto("/#beta");
     const form = page.getByTestId("beta-request").locator("form");
     await expect(form).toHaveAttribute("action", "/api/waitlist");
     await expect(form).toHaveAttribute("method", "post");
@@ -99,27 +102,31 @@ test.describe("beta gate on", () => {
     await expect(page.getByTestId("beta-request").locator("form")).toBeVisible();
   });
 
-  test("on /beta the code entry comes first and Unlock is the primary button", async ({ page }) => {
+  test("on /beta the door asks for the code first and points to the waitlist without one", async ({
+    page,
+  }) => {
     await page.goto("/beta");
-    const panel = page.getByTestId("beta-panel");
-    await expect(panel).toHaveAttribute("data-order", "code-first");
-    await expect(panel.locator(".beta-card").first()).toHaveAttribute("data-testid", "beta-code");
+    const door = page.getByTestId("door");
+    await expect(door.getByRole("heading", { level: 1 })).toHaveText("Enter the beta.");
     await expect(page.getByRole("button", { name: "Unlock", exact: true })).toHaveClass(
       /btn-primary/,
     );
-    await expect(page.getByRole("button", { name: "Request a beta code" })).not.toHaveClass(
-      /btn-primary/,
-    );
+    await door.getByText("No code yet?").click();
+    await expect(page.getByTestId("door-waitlist")).toHaveAttribute("href", "/#beta");
+    // Its own frame: neither the site's bar nor the app's shell.
+    await expect(page.locator(".door-mast")).toBeVisible();
+    await expect(page.locator(".topbar")).toHaveCount(0);
   });
 
   test("a waitlist answer is shown and focused when the page comes back", async ({ page }) => {
-    await page.goto("/beta?joined=1#joined");
+    // The waitlist service answers with a redirect to the landing (apps/waitlist).
+    await page.goto("/?joined=1#joined");
     await expect(page.getByTestId("beta-request").locator(".beta-note-ok")).toBeFocused();
-    await page.goto("/beta?error=email#error-email");
+    await page.goto("/?error=email#error-email");
     await expect(page.getByTestId("beta-request").locator(".beta-note-err")).toBeVisible();
   });
 
-  test("a good code unlocks and opens the merchant desk", async ({ page }) => {
+  test("a good code unlocks and opens the beta home", async ({ page }) => {
     let sent: unknown = null;
     await page.route("**/api/beta/unlock", async (route) => {
       sent = route.request().postDataJSON();
@@ -129,7 +136,7 @@ test.describe("beta gate on", () => {
     const { field, unlock } = await codeCard(page);
     await field.fill("ARRHA-TEST01");
     await unlock.click();
-    await expect(page).toHaveURL(/\/merchant$/);
+    await expect(page).toHaveURL(/\/app$/);
     expect(sent).toEqual({ code: "ARRHA-TEST01" });
   });
 
@@ -137,12 +144,15 @@ test.describe("beta gate on", () => {
     request,
   }) => {
     // The server HTML, as a reader sees it before the scripts run.
-    for (const path of ["/", "/beta"]) {
+    for (const [path, cls, field] of [
+      ["/", "beta-form", "beta-code-input"],
+      ["/beta", "door-form", 'id="door-code"'],
+    ] as const) {
       const html = await (await request.get(path)).text();
       // The landing also has the waitlist form (class beta-form too): take the code one.
-      const forms = html.match(/<form class="beta-form"[\s\S]*?<\/form>/g) ?? [];
-      const form = forms.find((f) => f.includes("beta-code-input")) ?? "";
-      expect(form, path).toContain("beta-code-input");
+      const forms = html.match(new RegExp(`<form class="${cls}"[\\s\\S]*?</form>`, "g")) ?? [];
+      const form = forms.find((f) => f.includes(field)) ?? "";
+      expect(form, path).toContain(field);
       expect(form, path).not.toMatch(/\sname="/);
       expect(form, path).toMatch(/<button[^>]*type="submit"[^>]*disabled=""/);
     }
@@ -156,7 +166,7 @@ test.describe("beta gate on", () => {
     const { field, unlock } = await codeCard(page);
     await field.fill("ARRHA-ZZZZZZ");
     await unlock.click();
-    await expect(page.getByTestId("beta-code").getByTestId("action-error")).toContainText(
+    await expect(page.getByTestId("door").getByTestId("action-error")).toContainText(
       "That code did not work",
     );
     await expect(field).toBeFocused();
@@ -181,7 +191,7 @@ test.describe("beta gate on", () => {
     await expect(field).toHaveValue("ARRHA-K7M2QX");
     await field.fill("arrha-k7");
     await unlock.click();
-    const err = page.getByTestId("beta-code").getByTestId("action-error");
+    const err = page.getByTestId("door").getByTestId("action-error");
     await expect(err).toContainText("Codes look like ARRHA-XXXXXX");
     await expect(field).toHaveAttribute("aria-invalid", "true");
     await expect(field).toBeFocused();
@@ -216,8 +226,8 @@ for (const state of ["off", "absent", "unlocked"] as const) {
     await gate(page, state);
     await page.goto("/");
     const cta = page.getByTestId("beta-cta");
-    await expect(cta).toHaveText("Open the merchant console");
-    await expect(cta).toHaveAttribute("href", "/merchant");
+    await expect(cta).toHaveText("Open the app");
+    await expect(cta).toHaveAttribute("href", "/app");
     await expect(page.getByTestId("secondary-cta")).toHaveAttribute("href", "/wallet");
     await expect(page.getByTestId("beta-panel")).toHaveAttribute(
       "data-gate",
@@ -226,10 +236,11 @@ for (const state of ["off", "absent", "unlocked"] as const) {
   });
 }
 
-test.describe("the hero stage", () => {
+// The two-device stage moved from the hero to /how-it-works in design v4.
+test.describe("the hold stage on /how-it-works", () => {
   test("plays the hotel stay and can be paused, walked and played again", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.goto("/");
+    await page.goto("/how-it-works");
     const stage = page.getByTestId("hold-stage");
     await expect(stage).toHaveAttribute("data-step", "0");
     await expect(stage).toHaveAttribute("data-step", "1", { timeout: 5000 });
@@ -251,13 +262,13 @@ test.describe("the hero stage", () => {
 
   test("with reduced motion it rests on the outcome and has nothing to pause", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
+    await page.goto("/how-it-works");
     await expect(page.getByTestId("motion-toggle")).toBeHidden();
     await expect(page.getByTestId("hold-stage")).toHaveAttribute("data-step", "3");
   });
 
   test("the devices are pictures: inert and out of the accessibility tree", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/how-it-works");
     const devices = page.locator(".stage-devices");
     await expect(devices).toHaveAttribute("inert", "");
     await expect(devices).toHaveAttribute("aria-hidden", "true");
@@ -266,7 +277,7 @@ test.describe("the hero stage", () => {
   test("nothing moves the page while the stage plays (CLS)", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/");
+    await page.goto("/how-it-works");
     const shift = await page.evaluate(
       () =>
         new Promise<number>((resolve) => {
@@ -286,13 +297,15 @@ test.describe("the hero stage", () => {
 });
 
 test("the comparison table names both sides", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/how-it-works");
   await expect(page.getByRole("columnheader", { name: "Arrha hold" })).toBeVisible();
   await expect(page.getByRole("rowheader", { name: "Where the money sits" })).toBeVisible();
 });
 
 test("the page says plainly what it is: testnet, not audited", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("footer")).toContainText("Testnet prototype. Not audited.");
+  await expect(page.locator("footer")).toContainText(
+    "Testnet prototype. Built on Stellar. Not audited.",
+  );
   await expect(page.locator("body")).not.toContainText(/\b(earn|yield|interest)\b/i);
 });

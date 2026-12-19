@@ -1,0 +1,38 @@
+import type { ReactNode } from "react";
+import { Wordmark } from "@/components/brand/mark";
+import { ThemeToggle } from "@/components/site/theme-toggle";
+import { AppNav, LeaveBeta } from "./app-nav";
+
+/**
+ * The beta app's shell (design v4, "Two worlds"), shared by the beta home (/app), the front
+ * desk (/merchant) and the guest wallet (/wallet): its own navigation, the beta badge, the
+ * testnet note and the way out of the beta. A product frame, not the marketing site: no site
+ * links, no rich footer, no smooth scrolling. A top bar on phones and tablets, a side rail on
+ * wide screens.
+ */
+export function AppShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="app-world">
+      <header className="topbar app-bar">
+        <div className="topbar-inner app-bar-inner">
+          <Wordmark href="/app" />
+          <span className="app-chip" title="Closed beta on Stellar testnet">
+            Beta
+          </span>
+          <AppNav />
+          <span className="badge badge-net" title="Stellar testnet. No real funds.">
+            <span className="badge-net-text">Testnet</span>
+          </span>
+          <ThemeToggle className="app-theme" />
+          <LeaveBeta />
+        </div>
+      </header>
+      <main className="page app-page" id="main" tabIndex={-1}>
+        {children}
+      </main>
+      <footer className="app-foot" data-testid="app-foot">
+        <p>Testnet prototype. Built on Stellar. Not audited. Test USDC only, no real funds.</p>
+      </footer>
+    </div>
+  );
+}

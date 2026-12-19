@@ -82,13 +82,54 @@ amber or sea-glass: nothing about a closed hold asks for action or reads as a su
 **Mock** is orchid on purpose: it is outside the brand palette so that nothing mocked can be
 mistaken for a real state.
 
+### Dawn (light theme, v4)
+
+Night is the default. Dawn is cold first light on the same water: blue-grey paper and deep water
+ink, adopted from the design v4 token proposal (`design/v4/tokens`). The same roles with light
+values, set on `:root[data-theme="dawn"]` in `globals.css`. Contrast is WCAG 2.1, the lowest of
+`--bg`, `--surface`, `--raised` and the colour's own 10% tint on them.
+
+| Token          | Night     | Dawn      | Dawn contrast (lowest)          |
+| -------------- | --------- | --------- | ------------------------------- |
+| `--bg`         | `#050b12` | `#e7eff1` |                                 |
+| `--surface`    | `#0b1621` | `#f5f9fa` |                                 |
+| `--raised`     | `#102030` | `#dce8eb` |                                 |
+| `--line`       | `#1d2a38` | `#b9cbd1` | decorative                      |
+| `--control`    | `#56708a` | `#597680` | 3.88 on raised                  |
+| `--text`       | `#e6edf2` | `#122b37` | 9.80                            |
+| `--muted`      | `#93a3b3` | `#425e6a` | 4.83                            |
+| `--amber`      | `#f2a541` | `#804600` | 5.21 (text, links, focus)       |
+| `--amber-fill` | `#f2a541` | `#f2a541` | fills only (button, held hatch) |
+| `--on-amber`   | `#1a1105` | `#1a1105` | 9.09 on the fill                |
+| `--sea`        | `#4fb3a9` | `#1c625c` | 4.97                            |
+| `--danger`     | `#f3a39a` | `#8c372e` | 5.33                            |
+| `--info`       | `#8fb8de` | `#2c5a85` | 5.03                            |
+| `--mock`       | `#e9a8f5` | `#87289c` | 5.13                            |
+| `--expired`    | `#c9b28a` | `#695033` | 5.24                            |
+
+**Fill and ink.** `--amber` is the text amber (links, eyebrows, the focus ring, held figures) and
+`--amber-fill` the surface amber (the primary button, the skip link, the held hatch, the active
+chain dot). They are the same colour at night; at dawn the ink deepens so it stays legible, and
+the fill keeps the brand amber with dark text, so a solid amber fill still means "act".
+
+The choice is stored in `localStorage` (`arrha-theme`) and applied by `public/theme-init.js` in
+`<head>` before the first paint (a file, so the `script-src 'self'` policy allows it); the toggle
+is `components/site/theme-toggle.tsx`. The switch is a top-down wipe in a view transition
+(`--dur-theme`, 520ms, `--ease-in-out`) where the browser has one and motion is allowed; instant
+otherwise.
+
 ## Typography
 
 - Headings and body: the system sans stack (`--sans`). Headings at weight 650 with
   `--tracking-tight`.
 - Monospace (`--mono`) for addresses, amounts, balances, hashes, badges and status pills. Every
   number that can change uses `font-variant-numeric: tabular-nums`.
-- No web fonts, no external font requests.
+- **Display (v4)**: Manrope, a variable face (SIL Open Font License 1.1), self-hosted from
+  `apps/web/src/fonts/manrope` with its licence beside it and loaded through `next/font/local`
+  (`src/fonts/display.ts`, variable `--arrha-display-local`, read as `--display`). Weights 600 to
+  750, `--tracking-display` -0.03em. Display headings on the public site and at the door only;
+  the beta app, the wordmark, amounts and labels keep the system sans and mono.
+- No external font requests.
 
 One 7-step scale, shared by sans and mono. No other font size is allowed in `globals.css`.
 
@@ -112,12 +153,46 @@ Solid **Arrha** in `--text`, weight 800, -0.03em tracking, followed by a full st
 **Arrha.** The dot is the only colour in the wordmark. No gradient anywhere. In HTML the dot is
 `aria-hidden`, so the accessible name stays "Arrha".
 
+**Lockup (v4)**: the seal mark (below) sits before the wordmark in the top bars and the footer
+(`components/brand/mark.tsx`, `Wordmark`). The mark is decorative; the link's name is "Arrha". On
+phones the app bar shows the mark alone, with "Arrha" kept as the link's name.
+
+## The seal (emblem, v4)
+
+An original seal (design/v4/emblem-seal): two angular piers and a dropped diamond between them,
+the two sides of a hold and the pledge between them (in Roman law an arrha was often a ring). One
+path on a 24 grid, `MARK_PATH` in `components/brand/mark.tsx`, filled `--amber-fill`. The ring
+artwork (`public/emblem/ring.svg`) shows it set in a gold octagonal bezel.
+
+- **Seal press**: the confirmation that a passkey approval went through (`SealPress`), only after
+  the approval is confirmed, never before. One 250 ms press; reduced motion shows the sealed end
+  state. At the door the seal presses before the leaves open.
+
 ## Favicon
 
-A bold "A" in `#e6edf2` with a small amber (`#f2a541`) dot at its bottom right, on a `#050b12`
-rounded square (64 x 64, corner radius 14). The "A" spans x 10.5 to 45.5 and y 12 to 52; the
-dot is centred at (51.5, 48) with radius 4.5. `apps/web/src/app/icon.svg` and
-`apps/holding/src/favicon.svg` must stay byte-identical.
+The seal on a `#050b12` rounded square: `apps/web/src/app/icon.svg` (64 x 64, corner radius 14,
+the mark scaled 2x from (8, 8)), and the designer's PNGs at 16, 32 and 48 px (`icon1` to `icon3`)
+and the 180 px touch icon (`apple-icon.png`). The arrha.app holding page
+(`apps/holding/src/favicon.svg`) still has the earlier "A" mark until it is replaced at launch.
+
+## Arri (character, v4)
+
+Arri, a small amber star with a gold seal ring (docs/design-v4-plan.md, "The character: Arri").
+One slot, `<Arri state size className />` in `components/arri/arri.tsx`, with seven states:
+peek, greeting, sealing, guarding, refusing, releasing, dozing. The drawn star is in progress;
+the slot shows a placeholder (amber disc, gold ring) with the same name, props and `data-arri`
+attribute, so the swap is one file. Always decorative (`aria-hidden`) next to words that say the
+same; on money screens it is small and never covers amounts or actions.
+
+- **Where**: the door (greeting, refusing on a wrong code, sealing as it opens), the beta home
+  (greeting; peek in the empty history), the wallet's approval confirmation (sealing, beside the
+  seal press), the landing's booking still (peek).
+- **Companion** (`components/arri/companion.tsx`, public pages only): Arri peeks in from the left
+  or right edge when a new section comes into view, stays 2.6 s and ducks back; at most once per
+  section and once every 9 s; only where the gutter beside the content is wide enough, so never
+  over text or actions and not on phones; never on the door or inside the beta, so never on a
+  screen where someone signs. "Hide Arri" in the footer (`aria-pressed`) is remembered in this
+  browser. Under reduced motion it appears as a still and leaves without motion.
 
 ## Background and motion
 
@@ -216,20 +291,54 @@ escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ
   `/api/waitlist` on the same origin, with the privacy notice link) and "Have a beta code?"
   (posts to `/api/beta/unlock`, then opens `/merchant`). Open or unlocked: the two ways in.
   The `/beta` page is the same panel under a short explainer.
-- Every page footer says "Testnet prototype. Not audited."
+- Every page footer says "Testnet prototype. Built on Stellar. Not audited."
+
+### Site chrome v4 (`app/chrome.css`, `components/site/`)
+
+- **Top bar**: the lockup, the site links (How it works, Safety, Ledger, Developers), one way
+  inside ("Enter the beta" to the door while locked, "Open the app" once open), the Testnet badge
+  and the theme toggle. Below 900px the site links move into a
+  **Menu** sheet (a modal `<dialog>` from the right: focus stays inside, Escape and the backdrop
+  close it, focus returns to Menu); below 560px the theme toggle moves into the sheet too, so the
+  bar stays on one row.
+- **Floating bar** on the landing and the public pages (`app/(site)/layout.tsx`): the bar
+  overlays the page (`--bar-h`) and its background is a pill layer. On the landing it is clear over
+  the opening and floats once the opening has scrolled away (`data-nav` on `<html>`); the other
+  public pages float from the start. Only paint changes, never the bar's size. The money screens
+  keep the solid bar.
+- **Smooth scrolling** (Lenis, from npm, in this app's own bundle) on the landing and the public
+  pages only; off under `prefers-reduced-motion: reduce`, and touch keeps native scrolling.
+- **Footer** on every page: the wordmark and slogan, four columns (Product, Project, Support,
+  Legal), then "Testnet prototype. Built on Stellar. Not audited.", "Test USDC only. No real
+  funds." and "Made in Istanbul, Türkiye."
+
+### Two worlds (v4): the door and the app shell
+
+- **The door** (`/beta`, `app/beta/door.tsx`): its own frame (lockup, "Testnet beta", "Back to
+  the site"). A night photograph of a stone arch with two dark leaves, the seal and Arri; the
+  form beside it. The code is one ordinary text field shown as `ARRHA-` and six slots. A wrong code
+  is answered in words, with a 300 ms shake of the field and Arri; a right one lights the slots,
+  presses the seal, parts the leaves (520 ms) and loads the beta home after 780 ms (at once under
+  reduced motion). "No code yet?" leads to the waitlist.
+- **The app shell** (`components/app-shell`, `app/(app)/layout.tsx`) for `/app`, `/merchant` and
+  `/wallet`: a solid bar on phones and tablets, a side rail from 1100px. The lockup, a "Beta"
+  chip, the sections (Overview, Front desk, Guest wallet; "Home", "Desk", "Guest" on phones), the
+  Testnet badge, the theme toggle and "Leave the beta" (ends the pass; "Back to the site" when the
+  build has no gate). A one-line footer: testnet, not audited, test USDC only. No site links, no
+  rich footer, no smooth scrolling.
 
 ### Global chrome (root layout, nothing to add per page)
 
 - **Skip link**: "Skip to content", the first tab stop, visible only when focused; jumps to
   `<main id="main">`.
-- **SiteNav**: the persona links. The current page has `aria-current="page"`, full text colour
+- **SiteNav** (v3, kept for reference; the app shell's `AppNav` follows the same rules): the persona links. The current page has `aria-current="page"`, full text colour
   and a 2px amber underline (no weight change). Below 560px the labels shorten to "Merchant" and
   "Guest" and the Testnet badge drops its dot but keeps its word, so the bar stays on one row.
   Every link carries its full label as `aria-label` ("Merchant", "Guest wallet"), whichever
   label CSS shows (audit A2-01, A2-04).
 - **Top bar**: sticky, content aligned to `--content-max`, on `--bar-scrim` (0.9) with a 16px
   blur, so text scrolling under it reads as blurred, not overlaid (A2-05).
-- **Footer**: sans at `--fs-xs`, three items that never break inside (A2-07).
+- **Footer**: see Site chrome v4; its base line items never break inside (A2-07).
 - **404** (`app/not-found.tsx`): the landing's river, "This page does not exist.", the two
   ways in (through the beta entry when the gate is on) and a link home (A2-03).
 - **LiveRegionProvider**: the page's one `role="status"` polite live region. Pages never add

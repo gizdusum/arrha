@@ -4,8 +4,10 @@ import { addVirtualAuthenticator } from "./helpers/webauthn";
 test("landing links to both personas", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Charge only what was used");
-  // Without a beta gate the hero and the beta section both carry the two links (audit A2-13).
-  await expect(page.getByRole("link", { name: "Open the merchant console" })).toHaveCount(2);
+  // Without a beta gate the hero opens the beta home; the beta section links both personas.
+  await expect(page.getByTestId("beta-cta")).toHaveText("Open the app");
+  await expect(page.getByTestId("beta-cta")).toHaveAttribute("href", "/app");
+  await expect(page.getByRole("link", { name: "Open the merchant console" })).toHaveCount(1);
   await expect(page.getByRole("link", { name: "Open the guest wallet" }).first()).toBeVisible();
   await expect(page.locator("footer").getByText("Built on Stellar")).toBeVisible();
 });
@@ -73,6 +75,9 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await expect(guest.getByTestId("receipt").first()).toContainText(
     "Held 200.00 USDC for Hotel Galata",
   );
+  // The seal presses only after the approval is confirmed, with Arri beside it.
+  await expect(guest.getByTestId("seal-press")).toHaveText("Hold approved and sealed");
+  await expect(guest.locator('.sealed-row [data-arri="sealing"]')).toBeVisible();
   await expect(guest.getByTestId("wallet-request")).toHaveCount(0);
   await expect(guest.getByTestId("balances")).toContainText("300.00"); // free
   await expect(guest.getByTestId("balances")).toContainText("200.00"); // held

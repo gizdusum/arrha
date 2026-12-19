@@ -1,0 +1,94 @@
+"use client";
+
+import { useEffect } from "react";
+
+/**
+ * The public site's behaviour, mounted by app/(site)/layout.tsx only (never on the money
+ * screens):
+ *
+ * - **Floating bar.** On the landing the top bar is clear over the opening scene and floats as
+ *   a pill once the scene has scrolled away (`data-nav` on <html>; the sentinel is the landing's
+ *   opening section, `[data-nav-sentinel]`). Other public pages float from the start (CSS default). Only paint
+ *   changes, never the bar's size, so nothing below it moves.
+ * - **Smooth scrolling** with Lenis, loaded on demand from this app's own bundle. Off under
+ *   `prefers-reduced-motion: reduce`, and switched off if that preference changes.
+ */
+/** The live smooth scroller, if any: a jump must go through it, or it glides back. */
+let scroller: { scrollTo(target: number, options: { immediate: boolean }): void } | null = null;
+
+/** Jumps to `top` at once, through the smooth scroller when it runs. */
+export function jumpTo(top: number) {
+  if (scroller) scroller.scrollTo(top, { immediate: true });
+  else window.scrollTo({ top, behavior: "instant" });
+}
+
+export function SiteChrome() {
+  useEffect(() => {
+    const root = document.documentElement;
+    const sentinel = document.querySelector("[data-nav-sentinel]");
+    if (!sentinel) {
+      root.dataset.nav = "float";
+      return () => {
+        delete root.dataset.nav;
+      };
+    }
+    // The sentinel is the opening section itself: it floats once none of it is left under the
+    // bar. (A thin marker would miss a jump past it, which never crosses a threshold.)
+    const io = new IntersectionObserver(
+      ([e]) => {
+        root.dataset.nav =
+          e && !e.isIntersecting && e.boundingClientRect.top < 0 ? "float" : "clear";
+      },
+      { rootMargin: "-64px 0px 0px 0px" },
+    );
+    io.observe(sentinel);
+    return () => {
+      io.disconnect();
+      delete root.dataset.nav;
+    };
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const live: {
+      lenis: { destroy(): void; scrollTo(t: number, o: { immediate: boolean }): void } | null;
+      cancelled: boolean;
+    } = {
+      lenis: null,
+      cancelled: false,
+    };
+
+    // A function, so the check is read again after the import resolves.
+    const unwanted = () => live.cancelled || media.matches || live.lenis !== null;
+
+    async function start() {
+      if (unwanted()) return;
+      const { default: Lenis } = await import("lenis");
+      if (unwanted()) return;
+      live.lenis = new Lenis({
+        autoRaf: true,
+        // In-page links glide too; the offset keeps targets clear of the floating bar.
+        anchors: { offset: -72 },
+        // Touch keeps the platform's own scrolling (momentum and rubber band on iPhone).
+        syncTouch: false,
+      });
+      scroller = live.lenis;
+    }
+    function stop() {
+      live.lenis?.destroy();
+      live.lenis = null;
+      scroller = null;
+    }
+    const onChange = () => (media.matches ? stop() : void start());
+
+    void start();
+    media.addEventListener("change", onChange);
+    return () => {
+      live.cancelled = true;
+      media.removeEventListener("change", onChange);
+      stop();
+    };
+  }, []);
+
+  return null;
+}

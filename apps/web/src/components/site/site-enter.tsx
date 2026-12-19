@@ -1,0 +1,25 @@
+"use client";
+
+import Link from "next/link";
+import { useBetaGate } from "@/components/beta/beta-gate";
+
+/**
+ * The public bar's one way inside: the door (`/beta`) while this browser has no access, the
+ * beta home (`/app`) once it has, or when the build has no gate. Short label on phones; the
+ * accessible name is always the full one.
+ */
+export function SiteEnter() {
+  const gate = useBetaGate();
+  const locked = gate === "locked";
+  const label = locked ? "Enter the beta" : "Open the app";
+  return (
+    <nav aria-label="Beta" className="site-nav site-enter">
+      <Link href={locked ? "/beta" : "/app"} aria-label={label} data-testid="site-enter">
+        <span className="nav-long">{label}</span>
+        <span className="nav-short" aria-hidden="true">
+          {locked ? "Beta" : "App"}
+        </span>
+      </Link>
+    </nav>
+  );
+}

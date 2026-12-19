@@ -1,13 +1,21 @@
 /*
- * Landing v3 and the /beta page. Shared tokens and the reused classes (land-cta, land-h2,
+ * The landing (v4), /how-it-works and the /beta page. Shared tokens and the reused classes (land-cta, land-h2,
  * land-compare, proof-*) live in globals.css; this file holds what only these two pages use.
  * Mobile first: the base rules are the phone, `min-width` queries widen it.
  */
 
-/* ---------- hero ---------- */
-.land-hero {
+/* ---------- the opening: the promise over the night river ---------- */
+/* One screen tall on every device, the promise low in it, the river behind (river.tsx). */
+.land-open {
+  min-height: calc(100svh - var(--bar-h) - var(--sp-10));
   display: grid;
-  gap: var(--sp-6);
+  align-content: end;
+  gap: var(--sp-8);
+  padding-bottom: var(--sp-4);
+}
+
+.land-copy-block {
+  max-width: 40rem;
 }
 
 .land-hero h1 {
@@ -17,7 +25,7 @@
 .land-lede {
   font-size: var(--fs-md);
   max-width: 46ch;
-  margin: 0 0 var(--sp-6);
+  margin: var(--sp-4) 0 var(--sp-6);
   text-wrap: pretty;
 }
 
@@ -26,11 +34,36 @@
 }
 
 .land-mode {
-  margin: 0;
+  margin: var(--sp-4) 0 0;
 }
 
 .land-stage {
   margin-top: var(--sp-4);
+}
+
+/* "Follow one hold": a quiet pointer to the story below, not a button. */
+.land-scroll {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--tap);
+  width: fit-content;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+
+.land-scroll::after {
+  content: "" / "";
+  width: 1px;
+  height: var(--sp-6);
+  background: linear-gradient(var(--amber), transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .land-scroll:hover {
+    color: var(--text);
+  }
 }
 
 @media (max-width: 420px) {
@@ -39,29 +72,15 @@
   }
 }
 
-/* Wide screens: the headline and the pitch side by side, the two devices across the column. */
 @media (min-width: 960px) {
-  .land-hero {
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-    column-gap: var(--sp-12);
-    row-gap: var(--sp-10);
-    align-items: start;
+  .land-open {
+    align-content: center;
   }
   .land-hero h1 {
     max-width: 12ch;
   }
-  .land-copy {
-    padding-top: var(--sp-8);
-  }
   .land-lede {
     font-size: var(--fs-lg);
-  }
-  .land-stage,
-  .land-mode {
-    grid-column: 1 / -1;
-  }
-  .land-stage {
-    margin-top: 0;
   }
 }
 
@@ -245,7 +264,7 @@
   width: 18px;
   height: 18px;
   border-radius: 4px;
-  background: var(--amber);
+  background: var(--amber-fill);
 }
 
 .stage-box::after {

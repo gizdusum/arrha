@@ -5,7 +5,7 @@
  *
  * Fragments are pictures of the product: aria-hidden, with the claim said in words beside them.
  */
-import { heldRefusal } from "@/app/wallet/wallet-copy";
+import { heldRefusal } from "@/app/(app)/wallet/wallet-copy";
 import { HoldBar, Receipt, StatusPill, chainButtonLabel } from "@/components/ui";
 import { chainStages } from "@/components/ui/chain-progress-model";
 import { formatUsdc, parseUsdc } from "@/lib/arrha/amount";

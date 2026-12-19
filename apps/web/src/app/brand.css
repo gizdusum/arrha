@@ -1,0 +1,157 @@
+/* Brand pieces shared by every world (design v4): the seal mark, the seal press, Arri. */
+
+.mark {
+  display: inline-block;
+  flex: none;
+  fill: var(--amber-fill);
+  vertical-align: middle;
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.wordmark-mark {
+  translate: 0 -1px;
+}
+
+/* The seal press: the confirmation that a passkey approval went through. */
+.seal-press {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2);
+  border: 1px solid var(--amber-line);
+  border-radius: var(--r-chip, 8px);
+  font-weight: 650;
+}
+
+.seal-press-mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #32271d, #15191a);
+  border: 1px solid #a37b4b;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .seal-press {
+    animation: seal-contact 250ms var(--ease-out, ease-out);
+  }
+  .seal-press-mark .mark {
+    animation: seal-stamp 250ms var(--ease-out, ease-out);
+  }
+}
+
+@keyframes seal-stamp {
+  from {
+    opacity: 0.55;
+    scale: 1.18;
+    translate: 0 -3px;
+  }
+  57% {
+    opacity: 1;
+    scale: 0.94;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes seal-contact {
+  48% {
+    border-color: var(--amber);
+    background: color-mix(in srgb, var(--amber-fill) 12%, transparent);
+  }
+}
+
+/* Arri's slot (placeholder until the drawn star lands; see components/arri/arri.tsx). */
+.arri {
+  flex: none;
+  overflow: visible;
+}
+.arri-placeholder .arri-glow {
+  fill: color-mix(in srgb, var(--amber) 16%, transparent);
+}
+.arri-placeholder .arri-body {
+  fill: var(--amber-fill);
+}
+.arri-placeholder .arri-ring {
+  stroke: #d9a440;
+}
+
+/* The site companion: Arri peeks in from the gutter beside the content, then ducks back. */
+.arri-companion {
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+  pointer-events: none;
+}
+.arri-peek {
+  position: absolute;
+  top: var(--peek-top, 40vh);
+}
+.arri-peek-right {
+  right: -10px;
+}
+.arri-peek-left {
+  left: -10px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arri-peek-right {
+    animation: arri-peek-right 2600ms var(--ease-out) both;
+  }
+  .arri-peek-left {
+    animation: arri-peek-left 2600ms var(--ease-out) both;
+  }
+}
+@keyframes arri-peek-right {
+  0%,
+  100% {
+    translate: 110% 0;
+  }
+  18%,
+  80% {
+    translate: 0 0;
+  }
+}
+@keyframes arri-peek-left {
+  0%,
+  100% {
+    translate: -110% 0;
+  }
+  18%,
+  80% {
+    translate: 0 0;
+  }
+}
+
+.arri-switch {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+/* The state is aria-pressed; sighted readers see a tick, with no change to the name. */
+.arri-switch[aria-pressed="true"]::before {
+  content: "\2713\00a0" / "";
+}
+
+/* The approval's confirmation row in the wallet: Arri and the seal, above the receipt. */
+.sealed-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}

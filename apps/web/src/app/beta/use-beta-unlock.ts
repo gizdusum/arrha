@@ -5,14 +5,23 @@ import { useCallback, useEffect, useState } from "react";
 import { safeNext } from "@/lib/beta/gate.ts";
 
 /** Where the form is. `gate-off`: this build has no beta gate; `unconfigured`: on but not set up. */
-export type BetaPhase = "loading" | "locked" | "busy" | "unlocked" | "gate-off" | "unconfigured";
+export type BetaPhase =
+  | "loading"
+  | "locked"
+  | "busy"
+  /** The code was accepted: the door opens, then the page goes to `next`. */
+  | "opening"
+  | "unlocked"
+  | "gate-off"
+  | "unconfigured";
 
 /**
  * The beta code page's logic, apart from its look (TASARIM restyles beta-form.tsx). Reads the
  * gate's status, submits a code to `/api/beta/unlock`, and on success goes to `next` (a path
  * on this site only, else `fallback`) with a full page load, so the server sees the new cookie.
+ * `openMs`: how long the door's opening plays before that (0 for the plain form).
  */
-export function useBetaUnlock(fallback = "/") {
+export function useBetaUnlock(fallback = "/", openMs = 0) {
   const params = useSearchParams();
   const next = safeNext(params.get("next") ?? fallback);
   const [phase, setPhase] = useState<BetaPhase>("loading");
@@ -62,8 +71,11 @@ export function useBetaUnlock(fallback = "/") {
           body: JSON.stringify({ code }),
         });
         if (res.ok) {
-          setPhase("unlocked");
-          window.location.assign(next);
+          // The door's opening plays only after the server said yes; reduced motion goes at once.
+          const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          const wait = reduced || document.hidden ? 0 : openMs;
+          setPhase(wait > 0 ? "opening" : "unlocked");
+          window.setTimeout(() => window.location.assign(next), wait);
           return;
         }
         const body = (await res.json().catch(() => ({}))) as { error?: unknown };
@@ -75,7 +87,7 @@ export function useBetaUnlock(fallback = "/") {
       }
       setPhase("locked");
     },
-    [next],
+    [next, openMs],
   );
 
   return { phase, error, next, submit };

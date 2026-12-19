@@ -2,7 +2,7 @@
 
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { z } from "zod";
-import { walletErrorText } from "@/app/wallet/wallet-copy";
+import { walletErrorText } from "@/app/(app)/wallet/wallet-copy";
 import { errorText } from "@/lib/arrha/action";
 import type { PayerSigner } from "@/lib/arrha/types";
 

@@ -1,0 +1,280 @@
+/* The beta home (/app), after design/v4/beta-home: a quiet workspace, warm only where it
+   guides. */
+
+.home {
+  display: grid;
+  gap: var(--sp-6);
+  max-width: 64rem;
+}
+
+.home-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+
+.home-intro h1 {
+  margin: var(--sp-1) 0;
+  font-size: var(--fs-2xl, 2rem);
+  letter-spacing: var(--tracking-tight);
+}
+
+.home-arri {
+  width: clamp(64px, 14vw, 96px);
+  filter: drop-shadow(0 0 15px rgb(242 165 65 / 0.19));
+}
+
+.home-kicker {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.home-kicker-amber {
+  color: var(--amber);
+}
+
+.home-lede,
+.home-muted,
+.home-panel p {
+  color: var(--muted);
+}
+
+.home-lede {
+  margin: 0;
+}
+
+.home-panel {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-3);
+  padding: var(--sp-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.home-panel h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.home-panel p {
+  margin: 0;
+}
+
+.home-panel > .btn {
+  justify-self: start;
+}
+
+.home-scenario {
+  gap: var(--sp-6);
+  background:
+    radial-gradient(ellipse at 0% 0%, rgb(242 165 65 / 0.07), transparent 60%), var(--surface);
+  border-color: var(--line-strong);
+}
+
+.home-scenario-main {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.home-scenario h2 {
+  font-size: var(--fs-xl);
+}
+
+.home-route {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  overflow: hidden;
+  background: var(--line);
+}
+
+.home-route li {
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--bg);
+}
+
+.home-route span {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.home-route strong {
+  font: 650 var(--fs-lg) / 1.2 var(--mono);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-route small {
+  color: var(--muted);
+  font-size: 0.64rem;
+}
+
+.home-route li:nth-child(2) strong {
+  color: var(--sea);
+}
+
+.home-steps {
+  margin: 0;
+  padding-left: var(--sp-5);
+  display: grid;
+  gap: var(--sp-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.home-steps strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.home-qr {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: var(--sp-3);
+  align-items: center;
+  font-size: var(--fs-sm);
+}
+
+.home-qr-box {
+  width: 96px;
+  height: 96px;
+  border-radius: var(--r-chip);
+  background: #fff;
+  overflow: hidden;
+}
+
+.home-qr-box img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.home-qr figcaption {
+  display: grid;
+  gap: var(--sp-1);
+  color: var(--muted);
+}
+
+.home-qr figcaption strong {
+  color: var(--text);
+}
+
+.home-qr a {
+  overflow-wrap: anywhere;
+}
+
+.home-roles {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.home-recent-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.home-recent-head a {
+  font-size: var(--fs-sm);
+}
+
+.home-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 6rem;
+}
+
+.home-empty h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+
+.home-activity {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-height: 6rem;
+  font-size: var(--fs-sm);
+}
+
+.home-activity li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  padding-block: var(--sp-2);
+  border-top: 1px solid var(--line);
+}
+
+.home-activity-what {
+  min-width: 0;
+}
+
+.home-activity-what small {
+  display: block;
+  color: var(--muted);
+}
+
+.home-activity-amount {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.home-activity-state {
+  color: var(--muted);
+}
+
+.home-activity-state.is-active {
+  color: var(--amber);
+}
+
+.home-activity-state.is-captured,
+.home-activity-state.is-released {
+  color: var(--sea);
+}
+
+@media (min-width: 680px) {
+  .home-roles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .home-scenario {
+    grid-template-columns: minmax(0, 1fr) 15rem;
+    align-items: center;
+  }
+  .home-qr {
+    grid-template-columns: 1fr;
+    padding-left: var(--sp-5);
+    border-left: 1px solid var(--line);
+  }
+  .home-qr-box {
+    width: 120px;
+    height: 120px;
+  }
+  .home-activity li {
+    grid-template-columns: 1fr 9rem 9rem;
+  }
+}
