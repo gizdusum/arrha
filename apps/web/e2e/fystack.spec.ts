@@ -3,7 +3,8 @@
  * desk sends USDC to its Fystack wallet, a signed deposit webhook arrives, the desk shows
  * "Received in Fystack wallet". No Fystack account, no network.
  */
-import { type Page, expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./helpers/client";
 import { depositEvent, signWebhook } from "./helpers/fystack";
 import {
   MOCK_DEPOSIT_ADDRESS,

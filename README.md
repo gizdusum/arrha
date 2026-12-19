@@ -189,6 +189,11 @@ The full set CI runs is `pnpm check` (see Quality). Which tests touch the real t
 | Stellar testnet (manual)    | `pnpm --filter @arrha/testnet-e2e start`    | [`scripts/testnet-e2e`](scripts/testnet-e2e/testnet-e2e.ts): the deployed arrha-policy (or a fresh deploy of the built wasm) with factory-made wallets and a throwaway test asset.               |
 | Stellar testnet (manual)    | `pnpm --filter @arrha/relay test:testnet`   | [`packages/relay/test/testnet.e2e.ts`](packages/relay/test/testnet.e2e.ts): the relay against the deployed contracts.                                                                            |
 
+`pnpm test:e2e` starts three dev servers on ports 3101, 3102 and 3103 (set `E2E_PORT`,
+`E2E_FYSTACK_PORT` and `E2E_BETA_PORT` to move them) and compiles every route once before the
+first test. A port that is already in use fails the run; set `E2E_REUSE=1` to test a server you
+started yourself.
+
 The testnet runs spend testnet fees from the sponsor key and are not part of CI, which has no
 key. To check the app `pnpm demo` started, run the testnet spec against it:
 `E2E_BASE_URL=http://localhost:3100 pnpm --filter @arrha/web test:e2e:testnet`. The latest

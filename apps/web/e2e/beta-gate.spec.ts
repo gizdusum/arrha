@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { clientHeaders, expect, test } from "./helpers/client";
 import { BETA_TEST_CODE } from "../playwright.config";
 
 /**
@@ -143,7 +143,9 @@ test("a guest link from an unlocked desk opens on another device without a code"
 
   // The guest's phone: no cookie, no code. (The offline demo keeps requests in the desk's
   // browser, so the request itself does not show there; the gate is what is checked.)
-  const phone = await browser.newContext();
+  const phone = await browser.newContext({
+    extraHTTPHeaders: clientHeaders(test.info(), "phone"),
+  });
   const guest = await phone.newPage();
   await guest.goto(link);
   await expect(guest).toHaveURL(/\/wallet\?hold=/);
@@ -174,7 +176,9 @@ test("a guest link from an unlocked desk opens on another device without a code"
   expect(await spent.json()).toMatchObject({ reason: "BETA_GUEST_BUDGET" });
 
   // The link pass is bound to its request: on another request id it opens nothing.
-  const other = await browser.newContext();
+  const other = await browser.newContext({
+    extraHTTPHeaders: clientHeaders(test.info(), "other"),
+  });
   const stranger = await other.newPage();
   const p = new URL(link).searchParams.get("p") ?? "";
   await stranger.goto(`/wallet?hold=someotherid&p=${encodeURIComponent(p)}`);
