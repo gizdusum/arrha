@@ -43,6 +43,12 @@
 .arri[data-framing="closeup"] .arri-ground {
   display: none;
 }
+/* Facing left mirrors the whole rig; every label is flipped back on its own box so it reads. */
+.arri[data-facing="left"] text {
+  transform: scale(-1, 1);
+  transform-box: fill-box;
+  transform-origin: center;
+}
 .arri text {
   user-select: none;
 }

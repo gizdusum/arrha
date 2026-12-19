@@ -620,6 +620,7 @@ export function Arri({
       data-arri={state}
       data-ring={ring}
       data-framing={close ? "closeup" : "full"}
+      data-facing={facing === "left" ? "left" : undefined}
       data-screen={
         state === "choosing" || state === "explaining" ? (screen ?? undefined) : undefined
       }

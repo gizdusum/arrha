@@ -53,6 +53,18 @@ export function ArriPreview() {
         </ul>
       </section>
 
+      <section aria-labelledby="ap-facing">
+        <h2 id="ap-facing">Facing left (labels stay readable)</h2>
+        <ul className="ap-grid">
+          {(["inspecting", "guarding", "building"] as const).map((m) => (
+            <li key={m} className="ap-tile" data-testid={`arri-left-${m}`}>
+              <Arri mode={m} size={220} facing="left" />
+              <span>{m}, facing left</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <section aria-labelledby="ap-gestures">
         <h2 id="ap-gestures">Landing gestures</h2>
         <ul className="ap-grid">

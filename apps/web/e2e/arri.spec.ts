@@ -85,6 +85,20 @@ test("every page mode and landing gesture renders, and close-up framing crops to
   );
 });
 
+test("facing left mirrors Arri but never its labels", async ({ page }) => {
+  await openPreview(page);
+  for (const m of ["inspecting", "guarding", "building"]) {
+    const svg = page.getByTestId(`arri-left-${m}`).locator("svg.arri");
+    await expect(svg).toHaveAttribute("data-facing", "left");
+    // Each label's on-screen matrix (the rig's flip times its own) keeps a positive x scale.
+    const flips = await svg
+      .locator("text")
+      .evaluateAll((els) => els.map((el) => (el as SVGGraphicsElement).getScreenCTM()?.a ?? 0));
+    expect(flips.length).toBeGreaterThan(0);
+    for (const a of flips) expect(a).toBeGreaterThan(0);
+  }
+});
+
 test.describe("held phone, still poses", () => {
   test.use({ reducedMotion: "reduce" });
 
@@ -282,9 +296,13 @@ test.describe("on the landing", () => {
 
   test("Arri's loops follow the landing's pause control", async ({ page }) => {
     await page.goto("/");
-    const arri = page.locator("[data-testid=counter-track] svg.arri");
+    const arri = page.locator("[data-testid=counter-track] .cs-arri svg.arri");
     await expect(arri).not.toHaveCSS("animation-name", "none");
-    await page.evaluate(() => (document.documentElement.dataset.landingMotion = "paused"));
+    // The landing has its own control, docked under the bar from the first screen.
+    const toggle = page.getByTestId("motion-toggle");
+    await expect(toggle).toBeInViewport();
+    await toggle.click();
+    await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "paused");
     await expect(arri).toHaveCSS("animation-play-state", "paused");
     await page.evaluate(() => (document.documentElement.dataset.landingMotion = "stopped"));
     await expect(arri).toHaveCSS("animation-name", "none");
