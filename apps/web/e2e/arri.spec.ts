@@ -430,6 +430,36 @@ test.describe("on the landing", () => {
       .toBe(0);
   });
 
+  test("the landing's Pause holds every story loop: paused, stopped after 36 s, and off screen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    const stage = page.locator("[data-testid=story-track] .st-stage");
+    await expect(stage).toHaveAttribute("data-play", "on", { timeout: 30_000 });
+    // Everything that runs in the stage, its loops and Arri's, pseudo-elements included.
+    const running = () =>
+      stage.evaluate(
+        (el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length,
+      );
+    // The sky, the passkey scan, the star's bob and the scroll cue loop on the first screen.
+    await expect.poll(running).toBeGreaterThan(3);
+    const toggle = page.getByTestId("motion-toggle");
+    await toggle.click();
+    await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "paused");
+    await expect.poll(running).toBe(0);
+    // The control's own stop after three cycles holds them too.
+    await page.evaluate(() => (document.documentElement.dataset.landingMotion = "stopped"));
+    await page.waitForTimeout(300);
+    expect(await running()).toBe(0);
+    // Running again, then off screen: nothing in the stage runs while nobody can see it.
+    await page.evaluate(() => (document.documentElement.dataset.landingMotion = "running"));
+    await expect.poll(running).toBeGreaterThan(3);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(stage).toHaveAttribute("data-play", "off");
+    await expect.poll(running).toBe(0);
+  });
+
   test("the site's pause shows the story as stills", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByTestId("story-track")).toBeVisible();

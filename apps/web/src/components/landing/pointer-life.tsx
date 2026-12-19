@@ -42,10 +42,29 @@ export function PointerLife() {
         }
       }
     });
-    const magnets = Array.from(document.querySelectorAll<HTMLElement>(MAGNETS));
-    const cards = Array.from(document.querySelectorAll<HTMLElement>(CARDS));
-    const magnetSet = new Set(magnets);
-    for (const el of [...magnets, ...cards]) io.observe(el);
+    // Targets, found again whenever the landing's markup changes (the beta panel's form renders
+    // inside a Suspense boundary, after this effect has run).
+    const magnetSet = new Set<HTMLElement>();
+    const targets = new Set<HTMLElement>();
+    const collect = () => {
+      for (const el of document.querySelectorAll<HTMLElement>(MAGNETS)) magnetSet.add(el);
+      for (const el of [...magnetSet, ...document.querySelectorAll<HTMLElement>(CARDS)]) {
+        if (targets.has(el)) continue;
+        targets.add(el);
+        io.observe(el);
+      }
+      for (const el of targets) {
+        if (el.isConnected) continue;
+        targets.delete(el);
+        magnetSet.delete(el);
+        seen.delete(el);
+        io.unobserve(el);
+      }
+    };
+    collect();
+    const landing = document.querySelector(".landing");
+    const mo = new MutationObserver(collect);
+    if (landing) mo.observe(landing, { childList: true, subtree: true });
 
     function rest(el: HTMLElement) {
       if (!el.hasAttribute("data-near") && !el.style.length) return;
@@ -60,11 +79,23 @@ export function PointerLife() {
 
     let off: (() => void) | null = null;
     const onPointer = ({ x, y }: { x: number; y: number }) => {
-      // Read every rect first, then write.
-      const reads = [...seen].map((el) => ({ el, r: el.getBoundingClientRect() }));
-      for (const { el, r } of reads) {
-        const cx = r.left + r.width / 2;
-        const cy = r.top + r.height / 2;
+      // Read every box first, then write. Each box is the element's own, without the lean or
+      // tilt this module gave it: the centre less the current translation, the layout size.
+      const reads = [...seen].map((el) => {
+        const r = el.getBoundingClientRect();
+        const m = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+        const width = el.offsetWidth;
+        const height = el.offsetHeight;
+        const cx = r.left + r.width / 2 - m.m41;
+        const cy = r.top + r.height / 2 - m.m42;
+        return {
+          el,
+          cx,
+          cy,
+          r: { left: cx - width / 2, top: cy - height / 2, width, height },
+        };
+      });
+      for (const { el, cx, cy, r } of reads) {
         if (magnetSet.has(el)) {
           const dx = x - cx;
           const dy = y - cy;
@@ -78,7 +109,8 @@ export function PointerLife() {
             el.dataset.near = "";
           } else if ("near" in el.dataset) rest(el);
         } else {
-          const inside = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+          const inside =
+            x >= r.left && x <= r.left + r.width && y >= r.top && y <= r.top + r.height;
           if (inside) {
             el.style.setProperty("--tx", ((x - cx) / (r.width / 2)).toFixed(3));
             el.style.setProperty("--ty", ((y - cy) / (r.height / 2)).toFixed(3));
@@ -96,7 +128,7 @@ export function PointerLife() {
       else if (!want && off) {
         off();
         off = null;
-        for (const el of [...magnets, ...cards]) rest(el);
+        for (const el of targets) rest(el);
       }
     };
     sync();
@@ -107,7 +139,8 @@ export function PointerLife() {
       offMotion();
       offKind();
       io.disconnect();
-      for (const el of [...magnets, ...cards]) rest(el);
+      mo.disconnect();
+      for (const el of targets) rest(el);
     };
   }, []);
   return null;

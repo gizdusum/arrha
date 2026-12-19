@@ -163,10 +163,6 @@ body:has(.st-track) {
     radial-gradient(90% 60% at 50% 100%, rgb(var(--water) / 0.12), transparent 75%);
   transform: translate3d(calc(var(--px) * 1.2cqw), 0, 0);
 }
-.st-stage[data-play="off"] .st-stars-near,
-.st-stage[data-play="off"] .st-sky {
-  animation-play-state: paused;
-}
 .st-river .river {
   position: absolute;
   height: 100%;
@@ -330,9 +326,6 @@ body:has(.st-track) {
   transform: translateY(12px);
   animation: st-rise 0.9s ease-out 1.45s forwards;
 }
-.st-stage[data-play="off"] .st-passkey-scan {
-  animation-play-state: paused;
-}
 
 /* The arrha.app intro, on the live stage only: letters slide in from soft to sharp, the dot
    pops last, the slogan rises word by word. */
@@ -472,9 +465,6 @@ body:has(.st-track) {
     transform: translateY(6%) rotate(5deg);
   }
 }
-.st-stage[data-play="off"] .st-glyph {
-  animation-play-state: paused;
-}
 
 .st-actor {
   position: absolute;
@@ -526,7 +516,7 @@ body:has(.st-track) {
 .st-label {
   display: block;
   color: var(--muted);
-  font: 600 max(0.62rem, min(1.4cqw, 0.95rem)) / 1.2 var(--mono);
+  font: 600 max(0.6875rem, min(1.4cqw, 0.95rem)) / 1.2 var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -674,7 +664,7 @@ body:has(.st-track) {
   opacity: calc(var(--hold) * (1 - var(--rel)));
 }
 .st-seal-label {
-  font: 600 max(0.62rem, min(1.4cqw, 0.95rem)) / 1.2 var(--mono);
+  font: 600 max(0.6875rem, min(1.4cqw, 0.95rem)) / 1.2 var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -950,4 +940,22 @@ body:has(.story) .page {
   margin: var(--sp-5) 0 0;
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+
+/* WCAG 2.2.2: the story's own loops (the twinkle, the sky's drift, the passkey scan, the star's
+   bob, the scroll cue) hold still when the landing's Pause control pauses them, when its loops
+   stop by themselves after 36 s, and while the stage is off screen. The one-time intro (the
+   letters, the dot, the rise) holds too while off screen and finishes when it comes back. */
+html[data-landing-motion="paused"]
+  .st-stage
+  :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
+html[data-landing-motion="paused"] .st-stage .st-cue::after,
+html[data-landing-motion="stopped"]
+  .st-stage
+  :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
+html[data-landing-motion="stopped"] .st-stage .st-cue::after,
+.st-stage[data-play="off"] :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
+.st-stage[data-play="off"] :is(.st-letter, .st-dot, .st-slogan span, .st-passkey-line),
+.st-stage[data-play="off"] .st-cue::after {
+  animation-play-state: paused !important;
 }

@@ -47,6 +47,13 @@ test("the story's amounts: 200 held of 500, 140 taken, 60 back, never more than 
     // The wallet total is only ever 500 or 360: never a counted figure such as 404.
     assert.ok(a.wallet === WALLET || a.wallet === WALLET - CAPTURE, `wallet ${String(a.wallet)}`);
     assert.ok(a.hotel === 0 || a.hotel === CAPTURE);
+    for (const [k, v] of [
+      ["wallet", a.wallet],
+      ["free", a.free],
+      ["held", a.held],
+      ["hotel", a.hotel],
+    ] as const)
+      assert.notEqual(v, 404, `${k} shows 404 at ${String(p)}`);
   }
 });
 
@@ -97,4 +104,22 @@ test("the morph is scrubbed: every value moves by small steps both ways", () => 
       prev = now;
     }
   }
+});
+
+test("no figure on screen ever reads 404, at any scroll position", () => {
+  const seen = new Set<number>();
+  for (let i = 0; i <= 200_000; i++) {
+    const a = amountsAt(i / 200_000);
+    for (const [k, v] of [
+      ["wallet", a.wallet],
+      ["free", a.free],
+      ["held", a.held],
+      ["hotel", a.hotel],
+    ] as const) {
+      assert.notEqual(v, 404, `${k} at ${String(i / 200_000)}`);
+      seen.add(v);
+    }
+  }
+  // The sweep is fine enough to see every counted figure on either side of 404.
+  assert.ok(seen.has(403) && seen.has(405));
 });

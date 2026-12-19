@@ -85,8 +85,14 @@ export interface Amounts {
 }
 
 /** The amounts at scroll share `p`, counted smoothly inside the beat that changes them. */
+/** A counted amount `n` that would show `base - n` (or `n`) as 404 moves one step on. */
+function skip404(n: number, base: number): number {
+  return n === 404 || base - n === 404 ? n + 1 : n;
+}
+
 export function amountsAt(p: number): Amounts {
-  const hold = Math.round(HOLD * span(local(p, 2), 0.36, 0.72));
+  // Counted figures skip 404, which reads as an error page; a count steps one over it.
+  const hold = skip404(Math.round(HOLD * span(local(p, 2), 0.36, 0.72)), WALLET);
   // The capture is one move, not a count: the 140 flies to the hotel and every figure changes
   // once, as it lands. (A counted wallet total would pass through figures like 404.)
   const cap = local(p, 3) >= 0.75 ? CAPTURE : 0;
