@@ -11,7 +11,8 @@
 .arri {
   display: block;
   flex: none;
-  /* The frame is the crop: nothing paints outside the space reserved for it. */
+  /* The frame is the crop: nothing paints outside the space reserved for it. The only global
+     .arri rule (brand.css has none), so a close-up can never paint outside its box. */
   overflow: hidden;
 }
 .arri text {
@@ -22,20 +23,29 @@
    box, so text and the asymmetric signet still read. */
 .arri[data-facing="left"] text,
 .arri[data-facing="left"] .arri-seal,
-.arri[data-facing="left"] .arri-code {
+.arri[data-facing="left"] .arri-code,
+.arri[data-facing="left"] .arri-screen {
   transform: scale(-1, 1);
   transform-box: fill-box;
   transform-origin: center;
 }
 
-/* The code line flips as one piece, caret and all, so its own text is not flipped twice. */
-.arri[data-facing="left"] .arri-code text {
+/* The code line and the phone screen flip as one piece each (the caret stays after the code,
+   the passkey icon before "Approve"), so their own text and marks are not flipped twice. */
+.arri[data-facing="left"] .arri-code text,
+.arri[data-facing="left"] .arri-screen text,
+.arri[data-facing="left"] .arri-screen .arri-seal {
   transform: none;
 }
 
 /* At 160 px and under, the arms' inner contour against the body would read as a seam: lighter. */
 .arri[data-small] .arri-arm-under {
   opacity: 0.45;
+}
+
+/* ring="throw": the still is the ring already let go (a scene's flying ring has it). */
+.arri[data-ring="throw"] .arri-throw {
+  opacity: 0;
 }
 
 .arri-eye,
@@ -122,6 +132,13 @@
   }
   .arri-zzz {
     animation: arri-zzz 3.6s ease-out infinite;
+  }
+  /* The throw: up off the wrist, over the shoulder, let go at 0.7 s (the scene's flight starts
+     then), gone at the end. */
+  .arri[data-ring="throw"] .arri-throw {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: arri-throw 0.9s cubic-bezier(0.3, 0.7, 0.4, 1) both;
   }
   .arri[data-arri="dozing"] .arri-breathe {
     animation-duration: 5.4s;
@@ -357,6 +374,24 @@
   100% {
     opacity: 1;
     transform: translate(0, 0);
+  }
+}
+@keyframes arri-throw {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  55% {
+    opacity: 1;
+    transform: translate(-18px, -120px) rotate(-60deg);
+  }
+  78% {
+    opacity: 1;
+    transform: translate(30px, -175px) rotate(-200deg) scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(90px, -190px) rotate(-300deg) scale(0.8);
   }
 }
 @keyframes arri-refuse {
