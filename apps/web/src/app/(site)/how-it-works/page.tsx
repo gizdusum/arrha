@@ -92,6 +92,15 @@ export default function HowItWorksPage() {
         </ol>
       </section>
 
+      <section className="doc-section" aria-labelledby="wallet-title">
+        <h2 id="wallet-title">Do I need a crypto wallet app?</h2>
+        <p>
+          No. Your wallet is a smart account you open with a passkey: Face ID, Touch ID or your
+          device PIN. There is nothing to install and no seed phrase to keep. On testnet a sponsor
+          pays the network fees.
+        </p>
+      </section>
+
       <section className="doc-section" aria-labelledby="screens-title">
         <h2 id="screens-title">On the real screens</h2>
         <p>

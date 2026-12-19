@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  BEAT_STARTS,
+  BEATS,
+  CAPTURE,
+  HOLD,
+  LINES,
+  NARROW,
+  POSES,
+  WALLET,
+  WIDE,
+  amountsAt,
+  frameVars,
+  beatAt,
+  local,
+  track,
+} from "./story-model.ts";
+
+test("beats run in order and cover the whole scroll", () => {
+  assert.equal(BEAT_STARTS.length, BEATS.length);
+  assert.equal(POSES.length, BEATS.length);
+  assert.equal(LINES.length, BEATS.length);
+  for (let i = 1; i < BEAT_STARTS.length; i++) {
+    assert.ok((BEAT_STARTS[i] ?? 0) > (BEAT_STARTS[i - 1] ?? 0));
+  }
+  assert.equal(beatAt(0), 0);
+  assert.equal(beatAt(1), BEATS.length - 1);
+  assert.equal(local(0, 1), 0);
+  assert.equal(local(1, 1), 1);
+});
+
+test("the story's amounts: 200 held of 500, 140 taken, 60 back, never more than approved", () => {
+  assert.deepEqual(amountsAt(0), { wallet: WALLET, free: WALLET, held: 0, hotel: 0 });
+  const held = amountsAt(BEAT_STARTS[3] ?? 0);
+  assert.deepEqual(held, { wallet: 500, free: 300, held: 200, hotel: 0 });
+  const taken = amountsAt(BEAT_STARTS[4] ?? 0);
+  assert.deepEqual(taken, { wallet: 360, free: 300, held: 60, hotel: 140 });
+  assert.deepEqual(amountsAt(1), { wallet: 360, free: 360, held: 0, hotel: 140 });
+  // At every frame: what the guest owns is free plus held, and the hotel never gets more than
+  // the guest approved.
+  for (let p = 0; p <= 1; p += 0.001) {
+    const a = amountsAt(p);
+    assert.equal(a.wallet, a.free + a.held, `at ${String(p)}`);
+    assert.ok(a.hotel <= HOLD && a.hotel <= CAPTURE);
+    assert.equal(a.wallet + a.hotel, WALLET);
+    // The wallet total is only ever 500 or 360: never a counted figure such as 404.
+    assert.ok(a.wallet === WALLET || a.wallet === WALLET - CAPTURE, `wallet ${String(a.wallet)}`);
+    assert.ok(a.hotel === 0 || a.hotel === CAPTURE);
+    for (const [k, v] of [
+      ["wallet", a.wallet],
+      ["free", a.free],
+      ["held", a.held],
+      ["hotel", a.hotel],
+    ] as const)
+      assert.notEqual(v, 404, `${k} shows 404 at ${String(p)}`);
+  }
+});
+
+test("scrolling never jumps: every channel moves by small steps", () => {
+  for (const layout of [WIDE, NARROW]) {
+    for (const keys of [layout.camera, layout.arri]) {
+      let prev = track(keys, 0);
+      for (let p = 0.001; p <= 1; p += 0.001) {
+        const now = track(keys, p);
+        now.forEach((v, k) => {
+          assert.ok(Math.abs(v - (prev[k] ?? v)) < 1.5, `jump at ${String(p)}`);
+        });
+        prev = now;
+      }
+    }
+  }
+});
+
+test("Arri starts and ends as the small star over the wordmark", () => {
+  for (const layout of [WIDE, NARROW]) {
+    for (const p of [0, 1]) {
+      const v = frameVars(p, layout);
+      assert.equal(v.sp, 0, "the star is back at its place");
+      assert.equal(v.morph, 0, "Arri is the star again");
+      assert.equal(v.star, 1);
+      assert.ok((v.mark ?? 0) >= 1, "the wordmark is in full");
+    }
+    // In the middle of the story Arri is there and the star is not.
+    const mid = frameVars(BEAT_STARTS[3] ?? 0.5, layout);
+    assert.ok((mid.morph ?? 0) > 0.99 && mid.star === 0);
+  }
+});
+
+test("the morph is scrubbed: every value moves by small steps both ways", () => {
+  const keys = ["sp", "spin", "star", "morph", "unfold", "face", "mark", "money", "ring", "cap"];
+  for (const layout of [WIDE, NARROW]) {
+    let prev = frameVars(0, layout);
+    for (let p = 0.0005; p <= 1; p += 0.0005) {
+      const now = frameVars(p, layout);
+      for (const k of keys) {
+        const step = Math.abs((now[k] ?? 0) - (prev[k] ?? 0));
+        // The swap of star for Arri is the one quick cut, covered by the burst of light.
+        // The swap and the parts' unfold happen under the burst of light.
+        const quick = ["star", "morph", "unfold", "face"].includes(k);
+        const limit = quick ? 0.35 : k === "spin" ? 6 : 0.12;
+        assert.ok(step <= limit, `${k} jumps ${String(step)} at ${String(p)}`);
+      }
+      prev = now;
+    }
+  }
+});
+
+test("no figure on screen ever reads 404, at any scroll position", () => {
+  const seen = new Set<number>();
+  for (let i = 0; i <= 200_000; i++) {
+    const a = amountsAt(i / 200_000);
+    for (const [k, v] of [
+      ["wallet", a.wallet],
+      ["free", a.free],
+      ["held", a.held],
+      ["hotel", a.hotel],
+    ] as const) {
+      assert.notEqual(v, 404, `${k} at ${String(i / 200_000)}`);
+      seen.add(v);
+    }
+  }
+  // The sweep is fine enough to see every counted figure on either side of 404.
+  assert.ok(seen.has(403) && seen.has(405));
+});

@@ -343,7 +343,7 @@ const FAQ = [
   },
   {
     q: "Do I need a crypto wallet app?",
-    a: "No. The wallet is a smart account opened with a passkey: Face ID, Touch ID or the device PIN. On testnet a fee sponsor pays the network fees.",
+    a: "No. Your wallet is a smart account you open with a passkey: Face ID, Touch ID or your device PIN. There is nothing to install and no seed phrase to keep. On testnet a sponsor pays the network fees.",
   },
   {
     q: "How long can a hold last?",

@@ -174,10 +174,11 @@ pnpm --filter @arrha/demo-video render
 - **The landing is being redesigned** (design v4). Each landing shot looks for a
   `data-demo-shot="hero|flow|uses|arri"` hook first, then today's section ids (`.land-hero`,
   `#how`, `#uses`, `#problem`), and falls back to a scroll position, with a warning, if none is
-  on the page. `run.json` records what each shot used. The Arri shot looks for the counter
-  scene (`data-demo-shot="arri"`, `data-testid="counter-scene"`, `data-counter-scene` or
-  `data-scene="counter"`) and scrolls through it slowly in four equal steps; without it the shot
-  is a labelled placeholder in drafts and is left out by `render --final`.
+  on the page. `run.json` records what each shot used. The Arri shot looks for the story
+  (`data-demo-shot="arri"`, the landing's scroll story since story v3; before it, the counter
+  scene's `data-testid="counter-scene"`, `data-counter-scene` or `data-scene="counter"`) and
+  scrolls through it slowly in four equal steps; without it the shot is a labelled placeholder
+  in drafts and is left out by `render --final`.
 - `record --only landing` takes the landing again and merges its markers into the existing
   `run.json`: no new testnet run is needed for the landing shots.
 - Next.js's dev-mode indicator is hidden in recordings (`pnpm demo` runs `next dev`); it is a

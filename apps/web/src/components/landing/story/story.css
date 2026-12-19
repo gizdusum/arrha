@@ -1,0 +1,961 @@
+/* The landing story v3 (story.tsx). The stage is drawn in container units (cqw, cqh) so one
+   drawing serves the live stage and the still frames. Every moving part reads custom
+   properties that story.tsx writes per frame (0 to 1 unless noted), and moves by transform and
+   opacity only:
+
+   --cx --cy --cs  camera: x (cqw), y (cqh), scale
+   --ax --ay --as  Arri: x (cqw), y (cqh), scale
+   --sp --morph    the star's way to Arri's place; the star turning into Arri
+   --mark --marks  the wordmark's presence and scale
+   --money --hold --ring --ring-open --cap --tight --hotel --rel
+   --try --tryOn --hit --refused
+   --w2..--w5 --l1..--l5  the giant word and the one line of each beat */
+
+.story {
+  position: relative;
+  isolation: isolate;
+}
+
+/* The bar's sentinel (SiteChrome): the first screen, the wordmark. */
+.story-first {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100svh;
+  pointer-events: none;
+}
+
+body:has(.st-track) {
+  overflow-x: clip;
+}
+
+/* The track gives the story its scroll; it shows only with scripts, motion allowed and not
+   paused. Otherwise the stills tell the same story. */
+.st-track {
+  display: none;
+  position: relative;
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+}
+.st-stills {
+  display: grid;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-js]:not([data-motion="paused"]) .st-track {
+    display: block;
+    height: 860svh;
+  }
+  html[data-js]:not([data-motion="paused"]) .st-stills {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  html[data-js]:not([data-motion="paused"]) .st-track {
+    height: 720svh;
+  }
+}
+
+/* ------------------------------------------------------------------ the stage */
+
+.st-stage {
+  --cx: 0;
+  --cy: 0;
+  --cs: 1;
+  --ax: 0;
+  --ay: -4;
+  --as: 1;
+  --sp: 0;
+  --spin: 0;
+  --squash: 0;
+  --star: 1;
+  --burst: 0;
+  --morph: 0;
+  --unfold: 0;
+  --face: 0;
+  --px: 0;
+  --py: 0;
+  /* The wordmark is monumental; the star floats off its shoulder. Arri stands half the
+     screen tall at its moment. */
+  --F: min(21cqw, 30cqh);
+  --A: min(52cqh, 44cqw);
+  --M: min(54cqw, 66rem);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  container: story / size;
+  background:
+    radial-gradient(120% 70% at 50% 108%, rgb(var(--water) / 0.08), transparent 60%),
+    linear-gradient(180deg, #070f18 0%, var(--bg) 46%, #04090f 100%);
+  color: var(--text);
+  contain: paint;
+}
+.st-stage * {
+  box-sizing: border-box;
+}
+
+.st-river {
+  position: absolute;
+  inset: 0;
+  opacity: calc(0.35 + var(--mark) * 0.65);
+  transform: translate3d(calc(var(--px) * -0.6cqw), calc(var(--py) * -0.4cqh), 0);
+}
+
+/* ------------------------------------------------------------------ the night sky */
+
+/* Two layers of stars and a low warm glow over the water, the Bosphorus at night. The
+   pointer moves the layers apart (far ones less), which gives the empty sky its depth. */
+.st-sky {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.st-stars {
+  position: absolute;
+  inset: -4% -4% auto;
+  width: 108%;
+  height: 70%;
+  fill: #f6efe2;
+  will-change: transform;
+}
+.st-stars-far {
+  opacity: 0.5;
+  transform: translate3d(calc(var(--px) * -0.8cqw), calc(var(--py) * -0.6cqh), 0);
+}
+.st-stars-near {
+  opacity: 0.9;
+  transform: translate3d(calc(var(--px) * -2cqw), calc(var(--py) * -1.4cqh), 0);
+}
+/* Faint twinkle; phones and windows without a fine pointer drift slowly instead. */
+.st-stage[data-live] .st-stars-near {
+  animation: st-twinkle 5.5s ease-in-out infinite;
+}
+.st-stage[data-live] .st-sky {
+  animation: st-drift 28s ease-in-out infinite;
+}
+@media (pointer: fine) {
+  .st-stage[data-live] .st-sky {
+    animation: none;
+  }
+}
+@keyframes st-twinkle {
+  50% {
+    opacity: 0.55;
+  }
+}
+@keyframes st-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-1.2cqw, 0.6cqh, 0);
+  }
+}
+.st-horizon {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: 0;
+  height: 46%;
+  background:
+    radial-gradient(60% 46% at 50% 100%, rgb(242 165 65 / 0.16), transparent 70%),
+    radial-gradient(90% 60% at 50% 100%, rgb(var(--water) / 0.12), transparent 75%);
+  transform: translate3d(calc(var(--px) * 1.2cqw), 0, 0);
+}
+.st-river .river {
+  position: absolute;
+  height: 100%;
+  z-index: 0;
+}
+
+/* A warm light that gathers where Arri is, and fades with the wordmark's return. */
+.st-glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      44cqh 44cqh at calc(50% + var(--ax) * 1cqw) calc(50% + var(--ay) * 1cqh),
+      rgb(242 165 65 / 0.18),
+      transparent 70%
+    ),
+    radial-gradient(
+      70cqh 50cqh at calc(50% + var(--px) * 18cqw) calc(42% + var(--py) * 14cqh),
+      rgb(var(--water) / 0.1),
+      transparent 70%
+    );
+  opacity: calc(0.45 + min(1, var(--morph)) * 0.55);
+}
+
+.st-world {
+  position: absolute;
+  inset: 0;
+  /* The camera: the scroll pushes and pans it, the pointer leans it a little. */
+  transform: translate3d(
+      calc(var(--cx) * 1cqw + var(--px) * 0.9cqw),
+      calc(var(--cy) * 1cqh + var(--py) * 0.7cqh),
+      0
+    )
+    scale(var(--cs));
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+/* ------------------------------------------------------------------ giant words */
+
+.st-words {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.st-word {
+  grid-area: 1 / 1;
+  color: transparent;
+  font: 800 min(30cqw, 46cqh) / 0.9 var(--wordmark);
+  letter-spacing: -0.06em;
+  white-space: nowrap;
+  -webkit-text-stroke: 1px rgb(242 165 65 / 0.22);
+  background: linear-gradient(180deg, rgb(var(--water) / 0.1), rgb(var(--water) / 0.02));
+  background-clip: text;
+  opacity: var(--wi);
+  transform: translate3d(0, calc((1 - var(--wi)) * 4cqh), 0) scale(calc(1.14 - var(--wi) * 0.14));
+}
+
+/* ------------------------------------------------------------------ the wordmark */
+
+.st-mark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  opacity: min(1, var(--mark));
+  transform: translate3d(0, -2cqh, 0) scale(var(--marks));
+  pointer-events: none;
+}
+.st-stage {
+  --wordmark:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+}
+.st-wordmark {
+  display: flex;
+  margin: 0;
+  font: 800 var(--F) / 0.92 var(--wordmark);
+  letter-spacing: -0.055em;
+  color: #f7f1e6;
+  text-shadow: 0 0.04em 0.4em rgb(0 0 0 / 0.35);
+}
+/* The letters lean softly away from the pointer, the nearer ones more. */
+.st-letter {
+  display: inline-block;
+  translate: calc(var(--px) * var(--i) * 0.25cqw)
+    calc(var(--py) * (3 - var(--i) * var(--i) * 0.3) * 0.25cqh);
+}
+.st-dot {
+  color: var(--amber);
+  text-shadow: 0 0 calc(var(--F) * 0.3) rgb(242 165 65 / 0.45);
+}
+.st-slogan {
+  margin: calc(var(--F) * 0.14) 0 0;
+  color: var(--muted);
+  font: 400 max(0.7rem, min(2.2cqw, 1.3rem)) / 1.45 var(--wordmark);
+}
+.st-slogan .st-key {
+  color: var(--text);
+}
+/* The core message on the first screen: no wallet app, a passkey on the guest's own device. */
+.st-passkey-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7em;
+  margin: calc(var(--F) * 0.16) 0 0;
+  padding: 0.55em 1.1em 0.55em 0.6em;
+  border: 1px solid rgb(242 165 65 / 0.28);
+  border-radius: 999px;
+  background: rgb(10 20 30 / 0.55);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.03) inset,
+    0 10px 40px rgb(242 165 65 / 0.1);
+  color: var(--text);
+  font: 600 max(0.85rem, min(2.1cqw, 1.25rem)) / 1.2 var(--wordmark);
+  letter-spacing: -0.01em;
+}
+.st-passkey-glyph {
+  width: 1.9em;
+  height: 1.9em;
+  flex: none;
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.st-passkey-glyph rect {
+  stroke: rgb(242 165 65 / 0.4);
+}
+.st-passkey-scan {
+  stroke: #ffd38a;
+  opacity: 0;
+}
+.st-stage[data-live] .st-passkey-line .st-passkey-scan {
+  animation: st-scan 3.2s ease-in-out 1.8s infinite;
+}
+@keyframes st-scan {
+  0% {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+  20% {
+    opacity: 0.9;
+  }
+  45% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.st-stage[data-live] .st-passkey-line {
+  opacity: 0;
+  transform: translateY(12px);
+  animation: st-rise 0.9s ease-out 1.45s forwards;
+}
+
+/* The arrha.app intro, on the live stage only: letters slide in from soft to sharp, the dot
+   pops last, the slogan rises word by word. */
+.st-stage[data-live] .st-letter,
+.st-stage[data-live] .st-dot {
+  display: inline-block;
+  opacity: 0;
+  transform: translateX(-0.12em);
+  filter: blur(8px);
+  animation: st-letter 0.9s var(--ease-out, cubic-bezier(0.2, 0.7, 0.2, 1)) forwards;
+}
+.st-stage[data-live] .st-letter:nth-child(1) {
+  animation-delay: 0.15s;
+}
+.st-stage[data-live] .st-letter:nth-child(2) {
+  animation-delay: 0.24s;
+}
+.st-stage[data-live] .st-letter:nth-child(3) {
+  animation-delay: 0.33s;
+}
+.st-stage[data-live] .st-letter:nth-child(4) {
+  animation-delay: 0.42s;
+}
+.st-stage[data-live] .st-letter:nth-child(5) {
+  animation-delay: 0.51s;
+}
+.st-stage[data-live] .st-dot {
+  transform: translateX(-0.12em) scale(0.2);
+  animation: st-dot 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.69s forwards;
+}
+.st-stage[data-live] .st-slogan span {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(10px);
+  animation: st-rise 0.8s ease-out forwards;
+}
+.st-stage[data-live] .st-slogan span:nth-child(1) {
+  animation-delay: 1.05s;
+}
+.st-stage[data-live] .st-slogan span:nth-child(2) {
+  animation-delay: 1.16s;
+}
+.st-stage[data-live] .st-slogan span:nth-child(3) {
+  animation-delay: 1.27s;
+}
+@keyframes st-letter {
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes st-dot {
+  60% {
+    opacity: 1;
+    transform: scale(1.35);
+    filter: none;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes st-rise {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ------------------------------------------------------------------ the star and Arri */
+
+/* The tiny star: off the wordmark's shoulder at first, then on its way to Arri's place. It
+   is drawn at Arri's size and scaled, so it grows into the body Arri wears. */
+.st-star {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--A);
+  aspect-ratio: 1;
+  margin: calc(var(--A) / -2) 0 0 calc(var(--A) / -2);
+  transform: translate3d(
+      calc((1 - var(--sp)) * var(--F) * var(--starx, 1.95) + var(--sp) * var(--ax) * 1cqw),
+      calc((1 - var(--sp)) * (var(--F) * -0.95 - 2cqh) + var(--sp) * var(--ay) * 1cqh),
+      0
+    )
+    scale(calc((1 - var(--sp)) * 0.075 + var(--sp) * var(--as) * 0.62));
+  opacity: var(--star);
+  will-change: transform;
+}
+/* The wind-up: the star spins and squashes before it bursts into Arri. */
+.st-star > .st-glyph {
+  rotate: calc(var(--spin) * 1deg);
+  scale: calc(1 + var(--squash) * 0.28) calc(1 - var(--squash) * 0.34);
+}
+/* A burst of light covers the swap of star for Arri, in either direction. */
+.st-burst {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--A) * 1.4);
+  aspect-ratio: 1;
+  margin: calc(var(--A) * -0.7) 0 0 calc(var(--A) * -0.7);
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(255 236 200 / 0.95),
+    rgb(242 165 65 / 0.55) 38%,
+    transparent 70%
+  );
+  opacity: var(--burst);
+  transform: translate3d(calc(var(--ax) * 1cqw), calc(var(--ay) * 1cqh), 0)
+    scale(calc(0.25 + var(--burst) * 0.75));
+  pointer-events: none;
+}
+/* With Arri hidden the star stays a star all the way through. */
+.st-stage[data-arri-hidden] .st-star {
+  opacity: 1;
+}
+.st-glyph {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 calc(var(--A) * 0.12) rgb(242 165 65 / 0.55));
+}
+/* It floats: a slow bob, and a twinkle that sharpens as it grows. */
+.st-stage[data-live] .st-glyph {
+  animation: st-float 4.2s ease-in-out infinite;
+}
+@keyframes st-float {
+  0%,
+  100% {
+    transform: translateY(-6%) rotate(-6deg);
+  }
+  50% {
+    transform: translateY(6%) rotate(5deg);
+  }
+}
+
+.st-actor {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--A);
+  margin: calc(var(--A) * -0.48) 0 0 calc(var(--A) / -2);
+  transform: translate3d(calc(var(--ax) * 1cqw), calc(var(--ay) * 1cqh), 0) scale(var(--as));
+  will-change: transform;
+}
+/* Arri pops into being with a spring's overshoot, then the mittens and boots unfold and the
+   face arrives. The parts use the individual scale property, which adds to the pose
+   animations Arri's own stylesheet runs on transform. */
+.st-arri {
+  opacity: clamp(0, var(--morph) * 4, 1);
+  transform: scale(calc(0.3 + var(--morph) * 0.7));
+  transform-origin: 50% 60%;
+}
+.st-arri :is(.arri-hand-l, .arri-hand-r, .arri-leg-l, .arri-leg-r) {
+  transform-box: fill-box;
+  transform-origin: center;
+  scale: calc(0.15 + var(--unfold) * 0.85);
+  opacity: min(1, calc(var(--unfold) * 3));
+}
+.st-arri :is(.arri-leg-l, .arri-leg-r) {
+  transform-origin: 50% 0;
+}
+.st-arri .arri-face {
+  opacity: var(--face);
+}
+.st-arri .arri {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* ------------------------------------------------------------------ the money */
+
+.st-money {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--M);
+  margin-left: calc(var(--M) / -2);
+  transform: translate3d(11cqw, -12cqh, 0) scale(calc(0.94 + var(--money) * 0.06));
+  opacity: var(--money);
+  font-family: var(--wordmark);
+}
+.st-label {
+  display: block;
+  color: var(--muted);
+  font: 600 max(0.6875rem, min(1.4cqw, 0.95rem)) / 1.2 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.st-big {
+  display: block;
+  margin-top: 0.3em;
+  font: 800 min(7cqw, 9cqh) / 1 var(--wordmark);
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+.st-big small {
+  color: var(--muted);
+  font-size: 0.32em;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+/* The approve beat: the hotel asks, the guest's passkey answers, on their own device. */
+.st-approve {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 3cqh);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.6em 1.1em 0.6em 0.7em;
+  border: 1px solid rgb(242 165 65 / 0.3);
+  border-radius: 1.1em;
+  background: rgb(10 20 30 / 0.7);
+  box-shadow: 0 16px 50px rgb(0 0 0 / 0.35);
+  font: 500 max(0.8rem, min(1.5cqw, 1.05rem)) / 1.25 var(--wordmark);
+  opacity: var(--key);
+  transform: translate3d(0, calc((1 - var(--key)) * 2cqh), 0) scale(calc(0.96 + var(--key) * 0.04));
+}
+.st-approve .st-passkey-glyph {
+  width: 2.6em;
+  height: 2.6em;
+}
+.st-approve .st-passkey-scan {
+  opacity: calc(var(--key) * (1 - var(--scan)) * 1.4);
+  transform: translateY(calc((var(--scan) * 2 - 1) * 14px));
+}
+.st-approve-text {
+  display: grid;
+  gap: 0.15em;
+}
+.st-approve-n {
+  color: var(--text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.st-wallet {
+  margin-bottom: min(2.4cqh, 1.6rem);
+}
+
+.st-bar {
+  position: relative;
+  height: min(9cqh, 6.4cqw);
+  border-radius: 999px;
+  background: rgb(var(--water) / 0.05);
+  box-shadow: inset 0 0 0 1px rgb(var(--water) / 0.12);
+}
+.st-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 999px;
+}
+.st-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+/* Free money: the cool water fill, from the left. It takes the last 60 back at the release. */
+.st-free {
+  left: 0;
+  width: 72%;
+  background: linear-gradient(90deg, rgb(var(--water) / 0.26), rgb(var(--water) / 0.4));
+  transform: scaleX(calc((60 + var(--rel) * 12) / 72));
+  transform-origin: 0 50%;
+}
+/* The 200 before the hold: still free. */
+.st-held {
+  left: 60%;
+  width: 40%;
+  background: rgb(var(--water) / 0.4);
+  opacity: calc(1 - var(--hold));
+}
+/* The 60 that stays under the hold after the capture. */
+.st-rest {
+  left: 88%;
+  width: 12%;
+  background: var(--held-hatch, rgb(242 165 65 / 0.3));
+  box-shadow: inset 0 0 0 1px rgb(242 165 65 / 0.5);
+  opacity: calc(var(--hold) * (1 - var(--rel)));
+}
+/* The 140 the hotel takes: it leaves the bar for the hotel's card. */
+.st-taken {
+  left: 60%;
+  width: 28%;
+  background: var(--held-hatch, rgb(242 165 65 / 0.3));
+  box-shadow:
+    inset 0 0 0 1px rgb(242 165 65 / 0.5),
+    0 0 calc(var(--cap) * 3cqh) rgb(242 165 65 / 0.35);
+  border-radius: calc(var(--cap) * 999px);
+  opacity: calc(var(--hold) * (1 - max(0, var(--cap) - 0.85) * 6.6));
+  transform: translate3d(calc(var(--cap) * 9cqw), calc(var(--cap) * 13cqh), 0)
+    scale(calc(1 - var(--cap) * 0.55));
+  transform-origin: 50% 50%;
+}
+/* The seal: Arri's gold ring round the hold. It closes on the 200, tightens to the 60 after
+   the capture, flinches when the 141 knocks, and opens at the release. */
+.st-ring {
+  position: absolute;
+  top: -12%;
+  bottom: -12%;
+  border: max(2px, 0.25cqw) solid #f6c56a;
+  border-radius: 999px;
+  box-shadow:
+    0 0 1.4cqw rgb(242 165 65 / 0.45),
+    inset 0 0 1cqw rgb(242 165 65 / 0.25);
+}
+.st-ring-all {
+  left: calc(60% - 0.8cqw);
+  right: -0.8cqw;
+  opacity: calc(var(--ring) * (1 - var(--tight)));
+  transform: scale(calc(1.3 - var(--ring) * 0.3 + var(--tight) * 0.05));
+}
+.st-ring-rest {
+  left: calc(88% - 0.8cqw);
+  right: -0.8cqw;
+  opacity: calc(var(--ring) * var(--tight));
+  transform: translate3d(calc(var(--hit) * -0.9cqw), 0, 0)
+    scale(calc(1.5 - var(--tight) * 0.5 + var(--ringOpen) * 0.5 + var(--hit) * 0.12));
+}
+.st-seal {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + min(3.4cqh, 2rem));
+  display: grid;
+  justify-items: end;
+  color: var(--amber);
+  font: 800 min(4.2cqw, 5.4cqh) / 1 var(--wordmark);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  opacity: calc(var(--hold) * (1 - var(--rel)));
+}
+.st-seal-label {
+  font: 600 max(0.6875rem, min(1.4cqw, 0.95rem)) / 1.2 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.st-legend {
+  margin-top: min(1.6cqh, 1rem);
+  color: var(--muted);
+  font: 600 max(0.7rem, min(1.6cqw, 1.05rem)) / 1.2 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.st-legend [data-amount] {
+  color: var(--text);
+}
+
+.st-hotel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5cqh);
+  width: min(34%, 24rem);
+  padding: min(2.4cqh, 1.2rem) min(2cqw, 1.4rem);
+  border: 1px solid rgb(var(--water) / 0.16);
+  border-radius: 1.1rem;
+  background: linear-gradient(180deg, rgb(16 32 48 / 0.9), rgb(11 22 33 / 0.9));
+  opacity: var(--hotel);
+  transform: translate3d(0, calc((1 - var(--hotel)) * 3cqh), 0);
+}
+.st-hotel .st-big {
+  font-size: min(5cqw, 6.4cqh);
+}
+
+/* The 141 try: from the hotel up to the seal, a knock, and back, refused. */
+.st-try {
+  position: absolute;
+  right: 6%;
+  top: calc(100% + 7cqh);
+  display: grid;
+  place-items: center;
+  padding: 0.4em 0.8em;
+  border-radius: 999px;
+  font: 800 min(3.2cqw, 4.4cqh) / 1 var(--wordmark);
+  letter-spacing: -0.03em;
+  color: var(--text);
+  background: rgb(16 32 48 / 0.95);
+  box-shadow: inset 0 0 0 1.5px rgb(var(--water) / 0.4);
+  opacity: var(--tryOn);
+  transform: translate3d(calc(var(--try) * -16cqw), calc(var(--try) * -15cqh), 0)
+    rotate(calc(var(--hit) * -8deg));
+}
+.st-try > span {
+  grid-area: 1 / 1;
+}
+.st-try-x {
+  color: var(--danger);
+  font-size: 0.62em;
+  letter-spacing: 0;
+  opacity: var(--refused);
+}
+.st-try-n {
+  opacity: calc(1 - var(--refused));
+}
+.st-try::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+  opacity: var(--refused);
+  content: "";
+}
+
+/* ------------------------------------------------------------------ lines and cue */
+
+.st-lines {
+  position: absolute;
+  inset: max(14cqh, 5.5rem) 0 auto;
+  display: grid;
+  justify-items: center;
+  padding: 0 1.25rem;
+  pointer-events: none;
+}
+.st-line {
+  grid-area: 1 / 1;
+  max-width: 30ch;
+  margin: 0;
+  font: 700 clamp(1.15rem, 2.6cqw, 2.1rem) / 1.2 var(--wordmark);
+  letter-spacing: -0.025em;
+  text-align: center;
+  text-wrap: balance;
+  opacity: var(--li);
+  transform: translate3d(0, calc((1 - var(--li)) * 1.4rem), 0);
+}
+
+.st-cue {
+  position: absolute;
+  inset: auto 0 max(4cqh, 1.5rem);
+  margin: 0;
+  color: var(--muted);
+  font: 600 0.72rem / 1 var(--mono);
+  letter-spacing: 0.2em;
+  text-align: center;
+  text-transform: uppercase;
+  opacity: var(--cue);
+}
+.st-cue::after {
+  display: block;
+  width: 1px;
+  height: 2.4rem;
+  margin: 0.8rem auto 0;
+  background: linear-gradient(180deg, var(--muted), transparent);
+  transform-origin: top;
+  animation: st-cue 2.2s ease-in-out infinite;
+  content: "";
+}
+@keyframes st-cue {
+  0% {
+    transform: scaleY(0);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------------------ phones and tall screens */
+
+@container story (max-aspect-ratio: 21/20) {
+  .st-stage > * {
+    --A: min(80cqw, 42cqh);
+    --M: 86cqw;
+    --F: min(27cqw, 22cqh);
+    --starx: 1.45;
+  }
+  .st-approve {
+    right: auto;
+    left: 50%;
+    bottom: auto;
+    top: calc(100% + 3cqh);
+    translate: -50% 0;
+  }
+  .st-money {
+    transform: translate3d(0, -4cqh, 0) scale(calc(0.94 + var(--money) * 0.06));
+  }
+  .st-big {
+    font-size: min(11cqw, 7cqh);
+  }
+  .st-bar {
+    height: min(6cqh, 13cqw);
+  }
+  .st-seal {
+    font-size: min(7.4cqw, 4.6cqh);
+  }
+  .st-hotel {
+    top: calc(100% + 3cqh);
+    width: 52%;
+  }
+  .st-hotel .st-big {
+    font-size: min(8cqw, 5cqh);
+  }
+  .st-taken {
+    transform: translate3d(calc(var(--cap) * 22cqw), calc(var(--cap) * 11cqh), 0)
+      scale(calc(1 - var(--cap) * 0.5));
+  }
+  .st-try {
+    top: calc(100% + 6cqh);
+    font-size: min(5.6cqw, 3.6cqh);
+    transform: translate3d(calc(var(--try) * -20cqw), calc(var(--try) * -10cqh), 0)
+      rotate(calc(var(--hit) * -8deg));
+  }
+  .st-word {
+    font-size: min(34cqw, 30cqh);
+  }
+  .st-lines {
+    inset: auto 0 max(9cqh, 3.5rem);
+  }
+}
+
+/* ------------------------------------------------------------------ the stills */
+
+.st-stills {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--sp-4);
+  margin: 0;
+  padding: var(--sp-6) 0 0;
+  list-style: none;
+}
+.st-still {
+  display: grid;
+  gap: var(--sp-3);
+}
+.st-still-frame {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card, 1.25rem);
+}
+.st-still .st-stage {
+  position: absolute;
+  inset: 0;
+  height: auto;
+}
+.st-still-line {
+  margin: 0;
+  color: var(--text);
+  font-weight: 600;
+  text-wrap: balance;
+}
+/* The stills carry their line outside the frame, in page text. */
+.st-still .st-lines {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ after the story */
+
+.story-promise {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: clamp(var(--sp-12), 10vw, 9rem) 0 clamp(var(--sp-8), 6vw, var(--sp-12));
+  text-align: center;
+}
+.story-promise::before {
+  position: absolute;
+  z-index: -1;
+  inset: -10% -30%;
+  background: radial-gradient(closest-side, rgb(242 165 65 / 0.1), transparent);
+  content: "";
+}
+.story-title {
+  max-width: 14ch;
+  margin: 0 auto var(--sp-5);
+  font:
+    800 clamp(2.4rem, 6vw, 5rem) / 0.98 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.story-promise .land-cta {
+  justify-content: center;
+}
+
+/* The opening paints from the top edge (under the clear bar). */
+body:has(.story) .page {
+  padding-top: 0;
+}
+.story-kicker {
+  order: -1;
+  margin: 0 0 var(--sp-4);
+  color: var(--amber);
+  font: 600 var(--fs-xs) / 1.2 var(--mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.story-lede {
+  max-width: 40ch;
+  margin: 0 auto;
+  color: var(--muted);
+  font-size: clamp(1.05rem, 1.5vw, 1.25rem);
+  line-height: 1.5;
+}
+.story-promise .land-cta {
+  margin-top: var(--sp-8);
+}
+.story-hint {
+  margin: var(--sp-5) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* WCAG 2.2.2: the story's own loops (the twinkle, the sky's drift, the passkey scan, the star's
+   bob, the scroll cue) hold still when the landing's Pause control pauses them, when its loops
+   stop by themselves after 36 s, and while the stage is off screen. The one-time intro (the
+   letters, the dot, the rise) holds too while off screen and finishes when it comes back. */
+html[data-landing-motion="paused"]
+  .st-stage
+  :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
+html[data-landing-motion="paused"] .st-stage .st-cue::after,
+html[data-landing-motion="stopped"]
+  .st-stage
+  :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
+html[data-landing-motion="stopped"] .st-stage .st-cue::after,
+.st-stage[data-play="off"] :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
+.st-stage[data-play="off"] :is(.st-letter, .st-dot, .st-slogan span, .st-passkey-line),
+.st-stage[data-play="off"] .st-cue::after {
+  animation-play-state: paused !important;
+}
