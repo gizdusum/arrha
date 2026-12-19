@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArriSwitch } from "@/components/arri/companion";
 import { Wordmark } from "@/components/brand/mark";
 import { FOOTER_COLUMNS } from "./links";
 
@@ -33,6 +34,7 @@ export function SiteFooter() {
         <span data-testid="footer-line">Testnet prototype. Built on Stellar. Not audited.</span>
         <span>Test USDC only. No real funds.</span>
         <span>Made in Istanbul, Türkiye.</span>
+        <ArriSwitch />
       </div>
     </footer>
   );

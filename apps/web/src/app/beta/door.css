@@ -69,7 +69,7 @@
   box-shadow: var(--elev-3, 0 24px 60px rgb(0 0 0 / 0.4));
 }
 
-/* The arch: photograph, two dark leaves, the warm spill, the seal and Fener. */
+/* The arch: photograph, two dark leaves, the warm spill, the seal and Arri. */
 .door-arch {
   position: relative;
   isolation: isolate;
@@ -147,12 +147,12 @@
   fill: #f2a541;
 }
 
-.door-fener {
+.door-arri {
   position: absolute;
   z-index: 1;
   bottom: 10%;
   left: 50%;
-  width: clamp(88px, 23%, 168px);
+  width: clamp(72px, 17%, 128px);
   height: auto;
   translate: -50% 0;
   filter: drop-shadow(0 13px 5px #0c0707c0);
@@ -361,11 +361,11 @@
   .door-slots span:nth-child(6) {
     animation-delay: 225ms;
   }
-  .is-visible .door-arch[data-fener="greeting"] .door-fener,
-  .is-visible .door-arch[data-unlocked] .door-fener {
+  .is-visible .door-arch[data-arri="greeting"] .door-arri,
+  .is-visible .door-arch[data-unlocked] .door-arri {
     animation: door-greet 410ms var(--ease-out);
   }
-  .is-visible .door-arch[data-fener="refusing"] .door-fener {
+  .is-visible .door-arch[data-arri="refusing"] .door-arri {
     animation: door-refuse 300ms ease both;
   }
   .is-visible .door-keyway[data-invalid] {
@@ -459,4 +459,10 @@
   .door {
     min-height: 0;
   }
+}
+
+.door-arri .arri {
+  display: block;
+  width: 100%;
+  height: auto;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fener } from "@/components/fener/fener";
+import { Arri } from "@/components/arri/arri";
 import { formatUsdc } from "@/lib/arrha/amount";
 import { useHoldList } from "@/lib/arrha/react";
 import type { HoldRecord, HoldStatus } from "@/lib/arrha/types";
@@ -38,7 +38,7 @@ function amountOf(h: HoldRecord): string {
 
 /**
  * The tester's recent holds: the requests this browser's desk made (the same list the desk
- * shows at once, before its chain scan). Empty: Fener idles beside a short line.
+ * shows at once, before its chain scan). Empty: Arri peeks beside a short line.
  */
 export function RecentHolds() {
   const list = useHoldList({});
@@ -62,7 +62,7 @@ export function RecentHolds() {
         </p>
       ) : holds.length === 0 ? (
         <div className="home-empty" data-state="empty">
-          <Fener state="idle" size={64} play />
+          <Arri state="peek" size={64} />
           <div>
             <h3>No holds yet</h3>
             <p className="home-muted">Your first hotel hold will show up here.</p>

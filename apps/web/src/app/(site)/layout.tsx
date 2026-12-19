@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ArriCompanion } from "@/components/arri/companion";
 import { SiteChrome } from "@/components/site/site-chrome";
 import { SiteFrame } from "@/components/site/site-frame";
 import { display } from "@/fonts/display";
@@ -15,6 +16,7 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
       <div className={`site-page ${display.variable}`}>
         <SiteChrome />
         {children}
+        <ArriCompanion />
       </div>
     </SiteFrame>
   );

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Fener } from "@/components/fener/fener";
+import { Arri } from "@/components/arri/arri";
 import { GuestQr } from "./guest-qr";
 import { RecentHolds } from "./recent-holds";
 import "./home.css";
@@ -21,7 +21,7 @@ export default function BetaHome() {
           <h1>Beta workspace</h1>
           <p className="home-lede">Run a hold from check-in to checkout, on both sides.</p>
         </div>
-        <Fener state="greeting" size={96} play priority className="home-fener" />
+        <Arri state="greeting" size={96} className="home-arri" />
       </header>
 
       <section className="home-panel home-scenario" aria-labelledby="scenario-title">

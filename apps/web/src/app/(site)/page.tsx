@@ -5,7 +5,7 @@ import { HoldSlider } from "@/components/landing/hold-slider";
 import { LedgerFeed } from "@/components/landing/ledger-feed";
 import { Developers, Faq, Rules } from "@/components/landing/sections";
 import { UseCases } from "@/components/landing/use-cases";
-import { RiverScene, RiverTranscript } from "@/components/river-scene/river-scene";
+import { Opening, OpeningTranscript } from "@/components/hero/opening";
 import { ExplorerLink } from "@/components/site/explorer-link";
 import { MockBadge } from "@/components/ui";
 import "../landing.css";
@@ -13,9 +13,9 @@ import { config } from "@/lib/arrha/config";
 import { PROOF_CONTRACTS, contractUrl } from "@/lib/testnet-proof";
 
 /**
- * The landing, design v4 (docs/design-v4-plan.md): the opening scene (the promise over the
- * night river, then the five beats of one hold, design/v4/scene-river) and its transcript, the
- * hold in your hand, where it fits, the rules
+ * The landing, design v4 (docs/design-v4-plan.md): the opening (the promise beside the booking
+ * still; the counter scene replaces the still in `components/hero/opening.tsx`) and its
+ * transcript, the hold in your hand, where it fits, the rules
  * on chain, live testnet records, developers, beta and answers. The footer is the layout's.
  */
 export default function Home() {
@@ -23,36 +23,32 @@ export default function Home() {
 
   return (
     <div className="landing">
-      {/* The opening scene; the floating bar appears once it has scrolled away (SiteChrome). */}
-      <RiverScene
-        opening={
+      {/* The opening; the floating bar appears once it has scrolled away (SiteChrome). */}
+      <Opening
+        promise={
           <>
-            <div className="river-promise">
-              <p className="river-kicker">Card-style holds for USDC payments</p>
-              <h1 id="hero-title">Reserve now. Charge only what was used.</h1>
+            <p className="opening-kicker">Card-style holds for USDC payments</p>
+            <h1 id="hero-title">Reserve now. Charge only what was used.</h1>
+            <p className="opening-lede">
+              For payments whose final amount comes later. The guest approves a hold with a passkey,
+              the money stays in their own wallet, and the merchant captures only what was used.
+            </p>
+            <div className="land-cta">
+              <BetaCta />
+              <SecondaryCta />
             </div>
-            <div className="river-ways">
-              <p className="river-lede">
-                For payments whose final amount comes later. The guest approves a hold with a
-                passkey, the money stays in their own wallet, and the merchant captures only what
-                was used.
+            <p className="opening-hint">Testnet prototype. Built on Stellar. Not audited.</p>
+            {isMock && (
+              <p className="land-mode" data-testid="landing-mode">
+                <MockBadge title="Mock backend: holds and balances are not on chain" /> This build
+                runs the mock backend: holds are simulated in your browser. The testnet records
+                below are real.
               </p>
-              <div className="land-cta">
-                <BetaCta />
-                <SecondaryCta />
-              </div>
-              <p className="river-hint">Testnet prototype. Built on Stellar. Not audited.</p>
-            </div>
+            )}
           </>
         }
       />
-      {isMock && (
-        <p className="land-mode river-mode" data-testid="landing-mode">
-          <MockBadge title="Mock backend: holds and balances are not on chain" /> This build runs
-          the mock backend: holds are simulated in your browser. The testnet records below are real.
-        </p>
-      )}
-      <RiverTranscript />
+      <OpeningTranscript />
 
       <section className="land-section" id="how" aria-labelledby="how-title">
         <p className="land-eyebrow">The hold, in your hand</p>

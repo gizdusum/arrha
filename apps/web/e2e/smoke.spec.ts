@@ -75,9 +75,9 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await expect(guest.getByTestId("receipt").first()).toContainText(
     "Held 200.00 USDC for Hotel Galata",
   );
-  // The seal presses only after the approval is confirmed, with Fener nodding beside it.
+  // The seal presses only after the approval is confirmed, with Arri beside it.
   await expect(guest.getByTestId("seal-press")).toHaveText("Hold approved and sealed");
-  await expect(guest.locator('.sealed-row img[data-state="approving"]')).toBeVisible();
+  await expect(guest.locator('.sealed-row [data-arri="sealing"]')).toBeVisible();
   await expect(guest.getByTestId("wallet-request")).toHaveCount(0);
   await expect(guest.getByTestId("balances")).toContainText("300.00"); // free
   await expect(guest.getByTestId("balances")).toContainText("200.00"); // held

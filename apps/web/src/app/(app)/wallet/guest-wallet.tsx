@@ -1,7 +1,7 @@
 "use client";
 
 import { SealPress } from "@/components/brand/seal-press";
-import { Fener } from "@/components/fener/fener";
+import { Arri } from "@/components/arri/arri";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
@@ -300,10 +300,10 @@ function SignedIn({
           data-testid="wallet-receipt"
         >
           {outcome.kind === "approve" && (
-            // The seal presses once the approval is confirmed on chain (never before); Fener
+            // The seal presses once the approval is confirmed on chain (never before); Arri
             // nods beside it, small and above the receipt's amounts.
             <div className="sealed-row">
-              <Fener state="approving" size={40} play />
+              <Arri state="sealing" size={40} />
               <SealPress label="Hold approved and sealed" />
             </div>
           )}

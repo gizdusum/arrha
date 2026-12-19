@@ -52,8 +52,8 @@ test("A2-03: an unknown path gets the branded 404 on the dark page", async ({ pa
 test("A2-10: the two ways in sit above the fold on a 375x812 phone", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.goto("/");
-  // The opening scene's first beat carries them (it is also the still under reduced motion).
-  const hero = page.locator(".river-open");
+  // The opening carries them.
+  const hero = page.locator(".opening-promise");
   for (const name of ["Open the app", "Open the guest wallet"]) {
     const link = hero.getByRole("link", { name });
     await expect(link).toBeInViewport({ ratio: 1 });

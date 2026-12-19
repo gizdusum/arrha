@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { Arri } from "@/components/arri/arri";
 import { Mark } from "@/components/brand/mark";
 import { codeProblem, completeCode, tidyCode } from "@/components/beta/code-input";
 import { ActionError, useMounted } from "@/components/ui";
@@ -18,7 +19,7 @@ function suffixOf(value: string): string {
 }
 
 /**
- * The door (design/v4/door-beta). Fener waits under a stone arch over the night water; the
+ * The door (design/v4/door-beta). Arri waits under a stone arch over the night water; the
  * code goes into one ordinary text field, shown in six slots. The server decides
  * (`/api/beta/unlock`, use-beta-unlock.ts); only after its yes does the seal press, the leaves
  * part and the light grow, and the beta home loads. A wrong code gets a written answer and a
@@ -33,8 +34,8 @@ export function Door() {
   const [value, setValue] = useState("");
   const [shape, setShape] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
-  // Fener greets once when the arch is on screen; a refusal shakes it.
-  const [fener, setFener] = useState<"greeting" | "refusing" | null>(null);
+  // Arri greets once when the arch is on screen; a refusal shakes it.
+  const [greet, setGreet] = useState(false);
   const [visible, setVisible] = useState(false);
   const message = shape ?? error;
   const invalid = shape !== null || (submitted && error !== null);
@@ -49,7 +50,7 @@ export function Door() {
       setVisible(on);
       if (on && !greeted) {
         greeted = true;
-        setFener("greeting");
+        setGreet(true);
       }
     });
     io.observe(el);
@@ -82,12 +83,11 @@ export function Door() {
         className="door-arch"
         ref={arch}
         aria-hidden="true"
-        data-fener={invalid ? "refusing" : (fener ?? undefined)}
+        data-arri={invalid ? "refusing" : greet ? "greeting" : undefined}
         data-unlocked={opening ? "" : undefined}
       >
         <picture className="door-stone">
           <source media="(max-width: 700px)" srcSet="/door/arch-mobile.webp" />
-          {}
           <img src="/door/arch.webp" width={1000} height={1250} alt="" fetchPriority="high" />
         </picture>
         <div className="door-opening">
@@ -98,15 +98,9 @@ export function Door() {
         <div className="door-seal">
           <Mark size={24} />
         </div>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          className="door-fener"
-          src="/fener/front-small.webp"
-          width={336}
-          height={336}
-          alt=""
-          onAnimationEnd={() => setFener(null)}
-        />
+        <div className="door-arri" onAnimationEnd={() => setGreet(false)}>
+          <Arri state={opening ? "sealing" : invalid ? "refusing" : "greeting"} size={168} />
+        </div>
       </div>
 
       <section className="door-side" aria-labelledby="door-title">
@@ -154,7 +148,7 @@ export function Door() {
                 onChange={(e) => {
                   setValue(tidyCode(e.target.value));
                   setShape(null);
-                  setFener(null);
+                  setGreet(false);
                 }}
                 placeholder={CODE_FORMAT}
                 inputMode="text"

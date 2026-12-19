@@ -175,15 +175,24 @@ the mark scaled 2x from (8, 8)), and the designer's PNGs at 16, 32 and 48 px (`i
 and the 180 px touch icon (`apple-icon.png`). The arrha.app holding page
 (`apps/holding/src/favicon.svg`) still has the earlier "A" mark until it is replaced at launch.
 
-## Fener (character, v4)
+## Arri (character, v4)
 
-Fener, an amber Bosphorus lantern with two light points for eyes (design/v4/character-fener;
-`components/fener/fener.tsx`, `<Fener state size play />`). Seven states: idle, greeting,
-guarding, approving, refusing, releasing, sleeping. Rendered stills (WebP, 192 and 384 px, made
-from the designer's 768 px renders) at medium and large sizes; the layered SVGs below 48 px and
-for their designed motion. Motion plays once (idle loops), only on screen and in a visible tab,
-and never under reduced motion. Always decorative (`alt=""`) next to words that say the same; on
-money screens it is small and never covers amounts or actions.
+Arri, a small amber star with a gold seal ring (docs/design-v4-plan.md, "The character: Arri").
+One slot, `<Arri state size className />` in `components/arri/arri.tsx`, with seven states:
+peek, greeting, sealing, guarding, refusing, releasing, dozing. The drawn star is in progress;
+the slot shows a placeholder (amber disc, gold ring) with the same name, props and `data-arri`
+attribute, so the swap is one file. Always decorative (`aria-hidden`) next to words that say the
+same; on money screens it is small and never covers amounts or actions.
+
+- **Where**: the door (greeting, refusing on a wrong code, sealing as it opens), the beta home
+  (greeting; peek in the empty history), the wallet's approval confirmation (sealing, beside the
+  seal press), the landing's booking still (peek).
+- **Companion** (`components/arri/companion.tsx`, public pages only): Arri peeks in from the left
+  or right edge when a new section comes into view, stays 2.6 s and ducks back; at most once per
+  section and once every 9 s; only where the gutter beside the content is wide enough, so never
+  over text or actions and not on phones; never on the door or inside the beta, so never on a
+  screen where someone signs. "Hide Arri" in the footer (`aria-pressed`) is remembered in this
+  browser. Under reduced motion it appears as a still and leaves without motion.
 
 ## Background and motion
 
@@ -306,9 +315,9 @@ escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ
 ### Two worlds (v4): the door and the app shell
 
 - **The door** (`/beta`, `app/beta/door.tsx`): its own frame (lockup, "Testnet beta", "Back to
-  the site"). A night photograph of a stone arch with two dark leaves, the seal and Fener; the
+  the site"). A night photograph of a stone arch with two dark leaves, the seal and Arri; the
   form beside it. The code is one ordinary text field shown as `ARRHA-` and six slots. A wrong code
-  is answered in words, with a 300 ms shake of the field and Fener; a right one lights the slots,
+  is answered in words, with a 300 ms shake of the field and Arri; a right one lights the slots,
   presses the seal, parts the leaves (520 ms) and loads the beta home after 780 ms (at once under
   reduced motion). "No code yet?" leads to the waitlist.
 - **The app shell** (`components/app-shell`, `app/(app)/layout.tsx`) for `/app`, `/merchant` and

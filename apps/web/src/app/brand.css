@@ -1,4 +1,4 @@
-/* Brand pieces shared by every world (design v4): the seal mark, the seal press, Fener. */
+/* Brand pieces shared by every world (design v4): the seal mark, the seal press, Arri. */
 
 .mark {
   display: inline-block;
@@ -71,103 +71,84 @@
   }
 }
 
-/* Fener: the render is a still; motion is a short transform, the SVG carries its own. */
-.fener {
-  display: block;
+/* Arri's slot (placeholder until the drawn star lands; see components/arri/arri.tsx). */
+.arri {
   flex: none;
-  height: auto;
-  max-width: 100%;
-  transform-origin: 50% 85%;
+  overflow: visible;
+}
+.arri-placeholder .arri-glow {
+  fill: color-mix(in srgb, var(--amber) 16%, transparent);
+}
+.arri-placeholder .arri-body {
+  fill: var(--amber-fill);
+}
+.arri-placeholder .arri-ring {
+  stroke: #d9a440;
 }
 
+/* The site companion: Arri peeks in from the gutter beside the content, then ducks back. */
+.arri-companion {
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+  pointer-events: none;
+}
+.arri-peek {
+  position: absolute;
+  top: var(--peek-top, 40vh);
+}
+.arri-peek-right {
+  right: -10px;
+}
+.arri-peek-left {
+  left: -10px;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .fener-play.fener-idle {
-    animation: fener-breathe 4.8s ease-in-out infinite alternate;
+  .arri-peek-right {
+    animation: arri-peek-right 2600ms var(--ease-out) both;
   }
-  .fener-play.fener-greeting {
-    animation: fener-lift 420ms ease-out both;
-  }
-  .fener-play.fener-guarding {
-    animation: fener-glow 240ms ease-out both;
-  }
-  .fener-play.fener-approving {
-    animation: fener-nod 280ms ease-in-out both;
-  }
-  .fener-play.fener-refusing {
-    animation: fener-shake 300ms ease-in-out both;
-  }
-  .fener-play.fener-releasing {
-    animation: fener-glow 320ms ease-out both;
-  }
-  .fener-play.fener-sleeping {
-    animation: fener-settle 380ms ease-out both;
+  .arri-peek-left {
+    animation: arri-peek-left 2600ms var(--ease-out) both;
   }
 }
-
-@keyframes fener-breathe {
-  from {
-    filter: drop-shadow(0 0 6px rgb(242 165 65 / 0.15));
-  }
-  to {
-    filter: drop-shadow(0 0 18px rgb(242 165 65 / 0.4));
-  }
-}
-
-@keyframes fener-lift {
+@keyframes arri-peek-right {
   0%,
   100% {
+    translate: 110% 0;
+  }
+  18%,
+  80% {
     translate: 0 0;
   }
-  42% {
-    translate: 0 -7%;
-    filter: drop-shadow(0 0 18px rgb(245 167 73 / 0.55));
-  }
 }
-
-@keyframes fener-glow {
-  from {
-    filter: drop-shadow(0 0 0 rgb(242 165 65 / 0));
-  }
-  50% {
-    filter: drop-shadow(0 0 16px rgb(242 165 65 / 0.55));
-  }
-}
-
-@keyframes fener-nod {
+@keyframes arri-peek-left {
   0%,
   100% {
-    rotate: 0deg;
+    translate: -110% 0;
   }
-  50% {
-    rotate: 5deg;
-    scale: 1 0.96;
-  }
-}
-
-@keyframes fener-shake {
-  0%,
-  100% {
-    rotate: 0deg;
-  }
-  28% {
-    rotate: -3deg;
-  }
-  67% {
-    rotate: 3deg;
+  18%,
+  80% {
+    translate: 0 0;
   }
 }
 
-@keyframes fener-settle {
-  from {
-    translate: 0 -4%;
-  }
-  to {
-    translate: 0 1%;
-    opacity: 0.8;
-  }
+.arri-switch {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+/* The state is aria-pressed; sighted readers see a tick, with no change to the name. */
+.arri-switch[aria-pressed="true"]::before {
+  content: "\2713\00a0" / "";
 }
 
-/* The approval's confirmation row in the wallet: Fener and the seal, above the receipt. */
+/* The approval's confirmation row in the wallet: Arri and the seal, above the receipt. */
 .sealed-row {
   display: flex;
   align-items: center;

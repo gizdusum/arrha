@@ -326,88 +326,30 @@ test.describe("the landing, v4", () => {
     ]);
   });
 
-  test("the opening scene follows scroll: beats, the refused 141 and both amounts", async ({
+  test("the opening: the promise beside an ordinary booking, Arri's slot on its corner", async ({
     page,
   }) => {
     await mockChain(page);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/");
-    const river = page.getByTestId("river");
-    await expect(river).toHaveAttribute("data-mode", "enhanced");
-    // The canvas has been sized and drawn for the first beat without any scrolling.
-    await expect(river).toHaveAttribute("data-beat", "0");
-    expect(
-      await page.locator(".river-canvas").evaluate((c: HTMLCanvasElement) => c.width),
-    ).toBeGreaterThan(300);
-    // The promise is real text: the page's h1 and the ways in.
-    await expect(river.getByRole("heading", { level: 1 })).toHaveText(
+    const opening = page.getByTestId("opening");
+    await expect(opening.getByRole("heading", { level: 1 })).toHaveText(
       "Reserve now. Charge only what was used.",
     );
-
-    const scrollTo = (at: number) =>
-      page.evaluate((p) => {
-        const el = document.querySelector<HTMLElement>(".river");
-        if (!el) return;
-        const run = el.offsetHeight - window.innerHeight;
-        window.scrollTo({ top: el.offsetTop + run * p, behavior: "instant" });
-      }, at);
-
-    await scrollTo(0.46);
-    await expect(river).toHaveAttribute("data-beat", "2");
-    await expect(page.locator(".river-headline")).toHaveText("140 crosses the water.");
-    // Past beat one the promise steps back: hidden and out of the tab order.
-    await expect(page.locator(".river-open")).toHaveAttribute("inert", "");
-    await scrollTo(0.58);
-    await expect(page.locator(".river-headline")).toHaveText("The ring holds.");
-    await expect(page.locator(".river-waterline")).toContainText("60 USDC");
-    await expect(page.locator(".river-waterline")).toContainText("140 USDC");
-    await scrollTo(0.97);
-    await expect(river).toHaveAttribute("data-beat", "4");
-    await expect(page.locator(".river-waterline")).toContainText("200 USDC");
-  });
-
-  test("the scene's chapter controls jump and say the beat", async ({ page }) => {
-    await mockChain(page);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.goto("/");
-    const chapters = page.getByRole("navigation", { name: "Story chapters" });
-    // From the keyboard (a pointer click would first scroll the sticky control to its place
-    // at the end of the track).
-    await expect(chapters).toBeVisible();
-    await chapters.getByRole("button", { name: "Release" }).focus();
-    await page.keyboard.press("Enter");
-    await expect(chapters.getByRole("button", { name: "Release" })).toHaveAttribute(
-      "aria-current",
-      "step",
-    );
-    await expect(page.locator(".river-bottom [role=status]")).toContainText(
-      "The other 60 is free.",
-    );
-  });
-
-  test("with reduced motion the scene is a still with the full transcript", async ({ page }) => {
-    await mockChain(page);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
-    const river = page.getByTestId("river");
-    await expect(river).toHaveAttribute("data-mode", "still");
-    await expect(page.locator(".river-canvas")).toBeHidden();
-    await expect(page.locator(".river-still-fener")).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Story chapters" })).toBeHidden();
-    const box = await river.boundingBox();
-    expect(box?.height ?? 0).toBeLessThanOrEqual(900);
+    const booking = page.getByTestId("booking-still");
+    await expect(booking).toContainText("Hotel Galata");
+    await expect(booking).toContainText("A deposit of 200 will be held");
+    // Arri is decorative: hidden from assistive technology, in one of its seven states.
+    const arri = booking.locator("[data-arri]");
+    await expect(arri).toHaveAttribute("data-arri", "peek");
+    await expect(arri).toHaveAttribute("aria-hidden", "true");
+    // The written story is always there.
     await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(5);
-    // The extra plates are never fetched for the still.
-    expect(await page.locator('img[src="/river/dawn.webp"]').count()).toBe(0);
+    await expect(page.getByTestId("story-transcript")).toContainText("141 is refused");
   });
 
-  test("the scene preloads only the night plate and keeps the first screen steady", async ({
-    page,
-  }) => {
+  test("the first screen stays steady (CLS)", async ({ page }) => {
     await mockChain(page);
     await page.goto("/");
-    const plate = page.locator(".river-plate").first();
-    await expect(plate).toHaveAttribute("fetchpriority", "high");
     const cls = await page.evaluate(
       () =>
         new Promise<number>((resolve) => {
@@ -504,8 +446,8 @@ test.describe("without scripts", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       "Reserve now. Charge only what was used.",
     );
-    // The scene is its still; the story is told in words by the transcript.
-    await expect(page.getByTestId("river")).toHaveAttribute("data-mode", "still");
+    // The opening is a still; the story is told in words by the transcript.
+    await expect(page.getByTestId("booking-still")).toBeVisible();
     await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(5);
     const slider = page.getByTestId("hold-slider");
     await expect(slider).toHaveAttribute("data-hours", "45");
@@ -534,8 +476,8 @@ test.describe("inside the beta (gate off here)", () => {
     await expect(page.getByTestId("guest-qr").getByRole("link")).toHaveAttribute("href", "/wallet");
     const recent = page.getByTestId("recent-holds");
     await expect(recent.locator("[data-state=empty]")).toContainText("No holds yet");
-    await expect(recent.locator('img[data-state="idle"]')).toBeVisible();
-    await expect(home.locator('img[data-state="greeting"]')).toBeVisible();
+    await expect(recent.locator('[data-arri="peek"]')).toBeVisible();
+    await expect(home.locator('[data-arri="greeting"]')).toBeVisible();
   });
 
   test("a hold made at the desk shows on the beta home", async ({ page }) => {
@@ -605,12 +547,7 @@ test.describe("brand", () => {
     await page.goto("/developers");
     await expect(page.locator(".topbar .wordmark svg.mark")).toBeVisible();
     await expect(page.locator("footer .wordmark svg.mark")).toBeVisible();
-    for (const path of [
-      "/icon.svg",
-      "/apple-icon.png",
-      "/fener/idle-192.webp",
-      "/emblem/mark.svg",
-    ]) {
+    for (const path of ["/icon.svg", "/apple-icon.png", "/emblem/mark.svg"]) {
       expect((await request.get(path)).status(), path).toBe(200);
     }
     const icons = await page
@@ -619,11 +556,61 @@ test.describe("brand", () => {
     expect(icons.some((h) => h.includes("icon.svg"))).toBe(true);
   });
 
-  test("Fener stays a still under reduced motion", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
+  test("Arri's slot sits on the beta home, the door and the wallet's seal, always decorative", async ({
+    page,
+  }) => {
     await page.goto("/app");
-    const fener = page.getByTestId("beta-home").locator('img[data-state="greeting"]');
-    await expect(fener).toHaveAttribute("src", "/fener/greeting-192.webp");
-    await expect(fener).not.toHaveClass(/fener-play/);
+    const arri = page.getByTestId("beta-home").locator('[data-arri="greeting"]');
+    await expect(arri).toHaveAttribute("aria-hidden", "true");
+    await page.goto("/beta");
+    await expect(page.locator(".door-arch [data-arri]")).toHaveCount(1);
+  });
+});
+
+test.describe("the companion", () => {
+  test("peeks from the gutter on a wide screen, decorative, and Hide Arri is remembered", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/how-it-works");
+    const companion = page.getByTestId("arri-companion");
+    await expect(companion).toHaveCount(0);
+    await page.mouse.wheel(0, 900);
+    await expect(companion).toBeVisible();
+    await expect(companion).toHaveAttribute("aria-hidden", "true");
+    await expect(companion).toHaveCSS("pointer-events", "none");
+    // It never sits over the content column.
+    const peek = await companion.locator(".arri").boundingBox();
+    const main = await page.locator("main#main").boundingBox();
+    expect(
+      peek && main && (peek.x + peek.width <= main.x + 40 || peek.x >= main.x + main.width - 40),
+    ).toBe(true);
+
+    const toggle = page.getByTestId("arri-switch");
+    await expect(toggle).toHaveAccessibleName("Hide Arri");
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(companion).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId("arri-switch")).toHaveAttribute("aria-pressed", "true");
+    await page.mouse.wheel(0, 1200);
+    await page.waitForTimeout(600);
+    await expect(page.getByTestId("arri-companion")).toHaveCount(0);
+  });
+
+  test("never on a phone (no gutter) and never inside the beta", async ({ page }) => {
+    await mockChain(page);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/how-it-works");
+    await page.mouse.wheel(0, 1200);
+    await page.waitForTimeout(600);
+    await expect(page.getByTestId("arri-companion")).toHaveCount(0);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/wallet");
+    await page.mouse.wheel(0, 900);
+    await page.waitForTimeout(600);
+    await expect(page.getByTestId("arri-companion")).toHaveCount(0);
   });
 });
