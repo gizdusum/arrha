@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { BetaCta, SecondaryCta } from "@/components/beta/beta-cta";
 import { BetaPanel } from "@/components/beta/beta-panel";
+import { CloseSteps } from "@/components/landing/close-steps";
 import { HoldSlider } from "@/components/landing/hold-slider";
 import { LedgerFeed } from "@/components/landing/ledger-feed";
+import { MomentPanel } from "@/components/landing/moment-panel";
+import { SealReveal } from "@/components/landing/seal-reveal";
 import { Developers, Faq, Rules } from "@/components/landing/sections";
 import { UseCases } from "@/components/landing/use-cases";
 import { Opening, OpeningTranscript } from "@/components/hero/opening";
@@ -55,11 +58,16 @@ export default function Home() {
       />
       <OpeningTranscript />
 
+      {/* The seal press: the wordmark reveal between the story and how it works. */}
+      <SealReveal />
+
       <section className="land-section" id="how" aria-labelledby="how-title">
-        <p className="land-eyebrow">The hold, in your hand</p>
+        <p className="land-eyebrow">How a hold works</p>
         <h2 id="how-title" className="land-h2">
-          Drag time across one stay.
+          Approve, hold, release.
         </h2>
+        <CloseSteps />
+        <h3 className="land-h3">The hold, in your hand: drag time across one stay.</h3>
         <p className="land-sub">
           Friday 15:00 to Monday noon at Hotel Galata. Watch the guest&apos;s wallet and the
           hotel&apos;s side as the hold is approved, tested, captured and released.
@@ -84,14 +92,16 @@ export default function Home() {
       </section>
 
       <section className="land-section" id="rules" aria-labelledby="rules-title">
-        <p className="land-eyebrow">Rules on chain</p>
-        <h2 id="rules-title" className="land-h2">
-          Checks the contract makes, every time.
-        </h2>
-        <p className="land-sub">
-          They hold even if the app, the merchant or the payer tries otherwise. Each one sits next
-          to what you see when it applies.
-        </p>
+        <MomentPanel tone="night" mode="guarding">
+          <p className="land-eyebrow">Safety: rules on chain</p>
+          <h2 id="rules-title" className="land-h2">
+            Checks the contract makes, every time.
+          </h2>
+          <p className="land-sub">
+            They hold even if the app, the merchant or the payer tries otherwise. Each one sits next
+            to what you see when it applies.
+          </p>
+        </MomentPanel>
         <Rules />
         <p className="land-more">
           <Link href="/safety">Contract IDs, wasm hashes and known limits</Link>
@@ -99,14 +109,16 @@ export default function Home() {
       </section>
 
       <section className="land-section" id="live" aria-labelledby="live-title">
-        <p className="land-eyebrow">Live from testnet</p>
-        <h2 id="live-title" className="land-h2">
-          Recent holds, straight from the chain.
-        </h2>
-        <p className="land-sub">
-          Read from the Arrha contract&apos;s events on Stellar testnet a moment ago. Test funds
-          only. Each row opens its transaction on stellar.expert.
-        </p>
+        <MomentPanel tone="dawn" mode="inspecting">
+          <p className="land-eyebrow">On chain proof: live from testnet</p>
+          <h2 id="live-title" className="land-h2">
+            Recent holds, straight from the chain.
+          </h2>
+          <p className="land-sub">
+            Read from the Arrha contract&apos;s events on Stellar testnet a moment ago. Test funds
+            only. Each row opens its transaction on stellar.expert.
+          </p>
+        </MomentPanel>
         <LedgerFeed limit={5} compact />
         <ul className="live-contracts">
           {PROOF_CONTRACTS.map((c) => (

@@ -69,10 +69,11 @@ export function ArriCompanion() {
       },
       { threshold: 0.35 },
     );
-    // Sections on the landing and the public pages, after the opening.
-    document
-      .querySelectorAll("main#main section:not(:first-of-type)")
-      .forEach((s) => io.observe(s));
+    // Sections on the landing and the public pages, after the opening. A section that already
+    // has its own Arri (the close-up steps, a moment panel) gets no second one in the gutter.
+    document.querySelectorAll("main#main section:not(:first-of-type)").forEach((s) => {
+      if (!s.querySelector(".arri")) io.observe(s);
+    });
     return () => {
       io.disconnect();
       for (const t of timers) window.clearTimeout(t);

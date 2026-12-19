@@ -344,7 +344,7 @@ test.describe("the landing, v4", () => {
     await expect(booking).toContainText("Hotel Galata");
     await expect(booking).toContainText("A deposit of 200 will be held");
     // Arri is decorative: hidden from assistive technology, in one of its states.
-    const arri = booking.locator("[data-arri]");
+    const arri = booking.locator(".cs-arri [data-arri]");
     await expect(arri).toHaveAttribute("data-arri", "peek");
     await expect(arri).toHaveAttribute("aria-hidden", "true");
     // The written story is always there.

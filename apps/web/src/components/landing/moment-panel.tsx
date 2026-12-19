@@ -1,0 +1,80 @@
+"use client";
+
+import { useEffect, useRef, type ReactNode } from "react";
+import { Arri, type ArriMode } from "@/components/arri/arri";
+import { useArriHidden } from "@/components/arri/hide";
+import { docTop, progress, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
+import "./scroll-v2.css";
+
+/**
+ * A moment panel (scroll system v2, beat 5): a full-bleed sky, from night to dawn by `tone`,
+ * held still while one glass card with the section's heading rides over it. Arri stands at
+ * the card's edge in the section's mode (guarding for Safety, inspecting for the chain proof).
+ *
+ * The scroll progress through the panel (`--mp`, 0 to 1) only brightens the sky and moves the
+ * skyline a little; the card is ordinary content in the flow. Without scripts, and under
+ * reduced motion, it is the panel at rest.
+ */
+export function MomentPanel({
+  tone,
+  mode,
+  children,
+}: {
+  tone: "night" | "dawn";
+  mode: ArriMode;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const hidden = useArriHidden();
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let top = docTop(el);
+    let length = el.offsetHeight;
+    const ro = new ResizeObserver(() => {
+      top = docTop(el);
+      length = el.offsetHeight;
+      wakeClock();
+    });
+    ro.observe(el);
+    let near = false;
+    const io = new IntersectionObserver(([e]) => {
+      near = e?.isIntersecting ?? false;
+      el.dataset.play = near ? "on" : "off";
+      if (near) wakeClock();
+    });
+    io.observe(el);
+    const off = subscribeClock(({ y, vh, moved }) => {
+      if (!near || !moved) return;
+      el.style.setProperty("--mp", progress(y, top - vh, length + vh).toFixed(4));
+    });
+    return () => {
+      off();
+      io.disconnect();
+      ro.disconnect();
+    };
+  }, []);
+
+  return (
+    <div className="moment" data-tone={tone} ref={ref}>
+      <div className="moment-sky" aria-hidden="true">
+        <span className="moment-sun" />
+        <svg className="moment-skyline" viewBox="0 0 1200 120" preserveAspectRatio="none">
+          <path d="M0 120V92h60v-14h40v14h70V70l14-22 14 22v22h80V60a40 40 0 0 1 80 0v32h60V74h30v18h90V40l10-26 10 26v52h70V80h50v12h120V66a34 34 0 0 1 68 0v26h90V78h40v14h204v28z" />
+        </svg>
+      </div>
+      <div className="moment-body">
+        <div className="moment-card">
+          {hidden ? null : (
+            <div className="moment-arri" aria-hidden="true">
+              <Arri mode={mode} size={170} facing="left" />
+            </div>
+          )}
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}

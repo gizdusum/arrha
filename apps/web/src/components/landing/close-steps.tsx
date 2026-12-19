@@ -1,0 +1,121 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Arri, VIEW_CLOSE, type PhoneScreen } from "@/components/arri/arri";
+import { Phone } from "@/components/arri/arri-props";
+import { readArriHidden, subscribeArri } from "@/components/arri/arri-pref";
+import { docTop, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
+import "./scroll-v2.css";
+
+const STEPS: { screen: PhoneScreen; title: string; body: string }[] = [
+  {
+    screen: "approve",
+    title: "Approve a hold with a passkey.",
+    body: "The hotel asks to hold up to 200. The guest checks the amount and the end date, then approves with Face ID or a fingerprint. No card, no seed phrase.",
+  },
+  {
+    screen: "held",
+    title: "The money stays in the guest's wallet.",
+    body: "The 200 is marked held, not sent. The hotel can take up to that amount, only until the hold ends. A rule on chain stops the guest moving it away meanwhile.",
+  },
+  {
+    screen: "released",
+    title: "Capture what was used. The rest is free.",
+    body: "At checkout the hotel takes 140. The other 60 is free again in the same moment, with nothing to refund and nobody to chase.",
+  },
+];
+
+/**
+ * Close-up "how it works" (scroll system v2, beat 4): a sticky split. The three steps scroll
+ * on the left; on the right a close-up of Arri holds a phone whose screen swaps per step.
+ * The step in view is read from the shared scroll clock against tops measured on resize.
+ *
+ * The steps are an ordered list a screen reader reads as text; the figure is decorative. When
+ * Arri is hidden the phone stays (it carries the content), without the character around it.
+ */
+export function CloseSteps() {
+  const listRef = useRef<HTMLOListElement>(null);
+  const [active, setActive] = useState(0);
+  const hidden = useSyncExternalStore(subscribeArri, readArriHidden, () => false);
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const items = Array.from(list.children) as HTMLElement[];
+    let mids: number[] = [];
+    const measure = () => {
+      mids = items.map((el) => docTop(el) + el.offsetHeight / 2);
+      wakeClock();
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(list);
+    let last = -1;
+    const off = subscribeClock(({ y, vh, moved }) => {
+      if (!moved) return;
+      // The step whose middle is nearest the reading line: a little above the middle on wide
+      // screens, and below the close-up that rides at the top on a phone.
+      const line = y + vh * (window.innerWidth < 720 ? 0.72 : 0.45);
+      let best = 0;
+      mids.forEach((m, i) => {
+        if (Math.abs(m - line) < Math.abs((mids[best] ?? 0) - line)) best = i;
+      });
+      if (best !== last) {
+        last = best;
+        setActive(best);
+      }
+    });
+    return () => {
+      off();
+      ro.disconnect();
+    };
+  }, []);
+
+  const screen = STEPS[active]?.screen ?? "approve";
+
+  return (
+    <div className="close-steps" data-testid="close-steps">
+      <ol className="close-steps-list" ref={listRef}>
+        {STEPS.map((s, i) => (
+          <li
+            key={s.screen}
+            className="close-step"
+            data-active={i === active ? "" : undefined}
+            data-testid={`close-step-${String(i + 1)}`}
+          >
+            <span className="close-step-n" aria-hidden="true">
+              {String(i + 1).padStart(2, "0")}
+            </span>
+            <h3 className="close-step-title">{s.title}</h3>
+            <p className="close-step-body">{s.body}</p>
+          </li>
+        ))}
+      </ol>
+      <div className="close-steps-media" aria-hidden="true">
+        <div className="close-steps-sticky" data-screen={screen}>
+          <span className="close-steps-glow" />
+          {hidden ? (
+            // Arri hidden: the phone alone, the same size and place.
+            <svg
+              className="arri close-steps-arri"
+              data-arri="explaining"
+              data-framing="closeup"
+              viewBox={VIEW_CLOSE}
+              focusable="false"
+            >
+              <Phone screen={screen} x={0} y={56} tilt={-4} />
+            </svg>
+          ) : (
+            <Arri
+              mode="explaining"
+              framing="closeup"
+              screen={screen}
+              size={380}
+              className="close-steps-arri"
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
