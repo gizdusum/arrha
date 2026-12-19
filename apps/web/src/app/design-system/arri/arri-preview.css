@@ -1,0 +1,90 @@
+.ap {
+  display: grid;
+  gap: 2.5rem;
+  padding-block: 1rem 4rem;
+}
+.ap-head {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  max-width: 40rem;
+}
+.ap-head h1 {
+  margin: 0;
+}
+.ap-head p {
+  margin: 0;
+  color: var(--muted);
+}
+.ap h2 {
+  font-size: 1.1rem;
+  margin: 0 0 1rem;
+}
+.ap-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+}
+.ap-tile {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 1rem 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+  overflow: hidden;
+}
+.ap-tile .arri {
+  width: 100%;
+  height: auto;
+  max-width: 13rem;
+}
+.ap-tile span {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.ap-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 2rem;
+}
+.ap-size {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+}
+.ap-size figcaption {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.ap-size .arri {
+  max-width: min(400px, 80vw);
+  height: auto;
+}
+.ap-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: 1fr;
+}
+.ap-step {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+  border-radius: 1rem;
+  background: linear-gradient(180deg, #050b12, #0d1b28);
+  border: 1px solid var(--line);
+  color: #e6edf2;
+}
+.ap-step > span {
+  font-size: 0.8rem;
+  color: var(--muted);
+}

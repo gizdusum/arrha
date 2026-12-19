@@ -60,6 +60,8 @@ src/lib/merchant/       merchant identity (mock placeholder, or testnet demo key
 src/app/api/[endpoint]/ /api/relay and /api/faucet (packages/relay, Node runtime)
 src/app/merchant/       merchant console
 src/app/wallet/         guest wallet
+src/components/arri/    Arri, the mascot (hand-drawn SVG rig, <Arri state size />), and CounterScene,
+                        the landing's scroll story; preview at /design-system/arri (dev only)
 ```
 
 Pages never call the chain directly. The spike chose the non-custodial policy design (`docs/spike-results.md`); `HoldBackend` documents the real call behind each method:

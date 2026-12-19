@@ -1,15 +1,22 @@
+"use client";
+
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import "./arri.css";
+
 /**
- * The slot for Arri, the brand character (docs/design-v4-plan.md, "The character: Arri").
+ * Arri, Arrha's mascot: one soft five-point star whose points are its head, arms and legs, with
+ * mitten hands, tiny boots and the gold seal ring worn as a bracelet. Hand-drawn SVG, no raster.
  *
- * PLACEHOLDER. Arri itself (a flat vector amber star with the gold seal ring) is being drawn in
- * its own branch; this file is the one place that changes when it lands. Until then the slot
- * shows a neutral amber disc with the gold ring, so layouts, sizes and states are real and the
- * swap is one file. Keep the export name, the props and the `data-arri` attribute.
+ * The drawing is a layered rig. Every limb is drawn three times (rim shadow, fill, and the
+ * extremity layer with the mitten or boot), and all three copies read the same CSS custom
+ * properties (`--ar` right arm angle, `--as` right arm reach, and so on), so one keyframe on the
+ * root moves every layer in step. Poses and timings live in arri.css. Under
+ * prefers-reduced-motion every state is a still key pose.
  *
- * Always decorative: Arri sits next to words that say the same thing, so it is hidden from
- * assistive technology. Motion belongs to the real component and stops under reduced motion.
+ * Decorative only: always aria-hidden. Animation pauses while the figure is off screen.
  */
 export const ARRI_STATES = [
+  "idle",
   "peek",
   "greeting",
   "sealing",
@@ -18,30 +25,443 @@ export const ARRI_STATES = [
   "releasing",
   "dozing",
 ] as const;
-
 export type ArriState = (typeof ARRI_STATES)[number];
 
 export interface ArriProps {
-  state: ArriState;
-  /** Rendered width and height in CSS pixels. */
+  /** What Arri is doing. Default: idle (one arm waving, a slight lean). */
+  state?: ArriState;
+  /** Width in px. Height follows the drawing (about 0.95 of the width). Under 32 px a simplified glyph is drawn. */
   size?: number;
+  /**
+   * Where the gold ring is: on the right wrist (default); "throw" swings it overhead once and lets
+   * go (sealing in a scene); "away" means a scene shows it elsewhere.
+   */
+  ring?: "wrist" | "throw" | "away";
+  /** Draw the soft glow behind Arri. Default true above 32 px. */
+  glow?: boolean;
   className?: string;
 }
 
-export function Arri({ state, size = 96, className = "" }: ArriProps) {
+const VIEW = "-112 -120 224 214";
+const RATIO = 214 / 224;
+
+const C = {
+  base: "#f2a541",
+  dark: "#c8731f",
+  light: "#ffd690",
+  boot: "#9c5214",
+  ink: "#2a1606",
+  shine: "#fff8ea",
+  cheek: "#e5702f",
+  gold: "#ffd27a",
+  goldEdge: "#6b3c0e",
+} as const;
+
+/* One point of the star, drawn pointing up from the body centre. */
+const ARM = "M-30 6C-24-22-15-50-11-62C-7-75 7-75 11-62C15-50 24-22 30 6Z";
+const HEAD = "M-30 6C-24-24-15-54-11-66C-7-80 7-80 11-66C15-54 24-24 30 6Z";
+const LEG = "M-29 6C-23-20-15-42-12-52C-8-64 8-64 12-52C15-42 23-20 29 6Z";
+
+type LimbName = "head" | "arm-r" | "arm-l" | "leg-r" | "leg-l";
+const ANGLE: Record<LimbName, number> = {
+  head: 0,
+  "arm-r": 72,
+  "arm-l": -72,
+  "leg-r": 144,
+  "leg-l": -144,
+};
+const SHAPE: Record<LimbName, string> = {
+  head: HEAD,
+  "arm-r": ARM,
+  "arm-l": ARM,
+  "leg-r": LEG,
+  "leg-l": LEG,
+};
+
+/** A limb's body shape, placed at its star angle; `.arri-pose` reads the limb's CSS pose. */
+function Limb({ name, fill }: { name: LimbName; fill: string }) {
+  return (
+    <g className={`arri-${name}`} transform={`rotate(${String(ANGLE[name])})`}>
+      <g className="arri-pose">
+        <path d={SHAPE[name]} fill={fill} />
+        {name === "head" && fill === C.base ? (
+          <path
+            className="arri-sheen"
+            d="M-8-58C-6-66-3-70 1-71"
+            fill="none"
+            stroke={C.light}
+            strokeWidth="4"
+            strokeLinecap="round"
+          />
+        ) : null}
+      </g>
+    </g>
+  );
+}
+
+/**
+ * The tip of a limb in the extremity layer: follows the limb's angle and reach, then turns back
+ * to the world so mittens and boots stay upright.
+ */
+function Tip({ name, cuff, children }: { name: LimbName; cuff?: ReactNode; children: ReactNode }) {
+  return (
+    <g className={`arri-${name}`} transform={`rotate(${String(ANGLE[name])})`}>
+      <g className="arri-reach">
+        <g transform={`rotate(${String(-ANGLE[name])})`}>
+          <g className="arri-wrist">{children}</g>
+        </g>
+        {cuff}
+      </g>
+    </g>
+  );
+}
+
+function Mitten({ flip = false }: { flip?: boolean }) {
+  return (
+    <g transform={flip ? "scale(-1 1)" : undefined}>
+      <ellipse cx="2" cy="1" rx="12.5" ry="11.5" fill={C.dark} />
+      <ellipse cx="0" cy="-1" rx="12" ry="11" fill={C.light} />
+      <ellipse cx="-9" cy="-9" rx="5.4" ry="6.4" transform="rotate(-28 -9 -9)" fill={C.light} />
+      <path
+        d="M-6 7C-1 10 5 9 9 5"
+        fill="none"
+        stroke={C.dark}
+        strokeWidth="2"
+        strokeLinecap="round"
+        opacity=".55"
+      />
+    </g>
+  );
+}
+
+function Boot({ flip = false }: { flip?: boolean }) {
+  return (
+    <g transform={flip ? "translate(0 3) scale(-1 1)" : "translate(0 3)"}>
+      <path d="M-11-8Q-11-12-7-12H3Q11-12 15-3Q17 2 15 5H-11Z" fill={C.boot} />
+      <path d="M-12 4H16Q17 9 12 9H-9Q-12 9-12 4Z" fill={C.ink} opacity=".72" />
+      <path d="M-7-9H2" stroke={C.dark} strokeWidth="2.4" strokeLinecap="round" />
+    </g>
+  );
+}
+
+/**
+ * The gold seal ring: a band with a small octagonal bezel carrying the Arrha seal. `bezel`
+ * "top" shows the seal above the band (the ring on its own); "front" puts a small seal on the
+ * band's near side (worn as a bracelet).
+ */
+export function RingGlyph({ r = 13, bezel = "top" }: { r?: number; bezel?: "top" | "front" }) {
+  const k = r / 13;
+  return (
+    <g transform={`scale(${String(k)})`}>
+      <ellipse rx="13" ry="5.2" fill="none" stroke={C.goldEdge} strokeWidth="5.4" />
+      <ellipse rx="13" ry="5.2" fill="none" stroke={C.gold} strokeWidth="2.6" />
+      <g transform={bezel === "top" ? undefined : "translate(0 10.4) scale(.62)"}>
+        <path d="M-5-12H5L9-8V-2L5 2H-5L-9-2V-8Z" fill={C.goldEdge} />
+        <path d="M-4-10.5H4L7.2-7.5V-2.5L4 .5H-4L-7.2-2.5V-7.5Z" fill={C.gold} />
+        <path d="M0-8 2.6-5 0-2-2.6-5Z" fill={C.goldEdge} />
+      </g>
+    </g>
+  );
+}
+
+function Hourglass() {
+  return (
+    <g className="arri-hourglass" transform="translate(0 -26)">
+      <g className="arri-hourglass-turn">
+        <rect x="-11" y="-17" width="22" height="4.5" rx="2" fill={C.goldEdge} />
+        <rect x="-11" y="12.5" width="22" height="4.5" rx="2" fill={C.goldEdge} />
+        <path
+          d="M-8-12.5H8C8-4 1-2 1 0C1 2 8 4 8 12.5H-8C-8 4-1 2-1 0C-1-2-8-4-8-12.5Z"
+          fill="#e9f3f4"
+        />
+        <path
+          className="arri-sand-top"
+          d="M-5.5-8H5.5C4.5-4 1-2.5 0-1C-1-2.5-4.5-4-5.5-8Z"
+          fill={C.base}
+        />
+        <path
+          className="arri-sand-bottom"
+          d="M-7 12.5H7C6 8 2 6.5 0 6.5C-2 6.5-6 8-7 12.5Z"
+          fill={C.base}
+        />
+        <path d="M0-1V6" stroke={C.base} strokeWidth="1.2" className="arri-sand-stream" />
+      </g>
+    </g>
+  );
+}
+
+function Lasso() {
+  return (
+    <g className="arri-lasso">
+      <path
+        d="M0-6C2-18 4-26 6-34"
+        fill="none"
+        stroke={C.goldEdge}
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
+      <g transform="translate(6 -44)">
+        <g className="arri-lasso-loop">
+          <ellipse rx="26" ry="9" fill="none" stroke={C.goldEdge} strokeWidth="5.4" />
+          <ellipse rx="26" ry="9" fill="none" stroke={C.gold} strokeWidth="2.6" />
+        </g>
+      </g>
+    </g>
+  );
+}
+
+function Eyes({ state }: { state: ArriState }) {
+  const open = (
+    <g className="arri-eyes-open">
+      {[-12, 12].map((x) => (
+        <g key={x} transform={`translate(${String(x)} -4)`}>
+          <g className="arri-eye">
+            <ellipse rx="5.8" ry="8.2" fill={C.ink} />
+            <circle cx="2" cy="-3.2" r="2.3" fill={C.shine} />
+          </g>
+        </g>
+      ))}
+    </g>
+  );
+  const arc = (down: boolean) => (
+    <g className={down ? "arri-eyes-shut" : "arri-eyes-happy"}>
+      {[-12, 12].map((x) => (
+        <path
+          key={x}
+          d={
+            down
+              ? `M${String(x - 6)} -4Q${String(x)} 2 ${String(x + 6)} -4`
+              : `M${String(x - 6)} -1Q${String(x)} -10 ${String(x + 6)} -1`
+          }
+          fill="none"
+          stroke={C.ink}
+          strokeWidth="3.4"
+          strokeLinecap="round"
+        />
+      ))}
+    </g>
+  );
+  if (state === "releasing") return arc(false);
+  if (state === "dozing")
+    return (
+      <>
+        {open}
+        {arc(true)}
+      </>
+    );
+  if (state === "refusing")
+    return (
+      <g>
+        {open}
+        {/* lids: the inner corners lower, a firm look */}
+        <path d="M-19-13L-5-8V-17H-19Z" fill={C.base} />
+        <path d="M19-13L5-8V-17H19Z" fill={C.base} />
+        <path
+          d="M-18-12.5L-6-8.5M18-12.5L6-8.5"
+          stroke={C.ink}
+          strokeWidth="2.6"
+          strokeLinecap="round"
+        />
+      </g>
+    );
+  return open;
+}
+
+function Mouth({ state }: { state: ArriState }) {
+  const stroke = { fill: "none", stroke: C.ink, strokeWidth: 3, strokeLinecap: "round" as const };
+  switch (state) {
+    case "greeting":
+    case "releasing":
+      return <path d="M-7 7Q0 7 7 7Q6 16 0 16Q-6 16-7 7Z" fill={C.ink} />;
+    case "peek":
+    case "dozing":
+      return <ellipse cx="1" cy="10" rx="3" ry="3.6" fill={C.ink} />;
+    case "refusing":
+      return <path d="M-6 11Q0 8 6 11" {...stroke} />;
+    case "guarding":
+      return <path d="M-5 9Q0 12 5 9" {...stroke} />;
+    case "idle":
+    case "sealing":
+      return <path d="M-6 7Q1 15 8 6" {...stroke} />;
+  }
+}
+
+/** Refusing: both arms folded across the belly, drawn over the body; the ring stays on the right wrist. */
+function FoldedArms({ ring }: { ring: boolean }) {
+  const arm = (d: string) => (
+    <>
+      <path d={d} fill="none" stroke={C.dark} strokeWidth="18" strokeLinecap="round" />
+      <path d={d} fill="none" stroke={C.base} strokeWidth="13" strokeLinecap="round" />
+    </>
+  );
+  return (
+    <g className="arri-fold">
+      {arm("M-40 2Q-22 30 10 30")}
+      <g transform="translate(14 29)">
+        <ellipse rx="9.5" ry="8.5" fill={C.light} />
+      </g>
+      {arm("M40 2Q22 32-10 32")}
+      <g transform="translate(-15 31)">
+        <ellipse cx="1.5" cy="1" rx="10" ry="9" fill={C.dark} />
+        <ellipse rx="9.5" ry="8.5" fill={C.light} />
+        <ellipse cx="-3" cy="-8" rx="4" ry="4.6" fill={C.light} />
+      </g>
+      {ring ? (
+        <g transform="translate(2 32) rotate(78)">
+          <g className="arri-ring">
+            <RingGlyph r={9.5} bezel="front" />
+          </g>
+        </g>
+      ) : null}
+    </g>
+  );
+}
+
+function Zzz() {
+  return (
+    <g
+      className="arri-zzz"
+      fill="none"
+      stroke={C.light}
+      strokeWidth="2.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path className="arri-z1" d="M30-66h8l-8 9h8" />
+      <path className="arri-z2" d="M44-86h10l-10 11h10" />
+    </g>
+  );
+}
+
+/** At 16 to 31 px: the star and two eyes, nothing else. */
+function Tiny() {
+  return (
+    <g transform="translate(0 -12) rotate(-4)">
+      {(Object.keys(ANGLE) as LimbName[]).map((n) => (
+        <path
+          key={n}
+          d={SHAPE[n]}
+          transform={`rotate(${String(ANGLE[n])}) scale(1.08)`}
+          fill={C.base}
+        />
+      ))}
+      <circle r="38" fill={C.base} />
+      <ellipse cx="-13" cy="-3" rx="8" ry="11" fill={C.ink} />
+      <ellipse cx="13" cy="-3" rx="8" ry="11" fill={C.ink} />
+    </g>
+  );
+}
+
+export function Arri({ state = "idle", size = 160, ring = "wrist", glow, className }: ArriProps) {
+  const ref = useRef<SVGSVGElement>(null);
+  const glowId = `arri-glow-${useId().replace(/:/g, "")}`;
+  const tiny = size < 32;
+  const showGlow = glow ?? !tiny;
+
+  // Pause every loop while Arri is off screen (and resume when it comes back).
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => {
+      el.dataset.play = entry?.isIntersecting ? "on" : "off";
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  const limbs: LimbName[] = ["leg-l", "leg-r", "head", "arm-l", "arm-r"];
+
   return (
     <svg
-      className={`arri arri-placeholder ${className}`.trim()}
-      data-arri={state}
-      viewBox="0 0 64 64"
+      ref={ref}
+      className={`arri${className ? ` ${className}` : ""}`}
+      data-state={state}
+      data-ring={ring}
+      data-tiny={tiny ? "" : undefined}
+      viewBox={VIEW}
       width={size}
-      height={size}
+      height={Math.round(size * RATIO)}
       aria-hidden="true"
       focusable="false"
     >
-      <circle className="arri-glow" cx="32" cy="32" r="30" />
-      <circle className="arri-body" cx="32" cy="32" r="18" />
-      <circle className="arri-ring" cx="32" cy="32" r="24" fill="none" strokeWidth="3" />
+      {showGlow ? (
+        <>
+          <defs>
+            <radialGradient id={glowId}>
+              <stop offset="0" stopColor={C.base} stopOpacity=".42" />
+              <stop offset=".55" stopColor={C.base} stopOpacity=".12" />
+              <stop offset="1" stopColor={C.base} stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <circle className="arri-glow" cx="0" cy="-8" r="104" fill={`url(#${glowId})`} />
+        </>
+      ) : null}
+      {tiny ? (
+        <Tiny />
+      ) : (
+        <g className="arri-rig">
+          <ellipse
+            className="arri-ground"
+            cx="0"
+            cy="70"
+            rx="46"
+            ry="6"
+            fill="#000"
+            opacity=".22"
+          />
+          <g className="arri-body">
+            {/* rim: the whole silhouette in the dark step, nudged down and right */}
+            <g transform="translate(3.5 4.5)">
+              <circle r="36" fill={C.dark} />
+              {limbs.map((n) => (
+                <Limb key={n} name={n} fill={C.dark} />
+              ))}
+            </g>
+            {/* fill */}
+            <circle r="36" fill={C.base} />
+            {limbs.map((n) => (
+              <Limb key={n} name={n} fill={C.base} />
+            ))}
+            {/* face */}
+            <g className="arri-face">
+              <ellipse cx="-22" cy="8" rx="6.4" ry="3.8" fill={C.cheek} opacity=".42" />
+              <ellipse cx="22" cy="8" rx="6.4" ry="3.8" fill={C.cheek} opacity=".42" />
+              <g className="arri-look">
+                <Eyes state={state} />
+              </g>
+              <Mouth state={state} />
+            </g>
+            {/* extremities */}
+            <Tip name="leg-l">
+              <Boot flip />
+            </Tip>
+            <Tip name="leg-r">
+              <Boot />
+            </Tip>
+            <Tip name="arm-l">
+              {state === "guarding" ? <Hourglass /> : null}
+              <Mitten flip />
+            </Tip>
+            <Tip
+              name="arm-r"
+              cuff={
+                ring === "wrist" ? (
+                  <g className="arri-ring">
+                    <g transform="translate(0 15)">
+                      <RingGlyph r={10.5} bezel="front" />
+                    </g>
+                  </g>
+                ) : null
+              }
+            >
+              {state === "sealing" && ring !== "away" ? <Lasso /> : null}
+              <Mitten />
+            </Tip>
+            {state === "refusing" ? <FoldedArms ring={ring === "wrist"} /> : null}
+            {state === "dozing" ? <Zzz /> : null}
+          </g>
+        </g>
+      )}
     </svg>
   );
 }
