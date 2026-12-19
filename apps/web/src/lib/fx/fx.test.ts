@@ -74,26 +74,21 @@ describe("fx: scaling", () => {
   });
 
   it("prints a quiet estimate line, labelled by source", () => {
-    assert.deepEqual(estimateLine(usdc(200), live, NOW_S), {
+    assert.deepEqual(estimateLine(usdc(200), live), {
       value: "≈ €186.85",
       label: "Reflector, indicative",
     });
-    const demo = estimateLine(
-      usdc(200),
-      { ...live, price: "108000000000000", source: "demo" },
-      NOW_S,
-    );
+    const demo = estimateLine(usdc(200), { ...live, price: "108000000000000", source: "demo" });
     assert.deepEqual(demo, { value: "≈ €185.19", label: "demo rate, not live" });
     assert.equal(
-      estimateLine(usdc(1234), { ...live, currency: "GBP", price: "125000000000000" }, NOW_S)
-        ?.value,
+      estimateLine(usdc(1234), { ...live, currency: "GBP", price: "125000000000000" })?.value,
       "≈ £987.20",
     );
   });
 
   it("shows nothing without a quote or for a zero amount", () => {
-    assert.equal(estimateLine(usdc(200), null, NOW_S), null);
-    assert.equal(estimateLine(0n, live, NOW_S), null);
+    assert.equal(estimateLine(usdc(200), null), null);
+    assert.equal(estimateLine(0n, live), null);
   });
 
   it("the quote schema refuses zero, negative and non-integer prices", () => {
@@ -105,10 +100,27 @@ describe("fx: scaling", () => {
 });
 
 describe("fx: staleness", () => {
+  it("is judged on the server only: the line never reads the browser's clock", () => {
+    // A quote the server let through renders the same whatever the client clock says, so a
+    // phone running minutes behind or ahead cannot drop the line and break hydration.
+    assert.equal(estimateLine.length, 2);
+    const realNow = Date.now;
+    try {
+      for (const skewMs of [-15 * 60_000, -61_000, 0, 61_000, 16 * 60_000, 3_600_000]) {
+        Date.now = () => NOW_S * 1000 + skewMs;
+        assert.deepEqual(estimateLine(usdc(200), live), {
+          value: "≈ €186.85",
+          label: "Reflector, indicative",
+        });
+      }
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
   it("is fresh up to the bound and stale after it", () => {
     assert.equal(isStale(live, NOW_S + FX_MAX_AGE_S), false);
     assert.equal(isStale(live, NOW_S + FX_MAX_AGE_S + 1), true);
-    assert.equal(estimateLine(usdc(200), live, NOW_S + FX_MAX_AGE_S + 1), null);
   });
 
   it("treats a price from the future (beyond clock skew) as stale", () => {
@@ -215,7 +227,7 @@ describe("fx: cached source", () => {
     const get = makeFxSource({ ...settings, mode: "demo" }, simulate, () => NOW_S * 1000);
     const quote = await get();
     assert.equal(quote?.source, "demo");
-    assert.deepEqual(estimateLine(usdc(200), quote, NOW_S), {
+    assert.deepEqual(estimateLine(usdc(200), quote), {
       value: "≈ €185.19",
       label: "demo rate, not live",
     });

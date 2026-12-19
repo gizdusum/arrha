@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, createContext, use, useState, type ReactNode } from "react";
+import { Suspense, createContext, use, type ReactNode } from "react";
 import { estimateLine, type FxQuote } from "@/lib/fx/quote";
 
 /**
@@ -48,9 +48,9 @@ function Line({
   quote: Promise<FxQuote | null>;
   className: string | undefined;
 }) {
-  // Age is judged when the line first shows; a page left open keeps its line until reloaded.
-  const [nowS] = useState(() => Math.floor(Date.now() / 1000));
-  const line = estimateLine(amount, use(quote), nowS);
+  // Only formats: the server already dropped a stale price, and the browser's clock is not
+  // trusted to judge it again (a skewed phone clock would break hydration).
+  const line = estimateLine(amount, use(quote));
   if (!line) return null;
   return (
     <span

@@ -67,15 +67,17 @@ export function formatMinor(minor: bigint, currency: FxCurrency): string {
 }
 
 /**
- * The estimate line for `amount`, or null when there is nothing honest to show: no quote, a
- * stale one, or a non-positive amount.
+ * The estimate line for `amount`, or null with no quote or a non-positive amount.
+ *
+ * It does not look at the clock: freshness is decided once, on the server (reflector.ts drops a
+ * stale price before it leaves). A browser clock that is off by minutes, as phones can be, must
+ * not hide a line the server rendered, or the page would not hydrate.
  */
 export function estimateLine(
   amount: bigint,
   quote: FxQuote | null,
-  nowS: number,
 ): { value: string; label: string } | null {
-  if (quote === null || amount <= 0n || isStale(quote, nowS)) return null;
+  if (quote === null || amount <= 0n) return null;
   return {
     value: `≈ ${formatMinor(toMinorUnits(amount, quote), quote.currency)}`,
     label: quote.source === "demo" ? "demo rate, not live" : "Reflector, indicative",
