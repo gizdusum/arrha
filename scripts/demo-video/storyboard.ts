@@ -27,6 +27,11 @@ export interface Shot {
   id: string;
   seconds: number;
   source: ClipSource | CardSource;
+  /**
+   * An optional shot is left out of a final render (`render --final`) when its clip is missing,
+   * instead of showing a placeholder. Drafts still show it as a labelled placeholder.
+   */
+  optional?: boolean;
   /** Burned-in subtitles, shown one after another in equal parts of the shot. */
   subtitles: readonly string[];
   onScreen: string;
@@ -62,15 +67,34 @@ export const SHOTS: readonly Shot[] = [
     proof: "None; explains the pattern before the live run.",
   },
   {
-    id: "merchant-request",
-    seconds: 12,
-    source: { kind: "clip", clip: "merchant", from: "setupStart", to: "requestCreated+2" },
+    id: "arri",
+    seconds: 14,
+    optional: true,
+    source: { kind: "clip", clip: "landing", from: "arri1", to: "arriEnd" },
     subtitles: [
-      "Front desk: a fresh merchant account on Stellar testnet.",
-      "It asks for a 20 USDC hold for Room 204.",
+      "Held, not taken. The money stays with the guest.",
+      "The hold ends at a set time. Not a minute longer.",
+      "Only what was used. Never more than approved.",
+      "The rest is free again, on its own.",
     ],
-    onScreen: "Merchant console: account set up, hold request, QR and link.",
+    onScreen: "Landing: Arri's four moves over the booking (hold, time, capture, release).",
+    proof: "None; the landing's own animation of the pattern.",
+  },
+  {
+    id: "merchant-setup",
+    seconds: 6,
+    source: { kind: "clip", clip: "merchant", from: "setupStart", to: "setupDone+1" },
+    subtitles: ["Front desk: a fresh merchant account on Stellar testnet."],
+    onScreen: "Merchant console: Set up the front desk, address appears.",
     proof: "Merchant account funded by friendbot, USDC trustline on testnet.",
+  },
+  {
+    id: "merchant-request",
+    seconds: 6,
+    source: { kind: "clip", clip: "merchant", from: "requestStart", to: "requestCreated+2" },
+    subtitles: ["It asks for a 20 USDC hold for Room 204."],
+    onScreen: "Merchant console: hold request for Room 204, QR and link.",
+    proof: "The request names merchant, amount and end; nothing moves until the guest approves.",
   },
   {
     id: "guest-create",
@@ -86,7 +110,7 @@ export const SHOTS: readonly Shot[] = [
   {
     id: "faucet",
     seconds: 6,
-    source: { kind: "clip", clip: "guest", from: "created", to: "funded+1" },
+    source: { kind: "clip", clip: "guest", from: "created", to: "funded+3" },
     subtitles: ["The demo faucet sends 50 test USDC."],
     onScreen: "Phone: balances fill in, 50.00 USDC.",
     proof: "Test USDC transfer from the faucet account.",
@@ -107,22 +131,22 @@ export const SHOTS: readonly Shot[] = [
     seconds: 8,
     source: { kind: "clip", clip: "guest", from: "approved", to: "sendStart" },
     subtitles: ["30 free, 20 held. All 50 still in the guest's wallet."],
-    onScreen: "Phone: Available 30.00, Held 20.00, Total 50.00.",
+    onScreen: "Phone: Free 30.00, Held 20.00, Total 50.00.",
     proof: "Balances read from the chain.",
   },
   {
     id: "guard",
     seconds: 9,
-    source: { kind: "clip", clip: "guest", from: "sendStart", to: "sendRefused+2" },
+    source: { kind: "clip", clip: "guest", from: "sendStart", to: "sendRefused+4" },
     subtitles: ["Even the guest cannot spend held funds.", "Sending 31 of the 30 free is refused."],
-    onScreen: "Phone: send 31 USDC, error: held for a merchant.",
+    onScreen: "Phone: send 31 USDC, refused: you can send up to 30.00 USDC.",
     proof:
       "The app refuses; on chain the guard refuses it too (testnet script run, contract tests).",
   },
   {
     id: "verify",
     seconds: 8,
-    source: { kind: "clip", clip: "merchant", from: "holdSeen", to: "holdVerified+2" },
+    source: { kind: "clip", clip: "merchant", from: "holdSeen", to: "holdVerified+4.5" },
     subtitles: ["The front desk sees the hold, verified on chain."],
     onScreen: "Merchant console: hold row Held, Verified on chain.",
     proof: "verifyHold: Arrha wallet from the factory, guard on, rule for this merchant.",
@@ -140,7 +164,7 @@ export const SHOTS: readonly Shot[] = [
     seconds: 8,
     source: { kind: "clip", clip: "merchant", from: "overStart", to: "overRefused+2" },
     subtitles: ["Taking more than what is left fails on chain."],
-    onScreen: "Merchant console: capture 16, error: larger than what is left.",
+    onScreen: "Merchant console: capture 16, refused: larger than what is left.",
     proof: "Refused in the network's simulation; nothing moves.",
   },
   {
@@ -154,9 +178,9 @@ export const SHOTS: readonly Shot[] = [
   {
     id: "guest-final",
     seconds: 7,
-    source: { kind: "clip", clip: "guest", from: "finalStart", to: "finalBalances+2" },
+    source: { kind: "clip", clip: "guest", from: "finalStart", to: "finalBalances+4" },
     subtitles: ["The guest has 45 USDC left. Nothing is held."],
-    onScreen: "Phone: Available 45.00, Held 0.00.",
+    onScreen: "Phone: Free 45.00, Held 0.00.",
     proof: "Balances read from the chain.",
   },
   {
@@ -167,9 +191,10 @@ export const SHOTS: readonly Shot[] = [
       "Every step is a real Stellar testnet transaction.",
       "Anyone can check them on stellar.expert.",
     ],
-    onScreen: "stellar.expert: the guest wallet's calls (deploy, faucet, hold, capture).",
+    onScreen:
+      "stellar.expert: the guest wallet's calls (deploy, faucet, hold, capture), then the release.",
     proof:
-      "Public explorer page of this run's wallet; release is a policy call, listed on the policy.",
+      "Public explorer pages of this run: the wallet, then the release transaction on the policy.",
   },
   {
     id: "uses",

@@ -1,7 +1,10 @@
 /**
  * Builds the demo video from the storyboard and the recorded clips.
  *
- *   node render.ts
+ *   node render.ts [--final]
+ *
+ * --final leaves out optional shots whose clip is missing (Arri's counter scene before it is on
+ * the landing) instead of showing a placeholder, and stops if a required shot has no clip.
  *
  * Reads storyboard.ts, clips/run.json and clips/*.webm (from record.ts), plus an optional
  * clips/iphone.json that swaps shots for the owner's iPhone recording:
@@ -23,8 +26,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { SHOTS, cues, type ClipName, type Shot } from "./storyboard.ts";
 
+const { values: flags } = parseArgs({ options: { final: { type: "boolean", default: false } } });
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLIPS = join(HERE, "clips");
 const OUT = join(HERE, "out");
@@ -130,7 +135,15 @@ function cardHtml(card: "title" | "honesty" | "outro" | "missing", detail = ""):
         ),
       );
     case "missing":
-      return page(centre(line("Clip missing", 56, "#f3a39a") + line(detail, 34)));
+      return page(
+        centre(
+          line("Clip missing", 56, "#f3a39a") +
+            detail
+              .split("\n")
+              .map((d, i) => line(d, i === 0 ? 40 : 30, i === 0 ? "#e6edf2" : "#93a3b3"))
+              .join(""),
+        ),
+      );
   }
 }
 
@@ -219,9 +232,13 @@ async function planShot(shot: Shot, index: number, p: Page): Promise<Plan> {
   const a = at(markers, from);
   const b = at(markers, to);
   if (!existsSync(file) || a === null || b === null) {
-    return still("missing", `${shot.id}: ${clip} ${from} to ${to}`);
+    return still("missing", `${shot.onScreen}\n${shot.id}: ${clip} ${from} to ${to}`);
   }
-  return clipPlan(file, a, b, shot.seconds, clip === "guest", clip);
+  const plan = clipPlan(file, a, b, shot.seconds, clip === "guest", clip);
+  console.log(
+    `[render]   ${shot.id}: ${(b - a).toFixed(1)} s of ${clip} in ${String(shot.seconds)} s (${((b - a) / shot.seconds).toFixed(1)}x)`,
+  );
+  return plan;
 }
 
 async function renderShot(shot: Shot, index: number, p: Page): Promise<string> {
@@ -282,8 +299,27 @@ const srtTime = (s: number) => {
   return `${p(Math.floor(ms / 3_600_000))}:${p(Math.floor(ms / 60_000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}`;
 };
 
-/** The storyboard minus the shots iphone.json drops. */
-const ACTIVE = SHOTS.filter((s) => iphone?.shots[s.id] !== null);
+/** Whether a shot has its picture: a card, an iPhone span, or a clip with both markers. */
+function hasClip(shot: Shot): boolean {
+  if (shot.source.kind === "card") return true;
+  const phoneShot = iphone?.shots[shot.id];
+  if (iphone && phoneShot && existsSync(join(CLIPS, iphone.file))) return true;
+  const { clip, from, to } = shot.source;
+  const markers = run?.markers[clip];
+  return (
+    existsSync(join(CLIPS, `${clip}.webm`)) &&
+    at(markers, from) !== null &&
+    at(markers, to) !== null
+  );
+}
+
+/**
+ * The storyboard minus the shots iphone.json drops, and for --final minus optional shots that
+ * have no clip.
+ */
+const ACTIVE = SHOTS.filter(
+  (s) => iphone?.shots[s.id] !== null && !(flags.final && s.optional && !hasClip(s)),
+);
 
 function srt(): string {
   return cues(ACTIVE)
@@ -297,6 +333,13 @@ async function main(): Promise<void> {
   rmSync(WORK, { recursive: true, force: true });
   mkdirSync(WORK, { recursive: true });
   if (!run) console.warn("[render] clips/run.json missing: clip shots render as placeholders.");
+  const missing = ACTIVE.filter((s) => !hasClip(s)).map((s) => s.id);
+  if (flags.final && missing.length > 0) {
+    throw new Error(`--final: no clip for ${missing.join(", ")}. Record them or drop them.`);
+  }
+  if (missing.length > 0) console.warn(`[render] placeholders for: ${missing.join(", ")}`);
+  const total = ACTIVE.reduce((sum, s) => sum + s.seconds, 0);
+  console.log(`[render] ${String(ACTIVE.length)} shots, ${String(total)} s`);
 
   const browser = await chromium.launch();
   const p = await browser.newPage({ viewport: { width: W, height: H } });
