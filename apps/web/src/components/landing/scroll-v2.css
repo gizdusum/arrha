@@ -1,0 +1,354 @@
+/* Scroll system v2 on the landing: the seal press, the close-up steps, the moment panels.
+   Every scroll-linked value comes from the shared scroll clock (site/scroll-clock.ts) as one
+   progress number per block; the CSS maps ranges of it to each move. Without scripts, and
+   under reduced motion, each block is its finished still. */
+
+/* ---------------- beat 3: the seal press ---------------- */
+@property --sp {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+.seal-reveal {
+  --sp: 1;
+  position: relative;
+  margin-inline: auto;
+  padding-block: 4rem;
+}
+/* Pinned only with scripts (html[data-js] is set before first paint) and motion allowed. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-js] .seal-reveal {
+    height: 230svh;
+    padding: 0;
+  }
+  html[data-js] .seal-reveal .seal-reveal-stage {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    overflow: hidden;
+  }
+}
+.seal-reveal-stage {
+  display: grid;
+  place-items: center;
+  min-height: 22rem;
+}
+.seal-reveal-lockup {
+  /* Each move's own 0 to 1, from the one scroll number. */
+  --drop: clamp(0, calc(var(--sp) / 0.34), 1);
+  --turn: clamp(0, calc((var(--sp) - 0.3) / 0.22), 1);
+  --stamp: clamp(0, calc((var(--sp) - 0.5) / 0.1), 1);
+  --type: clamp(0, calc((var(--sp) - 0.6) / 0.28), 1);
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 3vw, 2.4rem);
+  /* The lockup centres on the ring until the word types in beside it. */
+  translate: calc((1 - var(--type)) * clamp(5.5rem, 17vw, 15rem)) 0;
+  perspective: 700px;
+}
+.seal-reveal-ring {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: clamp(6.5rem, 19vw, 11rem);
+  aspect-ratio: 1;
+  translate: 0 calc((1 - var(--drop)) * -62svh);
+  rotate: x calc((1 - var(--turn)) * 78deg);
+  transform: rotate(calc(var(--turn) * 90deg - 90deg));
+  opacity: clamp(0, calc(var(--drop) * 3), 1);
+}
+.seal-reveal-band {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0.6rem 1.4rem rgb(0 0 0 / 0.45));
+}
+.seal-reveal-mark {
+  position: relative;
+  display: grid;
+  color: #ffc56b;
+  opacity: var(--stamp);
+  scale: calc(1.5 - var(--stamp) * 0.5);
+  /* Counter the ring's quarter turn, so the mark is upright when it lands. */
+  rotate: calc(90deg - var(--turn) * 90deg);
+}
+.seal-reveal-mark .mark {
+  width: clamp(2.8rem, 8vw, 4.6rem);
+  height: auto;
+  fill: currentColor;
+}
+/* The soft flash: brightest as the mark lands, gone soon after. */
+.seal-reveal-flash {
+  position: absolute;
+  inset: -45%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(255 226 160 / 0.75),
+    rgb(242 165 65 / 0.2) 45%,
+    transparent
+  );
+  opacity: calc(var(--stamp) * (1 - clamp(0, calc((var(--sp) - 0.6) / 0.14), 1)));
+  scale: calc(0.6 + var(--stamp) * 0.6);
+  pointer-events: none;
+}
+.seal-reveal-word {
+  position: relative;
+  margin: 0;
+  color: var(--text, #e6edf2);
+  font: 720 clamp(3.4rem, 12vw, 9rem) / 1 var(--display, inherit);
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+/* Typed in from the left. The padding is room for the dot, which the tight tracking pushes
+   past the box. */
+.seal-reveal-word > span:first-child {
+  display: inline-block;
+  padding-right: 0.12em;
+  clip-path: inset(-10% calc((1 - var(--type)) * 100%) -10% 0);
+}
+/* The caret rides the typing edge. Its box is the word's width and moves by transform only;
+   the bar itself is its left border. */
+.seal-reveal-caret {
+  position: absolute;
+  top: 12%;
+  bottom: 8%;
+  left: 0;
+  width: 100%;
+  border-left: 0.06em solid #ffc56b;
+  transform: translateX(calc(var(--type) * 100%));
+  opacity: calc(var(--type) * (1 - var(--type)) * 4);
+  pointer-events: none;
+}
+.seal-reveal-dot {
+  color: #f2a541;
+}
+@media (max-width: 719px) {
+  .seal-reveal-lockup {
+    flex-direction: column;
+    gap: 1.2rem;
+    translate: 0 calc((1 - var(--type)) * 3.5rem);
+  }
+}
+
+/* ---------------- beat 4: close-up "how it works" ---------------- */
+.close-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(1.5rem, 5vw, 5rem);
+  margin: var(--sp-6, 1.5rem) 0 var(--sp-12, 3rem);
+}
+.close-steps-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.close-step {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 78svh;
+  max-width: 30rem;
+  opacity: 0.38;
+  transition: opacity 0.5s ease;
+}
+.close-step[data-active] {
+  opacity: 1;
+}
+html:not([data-js]) .close-step {
+  opacity: 1;
+  min-height: 0;
+  padding-block: 1.5rem;
+}
+.close-step-n {
+  color: #f2a541;
+  font: 650 0.85rem / 1 var(--mono, ui-monospace, monospace);
+  letter-spacing: 0.12em;
+}
+.close-step-title {
+  margin: 0.8rem 0 0.7rem;
+  color: var(--text);
+  font: 680 clamp(1.6rem, 3.2vw, 2.5rem) / 1.08 var(--display, inherit);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.close-step-body {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-md, 1.05rem);
+  line-height: 1.55;
+}
+.close-steps-sticky {
+  position: sticky;
+  top: calc(50svh - min(22rem, 40svh));
+  display: grid;
+  place-items: center;
+  height: min(44rem, 80svh);
+}
+.close-steps-glow {
+  position: absolute;
+  inset: 8% 4%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(242 165 65 / 0.2), transparent);
+  transition: background 0.6s ease;
+}
+.close-steps-sticky[data-screen="held"] .close-steps-glow {
+  background: radial-gradient(closest-side, rgb(255 210 122 / 0.28), transparent);
+}
+.close-steps-sticky[data-screen="released"] .close-steps-glow {
+  background: radial-gradient(closest-side, rgb(110 214 176 / 0.2), transparent);
+}
+/* The lone phone (Arri hidden) is a still: no loops to run on or off screen. */
+.close-steps-phone,
+.close-steps-phone * {
+  animation: none !important;
+}
+.close-steps-arri {
+  position: relative;
+  width: min(100%, 26rem);
+  height: auto;
+  max-height: 100%;
+  overflow: visible;
+}
+@media (max-width: 719px) {
+  /* On a phone the close-up rides at the top while the steps scroll under it. */
+  .close-steps {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .close-steps-media {
+    order: -1;
+    position: sticky;
+    top: 4.2rem;
+    z-index: 1;
+    height: 0;
+  }
+  .close-steps-sticky {
+    position: static;
+    height: 40svh;
+    border-radius: 1.5rem;
+    background: linear-gradient(180deg, var(--bg, #050b12) 86%, transparent);
+  }
+  .close-steps-arri {
+    width: auto;
+    max-width: 100%;
+    height: 100%;
+  }
+  .close-steps-list {
+    padding-top: 42svh;
+  }
+  .close-step {
+    min-height: 60svh;
+    justify-content: flex-start;
+    padding-top: 4svh;
+  }
+  html:not([data-js]) .close-steps-list {
+    padding-top: 0;
+  }
+  html:not([data-js]) .close-steps-media {
+    position: static;
+    height: auto;
+  }
+}
+
+/* ---------------- beat 5: moment panels ---------------- */
+.moment {
+  --mp: 0.5;
+  position: relative;
+  width: 100vw;
+  margin: 0 0 var(--sp-8, 2rem) calc(50% - 50vw);
+}
+.moment-sky {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+  background: linear-gradient(180deg, #050b14, #0c1c2e 55%, #1b3048);
+}
+.moment[data-tone="dawn"] .moment-sky {
+  background: linear-gradient(180deg, #0d1d31, #36506b 50%, #c98d5b 88%, #f2b277);
+}
+.moment-sun {
+  position: absolute;
+  left: 50%;
+  bottom: -30svh;
+  width: 90vmax;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(242 165 65 / 0.4), transparent);
+  translate: -50% calc((1 - var(--mp)) * 18svh);
+  opacity: calc(0.25 + var(--mp) * 0.5);
+}
+.moment[data-tone="dawn"] .moment-sun {
+  background: radial-gradient(closest-side, rgb(255 210 140 / 0.65), transparent);
+}
+.moment-skyline {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 16svh;
+  fill: #040a12;
+  translate: 0 calc((1 - var(--mp)) * 3svh);
+}
+.moment[data-tone="dawn"] .moment-skyline {
+  fill: #1a2a3c;
+}
+.moment-body {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 150svh;
+  margin-top: -100svh;
+  padding: 30svh var(--gutter, 1.25rem);
+}
+.moment-card {
+  position: relative;
+  max-width: 40rem;
+  padding: clamp(1.5rem, 4vw, 3rem);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 1.75rem;
+  /* Glass without a backdrop blur: the sky behind moves with the scroll, and a blur would be
+     recomputed on every frame of it. A lit top edge and a deep tint read as glass on night. */
+  background: linear-gradient(160deg, rgb(26 40 58 / 0.84), rgb(8 16 28 / 0.78) 60%);
+  box-shadow:
+    0 2rem 5rem rgb(0 0 0 / 0.35),
+    inset 0 1px 0 rgb(255 255 255 / 0.12);
+  color: #e6edf2;
+}
+.moment-card .land-h2 {
+  color: #f4f7fa;
+  font: 700 clamp(2rem, 4.6vw, 3.4rem) / 1.04 var(--display, inherit);
+  letter-spacing: -0.035em;
+}
+.moment-card .land-eyebrow {
+  color: #ffc56b;
+}
+.moment-card .land-sub {
+  margin: 0;
+  color: rgb(230 237 242 / 0.78);
+}
+/* Arri stands on the card's top edge, near its right corner, in the section's mode. */
+.moment-arri {
+  position: absolute;
+  right: clamp(1rem, 4vw, 2.5rem);
+  bottom: calc(100% - 0.9rem);
+  width: clamp(6.5rem, 12vw, 9.5rem);
+  pointer-events: none;
+}
+.moment-arri .arri {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+@media (max-width: 719px) {
+  .moment-body {
+    min-height: 130svh;
+    padding-block: 28svh 26svh;
+  }
+  .moment-arri {
+    width: 6.5rem;
+  }
+}

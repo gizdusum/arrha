@@ -112,7 +112,7 @@ export interface ArriProps {
 
 const VIEW = "-112 -120 224 214";
 const RATIO = 214 / 224;
-const VIEW_CLOSE = "-70 -60 140 150";
+export const VIEW_CLOSE = "-70 -60 140 150";
 const RATIO_CLOSE = 150 / 140;
 
 const C = {
