@@ -474,13 +474,57 @@
 }
 
 .doc-head {
+  position: relative;
   display: grid;
   gap: var(--sp-3);
+  padding-bottom: var(--sp-8);
+}
+
+/* A short amber horizon under every page title, fading into the line. */
+.doc-head::after {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: min(100%, 22rem);
+  height: 1px;
+  background: linear-gradient(90deg, var(--amber), transparent);
+  content: "";
 }
 
 .doc-head h1 {
-  font-size: clamp(var(--fs-xl), 5vw, var(--fs-2xl));
+  font-size: clamp(2.1rem, 5.4vw, 3.6rem);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
   text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .doc-head > * {
+    animation: doc-rise 700ms var(--ease-out) both;
+  }
+  .doc-head > :nth-child(2) {
+    animation-delay: 60ms;
+  }
+  .doc-head > :nth-child(3) {
+    animation-delay: 120ms;
+  }
+  .doc-head::after {
+    animation: doc-horizon 900ms var(--ease-out) 160ms both;
+    transform-origin: left;
+  }
+}
+
+@keyframes doc-rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+@keyframes doc-horizon {
+  from {
+    scale: 0 1;
+  }
 }
 
 .doc-lede {
@@ -635,7 +679,8 @@
   letter-spacing: -0.03em;
 }
 
-.roadmap-list {
+.roadmap-list,
+.doc-section .roadmap-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -651,6 +696,22 @@
   border: 1px solid var(--line);
   border-radius: var(--r-row);
   background: var(--surface);
+}
+
+@media (max-width: 560px) {
+  .roadmap-item {
+    grid-template-columns: 1fr;
+    gap: var(--sp-1);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .roadmap-item {
+    transition: border-color var(--dur-press, 160ms) ease;
+  }
+  .roadmap-item:hover {
+    border-color: var(--line-strong);
+  }
 }
 
 .roadmap-state {
@@ -670,4 +731,50 @@
 
 .roadmap-later {
   color: var(--muted);
+}
+
+/* ---------- motion on the public site (components/site/site-motion.tsx) ---------- */
+
+/* Night to dawn: a fixed sky behind the landing, warmed by scroll. Backdrop only. */
+.site-sky {
+  display: none;
+}
+
+body:has(.landing) .site-sky {
+  position: fixed;
+  z-index: -1;
+  display: block;
+  inset: 0;
+  background:
+    radial-gradient(
+      120% 60% at 50% 115%,
+      rgb(242 165 65 / calc(var(--dawn, 0) * 0.2)),
+      transparent 70%
+    ),
+    linear-gradient(
+      180deg,
+      rgb(13 31 52 / calc(var(--dawn, 0) * 0.55)),
+      rgb(36 30 44 / calc(var(--dawn, 0) * 0.5))
+    );
+  pointer-events: none;
+}
+
+:root[data-theme="dawn"] .site-sky {
+  display: none !important;
+}
+
+/* Reveal: once, on the way down; opacity and transform only. */
+@media (prefers-reduced-motion: no-preference) {
+  .reveal > * {
+    opacity: 0;
+    translate: 0 18px;
+    transition:
+      opacity 640ms var(--ease-out),
+      translate 760ms var(--ease-out);
+    transition-delay: calc(var(--ri, 0) * 70ms);
+  }
+  .reveal.is-revealed > * {
+    opacity: 1;
+    translate: 0 0;
+  }
 }

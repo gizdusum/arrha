@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArriSwitch } from "@/components/arri/companion";
-import { Wordmark } from "@/components/brand/mark";
+import { Mark, Wordmark } from "@/components/brand/mark";
+import { display } from "@/fonts/display";
 import { FOOTER_COLUMNS } from "./links";
 
 /**
@@ -9,7 +10,18 @@ import { FOOTER_COLUMNS } from "./links";
  */
 export function SiteFooter() {
   return (
-    <footer className="footer">
+    <footer className={`footer ${display.variable}`}>
+      <div className="footer-signoff">
+        <p className="footer-statement">
+          The money stays where it is.
+          <span> Only what was used ever moves.</span>
+        </p>
+        <div className="footer-horizon" aria-hidden="true">
+          <span className="footer-seal">
+            <Mark size={22} />
+          </span>
+        </div>
+      </div>
       <div className="footer-inner">
         <div className="footer-brand">
           <Wordmark className="footer-wordmark" />
@@ -36,6 +48,9 @@ export function SiteFooter() {
         <span>Made in Istanbul, Türkiye.</span>
         <ArriSwitch />
       </div>
+      <p className="footer-giant" aria-hidden="true">
+        Arrha
+      </p>
     </footer>
   );
 }

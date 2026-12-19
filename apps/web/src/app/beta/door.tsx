@@ -117,6 +117,7 @@ export function Door() {
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
+              if (phase !== "locked" && phase !== "loading") return;
               const problem = codeProblem(value);
               setShape(problem);
               setSubmitted(true);
@@ -161,7 +162,10 @@ export function Door() {
                 required
                 aria-invalid={invalid}
                 aria-describedby={message ? "door-hint door-error" : "door-hint"}
-                disabled={phase === "busy" || opening}
+                // Read-only, not disabled, while the server checks and the door opens, so focus
+                // never drops to the page.
+                readOnly={phase === "busy" || opening}
+                aria-busy={phase === "busy"}
               />
             </div>
             <p id="door-hint" className="door-hint">
@@ -169,7 +173,7 @@ export function Door() {
             </p>
             <div id="door-error" className="door-feedback">
               {opening ? (
-                <p className="door-ok" role="status">
+                <p className="door-ok" role="status" tabIndex={-1} ref={(el) => el?.focus()}>
                   Access unlocked. Opening the beta.
                 </p>
               ) : (
@@ -179,7 +183,10 @@ export function Door() {
             <button
               className="btn btn-primary door-submit"
               type="submit"
-              disabled={!mounted || (phase !== "locked" && phase !== "loading")}
+              // Disabled until hydrated; while checking or opening it stays focusable and only
+              // says it is busy (the submit handler ignores it), so focus is never lost.
+              disabled={!mounted}
+              aria-disabled={phase !== "locked" && phase !== "loading"}
             >
               {phase === "busy" ? "Checking…" : opening ? "Opening…" : "Unlock"}
             </button>

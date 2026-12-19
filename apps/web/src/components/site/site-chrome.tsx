@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
 /**
@@ -23,6 +24,9 @@ export function jumpTo(top: number) {
 }
 
 export function SiteChrome() {
+  // The (site) layout stays mounted across client navigation, so the bar follows the page shown.
+  const path = usePathname();
+
   useEffect(() => {
     const root = document.documentElement;
     const sentinel = document.querySelector("[data-nav-sentinel]");
@@ -46,7 +50,7 @@ export function SiteChrome() {
       io.disconnect();
       delete root.dataset.nav;
     };
-  }, []);
+  }, [path]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");

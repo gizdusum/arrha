@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Arri } from "./arri";
 import { readArriHidden, setArriHidden, subscribeArri } from "./arri-pref";
@@ -33,6 +34,9 @@ export function ArriCompanion() {
   const hidden = useSyncExternalStore(subscribeArri, readArriHidden, () => true);
   const [peek, setPeek] = useState<Peek | null>(null);
   const last = useRef(0);
+  // The (site) layout stays mounted across client navigation: watch the sections of the page
+  // that is shown now, and forget those of the last one.
+  const path = usePathname();
 
   useEffect(() => {
     if (hidden) return;
@@ -72,8 +76,9 @@ export function ArriCompanion() {
     return () => {
       io.disconnect();
       for (const t of timers) window.clearTimeout(t);
+      setPeek(null);
     };
-  }, [hidden]);
+  }, [hidden, path]);
 
   if (hidden || !peek) return null;
   return (
