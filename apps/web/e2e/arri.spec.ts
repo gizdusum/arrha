@@ -75,6 +75,30 @@ test("every page mode and landing gesture renders, and close-up framing crops to
     await expect(svg).toHaveAttribute("data-framing", "closeup");
     await expect(svg.locator(`.arri-screen[data-screen=${sc}]`)).toHaveCount(1);
   }
+  // Holding the phone: short forearms from the side points, and the eyes follow the step.
+  const approve = page.getByTestId("arri-closeup-approve").locator("svg.arri");
+  await expect(approve.locator(".arri-hold-r > path")).toHaveCount(2);
+  await expect(approve).toHaveAttribute("data-screen", "approve");
+  await expect(page.getByTestId("arri-closeup-held").locator("svg.arri")).toHaveAttribute(
+    "data-screen",
+    "held",
+  );
+});
+
+test.describe("held phone, still poses", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("Arri looks at the phone to approve, then at the viewer", async ({ page }) => {
+    await openPreview(page);
+    const ey = (id: string) =>
+      page
+        .getByTestId(id)
+        .locator("svg.arri")
+        .evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue("--ey")));
+    expect(await ey("arri-closeup-approve")).toBeGreaterThan(2);
+    expect(await ey("arri-closeup-held")).toBe(0);
+    expect(await ey("arri-closeup-released")).toBe(0);
+  });
 });
 
 test("the Hide Arri switch is remembered", async ({ page }) => {

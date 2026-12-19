@@ -93,22 +93,32 @@
 }
 
 /* ---------- key poses ---------- */
+/* Holding the phone low: the arm points shorten and dip, a short forearm grows from each
+   tip to the phone's edge, and the legs part a little so the boots peek out beside it. */
 .arri[data-arri="choosing"],
 .arri[data-arri="explaining"] {
   --ar: 6deg;
-  --as: 0.92;
+  --as: 0.76;
   --al: -6deg;
-  --ls: 0.92;
+  --ls: 0.76;
+  --lr: 8deg;
+  --ll: -8deg;
   --hd: 4deg;
   --bt: 0deg;
   --ex: 1px;
   --ey: 3px;
 }
+/* On the approve screen Arri looks down at the phone; on held and released, at the viewer. */
 .arri[data-arri="explaining"] {
   --hd: -3deg;
   --ex: 0px;
-  --ey: 0px;
+  --ey: 3.5px;
   --bry: -1.5px;
+}
+.arri[data-arri="explaining"]:is([data-screen="held"], [data-screen="released"]) {
+  --hd: 0deg;
+  --ey: 0px;
+  --bry: 0px;
 }
 /* Holding the phone: the arm points stay, their mittens and the wrist ring move to the forearms. */
 .arri:is([data-arri="choosing"], [data-arri="explaining"]) .arri-arm-r .arri-wrist,
@@ -300,6 +310,9 @@
 
   .arri[data-arri="explaining"] {
     animation: arri-explain 4.4s ease-in-out infinite;
+  }
+  .arri[data-arri="explaining"]:is([data-screen="held"], [data-screen="released"]) {
+    animation: arri-breathe 4s ease-in-out infinite;
   }
   .arri[data-arri="explaining"] .arri-thumb {
     animation: arri-thumb-approve 4.4s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
@@ -509,17 +522,17 @@
   0%,
   100% {
     --hd: -3deg;
-    --ey: 0px;
+    --ey: 3.5px;
     --by: 0px;
   }
   30%,
   38% {
     --hd: 2deg;
-    --ey: 3px;
+    --ey: 4px;
   }
   52% {
     --hd: -6deg;
-    --ey: -1px;
+    --ey: 3px;
     --by: -3px;
   }
   64% {

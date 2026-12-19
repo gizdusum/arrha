@@ -451,31 +451,43 @@ function FoldedArms({ ring }: { ring: boolean }) {
  * the thumbs toward the screen. The arm points stay star points (their own mittens hidden), as in
  * refusing, so the silhouette is still the star.
  */
+/**
+ * Holding the phone: a short forearm grows from each side point (the star's arm, angled down),
+ * tapering to the mitten that grips the phone's edge. Drawn as filled shapes in the rim and
+ * fill steps, the thickness of the star's own points near their tips.
+ */
+const FOREARM_R =
+  "M30.9 6.6 32.6 8.0 33.9 9.4 34.9 10.8 35.7 12.3 36.2 14.0 36.5 15.8 36.5 18.0 36.1 20.6 35.3 23.4 34.1 26.5 32.4 29.8 30.2 33.4 39.8 40.6 42.9 36.6 45.5 32.7 47.7 28.7 49.5 24.8 50.7 20.8 51.5 16.7 51.7 12.5 51.2 8.4 50.1 4.3 48.3 0.4 46.0 -3.2 43.1 -6.6Z";
+const FOREARM_L =
+  "M-30.9 6.6 -32.6 8.0 -33.9 9.4 -34.9 10.8 -35.7 12.3 -36.2 14.0 -36.5 15.8 -36.5 18.0 -36.1 20.6 -35.3 23.4 -34.1 26.5 -32.4 29.8 -30.2 33.4 -39.8 40.6 -42.9 36.6 -45.5 32.7 -47.7 28.7 -49.5 24.8 -50.7 20.8 -51.5 16.7 -51.7 12.5 -51.2 8.4 -50.1 4.3 -48.3 0.4 -46.0 -3.2 -43.1 -6.6Z";
+
 function HoldingArms({ ring }: { ring: boolean }) {
-  const forearm = (d: string) => (
+  // The root is rounded and sits inside the arm point, so the limb grows out of it seamlessly.
+  const forearm = (d: string, x: number) => (
     <>
-      <path d={d} fill="none" stroke={C.dark} strokeWidth="15" strokeLinecap="round" />
-      <path d={d} fill="none" stroke={C.base} strokeWidth="11" strokeLinecap="round" />
+      <path d={d} fill={C.dark} transform="translate(2 2.5)" />
+      <path d={d} fill={C.base} stroke={C.dark} strokeWidth="1.2" strokeLinejoin="round" />
+      <circle cx={x} cy="0" r="9.6" fill={C.base} />
     </>
   );
   return (
     <g className="arri-hold">
       <g className="arri-hold-r">
-        {forearm("M31 20Q41 52 25 77")}
+        {forearm(FOREARM_R, 37)}
         {ring ? (
-          <g transform="translate(36 54) rotate(80)">
+          <g transform="translate(46 17) rotate(70)">
             <g className="arri-ring">
               <RingGlyph r={7.5} bezel="front" />
             </g>
           </g>
         ) : null}
-        <g transform="translate(23 82) rotate(-14) scale(.86)">
+        <g transform="translate(35 40) rotate(-18) scale(.8)">
           <Mitten />
         </g>
       </g>
       <g className="arri-hold-l">
-        {forearm("M-31 20Q-41 52-25 77")}
-        <g transform="translate(-23 82) rotate(14) scale(.86)">
+        {forearm(FOREARM_L, -37)}
+        <g transform="translate(-35 40) rotate(18) scale(.8)">
           <Mitten flip />
         </g>
       </g>
@@ -530,9 +542,9 @@ function HeldProp({
 }) {
   switch (state) {
     case "choosing":
-      return <Phone screen={screen ?? "choice"} x={0} y={56} />;
+      return <Phone screen={screen ?? "choice"} x={0} y={60} tilt={-5} />;
     case "explaining":
-      return <Phone screen={screen ?? "approve"} x={0} y={56} tilt={-4} />;
+      return <Phone screen={screen ?? "approve"} x={0} y={60} tilt={-7} />;
     case "reading":
       return <Scroll clip={`${uid}-scroll`} />;
     case "lost":
@@ -608,6 +620,9 @@ export function Arri({
       data-arri={state}
       data-ring={ring}
       data-framing={close ? "closeup" : "full"}
+      data-screen={
+        state === "choosing" || state === "explaining" ? (screen ?? undefined) : undefined
+      }
       data-tiny={tiny ? "" : undefined}
       viewBox={close ? VIEW_CLOSE : VIEW}
       width={size}
@@ -682,9 +697,6 @@ export function Arri({
                 {state === "refusing" ? null : <Brows />}
                 <Mouth state={state} />
               </g>
-              <g className="arri-prop-in">
-                <HeldProp state={state} screen={screen} uid={uid} />
-              </g>
               {/* extremities */}
               <Tip name="leg-l">
                 <Boot flip />
@@ -692,6 +704,10 @@ export function Arri({
               <Tip name="leg-r">
                 <Boot />
               </Tip>
+              {/* the held prop sits in front of the boots, behind the mittens */}
+              <g className="arri-prop-in">
+                <HeldProp state={state} screen={screen} uid={uid} />
+              </g>
               <Tip name="arm-l">
                 {state === "timekeeping" ? <Hourglass /> : null}
                 <Mitten flip />

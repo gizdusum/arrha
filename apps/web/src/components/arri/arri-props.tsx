@@ -65,7 +65,7 @@ function Screen({ screen }: { screen: PhoneScreen }) {
           <g className="arri-btn-a">
             <rect x="-17" y="-15" width="34" height="12" rx="3.5" />
             <text x="-4" y="-7.4" fontSize="4.8" textAnchor="middle" {...ui}>
-              Front desk
+              Desk
             </text>
           </g>
           <g className="arri-btn-b">
@@ -80,14 +80,14 @@ function Screen({ screen }: { screen: PhoneScreen }) {
     case "approve":
       return (
         <g className="arri-screen" data-screen="approve">
-          <text x="-16" y="-22" fontSize="3.9" fill={P.muted} {...ui}>
-            Hotel Galata asks
+          <text x="-15" y="-23" fontSize="4.2" fill={P.muted} {...ui}>
+            Hotel Galata
           </text>
-          <text x="-16" y="-12.5" fontSize="8" fill={P.text} {...ui}>
+          <text x="-15" y="-13" fontSize="8" fill={P.text} {...ui}>
             200.00
           </text>
-          <text x="-16" y="-5.5" fontSize="3.5" fill={P.muted} {...ui}>
-            hold until 22 Dec
+          <text x="-15" y="-5.5" fontSize="4.2" fill={P.muted} {...ui}>
+            until 22 Dec
           </text>
           <circle className="arri-passkey" cx="0" cy="12" r="10" fill="none" stroke={P.base} />
           <g className="arri-approve">
@@ -113,7 +113,7 @@ function Screen({ screen }: { screen: PhoneScreen }) {
     case "held":
       return (
         <g className="arri-screen" data-screen="held">
-          <text x="-16" y="-21" fontSize="3.9" fill={P.muted} {...ui}>
+          <text x="-15" y="-22" fontSize="4.2" fill={P.muted} {...ui}>
             Your wallet
           </text>
           <text x="-16" y="-11.5" fontSize="7" fill={P.text} {...ui}>
@@ -121,7 +121,7 @@ function Screen({ screen }: { screen: PhoneScreen }) {
           </text>
           <rect x="-16" y="-6" width="32" height="2.6" rx="1.3" fill={P.nightEdge} />
           <rect x="3.2" y="-6" width="12.8" height="2.6" rx="1.3" fill={P.base} />
-          <text x="-16" y="5" fontSize="3.6" fill={P.base} {...ui}>
+          <text x="-16" y="5" fontSize="4.2" fill={P.base} {...ui}>
             Held 200.00
           </text>
           <g className="arri-held-ring" transform="translate(0 15)">
@@ -131,7 +131,7 @@ function Screen({ screen }: { screen: PhoneScreen }) {
               <Seal k={0.42} />
             </g>
           </g>
-          <text x="0" y="27" fontSize="3.4" textAnchor="middle" fill={P.muted} {...ui}>
+          <text x="0" y="27" fontSize="4.2" textAnchor="middle" fill={P.muted} {...ui}>
             still yours
           </text>
         </g>
@@ -139,7 +139,7 @@ function Screen({ screen }: { screen: PhoneScreen }) {
     case "released":
       return (
         <g className="arri-screen" data-screen="released">
-          <text x="-16" y="-21" fontSize="3.9" fill={P.muted} {...ui}>
+          <text x="-15" y="-22" fontSize="4.2" fill={P.muted} {...ui}>
             Your wallet
           </text>
           <text x="-16" y="-11.5" fontSize="7" fill={P.text} {...ui}>
@@ -152,7 +152,7 @@ function Screen({ screen }: { screen: PhoneScreen }) {
               +60.00 free
             </text>
           </g>
-          <text x="0" y="24" fontSize="3.4" textAnchor="middle" fill={P.muted} {...ui}>
+          <text x="0" y="24" fontSize="4.2" textAnchor="middle" fill={P.muted} {...ui}>
             140 to hotel
           </text>
         </g>
@@ -217,7 +217,7 @@ export function LedgerLine() {
   return (
     <g className="arri-prop arri-ledger" transform="translate(78 -34)">
       <rect x="-26" y="-9" width="52" height="18" rx="5" fill={P.glass} stroke={P.nightEdge} />
-      <circle cx="-18" cy="0" r="2.4" fill={P.sea} />
+      <circle cx="-15" cy="0" r="2.4" fill={P.sea} />
       <text x="-13" y="-1" fontSize="4.2" fill={P.text} {...ui}>
         capture 140.00
       </text>
@@ -324,7 +324,7 @@ export function Scroll({ clip }: { clip: string }) {
           {Array.from({ length: 14 }, (_, i) => (
             <rect
               key={i}
-              x="-18"
+              x="-15"
               y={28 + i * 7}
               width={i % 4 === 3 ? 22 : 36}
               height="2.2"
