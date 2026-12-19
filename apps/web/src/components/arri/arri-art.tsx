@@ -345,6 +345,24 @@ export function gazeOf(mood: Mood): "down" | "out" {
   return look[1] > 3 ? "down" : "out";
 }
 
+/**
+ * Arri is never angry (owner rule): no brow set lowers the inner ends into a V. "soft" is the
+ * everyday arch, "sad" lifts the inner ends (the ∧ of a sorry face) for a refusal, and "calm"
+ * sits nearly level for guarding: determined but kind. Left and right are the viewer's; a
+ * negative left angle and a positive right angle raise the inner ends.
+ */
+export type BrowSet = "soft" | "sad" | "calm";
+export const BROWS: Record<BrowSet, { l: number; r: number; lift: [number, number] }> = {
+  soft: { l: -14, r: 11, lift: [39, 46] },
+  sad: { l: -24, r: 24, lift: [33, 36] },
+  calm: { l: -5, r: 4, lift: [40, 43] },
+};
+export function browSetOf(mood: Mood): BrowSet {
+  if (mood === "refusing") return "sad";
+  if (mood === "guarding") return "calm";
+  return "soft";
+}
+
 function Eye({ side, mood }: { side: "l" | "r"; mood: Mood }) {
   const url = useUrl();
   const left = side === "l";
@@ -357,10 +375,10 @@ function Eye({ side, mood }: { side: "l" | "r"; mood: Mood }) {
     (left && mood === "posing") ||
     (!left && mood === "stargazing");
   const big = mood === "surprised" || mood === "lost";
-  const firm = mood === "guarding" || mood === "refusing";
   const look = LOOKS[mood] ?? [0, FOCUS.includes(mood) ? 6 : 0];
-  const tilt = firm ? (left ? 26 : -26) : left ? -14 : 11;
-  const lift = big ? 50 : firm ? 37 : left ? 39 : 46;
+  const brows = BROWS[browSetOf(mood)];
+  const tilt = left ? brows.l : brows.r;
+  const lift = big ? 50 : brows.lift[left ? 0 : 1];
   return (
     <>
       <g transform={at(x + look[0], y + look[1], left ? 4 : 6)}>
@@ -384,6 +402,7 @@ function Eye({ side, mood }: { side: "l" | "r"; mood: Mood }) {
       </g>
       <g
         className={`arri-brow arri-brow-${side}`}
+        data-tilt={tilt}
         transform={at(x, y - lift, tilt, closed ? 0.86 : 1)}
       >
         {/* Lifts when the pointer comes near (arri.css). */}
@@ -412,10 +431,13 @@ function Mouth({ mood }: { mood: Mood }) {
     case "dozing":
     case "hush":
       return <ellipse cx="1" rx="9" ry={mood === "surprised" ? 13 : 8} fill={INK} />;
-    case "guarding":
+    // Sorry, not cross: a small downturned mouth.
     case "refusing":
+      return <Line d="M-10 5Q0-2 11 5" c={INK} w={5.5} />;
+    // Calm and kind: a gentle, closed smile.
+    case "guarding":
+      return <Line d="M-12-1Q0 6 13-1" c={INK} w={6} />;
     case "sealing":
-      return <Line d="M-13 1Q0-6 14-1" c={INK} w={6} />;
     case "choosing":
     case "reading":
       return <Line d="M-9 0Q1 6 13 -3" c={INK} w={6} />;
@@ -437,23 +459,33 @@ export function Face({ mood }: { mood: Mood }) {
   const tilt =
     mood === "guarding"
       ? "translate(0 -15)"
-      : mood === "dozing"
-        ? "rotate(12 249 218)"
-        : mood === "surprised"
-          ? "translate(-4 -9) rotate(-6 249 218)"
-          : mood === "pleased"
-            ? "translate(0 -6) rotate(5 249 218)"
-            : focus
-              ? "translate(1 -7)"
-              : "rotate(-3 249 218)";
+      : mood === "refusing"
+        ? "translate(0 5) rotate(-4 249 218)"
+        : mood === "dozing"
+          ? "rotate(12 249 218)"
+          : mood === "surprised"
+            ? "translate(-4 -9) rotate(-6 249 218)"
+            : mood === "pleased"
+              ? "translate(0 -6) rotate(5 249 218)"
+              : focus
+                ? "translate(1 -7)"
+                : "rotate(-3 249 218)";
+  const brows = browSetOf(mood);
   return (
     // arri-head follows the pointer a little (arri.css); the face keeps its drawn tilt inside.
     <g className="arri-head">
-      <g className="arri-face" transform={tilt}>
+      <g className="arri-face" data-brows={brows} transform={tilt}>
         <ellipse cx="178" cy="251" rx="27" ry="15" fill={url("flush")} />
         <ellipse cx="319" cy="246" rx="27" ry="15" fill={url("flush")} />
         <Eye side="l" mood={mood} />
         <Eye side="r" mood={mood} />
+        {mood === "refusing" ? (
+          // One small tear-glint under the eye: sorry, not cross.
+          <g className="arri-tear" transform="translate(194 252)">
+            <path d="M0-9Q6 0 6 4A6 6 0 0 1-6 4Q-6 0 0-9Z" fill="#bfe8ff" opacity=".92" />
+            <ellipse cx="-2" cy="3" rx="1.6" ry="2.2" fill="#fff" opacity=".9" />
+          </g>
+        ) : null}
         <g
           className="arri-mouth"
           transform={at(250, 252, focus ? 4 : -3, mood === "pleased" ? 0.82 : 1)}
@@ -965,22 +997,6 @@ export function Question() {
       <Label x={396} y={114} size={70} color={RIM}>
         ?
       </Label>
-    </g>
-  );
-}
-
-/** Refusing: the two arms folded across the front, mittens tucked. */
-export function FoldedArms() {
-  const url = useUrl();
-  return (
-    <g className="arri-folded">
-      <path d="M117 286Q85 363 161 359L293 329L272 287L161 318Z" fill={url("amber")} />
-      <path
-        d="M386 287Q404 365 337 352L202 324L221 284L340 314Z"
-        fill={url("amber")}
-        stroke="#da7822"
-        strokeWidth="3"
-      />
     </g>
   );
 }

@@ -125,6 +125,34 @@ test.describe("ring: throw", () => {
   });
 });
 
+test("Arri is never angry: no state lowers the inner brow ends into a V", async ({ page }) => {
+  await openPreview(page);
+  // Every drawn Arri on the preview: states, modes, gestures, close-ups, facing left.
+  const tilts = await page.locator("svg.arri .arri-brow").evaluateAll((els) =>
+    els.map((el) => ({
+      left: el.classList.contains("arri-brow-l"),
+      tilt: Number(el.getAttribute("data-tilt")),
+    })),
+  );
+  expect(tilts.length).toBeGreaterThan(40);
+  // The viewer's left brow raises its inner end with a negative angle, the right one with a
+  // positive angle; the other sign would draw the V of a scowl.
+  for (const { left, tilt } of tilts) {
+    if (left) expect(tilt).toBeLessThanOrEqual(0);
+    else expect(tilt).toBeGreaterThanOrEqual(0);
+  }
+  // A refusal is sorry, guarding is calm.
+  await expect(page.getByTestId("arri-state-refusing").locator(".arri-face")).toHaveAttribute(
+    "data-brows",
+    "sad",
+  );
+  await expect(page.getByTestId("arri-state-refusing").locator(".arri-tear")).toHaveCount(1);
+  await expect(page.getByTestId("arri-mode-guarding").locator(".arri-face")).toHaveAttribute(
+    "data-brows",
+    "calm",
+  );
+});
+
 test("facing left mirrors Arri but never its labels", async ({ page }) => {
   await openPreview(page);
   for (const m of ["inspecting", "guarding", "building"]) {

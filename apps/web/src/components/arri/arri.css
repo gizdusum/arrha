@@ -143,9 +143,9 @@
   .arri[data-arri="dozing"] .arri-breathe {
     animation-duration: 5.4s;
   }
-  /* Refusing: a firm shake of the whole figure, twice, then still. */
+  /* Refusing: one small sigh (a droop and back), then still. Sorry, never cross. */
   .arri[data-arri="refusing"] .arri-breathe {
-    animation: arri-refuse 0.42s ease-in-out 0.5s 2;
+    animation: arri-refuse 0.9s ease-in-out 0.4s 1;
   }
 
   /* Pointer awareness (look="pointer"): arri.tsx sets --lx and --ly (-1 to 1, where the mouse is
@@ -397,13 +397,10 @@
 @keyframes arri-refuse {
   0%,
   100% {
-    transform: translateX(0);
+    transform: none;
   }
-  25% {
-    transform: translateX(-5px);
-  }
-  75% {
-    transform: translateX(5px);
+  50% {
+    transform: translateY(4px) scale(1.01, 0.98);
   }
 }
 

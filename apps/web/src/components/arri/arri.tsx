@@ -9,7 +9,6 @@ import {
   CLOSE,
   Face,
   Flight,
-  FoldedArms,
   FRAME,
   gazeOf,
   Ground,
@@ -307,14 +306,16 @@ const POSES: Record<Exclude<ArriState, "choosing" | "explaining">, Pose> = {
       </>
     ),
   },
+  // "Sorry, can't": one open palm out at the chest, the other arm low; sad, never cross.
   refusing: {
     mood: "refusing",
-    lean: 2,
+    left: "low",
+    right: "proud",
+    lean: 3,
     hands: () => (
       <>
-        <FoldedArms />
-        <Hand side="l" x={284} y={313} a={78} type="grip" s={0.78} />
-        <Hand side="r" x={219} y={311} a={-73} type="grip" s={0.78} />
+        <Hand side="l" x={89} y={206} a={-82} type="rest" s={0.9} />
+        <Hand side="r" x={368} y={236} a={-12} type="open" s={0.95} />
       </>
     ),
   },
