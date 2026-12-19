@@ -11,6 +11,7 @@ import {
   WALLET,
   WIDE,
   amountsAt,
+  frameVars,
   beatAt,
   local,
   track,
@@ -61,9 +62,34 @@ test("scrolling never jumps: every channel moves by small steps", () => {
   }
 });
 
-test("Arri starts and ends as the small star", () => {
+test("Arri starts and ends as the small star over the wordmark", () => {
   for (const layout of [WIDE, NARROW]) {
-    assert.ok((track(layout.arri, 0)[2] ?? 1) < 0.2);
-    assert.ok((track(layout.arri, 1)[2] ?? 1) < 0.2);
+    for (const p of [0, 1]) {
+      const v = frameVars(p, layout);
+      assert.equal(v.sp, 0, "the star is back at its place");
+      assert.equal(v.morph, 0, "Arri is the star again");
+      assert.equal(v.star, 1);
+      assert.ok((v.mark ?? 0) >= 1, "the wordmark is in full");
+    }
+    // In the middle of the story Arri is there and the star is not.
+    const mid = frameVars(BEAT_STARTS[3] ?? 0.5, layout);
+    assert.ok((mid.morph ?? 0) > 0.99 && mid.star === 0);
+  }
+});
+
+test("the morph is scrubbed: every value moves by small steps both ways", () => {
+  const keys = ["sp", "spin", "star", "morph", "unfold", "face", "mark", "money", "ring", "cap"];
+  for (const layout of [WIDE, NARROW]) {
+    let prev = frameVars(0, layout);
+    for (let p = 0.0005; p <= 1; p += 0.0005) {
+      const now = frameVars(p, layout);
+      for (const k of keys) {
+        const step = Math.abs((now[k] ?? 0) - (prev[k] ?? 0));
+        // The swap of star for Arri is the one quick cut, covered by the burst of light.
+        const limit = k === "star" || k === "morph" ? 0.35 : k === "spin" ? 6 : 0.12;
+        assert.ok(step <= limit, `${k} jumps ${String(step)} at ${String(p)}`);
+      }
+      prev = now;
+    }
   }
 });

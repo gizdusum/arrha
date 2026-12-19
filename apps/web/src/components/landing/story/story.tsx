@@ -4,6 +4,11 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode 
 import { Arri, useArriHidden } from "@/components/arri";
 import { River } from "@/components/river";
 import {
+  pointerFine,
+  subscribePointer,
+  subscribePointerKind,
+} from "@/components/site/pointer-clock";
+import {
   docTop,
   follow,
   progress,
@@ -21,22 +26,26 @@ import {
   WORDS,
   amountsAt,
   beatAt,
-  local,
-  span,
-  track,
+  frameVars,
   type Layout,
 } from "./story-model";
 import "./story.css";
 
 /**
- * The landing story v3 (owner brief, 19 Dec): the page opens like arrha.app, on the big
- * "Arrha." wordmark with a tiny star in the air. Scrolling grows the star into Arri, then one
- * hold plays out in large, full-bleed motion (authorize 200 of 500, capture 140, 141 more
- * refused, the last 60 released) and Arri ends as the small star over the wordmark again.
+ * The landing story v3 (owner brief, 19 Dec): the page opens like arrha.app, on a monumental
+ * "Arrha." wordmark with a tiny star in the air and one line: a passkey is all it takes.
+ * Scrolling pushes the camera in while the star flies to the middle, grows, winds up and turns
+ * into Arri in a burst of light. Then one hold plays out in large, full-bleed motion
+ * (approve 200 of 500 with a passkey, capture 140, 141 more refused, the last 60 released) and
+ * Arri turns back into the small star over the wordmark.
  *
  * - One sticky stage over a tall track. The scroll is never taken over: no snap, no pull back,
  *   and the stage only follows. The position comes from the site's one scroll clock and a
- *   critically damped spring smooths what is painted.
+ *   critically damped spring smooths what is painted. Everything is scrubbed, so it plays
+ *   backwards as cleanly as forwards.
+ * - It is alive under the mouse: the sky's layers, the glow, the wordmark's letters and the
+ *   camera follow the pointer (the site's one pointer source, pointer-clock.ts), and Arri looks
+ *   at it. Fine pointers only; phones get a slow idle drift in CSS instead.
  * - Every frame writes CSS custom properties only (transform and opacity in story.css), and
  *   the track's place is measured on resize, not per frame. Off screen it does nothing.
  * - The stage is drawn in container units (cqw, cqh), so the same markup is the live stage
@@ -45,74 +54,24 @@ import "./story.css";
  * - Decorative: the stage is aria-hidden. The h1 and the transcript carry the story in words.
  */
 
-/** The stills: a scroll share inside each beat that tells it in one frame. */
-const STILLS = [
-  { p: 0, beat: 0 },
-  { p: at(1, 0.9), beat: 1 },
-  { p: at(2, 0.95), beat: 2 },
-  { p: at(3, 0.95), beat: 3 },
-  { p: at(4, 0.42), beat: 4 },
-  { p: at(5, 0.95), beat: 5 },
-] as const;
-
 function at(i: number, x: number) {
   const a = BEAT_STARTS[i] ?? 1;
   const b = BEAT_STARTS[i + 1] ?? 1;
   return a + (b - a) * x;
 }
 
-/** What the stage shows at scroll share `p`: the custom properties story.css reads. */
-export function frameVars(p: number, layout: Layout): Record<string, number> {
-  const [cx = 0, cy = 0, cs = 1] = track(layout.camera, p);
-  const [ax = 0, ay = 0, as = 1] = track(layout.arri, p);
-  const b1 = local(p, 1);
-  const b2 = local(p, 2);
-  const b3 = local(p, 3);
-  const b4 = local(p, 4);
-  const b5 = local(p, 5);
-  const b6 = local(p, 6);
-  // The 141 try: out from the hotel, hits the ring at the middle of the beat, and back.
-  const out = span(b4, 0.1, 0.4);
-  const back = span(b4, 0.5, 0.85);
-  // In and out of a beat: up over its first part, down over its last.
-  const inOut = (x: number, a = 0.12, b = 0.88) => Math.min(span(x, 0, a), 1 - span(x, b, 1));
-  return {
-    cx,
-    cy,
-    cs,
-    ax,
-    ay,
-    as,
-    // The star: its way from the wordmark to Arri's place and back, then the morph into Arri.
-    sp: span(b1, 0, 0.6) * (1 - span(b6, 0.5, 0.88)),
-    morph: span(b1, 0.55, 0.8) * (1 - span(b6, 0.3, 0.5)),
-    mark: 1 - span(b1, 0, 0.45) + span(b6, 0.55, 0.95),
-    // The camera passes through the wordmark as it fades, and it settles back at the end.
-    marks: b6 > 0 ? 0.9 + 0.1 * span(b6, 0.55, 0.95) : 1 + span(b1, 0, 0.45) * 0.6,
-    cue: 1 - span(local(p, 0), 0.2, 0.9),
-    money: span(b2, 0, 0.25) * (1 - span(b6, 0, 0.14)),
-    ring: span(b2, 0.3, 0.7) * (1 - span(b5, 0.15, 0.6)),
-    ringOpen: span(b5, 0.15, 0.6),
-    hold: span(b2, 0.3, 0.7),
-    hotel: span(b3, 0, 0.2) * (1 - span(b6, 0, 0.14)),
-    cap: span(b3, 0.25, 0.75),
-    tight: span(b3, 0.55, 0.9),
-    try: out * (1 - back),
-    tryOn: span(b4, 0.02, 0.1) * (1 - span(b4, 0.85, 0.98)),
-    hit: span(b4, 0.36, 0.42) * (1 - span(b4, 0.5, 0.62)),
-    refused: span(b4, 0.4, 0.46),
-    rel: span(b5, 0.2, 0.7),
-    w2: inOut(b2),
-    w3: inOut(b3),
-    w4: inOut(b4),
-    w5: inOut(b5),
-    l1: span(b1, 0.62, 0.78) * (1 - span(b1, 0.94, 1)),
-    l2: inOut(b2, 0.2),
-    l3: inOut(b3, 0.2),
-    l4: inOut(b4, 0.2),
-    l5: inOut(b5, 0.2),
-  };
-}
+/** The stills: a scroll share inside each beat that tells it in one frame. */
+const STILLS = [
+  { p: 0, beat: 0 },
+  { p: at(1, 0.95), beat: 1 },
+  { p: at(2, 0.95), beat: 2 },
+  { p: at(3, 0.95), beat: 3 },
+  { p: at(4, 0.42), beat: 4 },
+  { p: at(5, 0.95), beat: 5 },
+] as const;
+
+/** The first screen's line: the payer needs no wallet app (owner's core message). */
+const PASSKEY_LINE = "A passkey is all it takes.";
 
 function toStyle(vars: Record<string, number>): CSSProperties {
   const style: Record<string, string> = {};
@@ -125,7 +84,7 @@ function Amount({ name, value }: { name: string; value: number }) {
   return <span data-amount={name}>{value}</span>;
 }
 
-/** The plain five-point star: Arri before the face and mittens arrive. */
+/** The plain five-point star: Arri before the face, mittens and boots arrive. */
 function StarGlyph() {
   const id = `st-glyph-${useId().replace(/:/g, "")}`;
   return (
@@ -145,9 +104,71 @@ function StarGlyph() {
   );
 }
 
+/** A passkey glyph (a fingerprint in a rounded frame): the guest approves on their own device. */
+function PasskeyGlyph() {
+  return (
+    <svg className="st-passkey-glyph" viewBox="0 0 48 48" aria-hidden="true">
+      <rect x="3" y="3" width="42" height="42" rx="12" />
+      <path d="M15 22a9 9 0 0 1 18 0v3" />
+      <path d="M19 33c1.5-2.5 2-5 2-8a3 3 0 0 1 6 0c0 4-1 7-3 10" />
+      <path d="M24 25c0 4-1 8-4 11" />
+      <path d="M31 30c-.5 2.5-1.5 5-3 7" />
+      <path className="st-passkey-scan" d="M8 24h32" />
+    </svg>
+  );
+}
+
 /**
- * One frame of the story: the live stage (its custom properties then follow the scroll) or a
- * still (fixed at `p`).
+ * The night sky in two depths: points of light placed once (seeded, so server and client
+ * agree), far ones small and slow, near ones brighter. The pointer moves the layers apart.
+ */
+function Sky() {
+  const make = (n: number, seed: number, r: number) => {
+    let s = seed;
+    const rand = () => {
+      s = (s * 16807) % 2147483647;
+      return (s - 1) / 2147483646;
+    };
+    return Array.from({ length: n }, () => ({
+      x: rand() * 100,
+      y: rand() * 62,
+      r: r * (0.5 + rand()),
+      o: 0.25 + rand() * 0.6,
+    }));
+  };
+  const far = make(70, 11, 0.09);
+  const near = make(26, 29, 0.16);
+  return (
+    <div className="st-sky">
+      {[
+        { name: "far", dots: far },
+        { name: "near", dots: near },
+      ].map((layer) => (
+        <svg
+          key={layer.name}
+          className={`st-stars st-stars-${layer.name}`}
+          viewBox="0 0 100 62"
+          preserveAspectRatio="xMidYMid slice"
+        >
+          {layer.dots.map((d, i) => (
+            <circle
+              key={i}
+              cx={d.x.toFixed(2)}
+              cy={d.y.toFixed(2)}
+              r={d.r.toFixed(3)}
+              opacity={d.o.toFixed(2)}
+            />
+          ))}
+        </svg>
+      ))}
+      <span className="st-horizon" />
+    </div>
+  );
+}
+
+/**
+ * One frame of the story: the live stage (its custom properties then follow the scroll and the
+ * pointer) or a still (fixed at `p`).
  */
 function StoryFrame({
   p,
@@ -185,6 +206,7 @@ function StoryFrame({
           <River activeWhile=".st-track" />
         </div>
       ) : null}
+      <Sky />
       <div className="st-glow" />
       <div className="st-world">
         <div className="st-words">
@@ -204,7 +226,7 @@ function StoryFrame({
         <div className="st-mark">
           <p className="st-wordmark">
             {"Arrha".split("").map((c, i) => (
-              <span key={i} className="st-letter">
+              <span key={i} className="st-letter" style={{ "--i": i - 2.5 } as CSSProperties}>
                 {c}
               </span>
             ))}
@@ -214,6 +236,10 @@ function StoryFrame({
             <span>Authorize now,</span> <span>capture later,</span>{" "}
             <span className="st-key">in USDC.</span>
           </p>
+          <p className="st-passkey-line">
+            <PasskeyGlyph />
+            <span>{PASSKEY_LINE}</span>
+          </p>
         </div>
 
         <div className="st-money">
@@ -221,6 +247,14 @@ function StoryFrame({
             <span className="st-label">Your wallet</span>
             <span className="st-big">
               <Amount name="wallet" value={a.wallet} /> <small>USDC</small>
+            </span>
+          </div>
+          {/* The guest approves on their own device: a passkey, nothing to install. */}
+          <div className="st-approve">
+            <PasskeyGlyph />
+            <span className="st-approve-text">
+              <span className="st-label">Hotel Galata asks to hold</span>
+              <span className="st-approve-n">200 USDC</span>
             </span>
           </div>
           <div className="st-bar">
@@ -254,13 +288,20 @@ function StoryFrame({
           </div>
         </div>
 
+        <span className="st-burst" />
         <div className="st-star">
           <StarGlyph />
         </div>
         <div className="st-actor">
           {hidden ? null : (
             <div className="st-arri">
-              <Arri state={pose} ring={ring} size={320} glow={false} />
+              <Arri
+                state={pose}
+                ring={ring}
+                size={480}
+                glow={false}
+                look={live ? "pointer" : "none"}
+              />
             </div>
           )}
         </div>
@@ -285,13 +326,21 @@ function StoryFrame({
 }
 
 const TRANSCRIPT = [
-  "Arrha. Authorize now, capture later, in USDC.",
+  "Arrha. Authorize now, capture later, in USDC. A passkey is all it takes: no wallet app to install.",
   "A small star becomes Arri, the keeper of the hold.",
-  "The guest holds 200 of their 500 USDC for Hotel Galata with a passkey. The 200 stays in the guest's own wallet, sealed.",
+  "The guest approves a hold of 200 of their 500 USDC for Hotel Galata with a passkey. The 200 stays in the guest's own wallet, sealed.",
   "At checkout the hotel captures 140. Only that moves.",
   "A try at 141 more is refused by the contract: never more than the 200 the guest approved.",
   "The last 60 is released and free in the wallet at once.",
 ] as const;
+
+/** How far the pointer moves things: -1 to 1 across the stage, softened by a spring. */
+interface Pointer {
+  x: { x: number; v: number };
+  y: { x: number; v: number };
+  tx: number;
+  ty: number;
+}
 
 export function Story({ title, children }: { title: string; children: ReactNode }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -305,23 +354,36 @@ export function Story({ title, children }: { title: string; children: ReactNode 
     if (!trackEl || !stage) return;
     let top = 0;
     let length = 0;
+    let width = 1;
+    let height = 1;
     let layout: Layout = WIDE;
     let active = false;
     let dirty = true;
     let last = -1;
     const spring = { x: 0, v: 0 };
     let snapped = false;
+    const pointer: Pointer = { x: { x: 0, v: 0 }, y: { x: 0, v: 0 }, tx: 0, ty: 0 };
+    let pointerOff: (() => void) | null = null;
     const painted = new Map<string, string>();
     const amounts = new Map<string, HTMLElement>();
     stage.querySelectorAll<HTMLElement>("[data-amount]").forEach((el) => {
       if (el.dataset.amount) amounts.set(el.dataset.amount, el);
     });
 
+    const set = (k: string, v: number) => {
+      const s = v.toFixed(4);
+      if (painted.get(k) === s) return;
+      painted.set(k, s);
+      stage.style.setProperty(`--${k}`, s);
+    };
+
     const measure = () => {
       top = docTop(trackEl);
       length = trackEl.offsetHeight;
+      width = stage.clientWidth || 1;
+      height = stage.clientHeight || 1;
       // Phones and tall windows stack Arri over the wallet (story.css does the same by aspect).
-      layout = stage.clientWidth < stage.clientHeight * 1.05 ? NARROW : WIDE;
+      layout = width < height * 1.05 ? NARROW : WIDE;
       dirty = true;
       wakeClock();
     };
@@ -331,13 +393,7 @@ export function Story({ title, children }: { title: string; children: ReactNode 
     ro.observe(document.body);
 
     const paint = (p: number) => {
-      const vars = frameVars(p, layout);
-      for (const [k, v] of Object.entries(vars)) {
-        const s = v.toFixed(4);
-        if (painted.get(k) === s) continue;
-        painted.set(k, s);
-        stage.style.setProperty(`--${k}`, s);
-      }
+      for (const [k, v] of Object.entries(frameVars(p, layout))) set(k, v);
       const a = amountsAt(p);
       for (const [k, el] of amounts) {
         const s = String(a[k as keyof typeof a]);
@@ -351,27 +407,55 @@ export function Story({ title, children }: { title: string; children: ReactNode 
       }
     };
 
+    // The pointer only sets a target; the scroll clock's frame moves the springs, so scroll
+    // and pointer share one requestAnimationFrame.
+    const syncPointer = () => {
+      const want = active && motionAllowed() && pointerFine();
+      if (want && !pointerOff) {
+        pointerOff = subscribePointer(({ x, y }) => {
+          pointer.tx = Math.max(-1, Math.min(1, (x / width) * 2 - 1));
+          pointer.ty = Math.max(-1, Math.min(1, (y / height) * 2 - 1));
+          wakeClock();
+        });
+      } else if (!want && pointerOff) {
+        pointerOff();
+        pointerOff = null;
+        pointer.tx = 0;
+        pointer.ty = 0;
+        wakeClock();
+      }
+    };
+
     const off = subscribeClock(({ y, vh, dt, moved }) => {
       if (!active || !motionAllowed()) return;
       // A track no taller than the screen has nothing to scrub: keep the first frame.
       if (length - vh < vh) return;
       const target = progress(y, top, length - vh);
       if (!snapped) {
-        // The first frame after load (or a jump back from far away) lands at once.
+        // The first frame after load (or a return from far away) lands at once.
         spring.x = target;
         spring.v = 0;
         snapped = true;
       }
-      if (!moved && !dirty && spring.x === target) return;
-      dirty = false;
-      const more = follow(spring, target, dt, 170);
-      paint(spring.x);
+      let more = false;
+      if (moved || dirty || spring.x !== target) {
+        dirty = false;
+        more = follow(spring, target, dt, 170) || more;
+        paint(spring.x);
+      }
+      if (pointer.x.x !== pointer.tx || pointer.y.x !== pointer.ty) {
+        more = follow(pointer.x, pointer.tx, dt, 60) || more;
+        more = follow(pointer.y, pointer.ty, dt, 60) || more;
+        set("px", pointer.x.x);
+        set("py", pointer.y.x);
+      }
       return more;
     });
 
     const io = new IntersectionObserver(([entry]) => {
       active = entry?.isIntersecting ?? false;
       stage.dataset.play = active ? "on" : "off";
+      syncPointer();
       if (active) {
         dirty = true;
         wakeClock();
@@ -381,11 +465,15 @@ export function Story({ title, children }: { title: string; children: ReactNode 
     const offMotion = subscribeMotion(() => {
       dirty = true;
       snapped = false;
+      syncPointer();
       wakeClock();
     });
+    const offKind = subscribePointerKind(syncPointer);
     return () => {
       off();
       offMotion();
+      offKind();
+      pointerOff?.();
       io.disconnect();
       ro.disconnect();
     };
@@ -415,7 +503,7 @@ export function Story({ title, children }: { title: string; children: ReactNode 
               <StoryFrame p={s.p} layout={WIDE} beat={s.beat} hidden={hidden} />
             </div>
             <p className="st-still-line">
-              {LINES[s.beat] ?? "Authorize now, capture later, in USDC."}
+              {LINES[s.beat] ?? `Authorize now, capture later, in USDC. ${PASSKEY_LINE}`}
             </p>
           </li>
         ))}

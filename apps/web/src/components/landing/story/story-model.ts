@@ -106,50 +106,133 @@ export interface Layout {
 const S = BEAT_STARTS;
 const at = (i: number, x: number) => (S[i] ?? 1) + ((S[i + 1] ?? 1) - (S[i] ?? 1)) * x;
 
-/** Wide screens: Arri stands at the wallet's left end while the money plays out beside it. */
+/**
+ * Wide screens. Beat 1 pushes the camera in while the star flies from the wordmark to the
+ * middle and grows to hero size; Arri then stands at the wallet's left end while the money plays
+ * out beside it, and comes back to the middle before turning into the star again.
+ */
 export const WIDE: Layout = {
   camera: [
     [0, 0, 0, 1],
-    [at(1, 1), 0, 0, 1],
-    [at(2, 0.35), 0, 0, 1.07],
-    [at(2, 1), 0, 0, 1.04],
+    [at(1, 0.5), 0, -2, 1.16],
+    [at(1, 0.9), 0, 0, 1.05],
+    [at(2, 0.35), 0, 0, 1.06],
+    [at(2, 1), 0, 0, 1.03],
     [at(3, 0.6), -5, 0, 1.06],
     [at(4, 0.4), -3, 0, 1.1],
     [at(4, 1), -1, 0, 1.05],
     [at(5, 0.7), 0, 0, 0.98],
-    [at(6, 0.4), 0, 0, 1],
+    [at(6, 0.5), 0, -2, 1.12],
+    [at(6, 0.98), 0, 0, 1],
   ],
   arri: [
-    [at(1, 0), 0, -4, 0.15],
-    [at(1, 0.75), 0, -4, 1],
-    [at(2, 0.3), -33, 2, 0.9],
-    [at(3, 0.5), -33, 2, 0.9],
-    [at(4, 0.3), -31, 0, 1],
-    [at(5, 0.5), -33, 2, 0.9],
-    [at(6, 0.06), -33, 2, 0.9],
-    [at(6, 0.42), 0, -4, 0.9],
-    [at(6, 0.7), 0, -4, 0.15],
+    [0, 0, 3, 1],
+    [at(1, 1), 0, 3, 1],
+    [at(2, 0.3), -35, 4, 0.56],
+    [at(3, 0.5), -35, 4, 0.56],
+    [at(4, 0.3), -33, 2, 0.64],
+    [at(5, 0.5), -35, 4, 0.56],
+    [at(6, 0), -35, 4, 0.56],
+    [at(6, 0.3), 0, 3, 1],
   ],
 };
 
-/** Phones: Arri sits above the wallet, smaller, and the camera moves less. */
+/** Phones: Arri sits above the wallet, and the camera moves less. */
 export const NARROW: Layout = {
   camera: [
     [0, 0, 0, 1],
-    [at(1, 1), 0, 0, 1],
+    [at(1, 0.5), 0, -2, 1.1],
+    [at(1, 0.9), 0, 0, 1.03],
     [at(2, 0.35), 0, 0, 1.04],
     [at(4, 0.4), 0, 0, 1.04],
     [at(5, 0.7), 0, 0, 1],
+    [at(6, 0.45), 0, -2, 1.08],
+    [at(6, 0.95), 0, 0, 1],
   ],
   arri: [
-    [at(1, 0), 0, -6, 0.15],
-    [at(1, 0.75), 0, -6, 1],
-    [at(2, 0.3), 0, -27, 0.62],
-    [at(5, 0.5), 0, -27, 0.62],
-    [at(6, 0.25), 0, -6, 0.9],
-    [at(6, 0.65), 0, -6, 0.15],
+    [0, 0, -6, 1],
+    [at(1, 1), 0, -6, 1],
+    [at(2, 0.3), 0, -26, 0.56],
+    [at(5, 0.5), 0, -26, 0.56],
+    [at(6, 0), 0, -26, 0.56],
+    [at(6, 0.3), 0, -6, 1],
   ],
 };
+
+/** An ease out with a spring's overshoot (easeOutBack), for the moment Arri pops into being. */
+export function pop(x: number, overshoot = 1.9): number {
+  const t = clamp01(x);
+  const u = t - 1;
+  return 1 + (overshoot + 1) * u * u * u + overshoot * u * u;
+}
+
+/**
+ * Everything the stage shows at scroll share `p`, as the custom properties story.css reads
+ * (0 to 1 unless the name says otherwise). Pure: the live stage and the stills use the same.
+ */
+export function frameVars(p: number, layout: Layout): Record<string, number> {
+  const [cx = 0, cy = 0, cs = 1] = track(layout.camera, p);
+  const [ax = 0, ay = 0, as = 1] = track(layout.arri, p);
+  const b1 = local(p, 1);
+  const b2 = local(p, 2);
+  const b3 = local(p, 3);
+  const b4 = local(p, 4);
+  const b5 = local(p, 5);
+  const b6 = local(p, 6);
+  const out = span(b4, 0.1, 0.4);
+  const back = span(b4, 0.5, 0.85);
+  const inOut = (x: number, a = 0.12, b = 0.88) => Math.min(span(x, 0, a), 1 - span(x, b, 1));
+  // The transformation, there (beat 1) and back (beat 6): the star winds up (a spin and a
+  // squash), a burst of light covers the swap, Arri pops in with overshoot, then the mittens,
+  // boots and face unfold. Scrubbed, so it plays backwards just as cleanly.
+  const t = b6 > 0 ? 1 - clamp01((b6 - 0.26) / 0.52) : b1;
+  const wind = span(t, 0.36, 0.6);
+  const swap = span(t, 0.58, 0.63);
+  const burst = Math.max(0, 1 - Math.abs((t - 0.62) / 0.1));
+  const born = clamp01((t - 0.6) / 0.22);
+  return {
+    cx,
+    cy,
+    cs,
+    ax,
+    ay,
+    as,
+    sp: span(b1, 0, 0.55) * (1 - span(b6, 0.76, 0.98)),
+    spin: wind * 72,
+    squash: wind * (1 - swap),
+    star: 1 - swap,
+    burst,
+    morph: t >= 0.6 ? pop(born) : 0,
+    unfold: span(t, 0.62, 0.88),
+    face: span(t, 0.62, 0.76),
+    mark: 1 - span(b1, 0, 0.42) + span(b6, 0.78, 1),
+    marks: b6 > 0 ? 0.92 + 0.08 * span(b6, 0.78, 1) : 1 + span(b1, 0, 0.42) * 0.7,
+    cue: 1 - span(local(p, 0), 0.2, 0.9),
+    money: span(b2, 0, 0.2) * (1 - span(b6, 0, 0.14)),
+    key: span(b2, 0.04, 0.14) * (1 - span(b2, 0.34, 0.44)),
+    scan: span(b2, 0.1, 0.28),
+    hold: span(b2, 0.3, 0.7),
+    hotel: span(b3, 0, 0.2) * (1 - span(b6, 0, 0.14)),
+    cap: span(b3, 0.25, 0.75),
+    tight: span(b3, 0.55, 0.9),
+    ring: span(b2, 0.3, 0.7) * (1 - span(b5, 0.15, 0.6)),
+    ringOpen: span(b5, 0.15, 0.6),
+    try: out * (1 - back),
+    tryOn: span(b4, 0.02, 0.1) * (1 - span(b4, 0.85, 0.98)),
+    hit: span(b4, 0.36, 0.42) * (1 - span(b4, 0.5, 0.62)),
+    refused: span(b4, 0.4, 0.46),
+    rel: span(b5, 0.2, 0.7),
+    w2: inOut(b2),
+    w3: inOut(b3),
+    w4: inOut(b4),
+    w5: inOut(b5),
+    l1: span(b1, 0.74, 0.86) * (1 - span(b1, 0.95, 1)),
+    l2: inOut(b2, 0.2),
+    l3: inOut(b3, 0.2),
+    l4: inOut(b4, 0.2),
+    l5: inOut(b5, 0.2),
+  };
+}
 
 /** Arri's pose for each beat (the `<Arri state>` names). The wordmark beat shows the star. */
 export const POSES = [
@@ -169,7 +252,7 @@ export const POSES = [
 export const LINES: readonly (string | null)[] = [
   null,
   "Meet Arri, keeper of the hold.",
-  "Hold 200. It never leaves your wallet.",
+  "Approve 200 with a passkey. It stays in your wallet.",
   "Checkout. The hotel takes 140.",
   "141 more? Refused. Never past the 200.",
   "The last 60 is yours again, at once.",

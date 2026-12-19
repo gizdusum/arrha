@@ -8,6 +8,7 @@ import { MomentPanel } from "@/components/landing/moment-panel";
 import { Developers, Faq, Rules } from "@/components/landing/sections";
 import { UseCases } from "@/components/landing/use-cases";
 import { Story } from "@/components/landing/story/story";
+import { PointerLife } from "@/components/landing/pointer-life";
 import { MotionToggle } from "@/components/motion-toggle";
 import { ExplorerLink } from "@/components/site/explorer-link";
 import { MockBadge } from "@/components/ui";
@@ -50,6 +51,7 @@ export default function Home() {
           </p>
         )}
       </Story>
+      <PointerLife />
 
       <section className="land-section" id="how" aria-labelledby="how-title">
         <p className="land-eyebrow">How a hold works</p>

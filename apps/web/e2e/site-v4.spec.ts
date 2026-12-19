@@ -349,6 +349,15 @@ test.describe("the landing, v4", () => {
     await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(6);
     await expect(page.getByTestId("story-transcript")).toContainText("141 more is refused");
     await expect(story.locator(".story-promise")).toContainText("Testnet prototype");
+    // The landing FAQ and /how-it-works answer the wallet question the same way.
+    const answer = "Your wallet is a smart account you open with a passkey";
+    await expect(page.getByText("Do I need a crypto wallet app?")).toHaveCount(1);
+    await expect(page.locator(".faq")).toContainText(answer);
+    await page.goto("/how-it-works");
+    await expect(
+      page.getByRole("heading", { name: "Do I need a crypto wallet app?" }),
+    ).toBeVisible();
+    await expect(page.locator("main")).toContainText(answer);
   });
 
   test("the first screen stays steady (CLS)", async ({ page }) => {

@@ -288,6 +288,9 @@ test.describe("on the landing", () => {
       await expect(first.locator(".st-wordmark")).toHaveText("Arrha.");
       await expect(first.locator(".st-star")).toBeInViewport();
       await expect(first.locator(".st-cue")).toBeInViewport();
+      // The core message on the first screen: a passkey, no wallet app.
+      await expect(first.locator(".st-passkey-line")).toHaveText("A passkey is all it takes.");
+      await expect(first.locator(".st-passkey-line")).toBeInViewport();
       // The promise and its calls to action wait below the story.
       const promise = page.locator(".story-promise");
       await expect(promise).not.toBeInViewport();
@@ -409,6 +412,65 @@ test.describe("on the landing", () => {
 });
 
 test.describe("story v3 on the landing", () => {
+  test("the approve beat asks for a passkey, and the transcript says no wallet app", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    const stage = page.locator("[data-testid=story-track] .st-stage");
+    await expect(stage).toHaveAttribute("data-play", /on|off/, { timeout: 30_000 });
+    await scrollStory(page, 0.235);
+    await expect(stage).toHaveAttribute("data-beat", "2");
+    await expect(stage.locator(".st-approve")).toContainText("200 USDC");
+    await expect
+      .poll(() => stage.evaluate((el: HTMLElement) => Number(el.style.getPropertyValue("--key"))))
+      .toBeGreaterThan(0.5);
+    await expect(page.getByTestId("story-transcript")).toContainText("no wallet app to install");
+  });
+
+  test("the stage, the wordmark and Arri follow a mouse; the calls to action lean toward it", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    const stage = page.locator("[data-testid=story-track] .st-stage");
+    await expect(stage).toHaveAttribute("data-play", "on", { timeout: 30_000 });
+    const px = () => stage.evaluate((el: HTMLElement) => Number(el.style.getPropertyValue("--px")));
+    await page.mouse.move(720, 450);
+    await page.mouse.move(1400, 450, { steps: 6 });
+    await expect.poll(px).toBeGreaterThan(0.5);
+    await page.mouse.move(40, 450, { steps: 6 });
+    await expect.poll(px).toBeLessThan(-0.5);
+    // Arri's eyes follow the same pointer source.
+    await expect(stage.locator("svg.arri")).toHaveAttribute("data-look", "pointer");
+
+    // Below the story, a call to action leans toward a near pointer, and lets go after.
+    const cta = page.locator(".story-promise .land-cta .btn").first();
+    await cta.scrollIntoViewIfNeeded();
+    const box = await cta.boundingBox();
+    if (!box) throw new Error("no call to action");
+    await page.mouse.move(box.x + box.width + 40, box.y + box.height / 2, { steps: 4 });
+    await expect(cta).toHaveAttribute("data-near", "");
+    await page.mouse.move(box.x + box.width + 400, box.y - 300, { steps: 4 });
+    await expect(cta).not.toHaveAttribute("data-near", "");
+  });
+
+  test("a touch screen gets no pointer motion", async ({ browser }) => {
+    const ctx = await browser.newContext({
+      viewport: { width: 375, height: 812 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    const page = await ctx.newPage();
+    await page.goto("/");
+    const stage = page.locator("[data-testid=story-track] .st-stage");
+    await expect(stage).toHaveAttribute("data-play", "on", { timeout: 30_000 });
+    await page.touchscreen.tap(300, 400);
+    await page.waitForTimeout(300);
+    expect(await stage.evaluate((el: HTMLElement) => el.style.getPropertyValue("--px"))).toBe("");
+    await ctx.close();
+  });
+
   test("the giant words are decorative", async ({ page }) => {
     await page.goto("/");
     await scrollStory(page, 0.3);
@@ -522,13 +584,14 @@ test.describe("story v3, with the site's motion paused", () => {
     await scrollStory(page, 0.38);
     await expect(stage).toHaveAttribute("data-beat", "2");
     const p = () => stage.evaluate((el: HTMLElement) => el.style.getPropertyValue("--cs"));
-    const before = await p();
 
-    // Paused from the footer, without a reload: the change applies at once.
+    // Paused from the footer, without a reload: the change applies at once. (Reaching the
+    // switch scrolls the page, so the frame to keep is the one painted when the pause lands.)
     const toggle = page.getByTestId("motion-switch");
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
+    const before = await p();
     // The same stills as reduced motion.
     await expect(page.getByTestId("story-track")).toBeHidden();
     await expect(page.getByTestId("story-stills").locator(".st-still")).toHaveCount(6);
@@ -562,7 +625,7 @@ test.describe("story v3, under reduced motion", () => {
     const stills = page.getByTestId("story-stills").locator(".st-still");
     await expect(stills).toHaveCount(6);
     await expect(stills.first()).toBeVisible();
-    await expect(stills.nth(2).locator(".st-still-line")).toHaveText(/Hold 200/);
+    await expect(stills.nth(2).locator(".st-still-line")).toHaveText(/Approve 200 with a passkey/);
     await expect(stills.nth(4).locator("[data-amount=hotel]")).toHaveText("140");
     const animated = await page.evaluate(
       () =>
