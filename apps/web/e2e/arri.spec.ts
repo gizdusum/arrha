@@ -127,18 +127,51 @@ test.describe("reduced motion", () => {
   test("still panels fit a phone without sideways scrolling", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await openPreview(page);
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    // The page clips sideways overflow (full bleed), so measure the panels themselves.
+    const widest = await page.evaluate(() =>
+      Math.max(
+        ...[...document.querySelectorAll(".cs-still, .cs-still *")].map(
+          (el) => el.getBoundingClientRect().right,
+        ),
+      ),
     );
-    expect(overflow).toBeLessThanOrEqual(0);
+    expect(widest).toBeLessThanOrEqual(375);
   });
 });
 
 test.describe("on the landing", () => {
-  test("the opening is the promise, then the counter scene with Arri peeking", async ({ page }) => {
+  for (const size of [
+    { width: 375, height: 812 },
+    { width: 1440, height: 900 },
+  ]) {
+    test(`at ${String(size.width)} px the first screen is the booking page, nothing about crypto`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await page.goto("/");
+      const first = page.locator("[data-demo-shot=hero]");
+      await expect(first).toHaveClass(/cs-stage/);
+      const booking = first.locator(".cs-booking");
+      await expect(booking).toBeInViewport({ ratio: 0.9 });
+      await expect(booking).toContainText("A deposit of 200 will be held on your card.");
+      await expect(first.locator(".cs-hint")).toBeInViewport();
+      // The promise and its calls to action wait below the story.
+      const promise = page.locator(".opening-promise");
+      await expect(promise).not.toBeInViewport();
+      const box = await promise.boundingBox();
+      expect(box?.y ?? 0).toBeGreaterThan(size.height * 5);
+      // The h1 is still the first heading, for readers and search.
+      const firstHeading = await page.evaluate(
+        () => document.querySelector("main h1, main h2, main h3")?.tagName,
+      );
+      expect(firstHeading).toBe("H1");
+      await expect(page.locator(".opening-title")).toHaveAttribute("aria-hidden", "true");
+    });
+  }
+
+  test("the opening is the counter scene with Arri peeking, then the promise", async ({ page }) => {
     await page.goto("/");
     const opening = page.getByTestId("opening");
-    await expect(opening).toHaveAttribute("data-demo-shot", "hero");
     const scene = opening.getByTestId("counter-scene");
     await expect(scene).toHaveAttribute("data-demo-shot", "arri");
     const stage = scene.locator(".cs-stage");

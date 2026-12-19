@@ -13,8 +13,8 @@ import { config } from "@/lib/arrha/config";
 import { PROOF_CONTRACTS, contractUrl } from "@/lib/testnet-proof";
 
 /**
- * The landing, design v4 (docs/design-v4-plan.md): the opening (the promise, then the counter
- * scene where Arri takes over a hotel booking, `components/hero/opening.tsx`) and its
+ * The landing, design v4 (docs/design-v4-plan.md): the opening (an ordinary hotel booking that
+ * Arri takes over in four moves, then the promise, `components/hero/opening.tsx`) and its
  * transcript, the hold in your hand, where it fits, the rules
  * on chain, live testnet records, developers, beta and answers. The footer is the layout's.
  */
@@ -25,10 +25,10 @@ export default function Home() {
     <div className="landing">
       {/* The opening; the floating bar appears once it has scrolled away (SiteChrome). */}
       <Opening
+        title="Reserve now. Charge only what was used."
         promise={
           <>
             <p className="opening-kicker">Card-style holds for USDC payments</p>
-            <h1 id="hero-title">Reserve now. Charge only what was used.</h1>
             <p className="opening-lede">
               For payments whose final amount comes later. The guest approves a hold with a passkey,
               the money stays in their own wallet, and the merchant captures only what was used.

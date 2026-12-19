@@ -5,24 +5,33 @@ import "./opening.css";
 /**
  * The landing's opening (docs/design-v4-plan.md, "The idea: the counter").
  *
- * The promise first (the h1 and the calls to action, server-rendered, above the fold on a
- * phone), then the counter scene: an ordinary hotel booking page that Arri takes over in four
- * scroll-scrubbed moves (`CounterScene`, components/arri). `OpeningTranscript` below tells the
- * same story in words, for screen readers, without scripts and under reduced motion.
+ * It opens as an ordinary hotel booking page, with nothing about crypto on the first screen:
+ * the counter scene (`CounterScene`, components/arri), which Arri takes over in four
+ * scroll-scrubbed moves. Then the promise, as the calm landing after the story.
+ *
+ * The h1 is the first heading in the DOM but visually hidden at the top; the promise shows the
+ * same words as an `aria-hidden` display line, so reading order, focus order and what is seen
+ * all follow the same sequence. `OpeningTranscript` below tells the story in words, for screen
+ * readers, without scripts and under reduced motion.
  */
-export function Opening({ promise }: { promise: ReactNode }) {
+export function Opening({ title, promise }: { title: string; promise: ReactNode }) {
   return (
     <section
       className="opening"
       aria-labelledby="hero-title"
       data-testid="opening"
-      data-demo-shot="hero"
       data-nav-sentinel
     >
-      <div className="opening-inner">
-        <div className="opening-promise">{promise}</div>
-      </div>
+      <h1 id="hero-title" className="sr-only">
+        {title}
+      </h1>
       <CounterScene embedded />
+      <div className="opening-promise">
+        <p className="opening-title" aria-hidden="true">
+          {title}
+        </p>
+        {promise}
+      </div>
     </section>
   );
 }

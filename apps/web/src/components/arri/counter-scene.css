@@ -23,13 +23,18 @@
 }
 
 /* ---------------- pinned track ---------------- */
-/* Pinned and full bleed only with scripts (html[data-js], /theme-init.js): the script measures
-   the viewport without its scrollbar (--vw); before that, and without scripts, the track is as
-   wide as its container and shows the booking page as a still. */
+/* Full bleed in CSS alone, so nothing moves when scripts arrive (CLS): the track is as wide as
+   the viewport, and the page that carries it clips sideways overflow, so the width of a classic
+   scrollbar never becomes a horizontal scrollbar. `clip` makes no scroll container, so the
+   stage still sticks. Pinned only with scripts (html[data-js], /theme-init.js); without them the
+   stage is a still of the booking page. */
+body:has(.cs-track) {
+  overflow-x: clip;
+}
 .cs-track {
   position: relative;
-  width: var(--vw, 100%);
-  margin-left: calc(50% - var(--vw, 100%) / 2);
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
 }
 html[data-js] .cs-track {
   height: 680vh;

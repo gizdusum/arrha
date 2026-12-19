@@ -330,7 +330,7 @@ test.describe("the landing, v4", () => {
     ]);
   });
 
-  test("the opening: the promise, then an ordinary booking that Arri peeks into", async ({
+  test("the opening: an ordinary booking that Arri peeks into, then the promise", async ({
     page,
   }) => {
     await mockChain(page);

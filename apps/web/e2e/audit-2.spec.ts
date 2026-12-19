@@ -49,16 +49,21 @@ test("A2-03: an unknown path gets the branded 404 on the dark page", async ({ pa
   await expect(page).toHaveURL(/\/$/);
 });
 
-test("A2-10: the two ways in sit above the fold on a 375x812 phone", async ({ page }) => {
+test("A2-10: the two ways in close the opening's story, after the booking page", async ({
+  page,
+}) => {
   await page.setViewportSize(PHONE);
   await page.goto("/");
-  // The opening carries them.
+  // The first screen is the ordinary booking page (owner's call); the promise follows the story.
+  await expect(page.getByTestId("counter-track")).toContainText("Hotel Galata");
   const hero = page.locator(".opening-promise");
-  for (const name of ["Open the app", "Open the guest wallet"]) {
-    const link = hero.getByRole("link", { name });
+  const links = ["Open the app", "Open the guest wallet"].map((name) =>
+    hero.getByRole("link", { name }),
+  );
+  for (const link of links) await expect(link).not.toBeInViewport();
+  for (const link of links) {
+    await link.scrollIntoViewIfNeeded();
     await expect(link).toBeInViewport({ ratio: 1 });
-    const box = await link.boundingBox();
-    expect(box && box.y + box.height).toBeLessThanOrEqual(PHONE.height);
   }
 });
 

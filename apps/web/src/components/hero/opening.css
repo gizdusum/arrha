@@ -2,33 +2,30 @@
 .opening {
   position: relative;
   isolation: isolate;
-  padding: calc(var(--bar-h) + clamp(var(--sp-6), 6vw, var(--sp-12))) 0
-    clamp(var(--sp-8), 7vw, var(--sp-12));
 }
 
-/* A warm glow behind the promise (the first screen only); it fades out before its edges. */
-.opening::before {
+/* The promise, after the story: centred, calm, with a warm glow behind it. */
+.opening-promise {
+  position: relative;
+  isolation: isolate;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: clamp(var(--sp-10), 8vw, var(--sp-16)) 0 clamp(var(--sp-8), 7vw, var(--sp-12));
+  text-align: center;
+}
+.opening-promise::before {
   position: absolute;
   z-index: -1;
-  inset: 0 0 auto;
-  height: 100svh;
+  inset: -10% -30%;
   background: radial-gradient(
-    closest-side at 28% 22%,
+    closest-side,
     color-mix(in srgb, var(--amber) 13%, transparent),
     transparent
   );
   content: "";
 }
-
-.opening-inner {
-  display: grid;
-  gap: clamp(var(--sp-6), 5vw, var(--sp-10));
-  align-items: center;
-}
-
-/* The scene follows the promise; it is full bleed and paints its own sky. */
-.opening .cs {
-  margin-top: clamp(var(--sp-8), 6vw, var(--sp-12));
+.opening-promise .land-cta {
+  justify-content: center;
 }
 
 .opening-kicker {
@@ -37,9 +34,9 @@
   font-weight: 600;
 }
 
-.opening h1 {
+.opening-title {
   max-width: 15ch;
-  margin: 0 0 var(--sp-4);
+  margin: 0 auto var(--sp-4);
   font: 680 clamp(2.4rem, 5.6vw, 4.6rem) / 1 var(--display);
   letter-spacing: -0.04em;
   text-wrap: balance;
@@ -47,7 +44,7 @@
 
 .opening-lede {
   max-width: 44ch;
-  margin: 0;
+  margin: 0 auto;
   color: var(--muted);
   font-size: clamp(1rem, 1.4vw, 1.2rem);
 }

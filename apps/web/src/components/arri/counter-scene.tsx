@@ -356,12 +356,6 @@ export function CounterScene({
     let active = false;
     let last = -1;
 
-    const fit = () => {
-      // Full bleed without a horizontal scrollbar: the viewport width minus any scrollbar. Before
-      // this runs (and without scripts) the track is as wide as its container.
-      track.style.setProperty("--vw", `${String(document.documentElement.clientWidth)}px`);
-    };
-    fit();
     const update = () => {
       raf = 0;
       const r = track.getBoundingClientRect();
@@ -384,15 +378,11 @@ export function CounterScene({
     });
     io.observe(track);
     window.addEventListener("scroll", onScroll, { passive: true });
-    const onResize = () => {
-      fit();
-      onScroll();
-    };
-    window.addEventListener("resize", onResize);
+    window.addEventListener("resize", onScroll);
     return () => {
       io.disconnect();
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onResize);
+      window.removeEventListener("resize", onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
   }, []);
@@ -423,7 +413,13 @@ export function CounterScene({
       )}
 
       <div className="cs-track" ref={trackRef} data-testid="counter-track">
-        <div className="cs-stage" ref={stageRef} data-step={step} aria-hidden="true">
+        <div
+          className="cs-stage"
+          ref={stageRef}
+          data-step={step}
+          data-demo-shot={embedded ? "hero" : undefined}
+          aria-hidden="true"
+        >
           <div className="cs-sky">
             <span className="cs-sun" />
             <Skyline />
@@ -468,7 +464,7 @@ export function CounterScene({
           primary={primary}
           secondary={secondary}
           hideArri={hidden}
-          ctas={!embedded}
+          full={!embedded}
         />
       )}
     </Root>
@@ -479,26 +475,29 @@ function CounterPromise({
   primary,
   secondary,
   hideArri,
-  ctas,
+  full,
 }: {
   primary: { href: string; label: string };
   secondary: { href: string; label: string };
   hideArri: boolean;
-  /** False inside the landing, whose opening already carries the calls to action. */
-  ctas: boolean;
+  /**
+   * False inside the landing: its promise follows with the title and the calls to action, so
+   * only the other ending (the expiry) is offered here.
+   */
+  full: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="cs-after">
-      <p className="cs-after-kicker">Card-style holds for USDC</p>
-      <p className="cs-after-title">The deposit stays yours until the bill is final.</p>
-      <p className="cs-after-body">
-        The guest approves a limit with a passkey. The money stays in the guest&apos;s own wallet,
-        sealed by a contract rule. The hotel can take up to that limit before it expires. Everything
-        else is free again.
-      </p>
-      {ctas ? (
+      {full ? (
         <>
+          <p className="cs-after-kicker">Card-style holds for USDC</p>
+          <p className="cs-after-title">The deposit stays yours until the bill is final.</p>
+          <p className="cs-after-body">
+            The guest approves a limit with a passkey. The money stays in the guest&apos;s own
+            wallet, sealed by a contract rule. The hotel can take up to that limit before it
+            expires. Everything else is free again.
+          </p>
           <div className="cs-after-ctas">
             <a className="btn btn-primary" href={primary.href}>
               {primary.label}
