@@ -16,8 +16,10 @@
   root.setAttribute("data-theme", theme);
   // Motion the reader paused stays paused (src/lib/motion/pause.ts, same key).
   try {
-    if (localStorage.getItem("arrha-motion") === "paused")
+    if (localStorage.getItem("arrha-motion") === "paused") {
       root.setAttribute("data-motion", "paused");
+      root.setAttribute("data-landing-motion", "stopped");
+    }
   } catch {
     /* storage blocked: motion on */
   }

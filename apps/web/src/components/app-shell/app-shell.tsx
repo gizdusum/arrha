@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Wordmark } from "@/components/brand/mark";
+import { MotionToggle } from "@/components/motion-toggle";
 import { ThemeToggle } from "@/components/site/theme-toggle";
 import { AppNav, LeaveBeta } from "./app-nav";
 
@@ -32,6 +33,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       </main>
       <footer className="app-foot" data-testid="app-foot">
         <p>Testnet prototype. Built on Stellar. Not audited. Test USDC only, no real funds.</p>
+        {/* WCAG 2.2.2: the landing's shared control (html[data-landing-motion]) pauses Arri's
+            loops in the beta, which also stop by themselves after three cycles. */}
+        <p className="app-foot-tools">
+          <MotionToggle />
+        </p>
       </footer>
     </div>
   );

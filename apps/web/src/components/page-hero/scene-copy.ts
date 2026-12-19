@@ -27,7 +27,7 @@ export const SCENE_COPY: Record<SceneName, { word: string; card: string; label: 
   reading: {
     word: "Yours.",
     label: "Your data",
-    card: "Kept in your browser. No tracking, no ads.",
+    card: "Kept in your browser, without tracking or ads.",
   },
   signing: { word: "Agreed.", label: "In short", card: "Testnet only. Test USDC has no value." },
   lost: { word: "Lost.", label: "Nothing moved", card: "Nothing was held or charged." },

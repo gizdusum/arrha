@@ -11,10 +11,11 @@ const STAGGER_MAX = 6;
 /**
  * Motion on the public site (mounted by app/(site)/layout.tsx only):
  *
- * - **Night to dawn.** On every public page, a fixed sky behind the page warms from night towards dawn
- *   as the visitor reads down to the end (`--dawn`, 0 to 1, on <html>). Only the backdrop
- *   changes: text sits on the same surfaces, so contrast is the night theme's. Off in the dawn
- *   theme (already day) and not drawn on other pages.
+ * - **Night to dawn.** On every page of the public site, the landing and the subpages alike, a
+ *   fixed sky behind the page warms from night towards dawn as the visitor reads down to the
+ *   end (`--dawn`, 0 to 1, on <html>, from the shared scroll clock). Only the backdrop changes:
+ *   text sits on the same surfaces, so contrast is the night theme's. Off in the dawn theme
+ *   (already day); the door and the beta app have no sky.
  * - **Reveal.** Sections below the first screen rise in once, as they come into view, their
  *   direct children in a short stagger. Only opacity and transform, so nothing shifts. Sections
  *   already on screen at load are never hidden, scripts off means no reveal at all, and under

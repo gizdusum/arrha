@@ -749,4 +749,31 @@ test.describe("page heroes", () => {
     await page.getByTestId("motion-switch").click();
     await expect(page.locator("html")).not.toHaveAttribute("data-motion", "paused");
   });
+
+  test("the beta app and the door pause Arri with the landing's shared motion control", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const path of ["/app", "/beta"]) {
+      await page.goto(path);
+      const arri = page.locator("svg.arri").first();
+      await expect(arri).toBeVisible();
+      const loops = () =>
+        arri.evaluate(
+          (el) =>
+            el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length,
+        );
+      await expect
+        .poll(loops, { message: `${path}: Arri moves before the pause` })
+        .toBeGreaterThan(0);
+      const toggle = page.getByTestId("motion-toggle");
+      await toggle.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "paused");
+      await expect.poll(loops, { message: `${path}: Arri is still after the pause` }).toBe(0);
+      await page.keyboard.press("Enter");
+      await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "running");
+    }
+  });
 });

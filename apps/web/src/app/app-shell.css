@@ -75,6 +75,10 @@
   margin: 0 auto;
 }
 
+.app-foot .app-foot-tools {
+  margin-top: var(--sp-2);
+}
+
 /* Phones: one row. The mark alone names Arrha (the word stays as the link's name), the chip
    gives way to the testnet badge, and leaving is an icon with a full accessible name. */
 @media (max-width: 560px) {

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Wordmark } from "@/components/brand/mark";
+import { MotionToggle } from "@/components/motion-toggle";
 import { display } from "@/fonts/display";
 import { Door } from "./door";
 import "./door.css";
@@ -32,6 +33,8 @@ export default function BetaPage() {
       </main>
       <footer className="door-foot">
         <p>Testnet prototype. Built on Stellar. Not audited.</p>
+        {/* WCAG 2.2.2: the landing's shared control pauses Arri's greeting. */}
+        <MotionToggle />
       </footer>
     </div>
   );

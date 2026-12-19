@@ -473,12 +473,11 @@
   .door-stone img {
     animation: door-settle 1600ms var(--ease-out) both;
   }
-  .door.is-visible:not(:has(.door-keyway:focus-within))
-    .door-arch:not([data-unlocked])
-    .door-threshold {
-    /* One breath in and out (4.8 s), then it rests: motion stops within five seconds, so it
-       needs no pause control (WCAG 2.2.2). */
-    animation: door-breathe 2.4s ease-in-out 2 alternate both;
+  .door.is-visible .door-arch:not([data-unlocked]) .door-threshold {
+    /* One breath in and out (4.8 s) once per page load, then it rests at its own opacity (no
+       fill), so focusing the keyway can still brighten it and never restarts it. Motion stops
+       within five seconds (WCAG 2.2.2). */
+    animation: door-breathe 2.4s ease-in-out 2 alternate;
   }
 }
 
@@ -496,10 +495,10 @@
 
 @keyframes door-breathe {
   from {
-    opacity: 0.36;
+    opacity: 0.44;
   }
   to {
-    opacity: 0.56;
+    opacity: 0.6;
   }
 }
 
