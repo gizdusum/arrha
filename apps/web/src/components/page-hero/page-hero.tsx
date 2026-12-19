@@ -11,7 +11,7 @@ import { docTop, subscribeClock, wakeClock } from "@/components/site/scroll-cloc
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 import "./page-hero.css";
 
-/** Which Arri mode each scene carries (terms reads too, then signs). */
+/** Which Arri mode each scene carries. */
 /** Close-up scenes: Arri's face, mittens and a big phone fill the stage. */
 const CLOSE = new Set<SceneName>(["explaining", "choosing"]);
 
@@ -38,7 +38,7 @@ const MODE: Record<SceneName, ArriMode> = {
   stargazing: "stargazing",
   posing: "posing",
   reading: "reading",
-  signing: "reading",
+  signing: "signing",
   lost: "lost",
 };
 

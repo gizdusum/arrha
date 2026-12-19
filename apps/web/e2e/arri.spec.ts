@@ -54,6 +54,7 @@ test("every page mode and landing gesture renders, and close-up framing crops to
     "stargazing",
     "posing",
     "reading",
+    "signing",
     "greeting",
     "lost",
     "hush",
@@ -104,14 +105,10 @@ test.describe("held phone, still poses", () => {
 
   test("Arri looks at the phone to approve, then at the viewer", async ({ page }) => {
     await openPreview(page);
-    const ey = (id: string) =>
-      page
-        .getByTestId(id)
-        .locator("svg.arri")
-        .evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue("--ey")));
-    expect(await ey("arri-closeup-approve")).toBeGreaterThan(2);
-    expect(await ey("arri-closeup-held")).toBe(0);
-    expect(await ey("arri-closeup-released")).toBe(0);
+    const gaze = (id: string) => page.getByTestId(id).locator("svg.arri");
+    await expect(gaze("arri-closeup-approve")).toHaveAttribute("data-gaze", "down");
+    await expect(gaze("arri-closeup-held")).toHaveAttribute("data-gaze", "out");
+    await expect(gaze("arri-closeup-released")).toHaveAttribute("data-gaze", "out");
   });
 });
 
@@ -301,15 +298,24 @@ test.describe("on the landing", () => {
   test("Arri's loops follow the landing's pause control", async ({ page }) => {
     await page.goto("/");
     const arri = page.locator("[data-testid=counter-track] .cs-arri svg.arri");
-    await expect(arri).not.toHaveCSS("animation-name", "none");
+    // Arri's loops run on its named parts (a breath, a blink, a wave).
+    const loops = (state: AnimationPlayState) =>
+      arri.evaluate(
+        (el, st) => el.getAnimations({ subtree: true }).filter((a) => a.playState === st).length,
+        state,
+      );
+    await expect.poll(() => loops("running")).toBeGreaterThan(0);
     // The landing has its own control, docked under the bar from the first screen.
     const toggle = page.getByTestId("motion-toggle");
     await expect(toggle).toBeInViewport();
     await toggle.click();
     await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "paused");
-    await expect(arri).toHaveCSS("animation-play-state", "paused");
+    await expect.poll(() => loops("running")).toBe(0);
+    await expect.poll(() => loops("paused")).toBeGreaterThan(0);
     await page.evaluate(() => (document.documentElement.dataset.landingMotion = "stopped"));
-    await expect(arri).toHaveCSS("animation-name", "none");
+    await expect
+      .poll(() => arri.evaluate((el) => el.getAnimations({ subtree: true }).length))
+      .toBe(0);
   });
 });
 

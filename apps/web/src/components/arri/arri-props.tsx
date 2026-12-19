@@ -4,7 +4,11 @@
  * (arri-modes.css) to meet them. Motion lives in CSS; every prop has a still key frame.
  *
  * Text on the props is decoration inside an aria-hidden figure; the page says it in words.
+ *
+ * Arri v1's props. Arri now draws the v2 set (arri-art.tsx); this file stays for the
+ * `PhoneScreen` type and the v1 `Phone`, which the landing's close-up steps still draw alone.
  */
+import "./arri-props-v1.css";
 
 export const P = {
   base: "#f2a541",
