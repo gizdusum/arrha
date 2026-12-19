@@ -11,6 +11,10 @@ fail() {
   exit 1
 }
 
+# The files under public/ are served (standalone builds do not carry them by themselves).
+code="$(curl -s -o /dev/null -w '%{http_code}' "$base/theme-init.js")"
+[ "$code" = 200 ] || fail "GET /theme-init.js answered $code: copy apps/web/public into the release (build.sh)"
+
 # With the beta gate on (ARRHA_BETA_GATE=on) the desk and wallet send a visitor without a pass
 # to /beta and the APIs answer 401: check that the gate holds, then stop (the relay is behind it).
 status="$(curl -s "$base/api/beta/status")"
