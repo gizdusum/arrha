@@ -364,26 +364,32 @@ function Eye({ side, mood }: { side: "l" | "r"; mood: Mood }) {
   return (
     <>
       <g transform={at(x + look[0], y + look[1], left ? 4 : 6)}>
-        <g className={closed ? "arri-eye-shut" : "arri-eye"}>
-          {closed ? (
-            <Line
-              d={mood === "dozing" ? "M-16 1Q-2 15 16 0" : "M-14 5Q0-12 14 4"}
-              c={INK}
-              w={7.5}
-            />
-          ) : (
-            <>
-              <ellipse rx={big ? 19 : 16} ry={big ? 26 : 23} fill={url("iris")} />
-              <ellipse cx="-4" cy="-9" rx="5.6" ry="6.4" fill="#fff9e9" />
-            </>
-          )}
+        {/* arri-gaze follows the pointer (arri.css); arri-eye blinks inside it. */}
+        <g className="arri-gaze">
+          <g className={closed ? "arri-eye-shut" : "arri-eye"}>
+            {closed ? (
+              <Line
+                d={mood === "dozing" ? "M-16 1Q-2 15 16 0" : "M-14 5Q0-12 14 4"}
+                c={INK}
+                w={7.5}
+              />
+            ) : (
+              <>
+                <ellipse rx={big ? 19 : 16} ry={big ? 26 : 23} fill={url("iris")} />
+                <ellipse cx="-4" cy="-9" rx="5.6" ry="6.4" fill="#fff9e9" />
+              </>
+            )}
+          </g>
         </g>
       </g>
       <g
         className={`arri-brow arri-brow-${side}`}
         transform={at(x, y - lift, tilt, closed ? 0.86 : 1)}
       >
-        <path d="M-19 3C-14-8 6-10 16-3C23 2 18 9 12 6Q-3 0-16 7Q-21 9-19 3Z" fill={INK} />
+        {/* Lifts when the pointer comes near (arri.css). */}
+        <g className="arri-brow-lift">
+          <path d="M-19 3C-14-8 6-10 16-3C23 2 18 9 12 6Q-3 0-16 7Q-21 9-19 3Z" fill={INK} />
+        </g>
       </g>
     </>
   );
@@ -441,16 +447,19 @@ export function Face({ mood }: { mood: Mood }) {
               ? "translate(1 -7)"
               : "rotate(-3 249 218)";
   return (
-    <g className="arri-face" transform={tilt}>
-      <ellipse cx="178" cy="251" rx="27" ry="15" fill={url("flush")} />
-      <ellipse cx="319" cy="246" rx="27" ry="15" fill={url("flush")} />
-      <Eye side="l" mood={mood} />
-      <Eye side="r" mood={mood} />
-      <g
-        className="arri-mouth"
-        transform={at(250, 252, focus ? 4 : -3, mood === "pleased" ? 0.82 : 1)}
-      >
-        <Mouth mood={mood} />
+    // arri-head follows the pointer a little (arri.css); the face keeps its drawn tilt inside.
+    <g className="arri-head">
+      <g className="arri-face" transform={tilt}>
+        <ellipse cx="178" cy="251" rx="27" ry="15" fill={url("flush")} />
+        <ellipse cx="319" cy="246" rx="27" ry="15" fill={url("flush")} />
+        <Eye side="l" mood={mood} />
+        <Eye side="r" mood={mood} />
+        <g
+          className="arri-mouth"
+          transform={at(250, 252, focus ? 4 : -3, mood === "pleased" ? 0.82 : 1)}
+        >
+          <Mouth mood={mood} />
+        </g>
       </g>
     </g>
   );

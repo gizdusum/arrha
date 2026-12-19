@@ -75,8 +75,7 @@ export default function HowItWorksPage() {
         eyebrow="How it works"
         title="One hold, from request to release."
       >
-        The money stays in the customer&apos;s own wallet the whole time. Only what was used ever
-        moves, and only within the terms they approved.
+        The money stays in the customer&apos;s wallet. Only what was used ever moves.
       </PageHead>
 
       <section className="doc-section" aria-labelledby="life-title">

@@ -96,10 +96,11 @@ export function ArriPreview() {
 
       <section aria-labelledby="ap-sizes">
         <h2 id="ap-sizes">Sizes</h2>
+        <p>With a mouse, the largest follows the pointer (look=&quot;pointer&quot;).</p>
         <div className="ap-sizes">
           {SIZES.map((n) => (
-            <figure key={n} className="ap-size">
-              <Arri size={n} />
+            <figure key={n} className="ap-size" data-testid={`arri-size-${String(n)}`}>
+              <Arri size={n} look={n >= 96 ? "pointer" : "none"} />
               <figcaption>{n} px</figcaption>
             </figure>
           ))}

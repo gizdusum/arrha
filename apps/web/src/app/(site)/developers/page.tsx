@@ -82,8 +82,7 @@ export default function DevelopersPage() {
   return (
     <div className="doc">
       <PageHead scene="building" eyebrow="Developers" title="Verify, capture, release.">
-        A merchant integrates with a small TypeScript SDK. The payer side is the passkey wallet in
-        this app, so there is nothing to build for the customer.
+        A small TypeScript SDK for the merchant. Nothing to build for the customer.
       </PageHead>
 
       <section className="doc-section" aria-labelledby="quick-title">
