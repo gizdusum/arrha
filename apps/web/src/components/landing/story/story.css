@@ -59,6 +59,16 @@ body:has(.st-track) {
 /* The frame variables (--cx, --ax, --l1 and the rest) come from story-stage.css, generated
    from the model; the live stage then writes them through the CSSOM. */
 .st-stage {
+  /* The stage's own surfaces, night by default and dawn under the light theme. Text keeps the
+     site's --text and --muted, which flip with the theme; every surface here flips with them,
+     so no text ever sits on a surface of its own colour. */
+  --st-sky-top: #070f18;
+  --st-sky-bottom: #04090f;
+  --st-card: rgb(8 17 27 / 0.96);
+  --st-chip: rgb(10 20 30 / 0.78);
+  --st-mark: #f7f1e6;
+  --st-mark-shadow: rgb(0 0 0 / 0.35);
+  --st-star: #f6efe2;
   --px: 0;
   --py: 0;
   /* The wordmark is monumental; the star floats off its shoulder. Arri stands half the
@@ -74,7 +84,7 @@ body:has(.st-track) {
   container: story / size;
   background:
     radial-gradient(120% 70% at 50% 108%, rgb(var(--water) / 0.08), transparent 60%),
-    linear-gradient(180deg, #070f18 0%, var(--bg) 46%, #04090f 100%);
+    linear-gradient(180deg, var(--st-sky-top) 0%, var(--bg) 46%, var(--st-sky-bottom) 100%);
   color: var(--text);
   contain: paint;
 }
@@ -103,7 +113,7 @@ body:has(.st-track) {
   inset: -4% -4% auto;
   width: 108%;
   height: 70%;
-  fill: #f6efe2;
+  fill: var(--st-star);
   will-change: transform;
 }
 .st-stars-far {
@@ -235,8 +245,8 @@ body:has(.st-track) {
   margin: 0;
   font: 800 var(--F) / 0.92 var(--wordmark);
   letter-spacing: -0.055em;
-  color: #f7f1e6;
-  text-shadow: 0 0.04em 0.4em rgb(0 0 0 / 0.35);
+  color: var(--st-mark);
+  text-shadow: 0 0.04em 0.4em var(--st-mark-shadow);
 }
 /* The letters lean softly away from the pointer, the nearer ones more. */
 .st-letter {
@@ -265,7 +275,7 @@ body:has(.st-track) {
   padding: 0.55em 1.1em 0.55em 0.6em;
   border: 1px solid rgb(242 165 65 / 0.28);
   border-radius: 999px;
-  background: rgb(10 20 30 / 0.55);
+  background: var(--st-chip);
   box-shadow:
     0 0 0 1px rgb(255 255 255 / 0.03) inset,
     0 10px 40px rgb(242 165 65 / 0.1);
@@ -533,7 +543,7 @@ body:has(.st-track) {
   padding: 0.6em 1.1em 0.6em 0.7em;
   border: 1px solid rgb(242 165 65 / 0.3);
   border-radius: 1.1em;
-  background: rgb(10 20 30 / 0.7);
+  background: var(--st-chip);
   box-shadow: 0 16px 50px rgb(0 0 0 / 0.35);
   font: 500 max(0.8rem, min(1.5cqw, 1.05rem)) / 1.25 var(--wordmark);
   opacity: var(--key);
@@ -675,7 +685,7 @@ body:has(.st-track) {
   padding: min(2.4cqh, 1.2rem) min(2cqw, 1.4rem);
   border: 1px solid rgb(var(--water) / 0.16);
   border-radius: 1.1rem;
-  background: linear-gradient(180deg, rgb(16 32 48 / 0.9), rgb(11 22 33 / 0.9));
+  background: var(--st-card);
   opacity: var(--hotel);
   transform: translate3d(0, calc((1 - var(--hotel)) * 3cqh), 0);
 }
@@ -695,7 +705,7 @@ body:has(.st-track) {
   font: 800 min(3.2cqw, 4.4cqh) / 1 var(--wordmark);
   letter-spacing: -0.03em;
   color: var(--text);
-  background: rgb(16 32 48 / 0.95);
+  background: var(--st-card);
   box-shadow: inset 0 0 0 1.5px rgb(var(--water) / 0.4);
   opacity: var(--tryOn);
   transform: translate3d(calc(var(--try) * -16cqw), calc(var(--try) * -15cqh), 0)
@@ -992,4 +1002,18 @@ html[data-landing-motion="stopped"] .st-stage .st-cue::after,
 }
 .st-letter:nth-child(5) {
   --i: 1.5;
+}
+
+/* Dawn: the same stage at first light. */
+:root[data-theme="dawn"] .st-stage {
+  --st-sky-top: #e3edf0;
+  --st-sky-bottom: #d6e3e8;
+  /* The dawn tokens a shade deeper on the stage, for 7:1 on its sky. */
+  --muted: #27404a;
+  --amber: #6b3a00;
+  --st-card: rgb(248 251 252 / 0.96);
+  --st-chip: rgb(248 251 252 / 0.9);
+  --st-mark: #122b37;
+  --st-mark-shadow: rgb(255 255 255 / 0.4);
+  --st-star: rgb(18 43 55 / 0.55);
 }
