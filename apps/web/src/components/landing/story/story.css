@@ -77,7 +77,7 @@ body:has(.st-track) {
      screen tall at its moment. */
   --F: min(21cqw, 30cqh);
   --A: min(52cqh, 44cqw);
-  --M: min(58cqw, 68rem);
+  --M: min(54cqw, 66rem);
   position: sticky;
   top: 0;
   height: 100vh;
@@ -519,7 +519,7 @@ body:has(.st-track) {
   left: 50%;
   width: var(--M);
   margin-left: calc(var(--M) / -2);
-  transform: translate3d(9cqw, -12cqh, 0) scale(calc(0.94 + var(--money) * 0.06));
+  transform: translate3d(11cqw, -12cqh, 0) scale(calc(0.94 + var(--money) * 0.06));
   opacity: var(--money);
   font-family: var(--wordmark);
 }

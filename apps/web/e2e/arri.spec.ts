@@ -448,7 +448,7 @@ test.describe("story v3 on the landing", () => {
     await page.goto("/");
     const stage = page.locator("[data-testid=story-track] .st-stage");
     await expect(stage).toHaveAttribute("data-play", /on|off/, { timeout: 30_000 });
-    await scrollStory(page, 0.235);
+    await scrollStory(page, 0.27);
     await expect(stage).toHaveAttribute("data-beat", "2");
     await expect(stage.locator(".st-approve")).toContainText("200 USDC");
     await expect
@@ -483,6 +483,32 @@ test.describe("story v3 on the landing", () => {
     await page.mouse.move(box.x + box.width + 400, box.y - 300, { steps: 4 });
     await expect(cta).not.toHaveAttribute("data-near", "");
   });
+
+  for (const size of [
+    { width: 1024, height: 768 },
+    { width: 1280, height: 800 },
+    { width: 1440, height: 900 },
+  ]) {
+    test(`at ${String(size.width)} px Arri stays whole on screen through the money beats, and the wallet reads 500 or 360`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await page.goto("/");
+      const stage = page.locator("[data-testid=story-track] .st-stage");
+      await expect(stage).toHaveAttribute("data-play", /on|off/, { timeout: 30_000 });
+      const inset = size.width * 0.04;
+      for (let p = 0.26; p <= 0.84; p += 0.04) {
+        await scrollStory(page, p);
+        await page.waitForTimeout(250);
+        // The figure itself (the drawing's parts), not the svg's padded frame.
+        const box = await stage.locator(".st-arri .arri-breathe").first().boundingBox();
+        expect(box, `Arri at ${p.toFixed(2)}`).not.toBeNull();
+        expect(box?.x ?? 0, `left at ${p.toFixed(2)}`).toBeGreaterThanOrEqual(inset);
+        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(size.width - inset);
+        expect(["500", "360"]).toContain(await stage.locator("[data-amount=wallet]").textContent());
+      }
+    });
+  }
 
   test("a touch screen gets no pointer motion", async ({ browser }) => {
     const ctx = await browser.newContext({

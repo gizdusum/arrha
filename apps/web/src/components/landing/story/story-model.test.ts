@@ -44,6 +44,9 @@ test("the story's amounts: 200 held of 500, 140 taken, 60 back, never more than 
     assert.equal(a.wallet, a.free + a.held, `at ${String(p)}`);
     assert.ok(a.hotel <= HOLD && a.hotel <= CAPTURE);
     assert.equal(a.wallet + a.hotel, WALLET);
+    // The wallet total is only ever 500 or 360: never a counted figure such as 404.
+    assert.ok(a.wallet === WALLET || a.wallet === WALLET - CAPTURE, `wallet ${String(a.wallet)}`);
+    assert.ok(a.hotel === 0 || a.hotel === CAPTURE);
   }
 });
 
@@ -86,7 +89,9 @@ test("the morph is scrubbed: every value moves by small steps both ways", () => 
       for (const k of keys) {
         const step = Math.abs((now[k] ?? 0) - (prev[k] ?? 0));
         // The swap of star for Arri is the one quick cut, covered by the burst of light.
-        const limit = k === "star" || k === "morph" ? 0.35 : k === "spin" ? 6 : 0.12;
+        // The swap and the parts' unfold happen under the burst of light.
+        const quick = ["star", "morph", "unfold", "face"].includes(k);
+        const limit = quick ? 0.35 : k === "spin" ? 6 : 0.12;
         assert.ok(step <= limit, `${k} jumps ${String(step)} at ${String(p)}`);
       }
       prev = now;

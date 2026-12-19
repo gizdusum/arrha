@@ -86,8 +86,10 @@ export interface Amounts {
 
 /** The amounts at scroll share `p`, counted smoothly inside the beat that changes them. */
 export function amountsAt(p: number): Amounts {
-  const hold = Math.round(HOLD * span(local(p, 2), 0.15, 0.6));
-  const cap = Math.round(CAPTURE * span(local(p, 3), 0.25, 0.75));
+  const hold = Math.round(HOLD * span(local(p, 2), 0.36, 0.72));
+  // The capture is one move, not a count: the 140 flies to the hotel and every figure changes
+  // once, as it lands. (A counted wallet total would pass through figures like 404.)
+  const cap = local(p, 3) >= 0.75 ? CAPTURE : 0;
   const rel = Math.round(RELEASE * span(local(p, 5), 0.2, 0.7));
   const held = hold - cap - rel;
   return { wallet: WALLET - cap, free: WALLET - hold + rel, held, hotel: cap };
@@ -112,27 +114,28 @@ const at = (i: number, x: number) => (S[i] ?? 1) + ((S[i + 1] ?? 1) - (S[i] ?? 1
  * out beside it, and comes back to the middle before turning into the star again.
  */
 export const WIDE: Layout = {
+  // In the money beats the camera stays close to still, so Arri and the wallet both keep a safe
+  // inset from the screen's edges at every width from 1024 up.
   camera: [
     [0, 0, 0, 1],
     [at(1, 0.5), 0, -2, 1.16],
     [at(1, 0.9), 0, 0, 1.05],
-    [at(2, 0.35), 0, 0, 1.06],
-    [at(2, 1), 0, 0, 1.03],
-    [at(3, 0.6), -5, 0, 1.06],
-    [at(4, 0.4), -3, 0, 1.1],
-    [at(4, 1), -1, 0, 1.05],
-    [at(5, 0.7), 0, 0, 0.98],
+    [at(2, 0.35), 0, 0, 1.02],
+    [at(3, 0.6), 0, 0, 1.03],
+    [at(4, 0.4), 0, 0, 1.04],
+    [at(4, 1), 0, 0, 1.02],
+    [at(5, 0.7), 0, 0, 1],
     [at(6, 0.5), 0, -2, 1.12],
     [at(6, 0.98), 0, 0, 1],
   ],
   arri: [
     [0, 0, 3, 1],
     [at(1, 1), 0, 3, 1],
-    [at(2, 0.3), -35, 4, 0.56],
-    [at(3, 0.5), -35, 4, 0.56],
-    [at(4, 0.3), -33, 2, 0.64],
-    [at(5, 0.5), -35, 4, 0.56],
-    [at(6, 0), -35, 4, 0.56],
+    [at(2, 0.3), -29, 4, 0.52],
+    [at(3, 0.5), -29, 4, 0.52],
+    [at(4, 0.3), -28, 2, 0.58],
+    [at(5, 0.5), -29, 4, 0.52],
+    [at(6, 0), -29, 4, 0.52],
     [at(6, 0.3), 0, 3, 1],
   ],
 };
@@ -188,7 +191,7 @@ export function frameVars(p: number, layout: Layout): Record<string, number> {
   const t = b6 > 0 ? 1 - clamp01((b6 - 0.26) / 0.52) : b1;
   const wind = span(t, 0.36, 0.6);
   const swap = span(t, 0.58, 0.63);
-  const burst = Math.max(0, 1 - Math.abs((t - 0.62) / 0.1));
+  const burst = Math.max(0, 1 - Math.abs((t - 0.63) / 0.1));
   const born = clamp01((t - 0.6) / 0.22);
   return {
     cx,
@@ -203,19 +206,20 @@ export function frameVars(p: number, layout: Layout): Record<string, number> {
     star: 1 - swap,
     burst,
     morph: t >= 0.6 ? pop(born) : 0,
-    unfold: span(t, 0.62, 0.88),
-    face: span(t, 0.62, 0.76),
+    unfold: span(t, 0.6, 0.71),
+    face: span(t, 0.6, 0.68),
     mark: 1 - span(b1, 0, 0.42) + span(b6, 0.78, 1),
     marks: b6 > 0 ? 0.92 + 0.08 * span(b6, 0.78, 1) : 1 + span(b1, 0, 0.42) * 0.7,
     cue: 1 - span(local(p, 0), 0.2, 0.9),
-    money: span(b2, 0, 0.2) * (1 - span(b6, 0, 0.14)),
-    key: span(b2, 0.04, 0.14) * (1 - span(b2, 0.34, 0.44)),
-    scan: span(b2, 0.1, 0.28),
-    hold: span(b2, 0.3, 0.7),
+    // The money arrives once Arri has stepped aside to the wallet's left.
+    money: span(b2, 0.14, 0.3) * (1 - span(b6, 0, 0.14)),
+    key: span(b2, 0.18, 0.28) * (1 - span(b2, 0.4, 0.5)),
+    scan: span(b2, 0.22, 0.36),
+    hold: span(b2, 0.36, 0.72),
     hotel: span(b3, 0, 0.2) * (1 - span(b6, 0, 0.14)),
     cap: span(b3, 0.25, 0.75),
     tight: span(b3, 0.55, 0.9),
-    ring: span(b2, 0.3, 0.7) * (1 - span(b5, 0.15, 0.6)),
+    ring: span(b2, 0.36, 0.72) * (1 - span(b5, 0.15, 0.6)),
     ringOpen: span(b5, 0.15, 0.6),
     try: out * (1 - back),
     tryOn: span(b4, 0.02, 0.1) * (1 - span(b4, 0.85, 0.98)),
