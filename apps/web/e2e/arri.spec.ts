@@ -86,6 +86,35 @@ test("every page mode and landing gesture renders, and close-up framing crops to
   );
 });
 
+test("facing left keeps the approve button's passkey icon before its label", async ({ page }) => {
+  await openPreview(page);
+  const svg = page.getByTestId("arri-left-explaining").locator("svg.arri");
+  await expect(svg).toHaveAttribute("data-facing", "left");
+  const passkey = svg.locator(".arri-passkey");
+  const icon = await passkey.locator("ellipse[rx='5']").boundingBox();
+  const label = await passkey.locator("text").boundingBox();
+  if (!icon || !label) throw new Error("no passkey button");
+  expect(icon.x + icon.width).toBeLessThan(label.x);
+});
+
+test.describe("ring: throw", () => {
+  test("the ring swings off the wrist and is gone by the end", async ({ page }) => {
+    await openPreview(page);
+    const ring = page.getByTestId("arri-throw").locator(".arri-throw");
+    await expect(ring).toHaveCount(1);
+    await page.getByTestId("arri-throw").scrollIntoViewIfNeeded();
+    await expect.poll(() => ring.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
+  });
+  test.describe("under reduced motion", () => {
+    test.use({ reducedMotion: "reduce" });
+    test("the still is the ring already let go", async ({ page }) => {
+      await openPreview(page);
+      const ring = page.getByTestId("arri-throw").locator(".arri-throw");
+      await expect(ring).toHaveCSS("opacity", "0");
+    });
+  });
+});
+
 test("facing left mirrors Arri but never its labels", async ({ page }) => {
   await openPreview(page);
   for (const m of ["inspecting", "guarding", "building"]) {

@@ -123,8 +123,10 @@ export interface ArriProps {
   /** Width in px. Height follows the drawing (470:500 full, 452:418 close up), set as attributes so the space is reserved before paint. Under 32 px a simplified glyph is drawn. */
   size?: number;
   /**
-   * Where the gold ring is: on the right wrist (default); "throw" swings it overhead once and lets
-   * go (sealing in a scene); "away" means a scene shows it elsewhere.
+   * Where the gold ring is: on the right wrist (default). "throw", in the sealing pose: the ring
+   * swings up off the wrist and is let go 0.7 s in, so a scene's own flying ring takes over;
+   * its still (reduced motion, paused) is the ring already gone. "away": a scene shows it
+   * elsewhere, so Arri wears none.
    */
   ring?: "wrist" | "throw" | "away";
   /**
@@ -275,16 +277,22 @@ const POSES: Record<Exclude<ArriState, "choosing" | "explaining">, Pose> = {
       </>
     ),
   },
-  // The seal is off the wrist from the cast to the release: the amount wears it.
+  // Sealing casts the ring: with ring="throw" it leaves the wrist (arri.css), and from the cast
+  // to the release the amount wears it (ring="away").
   sealing: {
     mood: "sealing",
     left: "point",
     right: "proud",
     lean: -9,
-    hands: () => (
+    hands: (ring) => (
       <>
         <Hand side="l" x={86} y={175} a={-84} type="point" s={0.81} />
         {restRight}
+        {ring ? (
+          <g className="arri-throw">
+            <Bracelet x={377} y={231} a={30} s={0.92} />
+          </g>
+        ) : null}
       </>
     ),
   },
@@ -659,7 +667,7 @@ export function Arri({
                     <Body />
                     <Face mood={pose.mood} />
                     <g className="arri-prop">{pose.prop}</g>
-                    <g className="arri-hands">{pose.hands(ring === "wrist")}</g>
+                    <g className="arri-hands">{pose.hands(ring !== "away")}</g>
                   </g>
                 </g>
               </g>
