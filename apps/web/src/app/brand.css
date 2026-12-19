@@ -71,19 +71,10 @@
   }
 }
 
-/* Arri's slot (placeholder until the drawn star lands; see components/arri/arri.tsx). */
+/* Arri (components/arri/arri.tsx; the rig and its states are in arri.css). */
 .arri {
   flex: none;
   overflow: visible;
-}
-.arri-placeholder .arri-glow {
-  fill: color-mix(in srgb, var(--amber) 16%, transparent);
-}
-.arri-placeholder .arri-body {
-  fill: var(--amber-fill);
-}
-.arri-placeholder .arri-ring {
-  stroke: #d9a440;
 }
 
 /* The site companion: Arri peeks in from the gutter beside the content, then ducks back. */

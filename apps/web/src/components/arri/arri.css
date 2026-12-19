@@ -154,7 +154,7 @@
 }
 
 /* ---------- key poses (also the reduced-motion stills) ---------- */
-.arri[data-state="peek"] {
+.arri[data-arri="peek"] {
   --bx: -46px;
   --bt: 16deg;
   --ex: 3px;
@@ -162,13 +162,13 @@
   --al: 16deg;
   --hd: 2deg;
 }
-.arri[data-state="greeting"] {
+.arri[data-arri="greeting"] {
   --ar: -44deg;
   --al: 14deg;
   --bt: -4deg;
   --wr: 10deg;
 }
-.arri[data-state="sealing"] {
+.arri[data-arri="sealing"] {
   --ar: -38deg;
   --al: 20deg;
   --ll: -4deg;
@@ -182,8 +182,8 @@
 .arri[data-ring="throw"] .arri-lasso {
   opacity: 0;
 }
-.arri[data-state="sealing"][data-ring="throw"],
-.arri[data-state="sealing"][data-ring="away"] {
+.arri[data-arri="sealing"][data-ring="throw"],
+.arri[data-arri="sealing"][data-ring="away"] {
   --al: -22deg;
   --ar: 38deg;
   --ex: -3px;
@@ -191,14 +191,14 @@
   --bt: -6deg;
   --hd: -6deg;
 }
-.arri[data-state="guarding"] {
+.arri[data-arri="guarding"] {
   --al: -4deg;
   --ar: 36deg;
   --hd: 6deg;
   --bt: 2deg;
   --ex: -1px;
 }
-.arri[data-state="refusing"] {
+.arri[data-arri="refusing"] {
   --ar: 10deg;
   --as: 1;
   --al: -10deg;
@@ -206,28 +206,28 @@
   --hd: 0deg;
   --bt: 0deg;
 }
-.arri[data-state="refusing"] .arri-arm-r .arri-wrist,
-.arri[data-state="refusing"] .arri-arm-l .arri-wrist,
-.arri[data-state="refusing"] .arri-reach > .arri-ring {
+.arri[data-arri="refusing"] .arri-arm-r .arri-wrist,
+.arri[data-arri="refusing"] .arri-arm-l .arri-wrist,
+.arri[data-arri="refusing"] .arri-reach > .arri-ring {
   display: none;
 }
-.arri[data-state="releasing"] {
+.arri[data-arri="releasing"] {
   --ar: -74deg;
   --rg: -30px;
   --al: 20deg;
   --bt: -2deg;
   --hd: 4deg;
 }
-.arri[data-state="dozing"] {
+.arri[data-arri="dozing"] {
   --hd: -20deg;
   --ar: 40deg;
   --al: -40deg;
   --bt: -6deg;
 }
-.arri[data-state="dozing"] .arri-eyes-open {
+.arri[data-arri="dozing"] .arri-eyes-open {
   opacity: 0;
 }
-.arri[data-state="dozing"] .arri-zzz {
+.arri[data-arri="dozing"] .arri-zzz {
   opacity: 1;
 }
 
@@ -239,68 +239,77 @@
   .arri .arri-eye {
     animation: arri-blink 4.4s infinite;
   }
-  .arri[data-state="peek"] {
+  .arri[data-arri="peek"] {
     animation: arri-peek 4.2s cubic-bezier(0.45, 0, 0.2, 1) infinite;
   }
-  .arri[data-state="greeting"] {
+  .arri[data-arri="greeting"] {
     animation: arri-greet 1.7s ease-in-out infinite;
   }
-  .arri[data-state="sealing"] {
+  .arri[data-arri="sealing"] {
     animation: arri-seal 1.8s ease-in-out infinite;
   }
-  .arri[data-state="sealing"][data-ring="away"] {
+  .arri[data-arri="sealing"][data-ring="away"] {
     animation: arri-point 1.6s ease-in-out infinite;
   }
-  .arri[data-state="sealing"][data-ring="throw"] {
+  .arri[data-arri="sealing"][data-ring="throw"] {
     animation:
       arri-seal 0.7s ease-in-out,
       arri-point 1.6s ease-in-out 0.7s infinite;
   }
-  .arri[data-state="sealing"] .arri-lasso-loop {
+  .arri[data-arri="sealing"] .arri-lasso-loop {
     animation: arri-spin 0.6s linear infinite;
   }
-  .arri[data-state="sealing"] .arri-lasso {
+  .arri[data-arri="sealing"] .arri-lasso {
     animation: arri-throw 1.8s cubic-bezier(0.3, 0, 0.2, 1) infinite;
   }
-  .arri[data-state="sealing"][data-ring="throw"] .arri-lasso {
+  .arri[data-arri="sealing"][data-ring="throw"] .arri-lasso {
     animation: arri-lasso-out 0.7s steps(1, end) both;
   }
-  .arri[data-state="sealing"][data-ring="throw"] .arri-lasso-loop {
+  .arri[data-arri="sealing"][data-ring="throw"] .arri-lasso-loop {
     animation: arri-spin 0.35s linear infinite;
   }
-  .arri[data-state="guarding"] {
+  .arri[data-arri="guarding"] {
     animation: arri-guard 2.4s ease-in-out infinite;
   }
-  .arri[data-state="guarding"] .arri-hourglass-turn {
+  .arri[data-arri="guarding"] .arri-hourglass-turn {
     animation: arri-turn 4.8s cubic-bezier(0.6, 0, 0.25, 1.3) infinite;
   }
-  .arri[data-state="refusing"] {
+  .arri[data-arri="refusing"] {
     animation: arri-refuse 2.4s ease-out infinite;
   }
-  .arri[data-state="refusing"] .arri-fold {
+  .arri[data-arri="refusing"] .arri-fold {
     animation: arri-fold-tight 2.4s ease-out infinite;
   }
-  .arri[data-state="releasing"] {
+  .arri[data-arri="releasing"] {
     animation: arri-release 3.4s cubic-bezier(0.45, 0, 0.2, 1) infinite;
   }
-  .arri[data-state="dozing"] {
+  .arri[data-arri="dozing"] {
     animation: arri-doze 8s ease-in-out infinite;
   }
-  .arri[data-state="dozing"] .arri-eyes-open {
+  .arri[data-arri="dozing"] .arri-eyes-open {
     animation: arri-wake 8s steps(1, end) infinite;
   }
-  .arri[data-state="dozing"] .arri-eyes-shut {
+  .arri[data-arri="dozing"] .arri-eyes-shut {
     animation: arri-sleep 8s steps(1, end) infinite;
   }
-  .arri[data-state="dozing"] .arri-zzz {
+  .arri[data-arri="dozing"] .arri-zzz {
     animation: arri-zzz 8s ease-out infinite;
   }
-  .arri[data-state="dozing"] .arri-eye {
+  .arri[data-arri="dozing"] .arri-eye {
     animation: none;
   }
+  /* Off screen, or paused with the landing's motion control (WCAG 2.2.2): freeze the frame.
+     !important because the per-state \`animation\` shorthands above reset the play state. */
   .arri[data-play="off"],
-  .arri[data-play="off"] * {
-    animation-play-state: paused;
+  .arri[data-play="off"] *,
+  html[data-landing-motion="paused"] .arri,
+  html[data-landing-motion="paused"] .arri * {
+    animation-play-state: paused !important;
+  }
+  /* Stopped by the landing's control (or after its three cycles): the still key pose. */
+  html[data-landing-motion="stopped"] .arri,
+  html[data-landing-motion="stopped"] .arri * {
+    animation: none !important;
   }
 }
 

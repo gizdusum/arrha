@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { Arri, type ArriState } from "./arri";
 import { useArriHidden } from "./hide";
 import { Bell, HotelPhoto, KeyTag, SceneRing, Skyline } from "./scene-art";
@@ -12,9 +19,12 @@ import "./counter-scene.css";
  * stage: the page colour follows scroll progress (night to dawn) and each step is a discrete
  * beat with its own timing, so the acting stays crisp whatever the scroll speed.
  *
- * - No dependencies: CSS plus this small script. Progress and positions are written through the
- *   CSSOM (`style.setProperty`), so no inline style attribute is ever rendered (CSP style-src 'self').
- * - Reduced motion: no pinning; the four moves are four still panels.
+ * - No dependencies: CSS plus this small script. Nothing is styled in the server-rendered markup
+ *   (CSP style-src 'self' refuses style attributes there); progress and positions are set at
+ *   runtime through the CSSOM (`style.setProperty`), which that policy allows.
+ * - Without scripts the stage does not pin: it shows the booking page as a still
+ *   (`html[data-js]`, set by /theme-init.js, turns pinning on).
+ * - Reduced motion: no pinning; the four moves are four still panels, rendered only then.
  * - Off screen: the scroll handler idles and every animation pauses.
  * - The money never goes to Arri: the ring seals 200 inside the guest's own wallet, 140 crosses
  *   to the hotel's till, the 141 grab bounces back, the ring lifts off the 60.
@@ -55,7 +65,7 @@ export const COUNTER_CAPTIONS: (Caption | null)[] = [
   { kicker: "2 of 4 · Keep time", line: "Until 22 Dec, 11:00. Not a minute longer." },
   { kicker: "3 of 4 · Guard the capture", line: "Only what was used: 140 crosses to the hotel." },
   { kicker: "3 of 4 · Guard the capture", line: "141? Never more than you approved." },
-  { kicker: "4 of 4 · Let go", line: "The rest is yours again. Automatically." },
+  { kicker: "4 of 4 · Let go", line: "The rest is yours again." },
 ];
 
 /** The four still panels under reduced motion: one per move. */
@@ -269,7 +279,7 @@ export function CounterSet({ step, hideArri = false }: { step: CounterStep; hide
         className="cs-canvas"
         ref={ref}
         data-step={step}
-        data-arri={hideArri ? "hidden" : "shown"}
+        data-arri-hidden={hideArri ? "" : undefined}
       >
         <Booking />
         <Phone step={step} />
@@ -310,29 +320,45 @@ export interface CounterSceneProps {
   secondary?: { href: string; label: string };
   /** Replace the default promise block under the scene. */
   children?: ReactNode;
+  /**
+   * Inside the landing's opening: the opening's section, h1 and calls to action frame it and the
+   * landing's transcript tells the story in words, so the scene adds neither.
+   */
+  embedded?: boolean;
 }
+
+const REDUCED = "(prefers-reduced-motion: reduce)";
+function subscribeReduced(listener: () => void): () => void {
+  const mq = window.matchMedia(REDUCED);
+  mq.addEventListener("change", listener);
+  return () => mq.removeEventListener("change", listener);
+}
+const readReduced = () => window.matchMedia(REDUCED).matches;
 
 export function CounterScene({
   primary = { href: "/beta", label: "Get a beta code" },
   secondary = { href: "#how", label: "How a hold works" },
   children,
+  embedded = false,
 }: CounterSceneProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState<CounterStep>(0);
   const hidden = useArriHidden();
+  const reduced = useSyncExternalStore(subscribeReduced, readReduced, () => false);
 
   useEffect(() => {
     const track = trackRef.current;
     const stage = stageRef.current;
     if (!track || !stage) return;
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const still = window.matchMedia(REDUCED);
     let raf = 0;
     let active = false;
     let last = -1;
 
     const fit = () => {
-      // Full bleed without a horizontal scrollbar: the viewport width minus any scrollbar.
+      // Full bleed without a horizontal scrollbar: the viewport width minus any scrollbar. Before
+      // this runs (and without scripts) the track is as wide as its container.
       track.style.setProperty("--vw", `${String(document.documentElement.clientWidth)}px`);
     };
     fit();
@@ -373,22 +399,28 @@ export function CounterScene({
 
   const caption = COUNTER_CAPTIONS[step];
 
+  const Root = embedded ? "div" : "section";
+
   return (
-    <section
+    <Root
       className="cs"
-      aria-labelledby="cs-title"
+      aria-labelledby={embedded ? undefined : "cs-title"}
       data-testid="counter-scene"
       data-demo-shot="arri"
     >
-      <h2 id="cs-title" className="cs-sr">
-        What happens to a hotel deposit with Arrha
-      </h2>
-      {/* The story as text, for screen readers and anyone reading without the pictures. */}
-      <ol className="cs-sr">
-        {COUNTER_CAPTIONS.slice(2).map((c, i) =>
-          c ? <li key={i}>{`${c.kicker}. ${c.line}`}</li> : null,
-        )}
-      </ol>
+      {embedded ? null : (
+        <>
+          <h2 id="cs-title" className="cs-sr">
+            What happens to a hotel deposit with Arrha
+          </h2>
+          {/* The story as text, for screen readers and anyone reading without the pictures. */}
+          <ol className="cs-sr">
+            {COUNTER_CAPTIONS.slice(2).map((c, i) =>
+              c ? <li key={i}>{`${c.kicker}. ${c.line}`}</li> : null,
+            )}
+          </ol>
+        </>
+      )}
 
       <div className="cs-track" ref={trackRef} data-testid="counter-track">
         <div className="cs-stage" ref={stageRef} data-step={step} aria-hidden="true">
@@ -417,20 +449,29 @@ export function CounterScene({
         </div>
       </div>
 
-      <ol className="cs-stills" data-testid="counter-stills" aria-hidden="true">
-        {STILLS.map((s) => {
-          const c = COUNTER_CAPTIONS[s];
-          return (
-            <li key={s} className="cs-still" data-testid={`counter-still-${String(s)}`}>
-              <CounterSet step={s} hideArri={hidden} />
-              {c ? <CaptionView caption={c} /> : null}
-            </li>
-          );
-        })}
-      </ol>
+      {reduced ? (
+        <ol className="cs-stills" data-testid="counter-stills" aria-hidden="true">
+          {STILLS.map((s) => {
+            const c = COUNTER_CAPTIONS[s];
+            return (
+              <li key={s} className="cs-still" data-testid={`counter-still-${String(s)}`}>
+                <CounterSet step={s} hideArri={hidden} />
+                {c ? <CaptionView caption={c} /> : null}
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
 
-      {children ?? <CounterPromise primary={primary} secondary={secondary} hideArri={hidden} />}
-    </section>
+      {children ?? (
+        <CounterPromise
+          primary={primary}
+          secondary={secondary}
+          hideArri={hidden}
+          ctas={!embedded}
+        />
+      )}
+    </Root>
   );
 }
 
@@ -438,10 +479,13 @@ function CounterPromise({
   primary,
   secondary,
   hideArri,
+  ctas,
 }: {
   primary: { href: string; label: string };
   secondary: { href: string; label: string };
   hideArri: boolean;
+  /** False inside the landing, whose opening already carries the calls to action. */
+  ctas: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -453,17 +497,21 @@ function CounterPromise({
         sealed by a contract rule. The hotel can take up to that limit before it expires. Everything
         else is free again.
       </p>
-      <div className="cs-after-ctas">
-        <a className="btn btn-primary" href={primary.href}>
-          {primary.label}
-        </a>
-        <a className="btn" href={secondary.href}>
-          {secondary.label}
-        </a>
-      </div>
-      <p className="cs-after-note">
-        Testnet prototype. Test USDC only. Built on Stellar. Not audited.
-      </p>
+      {ctas ? (
+        <>
+          <div className="cs-after-ctas">
+            <a className="btn btn-primary" href={primary.href}>
+              {primary.label}
+            </a>
+            <a className="btn" href={secondary.href}>
+              {secondary.label}
+            </a>
+          </div>
+          <p className="cs-after-note">
+            Testnet prototype. Test USDC only. Built on Stellar. Not audited.
+          </p>
+        </>
+      ) : null}
 
       <button
         type="button"

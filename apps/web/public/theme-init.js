@@ -2,6 +2,7 @@
  * Arrha theme, before the first paint: night (default) or dawn, as the reader last chose it.
  * A plain file on this origin, so it runs under a `script-src 'self'` policy. Loaded
  * synchronously in <head> (app/layout.tsx); src/components/site/theme.ts keeps the same names.
+ * It also marks that scripts run (`data-js`), which the landing's counter scene needs to pin.
  */
 (function () {
   var theme = "night";
@@ -11,6 +12,7 @@
     /* storage blocked: night */
   }
   var root = document.documentElement;
+  root.setAttribute("data-js", "");
   root.setAttribute("data-theme", theme);
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", theme === "dawn" ? "#e7eff1" : "#050b12");

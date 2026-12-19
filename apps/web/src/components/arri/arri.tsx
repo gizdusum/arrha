@@ -357,7 +357,7 @@ function Tiny() {
   );
 }
 
-export function Arri({ state = "idle", size = 160, ring = "wrist", glow, className }: ArriProps) {
+export function Arri({ state = "idle", size = 96, ring = "wrist", glow, className }: ArriProps) {
   const ref = useRef<SVGSVGElement>(null);
   const glowId = `arri-glow-${useId().replace(/:/g, "")}`;
   const tiny = size < 32;
@@ -380,7 +380,7 @@ export function Arri({ state = "idle", size = 160, ring = "wrist", glow, classNa
     <svg
       ref={ref}
       className={`arri${className ? ` ${className}` : ""}`}
-      data-state={state}
+      data-arri={state}
       data-ring={ring}
       data-tiny={tiny ? "" : undefined}
       viewBox={VIEW}

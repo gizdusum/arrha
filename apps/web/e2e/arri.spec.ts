@@ -33,7 +33,7 @@ test("the preview shows Arri in every state, decorative only", async ({ page }) 
   ];
   for (const s of states) {
     const svg = page.getByTestId(`arri-state-${s}`).locator("svg.arri");
-    await expect(svg).toHaveAttribute("data-state", s);
+    await expect(svg).toHaveAttribute("data-arri", s);
     await expect(svg).toHaveAttribute("aria-hidden", "true");
   }
   // 16 px draws the simplified glyph; 400 px the full rig.
@@ -50,8 +50,8 @@ test("the Hide Arri switch is remembered", async ({ page }) => {
   await page.reload();
   await expect(page.getByTestId("arri-hide-toggle")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("[data-testid=counter-track] .cs-canvas")).toHaveAttribute(
-    "data-arri",
-    "hidden",
+    "data-arri-hidden",
+    "",
   );
   await page.getByTestId("arri-hide-toggle").click();
   await expect(page.getByTestId("arri-hide-toggle")).toHaveAttribute("aria-pressed", "false");
@@ -60,6 +60,8 @@ test("the Hide Arri switch is remembered", async ({ page }) => {
 test("scrolling plays the four moves in order", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openPreview(page);
+  // The still panels exist only under reduced motion.
+  await expect(page.getByTestId("counter-stills")).toHaveCount(0);
   const stage = page.locator(".cs-stage");
   await scrollTrack(page, 0.02);
   await expect(stage).toHaveAttribute("data-step", "0");
@@ -80,7 +82,7 @@ test("scrolling plays the four moves in order", async ({ page }) => {
 
   await scrollTrack(page, 0.74);
   await expect(stage).toHaveAttribute("data-step", "5");
-  await expect(stage.locator(".arri")).toHaveAttribute("data-state", "refusing");
+  await expect(stage.locator(".arri")).toHaveAttribute("data-arri", "refusing");
   await expect(stage.locator(".cs-pill")).toHaveText("141.00 refused");
 
   await scrollTrack(page, 0.95);
@@ -129,5 +131,68 @@ test.describe("reduced motion", () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
+  });
+});
+
+test.describe("on the landing", () => {
+  test("the opening is the promise, then the counter scene with Arri peeking", async ({ page }) => {
+    await page.goto("/");
+    const opening = page.getByTestId("opening");
+    await expect(opening).toHaveAttribute("data-demo-shot", "hero");
+    const scene = opening.getByTestId("counter-scene");
+    await expect(scene).toHaveAttribute("data-demo-shot", "arri");
+    const stage = scene.locator(".cs-stage");
+    await expect(stage).toContainText("Hotel Galata");
+    await expect(stage).toContainText("A deposit of 200 will be held");
+    const arri = stage.locator("[data-arri]");
+    await expect(arri).toHaveAttribute("data-arri", "peek");
+    await expect(arri).toHaveAttribute("aria-hidden", "true");
+    // The opening section labels it; the landing's transcript tells it in words.
+    await expect(scene).not.toHaveAttribute("aria-labelledby");
+    await expect(page.locator("#cs-title")).toHaveCount(0);
+  });
+
+  test("the footer's Hide Arri also hides the scene's Arri, in step with other tabs", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    const canvas = page.locator("[data-testid=counter-track] .cs-canvas");
+    await expect(canvas).not.toHaveAttribute("data-arri-hidden");
+    const other = await context.newPage();
+    await other.goto("/");
+    await page.getByTestId("arri-switch").click();
+    await expect(canvas).toHaveAttribute("data-arri-hidden", "");
+    await expect(canvas.locator(".cs-arri")).toBeHidden();
+    // The other tab follows through the storage event.
+    await expect(other.locator("[data-testid=counter-track] .cs-canvas")).toHaveAttribute(
+      "data-arri-hidden",
+      "",
+    );
+    await page.getByTestId("arri-switch").click();
+    await expect(canvas).not.toHaveAttribute("data-arri-hidden");
+  });
+
+  test("Arri's loops follow the landing's pause control", async ({ page }) => {
+    await page.goto("/");
+    const arri = page.locator("[data-testid=counter-track] svg.arri");
+    await expect(arri).not.toHaveCSS("animation-name", "none");
+    await page.evaluate(() => (document.documentElement.dataset.landingMotion = "paused"));
+    await expect(arri).toHaveCSS("animation-play-state", "paused");
+    await page.evaluate(() => (document.documentElement.dataset.landingMotion = "stopped"));
+    await expect(arri).toHaveCSS("animation-name", "none");
+  });
+});
+
+test.describe("on the landing, without scripts", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("the scene is a still of the booking page, not a long empty scroll", async ({ page }) => {
+    await page.goto("/");
+    const track = page.getByTestId("counter-track");
+    await expect(track).toContainText("Hotel Galata");
+    const box = await track.boundingBox();
+    const vh = page.viewportSize()?.height ?? 0;
+    expect(box?.height ?? Infinity).toBeLessThanOrEqual(vh + 1);
   });
 });

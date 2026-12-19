@@ -2,53 +2,15 @@
 
 import { useSyncExternalStore } from "react";
 
+import { readArriHidden, setArriHidden, subscribeArri } from "./arri-pref";
+
 /**
- * The remembered "Hide Arri" switch (companion rule in docs/design-v4-plan.md). Stored in
- * localStorage on this device only; nothing is sent anywhere. Every page that shows Arri as a
- * companion reads it; the counter scene keeps its ring and hourglass but hides the figure.
+ * The one "Hide Arri" choice (`arri-pref.ts`, shared with the footer switch and the site
+ * companion), as a hook. The server snapshot is "shown" so the scene's first paint has Arri.
+ * No cache: every read goes to localStorage, so a change in another tab shows here too.
  */
-const KEY = "arrha:arri-hidden";
-const listeners = new Set<() => void>();
-
-function read(): boolean {
-  try {
-    return window.localStorage.getItem(KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) listener();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
-export function setArriHidden(hidden: boolean): void {
-  try {
-    if (hidden) window.localStorage.setItem(KEY, "1");
-    else window.localStorage.removeItem(KEY);
-  } catch {
-    // Storage blocked: the switch still works for this page view.
-  }
-  memo = hidden;
-  for (const l of listeners) l();
-}
-
-let memo: boolean | null = null;
-
 export function useArriHidden(): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => memo ?? (memo = read()),
-    () => false,
-  );
+  return useSyncExternalStore(subscribeArri, readArriHidden, () => false);
 }
 
 /** A toggle button, pressed while Arri is hidden. */

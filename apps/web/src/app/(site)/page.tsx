@@ -13,8 +13,8 @@ import { config } from "@/lib/arrha/config";
 import { PROOF_CONTRACTS, contractUrl } from "@/lib/testnet-proof";
 
 /**
- * The landing, design v4 (docs/design-v4-plan.md): the opening (the promise beside the booking
- * still; the counter scene replaces the still in `components/hero/opening.tsx`) and its
+ * The landing, design v4 (docs/design-v4-plan.md): the opening (the promise, then the counter
+ * scene where Arri takes over a hotel booking, `components/hero/opening.tsx`) and its
  * transcript, the hold in your hand, where it fits, the rules
  * on chain, live testnet records, developers, beta and answers. The footer is the layout's.
  */

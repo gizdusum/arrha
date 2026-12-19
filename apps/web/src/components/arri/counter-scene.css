@@ -23,11 +23,16 @@
 }
 
 /* ---------------- pinned track ---------------- */
+/* Pinned and full bleed only with scripts (html[data-js], /theme-init.js): the script measures
+   the viewport without its scrollbar (--vw); before that, and without scripts, the track is as
+   wide as its container and shows the booking page as a still. */
 .cs-track {
   position: relative;
+  width: var(--vw, 100%);
+  margin-left: calc(50% - var(--vw, 100%) / 2);
+}
+html[data-js] .cs-track {
   height: 680vh;
-  width: var(--vw, 100vw);
-  margin-left: calc(50% - var(--vw, 100vw) / 2);
 }
 .cs-stage {
   --p: 0;
@@ -617,7 +622,7 @@
   width: 1px;
   height: 1px;
 }
-.cs-canvas[data-arri="hidden"] .cs-arri {
+.cs-canvas[data-arri-hidden] .cs-arri {
   visibility: hidden;
 }
 
@@ -1353,4 +1358,10 @@
     flex-direction: column;
     text-align: center;
   }
+}
+
+/* Without scripts the stage is a still of the booking page: no scroll hint, no progress. */
+html:not([data-js]) .cs-hint,
+html:not([data-js]) .cs-progress {
+  display: none;
 }

@@ -1,5 +1,6 @@
 export { Arri, ARRI_STATES, RingGlyph, type ArriProps, type ArriState } from "./arri";
-export { ArriHideToggle, setArriHidden, useArriHidden } from "./hide";
+export { ArriHideToggle, useArriHidden } from "./hide";
+export { readArriHidden, setArriHidden, subscribeArri } from "./arri-pref";
 export {
   CounterScene,
   CounterSet,
