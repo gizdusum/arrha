@@ -58,6 +58,11 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   // The request is shown before sign-in (audit W-01).
   await expect(guest.getByTestId("wallet-request")).toContainText("200.00 USDC");
   await expect(guest.getByTestId("wallet-request")).toContainText("Up to 200.00 USDC");
+  // A quiet local-currency estimate under the amount: the mock's fixed, labelled demo rate
+  // (1 EUR = 1.08 USD). Display only; the USDC figure is the one that is signed.
+  await expect(guest.getByTestId("wallet-request").getByTestId("fx-estimate")).toHaveText(
+    "≈ €185.19 (demo rate, not live)",
+  );
   // One mock banner; a badge only where behaviour differs (the demo wallet button).
   await expect(guest.getByTestId("mock-banner")).toHaveCount(1);
   await expect(guest.getByTestId("mock-badge")).toHaveCount(1);
@@ -110,6 +115,7 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await page.reload();
   const hold = page.getByTestId("merchant-hold").first();
   await expect(hold).toContainText("Held");
+  await expect(hold.getByTestId("fx-estimate")).toHaveText("≈ €185.19 (demo rate, not live)");
   await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("150");
   await hold.getByRole("button", { name: "Capture", exact: true }).click();
   // Nothing moves before the confirmation, which states the outcome.
@@ -119,6 +125,8 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await hold.getByRole("button", { name: "Capture 150.00", exact: true }).click();
   const closed = page.getByTestId("merchant-hold").filter({ hasText: "Captured 150.00" });
   await expect(closed.getByTestId("outcome")).toHaveText("Captured 150.00 · released 50.00");
+  // A closed hold shows no estimate: today's rate says nothing about a settled amount.
+  await expect(closed.getByTestId("fx-estimate")).toHaveCount(0);
   await expect(closed.getByTestId("receipt")).toContainText("Captured 150.00 USDC.");
   await expect(closed.getByTestId("receipt")).toContainText("50.00 released to the guest.");
 

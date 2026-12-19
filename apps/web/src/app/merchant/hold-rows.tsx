@@ -17,6 +17,7 @@ import {
   type ChainStep,
   type ReceiptProps,
 } from "@/components/ui";
+import { FxEstimate } from "@/components/fx-estimate";
 import { requireBackend } from "@/components/use-action";
 import {
   formatUsdc,
@@ -197,10 +198,16 @@ export function OpenRow({
           <p className={styles.ref}>{hold.reference || "No reference"}</p>
           <StatusPill status={hold.status} />
         </div>
-        <p className={styles.rowAmount}>
-          {formatUsdc(hold.status === "active" ? remainingOf(hold) : hold.authorized)}
-          <span> USDC{hold.status === "active" ? " held" : ""}</span>
-        </p>
+        <div className={styles.rowFigures}>
+          <p className={styles.rowAmount}>
+            {formatUsdc(hold.status === "active" ? remainingOf(hold) : hold.authorized)}
+            <span> USDC{hold.status === "active" ? " held" : ""}</span>
+          </p>
+          <FxEstimate
+            amount={hold.status === "active" ? remainingOf(hold) : hold.authorized}
+            className={styles.rowFx}
+          />
+        </div>
       </div>
 
       <p className={styles.meta}>

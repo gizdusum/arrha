@@ -1315,6 +1315,26 @@ select:focus-visible,
   letter-spacing: 0;
 }
 
+/* A local-currency estimate under a USDC amount: secondary, never the signed figure. */
+.fx-estimate {
+  display: block;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.fx-estimate-note {
+  font-family: var(--sans);
+  font-size: var(--fs-xs);
+}
+
+/* Pulled up to the amount, as .sheet-from is pulled down to the title (the sheet is a grid). */
+.sheet-fx {
+  margin-top: calc(var(--sp-4) * -1);
+  font-size: var(--fs-sm);
+}
+
 /* The approval sheet: the request a guest came for, first on the page (audit W-01, W-02). */
 .sheet-anchor:focus {
   outline: none;

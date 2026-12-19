@@ -9,6 +9,7 @@ import {
   chainButtonLabel,
   type ChainSigner,
 } from "@/components/ui";
+import { FxEstimate } from "@/components/fx-estimate";
 import { formatUsdc, type Amount, type HoldRecord } from "@/lib/arrha";
 import { holdLimits, requestSentence, shortAddress } from "./wallet-copy";
 import type { ChainState } from "./use-chain-action";
@@ -53,6 +54,7 @@ export function RequestTerms({
           </span>
         </span>
       </h2>
+      <FxEstimate amount={hold.authorized} className="sheet-fx" />
 
       {after && (
         <HoldBar
