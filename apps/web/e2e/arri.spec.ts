@@ -348,7 +348,7 @@ test.describe("on the landing", () => {
       // The core message on the first screen: a passkey, no wallet app.
       await expect(first.locator(".st-passkey-line")).toHaveText("A passkey is all it takes.");
       await expect(first.locator(".st-passkey-line")).toBeInViewport();
-      // The promise and its calls to action wait below the story.
+      // The calls to action wait below the story.
       const promise = page.locator(".story-promise");
       await expect(promise).not.toBeInViewport();
       const box = await promise.boundingBox();
@@ -358,7 +358,8 @@ test.describe("on the landing", () => {
         () => document.querySelector("main h1, main h2, main h3")?.tagName,
       );
       expect(firstHeading).toBe("H1");
-      await expect(page.locator(".story-title")).toHaveAttribute("aria-hidden", "true");
+      // One wordmark moment: no second, visible hero title after the story.
+      await expect(page.locator(".story-title")).toHaveCount(0);
       // Decorative: the stage is hidden from readers; the transcript tells the story.
       await expect(first).toHaveAttribute("aria-hidden", "true");
       await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(6);
@@ -594,7 +595,8 @@ test.describe("story v3 on the landing", () => {
   });
 
   test("the close-up steps swap the phone's screen as each step is read", async ({ page }) => {
-    await page.goto("/");
+    // They live on How it works since the landing became short.
+    await page.goto("/how-it-works");
     const media = page.locator(".close-steps-sticky");
     for (const [i, screen] of [
       [1, "approve"],
@@ -615,16 +617,11 @@ test.describe("story v3 on the landing", () => {
     await expect(page.locator(".close-steps-media")).toHaveAttribute("aria-hidden", "true");
   });
 
-  test("moment panels: Safety with Arri guarding, the chain proof with Arri inspecting", async ({
-    page,
-  }) => {
-    await page.goto("/");
+  test("the moment panel: Safety's rules with Arri guarding", async ({ page }) => {
+    await page.goto("/safety");
     const rules = page.locator("#rules .moment");
-    const live = page.locator("#live .moment");
     await expect(rules.locator(".moment-card h2")).toHaveText(/Checks the contract makes/);
-    await expect(live.locator(".moment-card h2")).toHaveText(/Recent holds/);
     await expect(rules.locator("svg.arri")).toHaveAttribute("data-arri", "guarding");
-    await expect(live.locator("svg.arri")).toHaveAttribute("data-arri", "inspecting");
     // Full bleed, without a sideways scroll.
     const box = await rules.boundingBox();
     expect(box?.width).toBe(page.viewportSize()?.width);
@@ -646,11 +643,13 @@ test.describe("story v3 on the landing", () => {
     );
     await wave.getByTestId("arri-switch").click();
     await expect(wave.locator("svg.arri")).toHaveCount(0);
-    await expect(page.locator(".moment svg.arri")).toHaveCount(0);
+    await expect(page.locator(".st-stage svg.arri")).toHaveCount(0);
+    // Everywhere: How it works keeps the close-up's phone, which carries the steps' content.
+    await page.goto("/how-it-works");
+    await expect(page.locator(".footer-wave svg.arri")).toHaveCount(0);
     await expect(page.locator(".close-steps svg.arri .arri-rig")).toHaveCount(0);
-    // The phone stays: it carries the steps' content.
     await expect(page.locator(".close-steps .arri-screen")).toHaveCount(1);
-    await wave.getByTestId("arri-switch").click();
+    await page.locator(".footer-wave").getByTestId("arri-switch").click();
   });
 });
 
@@ -668,7 +667,7 @@ test.describe("scroll system v2, arriving mid-page", () => {
   });
 
   test("with Arri hidden, the close-up's phone is a still", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/how-it-works");
     await page.evaluate(() => localStorage.setItem("arrha-arri", "hidden"));
     await page.reload();
     const phone = page.locator(".close-steps-phone");
@@ -691,7 +690,6 @@ test.describe("story v3, with the site's motion paused", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
     const stage = page.locator("[data-testid=story-track] .st-stage");
-    const moment = page.locator("#rules .moment");
     // Hydrated: the story is watching the scroll.
     await expect(stage).toHaveAttribute("data-play", /on|off/, { timeout: 30_000 });
     // The middle of beat 2 (0.21 to 0.39), well clear of its edges.
@@ -715,7 +713,7 @@ test.describe("story v3, with the site's motion paused", () => {
     await expect(page.getByTestId("story-stills").locator(".st-still")).toHaveCount(6);
 
     // Scrolling through every beat moves none of them.
-    for (const el of [moment, page.getByTestId("close-steps")]) {
+    for (const el of [page.locator("#proof"), page.locator("#beta")]) {
       await el.scrollIntoViewIfNeeded();
       await page.mouse.wheel(0, 600);
     }
@@ -731,7 +729,6 @@ test.describe("story v3, with the site's motion paused", () => {
     );
     await expect(stage).toHaveAttribute("data-beat", beatBefore ?? "");
     expect(await p()).toBe(before);
-    expect(await moment.evaluate((el: HTMLElement) => el.style.getPropertyValue("--mp"))).toBe("");
 
     // Resumed: the story follows the scroll again.
     await toggle.click();

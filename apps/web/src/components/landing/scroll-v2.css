@@ -182,6 +182,8 @@ html:not([data-js]) .close-step {
   line-height: 1.55;
 }
 .close-steps-sticky {
+  /* 1 at rest; falls to 0 as the column carries the figure up to the bar (close-steps.tsx). */
+  opacity: var(--leave, 1);
   position: sticky;
   top: calc(50svh - min(22rem, 40svh));
   display: grid;

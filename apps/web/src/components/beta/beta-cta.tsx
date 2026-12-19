@@ -35,7 +35,7 @@ export function BetaCta({
  */
 export function SecondaryCta({
   className = "btn land-cta-btn",
-  how = "#how",
+  how = "/how-it-works",
 }: {
   className?: string;
   /** Where "See how it works" leads while locked. */

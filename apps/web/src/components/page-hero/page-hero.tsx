@@ -5,10 +5,11 @@ import { formatDateTime } from "@/components/ui";
 import { formatUsdc } from "@/lib/arrha/amount";
 import type { ContractsReport } from "@/lib/public-chain/contracts";
 import type { Feed } from "@/lib/public-chain/feed";
-import { Arri, type ArriMode, type PhoneScreen } from "@/components/arri";
+import { Arri, type ArriMode, type ArriState, type PhoneScreen } from "@/components/arri";
 import { Scene, type SceneLive, type SceneName } from "./scenes";
 import { docTop, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
+import { Shared } from "@/components/site/page-flow";
 import "./page-hero.css";
 
 /** Which Arri mode each scene carries. */
@@ -96,7 +97,26 @@ function useLive(name: SceneName): SceneLive {
  * parallax. Only while on screen. Under reduced motion or with motion paused (the footer's
  * control) every layer is still and the scene shows its finished frame (`--p: 1`).
  */
-export function HeroStage({ scene, closeup = false }: { scene: SceneName; closeup?: boolean }) {
+/** Arri in one beat of a page's mini flow: a state, the phone's screen, the framing. */
+export interface ArriPose {
+  arri?: ArriState;
+  screen?: PhoneScreen;
+  framing?: "full" | "closeup";
+}
+
+export function HeroStage({
+  scene,
+  closeup = false,
+  poses,
+}: {
+  scene: SceneName;
+  closeup?: boolean;
+  /**
+   * One Arri per beat of the page's mini flow, stacked and crossfaded on the same scrub as the
+   * beat's word and line (page-hero.css, "The mini flow"), so each beat shows a different Arri.
+   */
+  poses?: readonly ArriPose[];
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const live = useLive(scene);
 
@@ -149,11 +169,11 @@ export function HeroStage({ scene, closeup = false }: { scene: SceneName; closeu
       }
       if (!on) return;
       if (track) {
-        // Pinned: over the track. In the flow (phones): as the visual comes up the screen,
-        // complete by the time its top is 40% from the top.
+        // Pinned: over the track. In the flow (phones): over the first screen of scrolling
+        // once the visual is on screen, so the beats play while it passes, first to last.
         const p = pinned
           ? (y - trackTop) / Math.max(1, trackH - vh)
-          : (vh - (visualTop - y)) / (vh * 0.6);
+          : (y - Math.max(0, visualTop - vh)) / (vh * 0.9);
         const c = Math.min(1, Math.max(0, p));
         track.style.setProperty("--p", c.toFixed(3));
         el.style.setProperty("--hero-p", c.toFixed(3));
@@ -207,14 +227,36 @@ export function HeroStage({ scene, closeup = false }: { scene: SceneName; closeu
         <Scene name={scene} live={live} />
       </svg>
       <div className="hs-near">
-        <Arri
-          mode={MODE[scene]}
-          framing={close ? "closeup" : "full"}
-          facing={FACING[scene]}
-          {...(scene === "explaining" ? { screen } : {})}
-          size={close ? 260 : 180}
-          look="pointer"
-        />
+        <Shared name="arri">
+          {poses && poses.length > 1 ? (
+            <div className="hs-poses">
+              {poses.map((pose, i) => {
+                const near = (pose.framing ?? (close ? "closeup" : "full")) === "closeup";
+                return (
+                  <div key={i} className="hs-pose" data-b={i}>
+                    <Arri
+                      mode={pose.arri ?? MODE[scene]}
+                      framing={near ? "closeup" : "full"}
+                      facing={FACING[scene]}
+                      {...(pose.screen ? { screen: pose.screen } : {})}
+                      size={near ? 260 : 180}
+                      look="pointer"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <Arri
+              mode={MODE[scene]}
+              framing={close ? "closeup" : "full"}
+              facing={FACING[scene]}
+              {...(scene === "explaining" ? { screen } : {})}
+              size={close ? 260 : 180}
+              look="pointer"
+            />
+          )}
+        </Shared>
       </div>
     </div>
   );

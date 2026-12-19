@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Arri, useArriHidden } from "@/components/arri";
 import { River } from "@/components/river";
+import { Shared } from "@/components/site/page-flow";
 import {
   pointerFine,
   subscribePointer,
@@ -186,15 +187,17 @@ function StoryFrame({
       <Sky />
       <div className="st-glow" />
       <div className="st-world">
-        <div className="st-words">
-          {WORDS.map((w, i) =>
-            w ? (
-              <span key={w} className="st-word" data-w={i}>
-                {w}
-              </span>
-            ) : null,
-          )}
-        </div>
+        <Shared name="ghost-word" on={live}>
+          <div className="st-words">
+            {WORDS.map((w, i) =>
+              w ? (
+                <span key={w} className="st-word" data-w={i}>
+                  {w}
+                </span>
+              ) : null,
+            )}
+          </div>
+        </Shared>
 
         <div className="st-mark">
           <p className="st-wordmark">
@@ -267,15 +270,17 @@ function StoryFrame({
         </div>
         <div className="st-actor">
           {hidden ? null : (
-            <div className="st-arri">
-              <Arri
-                state={pose}
-                ring={ring}
-                size={480}
-                glow={false}
-                look={live ? "pointer" : "none"}
-              />
-            </div>
+            <Shared name="arri" on={live}>
+              <div className="st-arri">
+                <Arri
+                  state={pose}
+                  ring={ring}
+                  size={480}
+                  glow={false}
+                  look={live ? "pointer" : "none"}
+                />
+              </div>
+            </Shared>
           )}
         </div>
       </div>
@@ -478,12 +483,8 @@ export function Story({ title, children }: { title: string; children: ReactNode 
         ))}
       </ol>
 
-      <div className="story-promise">
-        <p className="story-title" aria-hidden="true">
-          {title}
-        </p>
-        {children}
-      </div>
+      {/* The story ends on the wordmark; under it only the ways in, then the page goes on. */}
+      <div className="story-promise">{children}</div>
     </section>
   );
 }

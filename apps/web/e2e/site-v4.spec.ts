@@ -157,7 +157,7 @@ test.describe("the top bar", () => {
     await page.goto("/");
     const html = page.locator("html");
     await expect(html).toHaveAttribute("data-nav", "clear");
-    await page.locator("#uses").scrollIntoViewIfNeeded();
+    await page.locator("#proof").scrollIntoViewIfNeeded();
     await expect(html).toHaveAttribute("data-nav", "float");
     await page.goto("/developers");
     await expect(html).toHaveAttribute("data-nav", "float");
@@ -218,7 +218,7 @@ test.describe("smooth scrolling", () => {
     await expect(page.locator("html")).not.toHaveClass(/\blenis\b/);
 
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
+    await page.goto("/how-it-works");
     await expect(page.getByTestId("hold-slider")).toBeVisible();
     await expect(page.locator("html")).not.toHaveClass(/\blenis\b/);
   });
@@ -317,16 +317,36 @@ test.describe("the landing, v4", () => {
     const ids = await page
       .locator("main section[aria-labelledby]")
       .evaluateAll((els) => els.map((e) => e.getAttribute("aria-labelledby")));
-    expect(ids).toEqual([
-      "hero-title",
-      "how-title",
-      "uses-title",
-      "rules-title",
-      "live-title",
-      "dev-title",
-      "beta-title",
-      "faq-title",
-    ]);
+    // Short: the opening, the proof and the beta. Everything else has its own page.
+    expect(ids).toEqual(["hero-title", "proof-title", "beta-title"]);
+  });
+
+  test("what left the landing lives on its own pages, linked from the bar and the footer", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    for (const [path, testid] of [
+      ["/how-it-works", "hold-slider"],
+      ["/how-it-works", "close-steps"],
+      ["/use-cases", null],
+      ["/faq", null],
+    ] as const) {
+      await page.goto(path);
+      if (testid) await expect(page.getByTestId(testid)).toBeVisible();
+    }
+    await expect(page.locator(".faq-item")).toHaveCount(8);
+    await page.goto("/use-cases");
+    await expect(page.locator(".uses > li")).toHaveCount(4);
+    await page.goto("/safety");
+    await expect(page.locator("#rules .rule")).not.toHaveCount(0);
+    await page.goto("/developers");
+    await expect(page.locator(".dev-code")).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Site" }).getByRole("link", { name: "Use cases" }),
+    ).toHaveAttribute("href", "/use-cases");
+    await expect(
+      page.locator("footer").getByRole("link", { name: "Straight answers" }),
+    ).toHaveAttribute("href", "/faq");
   });
 
   test("the opening: the wordmark, a tiny star that becomes Arri, then the promise", async ({
@@ -349,8 +369,9 @@ test.describe("the landing, v4", () => {
     await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(6);
     await expect(page.getByTestId("story-transcript")).toContainText("141 more is refused");
     await expect(story.locator(".story-promise")).toContainText("Testnet prototype");
-    // The landing FAQ and /how-it-works answer the wallet question the same way.
+    // The answers page and /how-it-works answer the wallet question the same way.
     const answer = "Your wallet is a smart account you open with a passkey";
+    await page.goto("/faq");
     await expect(page.getByText("Do I need a crypto wallet app?")).toHaveCount(1);
     await expect(page.locator(".faq")).toContainText(answer);
     await page.goto("/how-it-works");
@@ -385,7 +406,7 @@ test.describe("the landing, v4", () => {
     page,
   }) => {
     await mockChain(page);
-    await page.goto("/");
+    await page.goto("/how-it-works");
     const slider = page.getByTestId("hold-slider");
     const range = slider.getByRole("slider", { name: "Time in the stay" });
     await range.focus();
@@ -411,7 +432,7 @@ test.describe("the landing, v4", () => {
   test("dragging the slider never shifts the page (CLS)", async ({ page }) => {
     await mockChain(page);
     await page.setViewportSize(PHONE);
-    await page.goto("/");
+    await page.goto("/how-it-works");
     const range = page.getByRole("slider", { name: "Time in the stay" });
     await range.scrollIntoViewIfNeeded();
     const shift = await page.evaluate(async () => {
@@ -433,18 +454,24 @@ test.describe("the landing, v4", () => {
     expect(shift).toBeLessThan(0.02);
   });
 
-  test("the live section shows testnet records with explorer links", async ({ page }) => {
+  test("the proof shows testnet records with explorer links, and leads to its pages", async ({
+    page,
+  }) => {
     await mockChain(page);
     await page.goto("/");
-    const live = page.getByRole("region", { name: "Recent holds, straight from the chain." });
-    await expect(live.getByTestId("ledger-feed")).toHaveAttribute("data-state", "ready");
-    await expect(live.getByRole("link", { name: /arrha-policy contract/ })).toHaveAttribute(
+    const proof = page.getByRole("region", { name: "On chain, and open to check." });
+    await expect(proof.getByTestId("ledger-feed")).toHaveAttribute("data-state", "ready");
+    await expect(proof.getByRole("link", { name: /arrha-policy contract/ })).toHaveAttribute(
       "href",
       /stellar\.expert/,
     );
-    await expect(live.getByRole("link", { name: "The full ledger" })).toHaveAttribute(
+    await expect(proof.getByRole("link", { name: /public testnet record/ })).toHaveAttribute(
       "href",
       "/ledger",
+    );
+    await expect(proof.getByRole("link", { name: /Not audited/ })).toHaveAttribute(
+      "href",
+      "/safety#limits",
     );
   });
 });
@@ -462,6 +489,8 @@ test.describe("without scripts", () => {
     // The story is its stills; the transcript tells it in words.
     await expect(page.getByTestId("story-stills")).toContainText("Hotel Galata");
     await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(6);
+    // The stay's slider lives on How it works.
+    await page.goto("/how-it-works");
     const slider = page.getByTestId("hold-slider");
     await expect(slider).toHaveAttribute("data-hours", "45");
     await expect(slider).toContainText("60 is free again");
@@ -589,9 +618,16 @@ test.describe("the companion", () => {
     await page.goto("/how-it-works");
     const companion = page.getByTestId("arri-companion");
     await expect(companion).toHaveCount(0);
-    // Past the pinned hero (a short scrub track) to the first section.
-    await page.mouse.wheel(0, 900);
-    await page.mouse.wheel(0, 900);
+    // Past the pinned hero (a short scrub track) until a section without its own Arri arrives.
+    await expect
+      .poll(
+        async () => {
+          await page.mouse.wheel(0, 700);
+          return companion.count();
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(1);
     await expect(companion).toBeVisible();
     await expect(companion).toHaveAttribute("aria-hidden", "true");
     await expect(companion).toHaveCSS("pointer-events", "none");
@@ -637,9 +673,15 @@ test.describe("the companion", () => {
     await page.goto("/developers");
     await page.locator(".topbar").getByRole("link", { name: "Safety" }).click();
     await expect(page).toHaveURL(/\/safety$/);
-    await page.mouse.wheel(0, 900);
-    await page.mouse.wheel(0, 900);
-    await expect(page.getByTestId("arri-companion")).toBeVisible();
+    await expect
+      .poll(
+        async () => {
+          await page.mouse.wheel(0, 700);
+          return page.getByTestId("arri-companion").count();
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(1);
   });
 
   test("never on a phone (no gutter) and never inside the beta", async ({ page }) => {
@@ -675,7 +717,8 @@ test.describe("page heroes", () => {
       const stage = page.getByTestId("hero-stage");
       await expect(stage).toHaveAttribute("data-scene", scene);
       await expect(stage).toHaveAttribute("aria-hidden", "true");
-      await expect(stage.locator("[data-arri]")).toHaveCount(1);
+      // One Arri per beat of the page's mini flow, crossfaded; the beat on screen shows one.
+      await expect(stage.locator(".hs-pose [data-arri]")).toHaveCount(3);
       await expect(page.getByTestId("kword")).toHaveAttribute("aria-hidden", "true");
       // The page's own title is still the one h1, beside the stage.
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
@@ -719,8 +762,11 @@ test.describe("page heroes", () => {
     await expect(stage).toBeVisible();
     const running = await stage.evaluate((el) => el.getAnimations({ subtree: true }).length);
     expect(running).toBe(0);
-    // Arri's phone shows the end of the story at once: the hold is in place.
-    await expect(stage.locator("[data-framing='closeup']")).toHaveCount(1);
+    // Arri's phone shows the end of the story at once: the last beat, the rest released.
+    const last = stage.locator(".hs-pose[data-b='2']");
+    await expect(last.locator("[data-framing='closeup']")).toHaveCount(1);
+    await expect(last).toHaveCSS("opacity", "1");
+    await expect(last.locator(".arri-screen")).toHaveAttribute("data-screen", "released");
   });
 
   test("on a wide screen the hero pins for a short scrub; the word fills as the reader scrolls", async ({
@@ -734,8 +780,161 @@ test.describe("page heroes", () => {
     const track = page.getByTestId("hero-track");
     const p = () => track.evaluate((el) => Number(el.style.getPropertyValue("--p") || "0"));
     expect(await p()).toBeLessThan(0.2);
-    await page.mouse.wheel(0, 700);
+    await page.mouse.wheel(0, 1000);
     await expect.poll(p).toBeGreaterThan(0.6);
+  });
+
+  /** The mini flow's beats on screen: ghost words and lines with any opacity to speak of. */
+  const shownBeats = (page: Page) =>
+    page.evaluate(() => {
+      const on = (sel: string) =>
+        [...document.querySelectorAll<HTMLElement>(sel)]
+          .filter((e) => Number(getComputedStyle(e).opacity) > 0.05)
+          .map((e) => e.dataset.b);
+      return { words: on(".mf-word"), lines: on(".mf-line") };
+    });
+
+  test("every page's mini flow shows one beat at a time, the word and the line together", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const path of ["/how-it-works", "/use-cases", "/faq", "/safety", "/terms"]) {
+      await page.goto(path);
+      const track = page.getByTestId("hero-track");
+      await expect(track).toHaveAttribute("style", /--p/);
+      const len = await track.evaluate((el: HTMLElement) => el.offsetHeight - innerHeight);
+      const seen = new Set<string>();
+      for (const f of [0, 0.2, 0.5, 0.85, 1]) {
+        await page.evaluate((y) => window.scrollTo(0, y), Math.round(f * len));
+        await page.evaluate(
+          () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+        );
+        await page.waitForTimeout(250);
+        const { words, lines } = await shownBeats(page);
+        expect(words.length, `${path} at ${String(f)}`).toBeLessThanOrEqual(1);
+        expect(lines, `${path} at ${String(f)}`).toEqual(words);
+        for (const w of words) if (w) seen.add(w);
+      }
+      // The scrub reaches every beat on the way down.
+      expect(seen.size, path).toBe(3);
+    }
+  });
+
+  test("no mini flow repeats Arri: each beat shows a different state or screen", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    for (const path of [
+      "/how-it-works",
+      "/use-cases",
+      "/faq",
+      "/safety",
+      "/ledger",
+      "/developers",
+      "/roadmap",
+      "/brand",
+      "/privacy",
+      "/terms",
+    ]) {
+      await page.goto(path);
+      const poses = await page.locator(".hs-pose").evaluateAll((els) =>
+        els.map((el) => {
+          const svg = el.querySelector("svg.arri");
+          const screen = el.querySelector(".arri-screen")?.getAttribute("data-screen") ?? "";
+          return `${svg?.getAttribute("data-arri") ?? ""}/${screen}`;
+        }),
+      );
+      expect(poses.length, path).toBe(3);
+      expect(new Set(poses).size, `${path}: ${poses.join(", ")}`).toBe(3);
+    }
+  });
+
+  test("the floating bar stays on top of what scrolls under it, the footer's line too", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    for (const size of [{ width: 1440, height: 900 }, PHONE]) {
+      await page.setViewportSize(size);
+      for (const path of ["/", "/faq", "/how-it-works"]) {
+        await page.goto(path);
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await expect(page.locator("html")).toHaveAttribute("data-nav", "float");
+        const onTop = await page.evaluate(() => {
+          const bar = document.querySelector(".topbar-inner");
+          if (!bar) return false;
+          const r = bar.getBoundingClientRect();
+          // Across the pill, whatever lies under it, the bar is what is hit first.
+          return [0.1, 0.3, 0.5, 0.7, 0.9].every((f) => {
+            const hit = document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2);
+            return hit !== null && bar.contains(hit);
+          });
+        });
+        expect(onTop, `${path} at ${String(size.width)}`).toBe(true);
+        // The pill is painted in its own layer, above the page (a stacking context).
+        await expect(page.locator(".topbar-inner")).toHaveCSS("isolation", "isolate");
+      }
+    }
+  });
+
+  test("a still mini flow (reduced motion, paused, no scripts) shows its last beat only", async ({
+    page,
+    browser,
+  }) => {
+    await mockChain(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/use-cases");
+    await expect(page.getByTestId("hero-track")).toHaveAttribute("style", /--p:\s*1/);
+    expect(await shownBeats(page)).toEqual({ words: ["2"], lines: ["2"] });
+    const ctx = await browser.newContext({ javaScriptEnabled: false });
+    const still = await ctx.newPage();
+    await still.goto(page.url());
+    expect(await shownBeats(still)).toEqual({ words: ["2"], lines: ["2"] });
+    await ctx.close();
+    // The 404: a one-beat flow, always still.
+    await page.goto("/no-such-page");
+    expect(await shownBeats(page)).toEqual({ words: ["0"], lines: ["0"] });
+    await expect(page.locator(".mf-line")).toHaveText(
+      "This page does not exist. Nothing was held or charged.",
+    );
+  });
+
+  test("a page change morphs Arri and the ghost word; the sky and the bar stay", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => {
+      const log: string[][] = [];
+      (window as unknown as { __vt: string[][] }).__vt = log;
+      const start = document.startViewTransition.bind(document);
+      document.startViewTransition = ((arg: Parameters<typeof start>[0]) => {
+        const t = start(arg);
+        void t.ready.then(() => {
+          log.push(
+            document
+              .getAnimations()
+              .map((a) => (a.effect as KeyframeEffect | null)?.pseudoElement ?? "")
+              .filter(Boolean),
+          );
+        });
+        return t;
+      }) as typeof document.startViewTransition;
+    });
+    await page.goto("/how-it-works");
+    await expect(page.getByTestId("hero-track")).toHaveAttribute("style", /--p/);
+    await page.locator(".topbar").getByRole("link", { name: "Safety" }).click();
+    await expect(page).toHaveURL(/\/safety$/);
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __vt: string[][] }).__vt.flat()))
+      .toEqual(
+        expect.arrayContaining([
+          "::view-transition-group(arri)",
+          "::view-transition-group(ghost-word)",
+        ]),
+      );
+    // A link navigation starts at the top of the new page.
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
   test("Pause motion stops the scrub, smooth scrolling and animation, and is remembered", async ({

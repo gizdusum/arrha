@@ -442,6 +442,33 @@
   }
 }
 
+/* The landing's proof, short: three facts, each a way into its page. */
+.proof-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--sp-3);
+  margin: var(--sp-4) 0 var(--sp-6);
+  padding: 0;
+  list-style: none;
+}
+.proof-facts a {
+  display: block;
+  height: 100%;
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-row);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.proof-facts a::after {
+  content: " \2192";
+  color: var(--amber);
+}
+.proof-facts a:hover {
+  border-color: var(--line-strong);
+}
+
 .live-contracts {
   list-style: none;
   margin: var(--sp-4) 0 0;
