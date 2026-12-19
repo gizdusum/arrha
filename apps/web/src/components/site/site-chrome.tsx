@@ -28,6 +28,14 @@ export function SiteChrome() {
   // The (site) layout stays mounted across client navigation, so the bar follows the page shown.
   const path = usePathname();
 
+  // Scripts run: /theme-init.js marks this before the first paint, but if that file ever fails to
+  // load (it once was missing from a release), the scroll scenes would lose their scroll length
+  // (`html[data-js]` gives the tracks their height) and jump to their last frame on the first
+  // wheel tick. Mark it here too, so a missing file costs the theme flash, never the scroll.
+  useEffect(() => {
+    document.documentElement.setAttribute("data-js", "");
+  }, []);
+
   useEffect(() => {
     const root = document.documentElement;
     const sentinel = document.querySelector("[data-nav-sentinel]");

@@ -39,6 +39,10 @@ pnpm --filter @arrha/web build
 mkdir -p "$out"
 cp -R apps/web/.next/standalone/. "$out/"
 cp -R apps/web/.next/static "$out/apps/web/.next/static"
+# Nor does it copy public/: without it /theme-init.js, the door art and the icons answer 404, and
+# the landing's scroll scenes lose the `data-js` mark that gives them their scroll length.
+cp -R apps/web/public "$out/apps/web/public"
+[ -f "$out/apps/web/public/theme-init.js" ] || fail "public/ was not copied into the release"
 # The relay package on its own, with production dependencies only, for the TTL upkeep timer
 # (arrha-ttl-extend.service runs tools/relay/scripts/ttl-extend.ts with plain node).
 pnpm --filter @arrha/relay deploy --prod --legacy "$out/tools/relay"
