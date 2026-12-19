@@ -2,6 +2,8 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { subscribeScroll } from "@/lib/motion/clock";
+import { motionAllowed } from "@/lib/motion/pause";
 
 /** Sections taller than this many children get no per-child stagger beyond it. */
 const STAGGER_MAX = 6;
@@ -9,7 +11,7 @@ const STAGGER_MAX = 6;
 /**
  * Motion on the public site (mounted by app/(site)/layout.tsx only):
  *
- * - **Night to dawn.** On the landing, a fixed sky behind the page warms from night towards dawn
+ * - **Night to dawn.** On every public page, a fixed sky behind the page warms from night towards dawn
  *   as the visitor reads down to the end (`--dawn`, 0 to 1, on <html>). Only the backdrop
  *   changes: text sits on the same surfaces, so contrast is the night theme's. Off in the dawn
  *   theme (already day) and not drawn on other pages.
@@ -24,30 +26,19 @@ export function SiteMotion() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (!document.querySelector(".landing")) return;
-    let frame = 0;
-    const paint = () => {
-      frame = 0;
-      const max = root.scrollHeight - window.innerHeight;
-      const p = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+    const off = subscribeScroll(({ y, vh }) => {
+      const max = root.scrollHeight - vh;
+      const p = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
       root.style.setProperty("--dawn", p.toFixed(3));
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(paint);
-    };
-    paint();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    });
     return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      off();
       root.style.removeProperty("--dawn");
     };
   }, [path]);
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!motionAllowed()) return;
     const sections = Array.from(
       document.querySelectorAll<HTMLElement>("main#main section, main#main .reveal-block"),
     ).filter((s) => !s.parentElement?.closest("section, .reveal-block"));

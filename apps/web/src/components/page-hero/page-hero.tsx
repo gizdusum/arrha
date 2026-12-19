@@ -7,6 +7,8 @@ import type { ContractsReport } from "@/lib/public-chain/contracts";
 import type { Feed } from "@/lib/public-chain/feed";
 import { ArriInMode, type ArriMode } from "./arri-mode";
 import { Scene, type SceneLive, type SceneName } from "./scenes";
+import { nudgeScroll, subscribeScroll } from "@/lib/motion/clock";
+import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 import "./page-hero.css";
 
 /** Which Arri mode each scene carries (terms reads too, then signs). */
@@ -71,10 +73,11 @@ function useLive(name: SceneName): SceneLive {
  * A page's hero stage: the scene's illustration set with Arri in the page's mode in front.
  * Decorative (the page's own words say the same), so hidden from assistive technology.
  *
- * Motion: an entrance that plays once and a short action (CSS, page-hero.css); a scroll-linked
- * parallax of the three layers while the hero leaves the screen (`--hero-p`, 0 to 1, set from
- * one passive scroll listener, only while the stage is on screen). Under reduced motion every
- * layer is still and the scene shows its finished frame.
+ * Motion: an entrance that plays once and a short action (CSS, page-hero.css), and the scrub:
+ * on the site's one scroll clock (lib/motion/clock.ts) it sets `--p` (0 to 1) on the hero's
+ * track, which drives the kinetic word, the glass card, the dawn light and the layers'
+ * parallax. Only while on screen. Under reduced motion or with motion paused (the footer's
+ * control) every layer is still and the scene shows its finished frame (`--p: 1`).
  */
 export function HeroStage({ scene, closeup = false }: { scene: SceneName; closeup?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -82,28 +85,51 @@ export function HeroStage({ scene, closeup = false }: { scene: SceneName; closeu
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let frame = 0;
-    let on = false;
-    const paint = () => {
-      frame = 0;
-      const r = el.getBoundingClientRect();
-      const p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height)));
-      el.style.setProperty("--hero-p", p.toFixed(3));
-    };
-    const onScroll = () => {
-      if (on && !frame) frame = requestAnimationFrame(paint);
-    };
+    if (!el) return;
+    // In a subpage hero the scrub runs over its track (pinned on wide screens); elsewhere (the
+    // 404, the beta home) only the parallax runs, while the stage leaves the screen.
+    const track = el.closest<HTMLElement>(".hero-track");
+    const hero = track?.querySelector<HTMLElement>(".page-hero") ?? null;
+    const visual = el.closest<HTMLElement>(".hero-visual");
+    const pinned = () => (hero ? getComputedStyle(hero).position === "sticky" : false);
+    let on = true;
     const io = new IntersectionObserver(([e]) => {
       on = e?.isIntersecting ?? false;
-      if (on) onScroll();
+      if (on) nudgeScroll();
     });
-    io.observe(el);
-    window.addEventListener("scroll", onScroll, { passive: true });
+    io.observe(track ?? el);
+
+    const paint = ({ vh }: { vh: number }) => {
+      if (!motionAllowed()) {
+        // Still: the finished frame.
+        track?.style.setProperty("--p", "1");
+        el.style.setProperty("--hero-p", "0");
+        return;
+      }
+      if (!on) return;
+      if (track) {
+        // Pinned: over the track. In the flow (phones): as the visual comes up the screen,
+        // complete by the time its top is 40% from the top.
+        const r = track.getBoundingClientRect();
+        const v = (visual ?? el).getBoundingClientRect();
+        const p = pinned() ? -r.top / Math.max(1, r.height - vh) : (vh - v.top) / (vh * 0.6);
+        const c = Math.min(1, Math.max(0, p));
+        track.style.setProperty("--p", c.toFixed(3));
+        el.style.setProperty("--hero-p", c.toFixed(3));
+      } else {
+        const r = el.getBoundingClientRect();
+        const p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height)));
+        el.style.setProperty("--hero-p", p.toFixed(3));
+      }
+    };
+    const offScroll = subscribeScroll(paint);
+    const offMotion = subscribeMotion(() => {
+      paint({ vh: window.innerHeight });
+    });
     return () => {
       io.disconnect();
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", onScroll);
+      offScroll();
+      offMotion();
     };
   }, []);
 

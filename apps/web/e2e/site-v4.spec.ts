@@ -581,6 +581,8 @@ test.describe("the companion", () => {
     await page.goto("/how-it-works");
     const companion = page.getByTestId("arri-companion");
     await expect(companion).toHaveCount(0);
+    // Past the pinned hero (a short scrub track) to the first section.
+    await page.mouse.wheel(0, 900);
     await page.mouse.wheel(0, 900);
     await expect(companion).toBeVisible();
     await expect(companion).toHaveAttribute("aria-hidden", "true");
@@ -628,6 +630,7 @@ test.describe("the companion", () => {
     await page.locator(".topbar").getByRole("link", { name: "Safety" }).click();
     await expect(page).toHaveURL(/\/safety$/);
     await page.mouse.wheel(0, 900);
+    await page.mouse.wheel(0, 900);
     await expect(page.getByTestId("arri-companion")).toBeVisible();
   });
 
@@ -665,6 +668,7 @@ test.describe("page heroes", () => {
       await expect(stage).toHaveAttribute("data-scene", scene);
       await expect(stage).toHaveAttribute("aria-hidden", "true");
       await expect(stage.locator("[data-arri]")).toHaveCount(1);
+      await expect(page.getByTestId("kword")).toHaveAttribute("aria-hidden", "true");
       // The page's own title is still the one h1, beside the stage.
       await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     });
@@ -708,5 +712,40 @@ test.describe("page heroes", () => {
     const running = await stage.evaluate((el) => el.getAnimations({ subtree: true }).length);
     expect(running).toBe(0);
     await expect(stage.locator(".hs-swap-b")).toHaveCSS("opacity", "1");
+  });
+
+  test("on a wide screen the hero pins for a short scrub; the word fills as the reader scrolls", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/safety");
+    const hero = page.getByTestId("page-hero");
+    await expect(hero).toHaveCSS("position", "sticky");
+    const track = page.getByTestId("hero-track");
+    const p = () => track.evaluate((el) => Number(el.style.getPropertyValue("--p") || "0"));
+    expect(await p()).toBeLessThan(0.2);
+    await page.mouse.wheel(0, 700);
+    await expect.poll(p).toBeGreaterThan(0.6);
+  });
+
+  test("Pause motion stops the scrub, smooth scrolling and animation, and is remembered", async ({
+    page,
+  }) => {
+    await mockChain(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/how-it-works");
+    await expect(page.locator("html")).toHaveAttribute("data-nav", "float");
+    const pause = page.getByTestId("motion-switch");
+    await pause.click();
+    await expect(pause).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
+    await expect(page.getByTestId("motion-switch")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("page-hero")).not.toHaveCSS("position", "sticky");
+    await expect(page.getByTestId("hero-track")).toHaveAttribute("style", /--p:\s*1/);
+    await expect(page.locator("html")).not.toHaveClass(/lenis/);
+    await page.getByTestId("motion-switch").click();
+    await expect(page.locator("html")).not.toHaveAttribute("data-motion", "paused");
   });
 });

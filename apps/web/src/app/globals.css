@@ -2405,3 +2405,15 @@ select:focus-visible,
     transition: none !important;
   }
 }
+
+/* The site's pause control (footer, "Pause motion"; lib/motion/pause.ts): every animation
+   jumps to its finished frame and nothing transitions, on every page, until it is resumed. */
+:root[data-motion="paused"] *,
+:root[data-motion="paused"] *::before,
+:root[data-motion="paused"] *::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+}

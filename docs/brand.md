@@ -221,6 +221,22 @@ mode (`components/page-hero`; `PageHead scene="..."`).
   short action per scene that ends within five seconds, and a scroll parallax of three layers
   (backdrop, props, Arri) while the hero leaves the screen. Under reduced motion the stage shows
   the scene's finished frame and nothing moves. The backdrop fades out at the stage's edges.
+- **Scroll grammar** (the landing's scroll system v2 at a smaller scale): on wide screens the
+  hero pins for a short scrub (`.hero-track`, 165svh). One kinetic word per page, which the
+  page's Arri mode acts on: Approve. (rises and glows), Never more. (slides up to the shield),
+  On chain. (each letter swells under the lens), Build. (types in), Next. (rises to the
+  stars), Arrha. (letters settle), Yours. and Agreed. (filled, then underlined like a
+  signature). A glass-on-night card with one line about the page arrives with the scrub, and a
+  dawn light grows under the stage. On phones the hero stays in the flow and plays as it comes
+  up the screen.
+- **One clock**: every scrub, parallax and the page's night-to-dawn sky run on one shared
+  scroll clock (`lib/motion/clock.ts`, one passive listener, one frame per change, nothing
+  while off screen or hidden). Lenis drives the real window scroll, so smooth and native
+  scrolling feed the same clock, on the landing and the subpages alike.
+- **Pause motion**: the footer has a remembered "Pause motion" switch (`lib/motion/pause.ts`;
+  applied before the first paint by `theme-init.js`). Paused works like reduced motion: Lenis
+  stops, heroes unpin and show their finished frame, and every animation and transition jumps
+  to its end.
 - **Decorative**: the stage is `aria-hidden`; the page's words say the same. Live reads use the
   same cached GET routes as the page (`/api/chain/ledger`, `/api/chain/contracts`).
 

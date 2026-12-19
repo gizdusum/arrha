@@ -742,12 +742,13 @@
 
 /* ---------- motion on the public site (components/site/site-motion.tsx) ---------- */
 
-/* Night to dawn: a fixed sky behind the landing, warmed by scroll. Backdrop only. */
+/* Night to dawn: a fixed sky behind every public page, warmed as the reader progresses.
+   Backdrop only. */
 .site-sky {
   display: none;
 }
 
-body:has(.landing) .site-sky {
+.site-page .site-sky {
   position: fixed;
   z-index: -1;
   display: block;

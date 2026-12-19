@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 
 /**
  * The public site's behaviour, mounted by app/(site)/layout.tsx only (never on the money
@@ -53,7 +54,6 @@ export function SiteChrome() {
   }, [path]);
 
   useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     const live: {
       lenis: { destroy(): void; scrollTo(t: number, o: { immediate: boolean }): void } | null;
       cancelled: boolean;
@@ -63,7 +63,7 @@ export function SiteChrome() {
     };
 
     // A function, so the check is read again after the import resolves.
-    const unwanted = () => live.cancelled || media.matches || live.lenis !== null;
+    const unwanted = () => live.cancelled || !motionAllowed() || live.lenis !== null;
 
     async function start() {
       if (unwanted()) return;
@@ -83,13 +83,14 @@ export function SiteChrome() {
       live.lenis = null;
       scroller = null;
     }
-    const onChange = () => (media.matches ? stop() : void start());
+    // Reduced motion or the site's pause control: native scrolling.
+    const onChange = () => (motionAllowed() ? void start() : stop());
 
     void start();
-    media.addEventListener("change", onChange);
+    const off = subscribeMotion(onChange);
     return () => {
       live.cancelled = true;
-      media.removeEventListener("change", onChange);
+      off();
       stop();
     };
   }, []);
