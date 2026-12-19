@@ -335,7 +335,10 @@ test.describe("scroll system v2 on the landing", () => {
     await page.goto("/");
     const seal = page.getByTestId("seal-reveal");
     await expect(seal).toHaveAttribute("aria-hidden", "true");
-    await expect(seal).toHaveAttribute("data-live", "");
+    // Pinned: a long track with scripts and motion.
+    expect((await seal.boundingBox())?.height ?? 0).toBeGreaterThan(
+      (page.viewportSize()?.height ?? 0) * 2,
+    );
     await seal.evaluate((el: HTMLElement) => {
       const top = el.getBoundingClientRect().top + window.scrollY;
       window.scrollTo(0, top + el.offsetHeight - window.innerHeight);
@@ -408,17 +411,50 @@ test.describe("scroll system v2 on the landing", () => {
   });
 });
 
+test.describe("scroll system v2, arriving mid-page", () => {
+  test("a reload in the middle of the story paints the right move without a scroll", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await scrollTrack(page, 0.47);
+    await expect(page.locator(".cs-stage")).toHaveAttribute("data-step", "3");
+    await page.reload();
+    // The browser restores the scroll; the scene must follow before anyone scrolls again.
+    await expect(page.locator(".cs-stage")).toHaveAttribute("data-step", "3");
+  });
+
+  test("with Arri hidden, the close-up's phone is a still", async ({ page }) => {
+    await page.goto("/");
+    await page.evaluate(() => localStorage.setItem("arrha-arri", "hidden"));
+    await page.reload();
+    const phone = page.locator(".close-steps-phone");
+    await expect(phone).not.toHaveAttribute("data-arri", /.+/);
+    const running = await phone.evaluate(
+      (svg) =>
+        [svg, ...svg.querySelectorAll("*")].filter(
+          (el) => getComputedStyle(el).animationName !== "none",
+        ).length,
+    );
+    expect(running).toBe(0);
+    await page.evaluate(() => localStorage.removeItem("arrha-arri"));
+  });
+});
+
 test.describe("scroll system v2, under reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
   test("each beat is its finished still", async ({ page }) => {
     await page.goto("/");
     const seal = page.getByTestId("seal-reveal");
-    await expect(seal).not.toHaveAttribute("data-live", "");
+    // Unpinned: the still lockup, no long track.
+    expect((await seal.boundingBox())?.height ?? Infinity).toBeLessThan(
+      page.viewportSize()?.height ?? 0,
+    );
     await expect(seal.locator(".seal-reveal-mark")).toHaveCSS("opacity", "1");
     // The word is typed in whole: nothing of it is clipped away.
     const clip = await seal
-      .locator(".seal-reveal-word")
+      .locator(".seal-reveal-word > span")
+      .first()
       .evaluate((el) => getComputedStyle(el).clipPath.replace(/\s+/g, " "));
     expect(clip).toMatch(/^inset\(-10% 0(px|%)? -10% 0(px|%)?\)$/);
   });

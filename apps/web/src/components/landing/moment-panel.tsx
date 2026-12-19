@@ -31,23 +31,33 @@ export function MomentPanel({
     const el = ref.current;
     if (!el) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let top = docTop(el);
-    let length = el.offsetHeight;
-    const ro = new ResizeObserver(() => {
+    let top = 0;
+    let length = 0;
+    // Set on every measure and on entering, so the sky is right before the first scroll.
+    let dirty = true;
+    const measure = () => {
       top = docTop(el);
       length = el.offsetHeight;
+      dirty = true;
       wakeClock();
-    });
+    };
+    measure();
+    // Its own size, and the page's: content above it can change height (a font swap).
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
+    ro.observe(document.body);
     let near = false;
     const io = new IntersectionObserver(([e]) => {
       near = e?.isIntersecting ?? false;
-      el.dataset.play = near ? "on" : "off";
-      if (near) wakeClock();
+      if (near) {
+        dirty = true;
+        wakeClock();
+      }
     });
     io.observe(el);
     const off = subscribeClock(({ y, vh, moved }) => {
-      if (!near || !moved) return;
+      if (!near || (!moved && !dirty)) return;
+      dirty = false;
       el.style.setProperty("--mp", progress(y, top - vh, length + vh).toFixed(4));
     });
     return () => {

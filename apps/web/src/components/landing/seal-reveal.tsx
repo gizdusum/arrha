@@ -19,7 +19,7 @@ import "./scroll-v2.css";
  *
  * One number drives it all: `--sp`, the scroll progress through the pinned track, smoothed by a
  * spring on the shared scroll clock; the CSS maps ranges of it to each move. Without scripts and
- * under reduced motion it is the sealed end state, unpinned. Decorative: the wordmark is in the
+ * under reduced motion it is the sealed end state, unpinned (the pin is keyed on html[data-js]). Decorative: the wordmark is in the
  * bar and the footer, so the whole block is aria-hidden.
  */
 export function SealReveal() {
@@ -28,18 +28,23 @@ export function SealReveal() {
   useEffect(() => {
     const track = trackRef.current;
     if (!track) return;
+    // The pin itself is CSS (html[data-js] and motion allowed), so nothing shifts on hydration.
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    track.dataset.live = "";
-    let top = docTop(track);
-    let length = track.offsetHeight;
-    const ro = new ResizeObserver(() => {
+    let top = 0;
+    let length = 0;
+    const measure = () => {
       top = docTop(track);
       length = track.offsetHeight;
       wakeClock();
-    });
+    };
+    measure();
+    // Its own size, and the page's: content above it can change height (a font swap).
+    const ro = new ResizeObserver(measure);
     ro.observe(track);
+    ro.observe(document.body);
     const s: Spring = { x: 0, v: 0 };
     let near = false;
+    let fresh = true;
     const io = new IntersectionObserver(
       ([e]) => {
         near = e?.isIntersecting ?? false;
@@ -51,6 +56,12 @@ export function SealReveal() {
     const off = subscribeClock(({ y, vh, dt }) => {
       if (!near) return false;
       const target = progress(y, top - vh * 0.15, length - vh * 0.85);
+      // Arriving mid-track (a reload, the back button): start where the scroll already is.
+      if (fresh) {
+        s.x = target;
+        s.v = 0;
+        fresh = false;
+      }
       const moving = follow(s, target, dt, 90);
       track.style.setProperty("--sp", s.x.toFixed(4));
       return moving;
@@ -59,7 +70,6 @@ export function SealReveal() {
       off();
       io.disconnect();
       ro.disconnect();
-      delete track.dataset.live;
     };
   }, []);
 
@@ -89,6 +99,7 @@ export function SealReveal() {
             <span>
               Arrha<span className="seal-reveal-dot">.</span>
             </span>
+            <span className="seal-reveal-caret" />
           </p>
         </div>
       </div>

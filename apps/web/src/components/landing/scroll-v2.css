@@ -15,20 +15,23 @@
   margin-inline: auto;
   padding-block: 4rem;
 }
-.seal-reveal[data-live] {
-  height: 230svh;
-  padding: 0;
+/* Pinned only with scripts (html[data-js] is set before first paint) and motion allowed. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-js] .seal-reveal {
+    height: 230svh;
+    padding: 0;
+  }
+  html[data-js] .seal-reveal .seal-reveal-stage {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    overflow: hidden;
+  }
 }
 .seal-reveal-stage {
   display: grid;
   place-items: center;
   min-height: 22rem;
-}
-.seal-reveal[data-live] .seal-reveal-stage {
-  position: sticky;
-  top: 0;
-  height: 100svh;
-  overflow: hidden;
 }
 .seal-reveal-lockup {
   /* Each move's own 0 to 1, from the one scroll number. */
@@ -98,20 +101,26 @@
   font: 720 clamp(3.4rem, 12vw, 9rem) / 1 var(--display, inherit);
   letter-spacing: -0.045em;
   white-space: nowrap;
-  /* Room for the dot, which the tight tracking pushes past the box. */
+}
+/* Typed in from the left. The padding is room for the dot, which the tight tracking pushes
+   past the box. */
+.seal-reveal-word > span:first-child {
+  display: inline-block;
   padding-right: 0.12em;
-  /* Typed in from the left; the caret rides the edge while it types. */
   clip-path: inset(-10% calc((1 - var(--type)) * 100%) -10% 0);
 }
-.seal-reveal-word::after {
-  content: "";
+/* The caret rides the typing edge. Its box is the word's width and moves by transform only;
+   the bar itself is its left border. */
+.seal-reveal-caret {
   position: absolute;
   top: 12%;
   bottom: 8%;
-  left: calc(var(--type) * 100%);
-  width: 0.06em;
-  background: #ffc56b;
+  left: 0;
+  width: 100%;
+  border-left: 0.06em solid #ffc56b;
+  transform: translateX(calc(var(--type) * 100%));
   opacity: calc(var(--type) * (1 - var(--type)) * 4);
+  pointer-events: none;
 }
 .seal-reveal-dot {
   color: #f2a541;
@@ -190,6 +199,11 @@ html:not([data-js]) .close-step {
 }
 .close-steps-sticky[data-screen="released"] .close-steps-glow {
   background: radial-gradient(closest-side, rgb(110 214 176 / 0.2), transparent);
+}
+/* The lone phone (Arri hidden) is a still: no loops to run on or off screen. */
+.close-steps-phone,
+.close-steps-phone * {
+  animation: none !important;
 }
 .close-steps-arri {
   position: relative;
@@ -296,13 +310,13 @@ html:not([data-js]) .close-step {
   padding: clamp(1.5rem, 4vw, 3rem);
   border: 1px solid rgb(255 255 255 / 0.12);
   border-radius: 1.75rem;
-  background: rgb(8 16 28 / 0.55);
+  /* Glass without a backdrop blur: the sky behind moves with the scroll, and a blur would be
+     recomputed on every frame of it. A lit top edge and a deep tint read as glass on night. */
+  background: linear-gradient(160deg, rgb(26 40 58 / 0.84), rgb(8 16 28 / 0.78) 60%);
   box-shadow:
     0 2rem 5rem rgb(0 0 0 / 0.35),
-    inset 0 1px 0 rgb(255 255 255 / 0.08);
+    inset 0 1px 0 rgb(255 255 255 / 0.12);
   color: #e6edf2;
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
-  backdrop-filter: blur(18px) saturate(1.2);
 }
 .moment-card .land-h2 {
   color: #f4f7fa;
@@ -336,10 +350,5 @@ html:not([data-js]) .close-step {
   }
   .moment-arri {
     width: 6.5rem;
-  }
-}
-@supports not (backdrop-filter: blur(1px)) {
-  .moment-card {
-    background: rgb(8 16 28 / 0.88);
   }
 }

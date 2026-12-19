@@ -1401,8 +1401,9 @@ html:not([data-js]) .cs-progress {
   visibility: hidden;
 }
 @container cs (max-width: 720px) {
+  /* On the left corner: the pause control docks on the right under the bar. */
   .cs-peek {
-    left: 62%;
+    left: 8%;
     top: -10%;
     width: 30%;
   }

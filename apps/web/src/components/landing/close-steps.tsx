@@ -11,7 +11,7 @@ const STEPS: { screen: PhoneScreen; title: string; body: string }[] = [
   {
     screen: "approve",
     title: "Approve a hold with a passkey.",
-    body: "The hotel asks to hold up to 200. The guest checks the amount and the end date, then approves with Face ID or a fingerprint. No card, no seed phrase.",
+    body: "The hotel asks to hold up to 200. The guest checks the amount and the end date, then approves with Face ID or a fingerprint. A passkey is all it takes.",
   },
   {
     screen: "held",
@@ -43,16 +43,22 @@ export function CloseSteps() {
     if (!list) return;
     const items = Array.from(list.children) as HTMLElement[];
     let mids: number[] = [];
+    // Set on every measure, so a fresh layout is read once even if the page has not scrolled.
+    let dirty = true;
     const measure = () => {
       mids = items.map((el) => docTop(el) + el.offsetHeight / 2);
+      dirty = true;
       wakeClock();
     };
     measure();
+    // Its own size, and the page's: content above it can change height (a font swap).
     const ro = new ResizeObserver(measure);
     ro.observe(list);
+    ro.observe(document.body);
     let last = -1;
     const off = subscribeClock(({ y, vh, moved }) => {
-      if (!moved) return;
+      if (!moved && !dirty) return;
+      dirty = false;
       // The step whose middle is nearest the reading line: a little above the middle on wide
       // screens, and below the close-up that rides at the top on a phone.
       const line = y + vh * (window.innerWidth < 720 ? 0.72 : 0.45);
@@ -95,10 +101,10 @@ export function CloseSteps() {
         <div className="close-steps-sticky" data-screen={screen}>
           <span className="close-steps-glow" />
           {hidden ? (
-            // Arri hidden: the phone alone, the same size and place.
+            // Arri hidden: the phone alone, the same size and place, and still (no mode, so
+            // none of Arri's loops apply; scroll-v2.css stops the screen's own).
             <svg
-              className="arri close-steps-arri"
-              data-arri="explaining"
+              className="arri close-steps-arri close-steps-phone"
               data-framing="closeup"
               viewBox={VIEW_CLOSE}
               focusable="false"

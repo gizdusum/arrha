@@ -395,18 +395,26 @@ export function CounterScene({
     const still = window.matchMedia(REDUCED);
     let active = false;
     let last = -1;
-    // The track's place in the page, measured on resize (not per frame).
-    let top = docTop(track);
-    let length = track.offsetHeight;
-    const ro = new ResizeObserver(() => {
+    // The track's place in the page, measured on resize (not per frame). `dirty` makes the next
+    // frame paint even without a scroll: a reload or the back button can land mid-track.
+    let top = 0;
+    let length = 0;
+    let dirty = true;
+    const measure = () => {
       top = docTop(track);
       length = track.offsetHeight;
+      dirty = true;
       wakeClock();
-    });
+    };
+    measure();
+    // Its own size, and the page's: content above it can change height (a font swap).
+    const ro = new ResizeObserver(measure);
     ro.observe(track);
+    ro.observe(document.body);
 
     const off = subscribeClock(({ y, vh, moved }) => {
-      if (!active || still.matches || !moved) return;
+      if (!active || still.matches || (!moved && !dirty)) return;
+      dirty = false;
       const p = progress(y, top, length - vh);
       stage.style.setProperty("--p", p.toFixed(4));
       const s = stepAt(p);
@@ -418,7 +426,10 @@ export function CounterScene({
     const io = new IntersectionObserver(([entry]) => {
       active = entry?.isIntersecting ?? false;
       stage.dataset.play = active ? "on" : "off";
-      if (active) wakeClock();
+      if (active) {
+        dirty = true;
+        wakeClock();
+      }
     });
     io.observe(track);
     return () => {

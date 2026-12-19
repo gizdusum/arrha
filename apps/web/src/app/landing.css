@@ -1122,6 +1122,7 @@
   font-size: var(--fs-xs);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
+}
 
 /* A second heading inside a landing section (the hold slider under the close-up steps). */
 .land-h3 {
