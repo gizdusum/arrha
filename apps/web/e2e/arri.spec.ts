@@ -227,22 +227,6 @@ test.describe("held phone, still poses", () => {
   });
 });
 
-test("the Hide Arri switch is remembered", async ({ page }) => {
-  await openPreview(page);
-  const toggle = page.getByTestId("arri-hide-toggle");
-  await expect(toggle).toHaveAttribute("aria-pressed", "false");
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
-  await page.reload();
-  await expect(page.getByTestId("arri-hide-toggle")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("[data-testid=counter-track] .cs-canvas")).toHaveAttribute(
-    "data-arri-hidden",
-    "",
-  );
-  await page.getByTestId("arri-hide-toggle").click();
-  await expect(page.getByTestId("arri-hide-toggle")).toHaveAttribute("aria-pressed", "false");
-});
-
 test("scrolling plays the four moves in order", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openPreview(page);
@@ -404,28 +388,6 @@ test.describe("on the landing", () => {
     await expect(amount("held")).toHaveText("0");
     await expect(amount("wallet")).toHaveText("360");
     await expect(amount("hotel")).toHaveText("140");
-  });
-
-  test("the footer's Hide Arri leaves the plain star, in step with other tabs", async ({
-    page,
-    context,
-  }) => {
-    await page.goto("/");
-    const stage = page.locator("[data-testid=story-track] .st-stage");
-    await expect(stage.locator(".st-arri")).toHaveCount(1);
-    const other = await context.newPage();
-    await other.goto("/");
-    await page.getByTestId("arri-switch").click();
-    await expect(stage).toHaveAttribute("data-arri-hidden", "");
-    await expect(stage.locator(".st-arri")).toHaveCount(0);
-    await expect(stage.locator(".st-star")).toHaveCount(1);
-    // The other tab follows through the storage event.
-    await expect(other.locator("[data-testid=story-track] .st-stage")).toHaveAttribute(
-      "data-arri-hidden",
-      "",
-    );
-    await page.getByTestId("arri-switch").click();
-    await expect(stage).not.toHaveAttribute("data-arri-hidden");
   });
 
   test("the bar is clear over the wordmark and floats once the story starts", async ({ page }) => {
@@ -630,26 +592,25 @@ test.describe("story v3 on the landing", () => {
     ).toBe(true);
   });
 
-  test("the footer waves goodbye beside the switch that hides Arri everywhere", async ({
+  test("the footer ends every page with Arri at its far left, waving, and no Hide Arri", async ({
     page,
   }) => {
-    await page.goto("/");
-    const wave = page.locator(".footer-wave");
-    await expect(wave.locator("svg.arri")).toHaveAttribute("data-arri", "waving");
-    // Hydrated: the story has started watching the scroll.
-    await expect(page.locator("[data-testid=story-track] .st-stage")).toHaveAttribute(
-      "data-play",
-      /on|off/,
-    );
-    await wave.getByTestId("arri-switch").click();
-    await expect(wave.locator("svg.arri")).toHaveCount(0);
-    await expect(page.locator(".st-stage svg.arri")).toHaveCount(0);
-    // Everywhere: How it works keeps the close-up's phone, which carries the steps' content.
-    await page.goto("/how-it-works");
-    await expect(page.locator(".footer-wave svg.arri")).toHaveCount(0);
-    await expect(page.locator(".close-steps svg.arri .arri-rig")).toHaveCount(0);
-    await expect(page.locator(".close-steps .arri-screen")).toHaveCount(1);
-    await page.locator(".footer-wave").getByTestId("arri-switch").click();
+    for (const path of ["/", "/how-it-works"]) {
+      await page.goto(path);
+      const slot = page.getByTestId("footer-arri");
+      await expect(slot).toHaveAttribute("aria-hidden", "true");
+      await expect(slot.locator("svg.arri")).toHaveAttribute("data-arri", "waving");
+      // The leftmost thing in the footer's columns, above the name.
+      const [a, w] = await Promise.all([
+        slot.boundingBox(),
+        page.locator("footer .footer-wordmark").boundingBox(),
+      ]);
+      expect(a && w && a.x <= w.x + 8 && a.y + a.height <= w.y + 2).toBe(true);
+      await expect(page.getByText("Hide Arri")).toHaveCount(0);
+      await expect(page.getByTestId("arri-switch")).toHaveCount(0);
+    }
+    // The close-up keeps its Arri: there is no switch left to send it away.
+    await expect(page.locator(".close-steps svg.arri .arri-rig")).toHaveCount(1);
   });
 });
 
@@ -665,75 +626,42 @@ test.describe("scroll system v2, arriving mid-page", () => {
     // The browser restores the scroll; the story must follow before anyone scrolls again.
     await expect(stage).toHaveAttribute("data-beat", "3");
   });
-
-  test("with Arri hidden, the close-up's phone is a still", async ({ page }) => {
-    await page.goto("/how-it-works");
-    await page.evaluate(() => localStorage.setItem("arrha-arri", "hidden"));
-    await page.reload();
-    const phone = page.locator(".close-steps-phone");
-    await expect(phone).not.toHaveAttribute("data-arri", /.+/);
-    const running = await phone.evaluate(
-      (svg) =>
-        [svg, ...svg.querySelectorAll("*")].filter(
-          (el) => getComputedStyle(el).animationName !== "none",
-        ).length,
-    );
-    expect(running).toBe(0);
-    await page.evaluate(() => localStorage.removeItem("arrha-arri"));
-  });
 });
 
 test.describe("story v3, with the site's motion paused", () => {
-  test("Pause motion stops every landing scrub, live, and shows the reduced-motion stills", async ({
+  test("the site's pause holds every landing scrub as the reduced-motion stills, and Play is where Pause was", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/");
-    const stage = page.locator("[data-testid=story-track] .st-stage");
-    // Hydrated: the story is watching the scroll.
-    await expect(stage).toHaveAttribute("data-play", /on|off/, { timeout: 30_000 });
-    // The middle of beat 2 (0.21 to 0.39), well clear of its edges.
-    await scrollStory(page, 0.3);
-    await expect(stage).toHaveAttribute("data-beat", "2");
-    const p = () => stage.evaluate((el: HTMLElement) => el.style.getPropertyValue("--cs"));
-
-    // Paused from the footer, without a reload: the change applies at once. (Reaching the
-    // switch scrolls the page, so the frame to keep is the one painted when the pause lands.)
-    const toggle = page.getByTestId("motion-switch");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    // Paused from the dock on another page, then the landing by the bar (no reload).
+    await page.goto("/how-it-works");
+    await expect(page.locator("html")).toHaveAttribute("data-nav", "float");
+    await page.getByTestId("motion-switch").click();
     await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
-    // Reaching the switch scrolled the page and the story followed until the pause landed:
-    // the frame to keep is that one, and from here on nothing may change.
-    const before = await p();
-    const beatBefore = await stage.getAttribute("data-beat");
-    expect(beatBefore).not.toBeNull();
-    // The same stills as reduced motion.
+    await page.locator(".topbar .wordmark").first().click();
+    await expect(page).toHaveURL(/\/$/);
+    const stage = page.locator("[data-testid=story-track] .st-stage");
+    // The same stills as reduced motion; the landing's loop control gives way to the site's.
     await expect(page.getByTestId("story-track")).toBeHidden();
     await expect(page.getByTestId("story-stills").locator(".st-still")).toHaveCount(6);
+    await expect(page.getByTestId("motion-toggle")).toBeHidden();
+    const toggle = page.getByTestId("motion-switch");
+    await expect(toggle).toBeInViewport();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
 
-    // Scrolling through every beat moves none of them.
-    for (const el of [page.locator("#proof"), page.locator("#beta")]) {
-      await el.scrollIntoViewIfNeeded();
-      await page.mouse.wheel(0, 600);
-    }
+    // Scrolling to the end moves nothing back into the scrub.
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await expect
-      .poll(() =>
-        page.evaluate(() => window.scrollY + innerHeight >= document.body.scrollHeight - 2),
-      )
-      .toBe(true);
-    // A few frames at the bottom, for anything that would still follow the scroll.
     await page.evaluate(
       () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
     );
-    await expect(stage).toHaveAttribute("data-beat", beatBefore ?? "");
-    expect(await p()).toBe(before);
+    await expect(page.getByTestId("story-track")).toBeHidden();
 
-    // Resumed: the story follows the scroll again.
+    // Resumed from the dock: the story follows the scroll again, and the landing's Pause is back.
     await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("html")).not.toHaveAttribute("data-motion", "paused");
     await expect(page.getByTestId("story-track")).toBeVisible();
+    await expect(page.getByTestId("motion-toggle")).toBeVisible();
+    await expect(page.getByTestId("motion-switch")).toHaveCount(0);
     await scrollStory(page, 0.62);
     await expect(stage).toHaveAttribute("data-beat", "4");
   });

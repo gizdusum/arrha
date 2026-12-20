@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { Arri, type ArriMode } from "@/components/arri/arri";
-import { useArriHidden } from "@/components/arri/hide";
 import { docTop, progress, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 import "./scroll-v2.css";
@@ -26,7 +25,6 @@ export function MomentPanel({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const hidden = useArriHidden();
 
   useEffect(() => {
     const el = ref.current;
@@ -86,11 +84,9 @@ export function MomentPanel({
       </div>
       <div className="moment-body">
         <div className="moment-card">
-          {hidden ? null : (
-            <div className="moment-arri" aria-hidden="true">
-              <Arri mode={mode} size={170} facing="left" />
-            </div>
-          )}
+          <div className="moment-arri" aria-hidden="true">
+            <Arri mode={mode} size={170} facing="left" />
+          </div>
           {children}
         </div>
       </div>

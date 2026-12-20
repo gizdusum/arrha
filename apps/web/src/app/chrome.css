@@ -6,8 +6,6 @@
 /* ---------- top bar additions ---------- */
 
 :root {
-  /* v4 motion: the night to dawn wipe (docs/brand.md). */
-  --dur-theme: 520ms;
   /* The bar's own height (44px row, 2 x 8px padding, 1px border), plus the iPhone notch. */
   --bar-h: calc(var(--tap) + 2 * var(--sp-2) + 1px + var(--safe-t));
 }
@@ -113,7 +111,8 @@
 
 /* Phones: the theme switch moves into the sheet too, so the bar stays on one row. */
 @media (max-width: 560px) {
-  .theme-toggle-bar {
+  .theme-toggle-bar,
+  .topbar .x-link-bar {
     display: none;
   }
   .menu-button {
@@ -278,6 +277,30 @@ body:has(.site-page) .page {
   padding-top: calc(var(--bar-h) + clamp(var(--sp-5), 4vw, var(--sp-10)));
 }
 
+/* ---------- the site's pause (components/site/motion-switch.tsx, WCAG 2.2.2) ---------- */
+/* Docked top right under the bar, where the landing's own Pause sits (landing.css). */
+.site-pause-dock {
+  position: fixed;
+  z-index: 40;
+  top: calc(3.9rem + env(safe-area-inset-top, 0px));
+  right: max(0.75rem, env(safe-area-inset-right, 0px));
+}
+.site-pause-dock .btn.motion-switch {
+  min-height: 36px;
+  padding: 0 0.8rem;
+  gap: 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.site-pause-dock .btn.motion-switch[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--amber) 55%, var(--line));
+}
+
 /* ---------- footer ---------- */
 
 .footer {
@@ -302,6 +325,48 @@ body:has(.site-page) .page {
 .footer-tag {
   margin-top: var(--sp-2);
   max-width: 24ch;
+}
+
+/* Arri at the far left of the footer, the companion's closing pose (components/arri/companion.tsx). */
+.footer-arri {
+  width: 96px;
+  margin: 0 0 var(--sp-3) -6px;
+}
+.footer-arri .arri {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* Arrha on X (components/site/x-link.tsx). */
+.x-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--tap);
+  min-width: var(--tap);
+  color: var(--text);
+  text-decoration: none;
+}
+.x-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .x-link:hover {
+    color: var(--amber);
+  }
+}
+.x-link-bar {
+  justify-content: center;
+  color: var(--muted);
+  border-radius: var(--r-control);
+}
+.footer-x {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-sm);
 }
 
 .footer-cols {
@@ -338,17 +403,6 @@ body:has(.site-page) .page {
   .footer-col a:hover {
     color: var(--amber);
   }
-}
-
-.footer-base {
-  max-width: var(--content-max);
-  margin: var(--sp-10) auto 0;
-  padding-top: var(--sp-5);
-  border-top: 1px solid var(--line);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-5);
-  font-size: var(--fs-xs);
 }
 
 /* The sign-off: one plain statement over a horizon line with the seal on it. */
@@ -411,13 +465,8 @@ body:has(.site-page) .page {
   letter-spacing: -0.06em;
   text-align: center;
   user-select: none;
-  /* Decorative, and its tall line box reaches over the row above (the Hide Arri switch). */
+  /* Decorative, and its tall line box reaches over the row above (the links). */
   pointer-events: none;
-}
-
-/* Each item kept whole, so a phone never wraps a single word (audit A2-07). */
-.footer-base span {
-  white-space: nowrap;
 }
 
 @media (max-width: 900px) {
@@ -435,23 +484,131 @@ body:has(.site-page) .page {
 
 /* ---------- theme switch ---------- */
 
-/* Dawn over night (or back) as one soft wipe from the top, like light reaching the water. */
-::view-transition-old(root),
-::view-transition-new(root) {
+/* The new theme sweeps out from the toggle (components/site/theme.ts): a widening circle whose
+   edge is a thin star-yellow scan line, with a faint grid flickering just inside it, like a
+   screen re-drawing. About 620 ms. Only where the script started a view transition, which it
+   never does under reduced motion or the site's pause: there the theme changes at once. */
+@property --scan-r {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root {
+  --dur-theme: 620ms;
+  --ease-sweep: cubic-bezier(0.7, 0, 0.18, 1);
+  --scan: #ffd27a;
+}
+:root[data-theme="dawn"] {
+  --scan: #d9952b;
+}
+
+:root[data-theme-switch]::view-transition-group(root) {
+  animation: none;
+}
+:root[data-theme-switch]::view-transition-old(root),
+:root[data-theme-switch]::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
 }
-
-::view-transition-new(root) {
-  animation: theme-wipe var(--dur-theme) var(--ease-in-out);
+:root[data-theme-switch]::view-transition-new(root) {
+  animation: theme-sweep var(--dur-theme) var(--ease-sweep) both;
 }
 
-@keyframes theme-wipe {
+@keyframes theme-sweep {
   from {
-    clip-path: inset(0 0 100% 0);
+    clip-path: circle(0 at var(--sweep-x) var(--sweep-y));
   }
   to {
-    clip-path: inset(0 0 0 0);
+    clip-path: circle(var(--sweep-r) at var(--sweep-x) var(--sweep-y));
+  }
+}
+
+/* Lives only in the new view, so it is clipped by the same circle and rides its edge. */
+.theme-scan {
+  position: fixed;
+  z-index: 2147483647;
+  inset: 0;
+  pointer-events: none;
+  animation: theme-scan-r var(--dur-theme) var(--ease-sweep) both;
+  background:
+    radial-gradient(
+      circle at var(--sweep-x) var(--sweep-y),
+      transparent calc(var(--scan-r) - 2.5px),
+      var(--scan) calc(var(--scan-r) - 1.25px),
+      transparent var(--scan-r)
+    ),
+    radial-gradient(
+      circle at var(--sweep-x) var(--sweep-y),
+      transparent calc(var(--scan-r) - 36px),
+      color-mix(in srgb, var(--scan) 22%, transparent) calc(var(--scan-r) - 2px),
+      transparent var(--scan-r)
+    );
+}
+/* The grid in its wake: hairlines every 12 px, only in a band inside the edge, flickering. */
+.theme-scan::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--scan) 30%, transparent) 0 1px,
+      transparent 1px 12px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--scan) 30%, transparent) 0 1px,
+      transparent 1px 12px
+    );
+  -webkit-mask-image: radial-gradient(
+    circle at var(--sweep-x) var(--sweep-y),
+    transparent calc(var(--scan-r) - 150px),
+    #000 calc(var(--scan-r) - 40px),
+    transparent calc(var(--scan-r) - 3px)
+  );
+  mask-image: radial-gradient(
+    circle at var(--sweep-x) var(--sweep-y),
+    transparent calc(var(--scan-r) - 150px),
+    #000 calc(var(--scan-r) - 40px),
+    transparent calc(var(--scan-r) - 3px)
+  );
+  animation: theme-scan-flicker var(--dur-theme) steps(1, end) both;
+}
+
+@keyframes theme-scan-r {
+  from {
+    --scan-r: 0px;
+  }
+  to {
+    --scan-r: var(--sweep-r);
+  }
+}
+@keyframes theme-scan-flicker {
+  0% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.9;
+  }
+  16% {
+    opacity: 0.35;
+  }
+  26% {
+    opacity: 0.8;
+  }
+  38% {
+    opacity: 0.25;
+  }
+  52% {
+    opacity: 0.6;
+  }
+  70% {
+    opacity: 0.15;
+  }
+  86%,
+  100% {
+    opacity: 0;
   }
 }
 
@@ -461,8 +618,7 @@ body:has(.site-page) .page {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .menu-sheet[open] .menu-panel,
-  ::view-transition-new(root) {
+  .menu-sheet[open] .menu-panel {
     animation: none;
   }
 }
@@ -492,21 +648,4 @@ body:has(.site-page) .page {
   );
   translate: -50% 0;
   pointer-events: none;
-}
-.footer-wave {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: var(--sp-1);
-}
-.footer-wave-arri {
-  display: block;
-  width: 52px;
-  margin: -22px 0 -6px;
-  pointer-events: none;
-}
-.footer-wave-arri .arri {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
 }

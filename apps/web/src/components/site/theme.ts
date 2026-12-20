@@ -1,3 +1,5 @@
+import { motionAllowed } from "@/lib/motion/pause";
+
 /**
  * Night (default) and dawn themes. The attribute `data-theme` on <html> selects the token set in
  * globals.css. `public/theme-init.js` sets it before the first paint from the same storage key,
@@ -35,20 +37,46 @@ type ViewTransitionDoc = Document & {
   startViewTransition?: (update: () => void) => { finished: Promise<void> };
 };
 
+/** Where the sweep starts, in viewport pixels: the toggle that was pressed. */
+export interface SweepOrigin {
+  x: number;
+  y: number;
+}
+
 /**
- * Switches the theme: with a view transition where the browser has one and the reader allows
- * motion, instantly otherwise.
+ * Switches the theme. Where the browser has view transitions and motion is allowed (no reduced
+ * motion, the site not paused), the new theme sweeps out from the toggle as a widening circle
+ * with a thin star-yellow scan edge and a brief faint grid in its wake (chrome.css, "theme
+ * switch"). Otherwise it changes at once.
  */
-export function setTheme(theme: Theme) {
+export function setTheme(theme: Theme, origin?: SweepOrigin) {
   const doc = document as ViewTransitionDoc;
-  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (still || typeof doc.startViewTransition !== "function") {
+  if (!motionAllowed() || typeof doc.startViewTransition !== "function") {
     apply(theme);
     return;
   }
-  doc.documentElement.dataset.themeSwitch = theme;
-  const t = doc.startViewTransition(() => apply(theme));
+  const root = doc.documentElement;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const x = origin?.x ?? vw / 2;
+  const y = origin?.y ?? 0;
+  // The farthest corner, so the circle ends past every edge.
+  const r = Math.hypot(Math.max(x, vw - x), Math.max(y, vh - y));
+  root.style.setProperty("--sweep-x", `${Math.round(x)}px`);
+  root.style.setProperty("--sweep-y", `${Math.round(y)}px`);
+  root.style.setProperty("--sweep-r", `${Math.ceil(r) + 4}px`);
+  root.dataset.themeSwitch = theme;
+  // The scan edge and the grid: drawn only in the new view, so they ride its sweep.
+  const scan = document.createElement("div");
+  scan.className = "theme-scan";
+  scan.setAttribute("aria-hidden", "true");
+  const t = doc.startViewTransition(() => {
+    apply(theme);
+    document.body.append(scan);
+  });
   void t.finished.finally(() => {
-    delete doc.documentElement.dataset.themeSwitch;
+    scan.remove();
+    delete root.dataset.themeSwitch;
+    for (const k of ["--sweep-x", "--sweep-y", "--sweep-r"]) root.style.removeProperty(k);
   });
 }

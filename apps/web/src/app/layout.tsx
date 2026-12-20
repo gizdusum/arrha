@@ -1,14 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { LiveRegionProvider } from "@/components/ui/live-region";
+import { SITE_DESCRIPTION } from "@/lib/slogan";
 import "./globals.css";
 import "./chrome.css";
 import "./brand.css";
 
 export const metadata: Metadata = {
   title: "Arrha: card-style holds for stablecoins",
-  description:
-    "Authorize now, capture later, in USDC. Card-style holds. Built on Stellar. Testnet only.",
+  description: SITE_DESCRIPTION,
 };
 
 export const viewport: Viewport = {

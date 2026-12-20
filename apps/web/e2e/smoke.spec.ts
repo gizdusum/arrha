@@ -9,7 +9,7 @@ test("landing links to both personas", async ({ page }) => {
   await expect(page.getByTestId("beta-cta")).toHaveAttribute("href", "/app");
   await expect(page.getByRole("link", { name: "Open the merchant console" })).toHaveCount(1);
   await expect(page.getByRole("link", { name: "Open the guest wallet" }).first()).toBeVisible();
-  await expect(page.locator("footer").getByText("Built on Stellar")).toBeVisible();
+  await expect(page.locator("main").getByText("Built on Stellar")).toBeVisible();
 });
 
 test("merchant console loads on the mock backend", async ({ page }) => {

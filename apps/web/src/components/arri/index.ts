@@ -13,8 +13,6 @@ export {
   type ArriFraming,
   type PhoneScreen,
 } from "./arri";
-export { ArriHideToggle, useArriHidden } from "./hide";
-export { readArriHidden, setArriHidden, subscribeArri } from "./arri-pref";
 export {
   CounterScene,
   CounterSet,

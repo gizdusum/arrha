@@ -11,7 +11,6 @@ import {
 import { docTop, progress, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 import { Arri, type ArriState } from "./arri";
-import { useArriHidden } from "./hide";
 import { Bell, HotelPhoto, KeyTag, SceneRing, Skyline } from "./scene-art";
 import "./counter-scene.css";
 
@@ -236,7 +235,7 @@ function Booking() {
  * Travel paths are measured from the real layout, so the ring and the money land on the right
  * amounts at every width.
  */
-export function CounterSet({ step, hideArri = false }: { step: CounterStep; hideArri?: boolean }) {
+export function CounterSet({ step }: { step: CounterStep }) {
   const ref = useRef<HTMLDivElement>(null);
   // On the seal step Arri swings the ring overhead, then throws it (the flight starts at 0.7 s).
   const ring = step === 2 ? "throw" : step > 2 && step < 6 ? "away" : "wrist";
@@ -277,12 +276,7 @@ export function CounterSet({ step, hideArri = false }: { step: CounterStep; hide
 
   return (
     <div className="cs-frame" aria-hidden="true">
-      <div
-        className="cs-canvas"
-        ref={ref}
-        data-step={step}
-        data-arri-hidden={hideArri ? "" : undefined}
-      >
+      <div className="cs-canvas" ref={ref} data-step={step}>
         <Booking />
         <Phone step={step} />
         <Desk step={step} />
@@ -381,7 +375,6 @@ export function CounterScene({
   const trackRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState<CounterStep>(0);
-  const hidden = useArriHidden();
   const still = useSyncExternalStore(subscribeMotion, readStill, () => false);
 
   useEffect(() => {
@@ -484,7 +477,7 @@ export function CounterScene({
               <KineticWord key={WORD_BY_STEP[step]} word={WORD_BY_STEP[step]} />
             ) : null}
           </div>
-          <CounterSet step={step} hideArri={hidden} />
+          <CounterSet step={step} />
           <div className="cs-captions">
             {caption ? <CaptionView caption={caption} live key={step} /> : null}
             <p className="cs-hint" data-on={step === 0 ? "" : undefined}>
@@ -511,7 +504,7 @@ export function CounterScene({
             const c = COUNTER_CAPTIONS[s];
             return (
               <li key={s} className="cs-still" data-testid={`counter-still-${String(s)}`}>
-                <CounterSet step={s} hideArri={hidden} />
+                <CounterSet step={s} />
                 {c ? <CaptionView caption={c} /> : null}
               </li>
             );
@@ -519,14 +512,7 @@ export function CounterScene({
         </ol>
       ) : null}
 
-      {children ?? (
-        <CounterPromise
-          primary={primary}
-          secondary={secondary}
-          hideArri={hidden}
-          full={!embedded}
-        />
-      )}
+      {children ?? <CounterPromise primary={primary} secondary={secondary} full={!embedded} />}
     </Root>
   );
 }
@@ -534,12 +520,10 @@ export function CounterScene({
 function CounterPromise({
   primary,
   secondary,
-  hideArri,
   full,
 }: {
   primary: { href: string; label: string };
   secondary: { href: string; label: string };
-  hideArri: boolean;
   /**
    * False inside the landing: its promise follows with the title and the calls to action, so
    * only the other ending (the expiry) is offered here.
@@ -583,7 +567,7 @@ function CounterPromise({
         What if they never charge?
       </button>
       <div id="cs-expiry" className="cs-expiry" hidden={!open}>
-        {hideArri ? null : <Arri state="dozing" size={140} ring="away" />}
+        <Arri state="dozing" size={140} ring="away" />
         <div>
           <p className="cs-expiry-title">Then the hold simply ends.</p>
           <p>

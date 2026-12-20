@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Arri, useArriHidden } from "@/components/arri";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Arri } from "@/components/arri";
 import { River } from "@/components/river";
 import { Shared } from "@/components/site/page-flow";
 import {
@@ -17,6 +17,7 @@ import {
   wakeClock,
 } from "@/components/site/scroll-clock";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
+import { SLOGAN, sloganParts } from "@/lib/slogan";
 import {
   LINES,
   NARROW,
@@ -155,14 +156,11 @@ function StoryFrame({
   p,
   beat,
   live = false,
-  hidden = false,
   stageRef,
 }: {
   p: number;
   beat: number;
   live?: boolean;
-  /** "Hide Arri" (the footer switch): the plain star plays the part. */
-  hidden?: boolean;
   stageRef?: React.Ref<HTMLDivElement>;
 }) {
   const a = amountsAt(p);
@@ -175,7 +173,6 @@ function StoryFrame({
       ref={stageRef}
       data-beat={beat}
       data-live={live ? "" : undefined}
-      data-arri-hidden={hidden ? "" : undefined}
       data-demo-shot={live ? "hero" : undefined}
       aria-hidden="true"
     >
@@ -209,8 +206,12 @@ function StoryFrame({
             <span className="st-dot">.</span>
           </p>
           <p className="st-slogan">
-            <span>Authorize now,</span> <span>capture later,</span>{" "}
-            <span className="st-key">in USDC.</span>
+            {SLOGAN_PARTS.map((part, i) => (
+              <Fragment key={part}>
+                {i > 0 ? " " : null}
+                <span className={i === SLOGAN_PARTS.length - 1 ? "st-key" : undefined}>{part}</span>
+              </Fragment>
+            ))}
           </p>
           <p className="st-passkey-line">
             <PasskeyGlyph />
@@ -269,19 +270,17 @@ function StoryFrame({
           <StarGlyph />
         </div>
         <div className="st-actor">
-          {hidden ? null : (
-            <Shared name="arri" on={live}>
-              <div className="st-arri">
-                <Arri
-                  state={pose}
-                  ring={ring}
-                  size={480}
-                  glow={false}
-                  look={live ? "pointer" : "none"}
-                />
-              </div>
-            </Shared>
-          )}
+          <Shared name="arri" on={live}>
+            <div className="st-arri">
+              <Arri
+                state={pose}
+                ring={ring}
+                size={480}
+                glow={false}
+                look={live ? "pointer" : "none"}
+              />
+            </div>
+          </Shared>
         </div>
       </div>
 
@@ -299,8 +298,10 @@ function StoryFrame({
   );
 }
 
+const SLOGAN_PARTS = sloganParts();
+
 const TRANSCRIPT = [
-  "Arrha. Authorize now, capture later, in USDC. A passkey is all it takes: no wallet app to install.",
+  `Arrha. ${SLOGAN} A passkey is all it takes: no wallet app to install.`,
   "A small star becomes Arri, the keeper of the hold.",
   "The guest approves a hold of 200 of their 500 USDC for Hotel Galata with a passkey. The 200 stays in the guest's own wallet, sealed.",
   "At checkout the hotel captures 140. Only that moves.",
@@ -320,7 +321,6 @@ export function Story({ title, children }: { title: string; children: ReactNode 
   const trackRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [beat, setBeat] = useState(0);
-  const hidden = useArriHidden();
 
   useEffect(() => {
     const trackEl = trackRef.current;
@@ -467,18 +467,16 @@ export function Story({ title, children }: { title: string; children: ReactNode 
       </ol>
 
       <div className="st-track" ref={trackRef} data-testid="story-track" data-demo-shot="arri">
-        <StoryFrame p={0} beat={beat} live hidden={hidden} stageRef={stageRef} />
+        <StoryFrame p={0} beat={beat} live stageRef={stageRef} />
       </div>
 
       <ol className="st-stills" data-testid="story-stills" aria-hidden="true">
         {STILLS.map((s, i) => (
           <li key={s.beat} className="st-still" data-still={i}>
             <div className="st-still-frame">
-              <StoryFrame p={s.p} beat={s.beat} hidden={hidden} />
+              <StoryFrame p={s.p} beat={s.beat} />
             </div>
-            <p className="st-still-line">
-              {LINES[s.beat] ?? `Authorize now, capture later, in USDC. ${PASSKEY_LINE}`}
-            </p>
+            <p className="st-still-line">{LINES[s.beat] ?? `${SLOGAN} ${PASSKEY_LINE}`}</p>
           </li>
         ))}
       </ol>

@@ -304,8 +304,9 @@ test("the comparison table names both sides", async ({ page }) => {
 
 test("the page says plainly what it is: testnet, not audited", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("footer")).toContainText(
+  await expect(page.locator("main")).toContainText(
     "Testnet prototype. Built on Stellar. Not audited.",
   );
+  await expect(page.locator("#proof")).toContainText("Testnet only. Not audited.");
   await expect(page.locator("body")).not.toContainText(/\b(earn|yield|interest)\b/i);
 });

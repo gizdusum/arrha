@@ -1,13 +1,16 @@
 import Link from "next/link";
-import { FooterWave } from "@/components/arri/footer-wave";
+import { Arri } from "@/components/arri/arri";
 import { Mark, Wordmark } from "@/components/brand/mark";
 import { display } from "@/fonts/display";
+import { SLOGAN } from "@/lib/slogan";
 import { FOOTER_COLUMNS } from "./links";
-import { MotionSwitch } from "./motion-switch";
+import { XLink } from "./x-link";
 
 /**
- * The footer on every page: product, project, support and legal links, then the plain line
- * about what this is. Calm on purpose, so it can sit under the money screens too.
+ * The footer on every page: the sign-off, then Arri at the far left (where the site companion
+ * lands at the end of the page, components/arri/companion.tsx) with the name, the slogan and
+ * Arrha on X, then product, project, support and legal links. The plain facts (testnet, not
+ * audited) live on the landing's proof, Safety and Known limits.
  */
 export function SiteFooter() {
   return (
@@ -29,8 +32,15 @@ export function SiteFooter() {
       </div>
       <div className="footer-inner">
         <div className="footer-brand">
+          {/* The closing pose: the companion's travel ends here. Decorative. */}
+          <div className="footer-arri" data-arri-slot data-testid="footer-arri" aria-hidden="true">
+            <Arri mode="waving" size={96} />
+          </div>
           <Wordmark className="footer-wordmark" />
-          <p className="footer-tag">Authorize now, capture later, in USDC.</p>
+          <p className="footer-tag" data-testid="footer-tag">
+            {SLOGAN}
+          </p>
+          <XLink className="footer-x" label />
         </div>
         <nav className="footer-cols" aria-label="Footer">
           {FOOTER_COLUMNS.map((col) => (
@@ -46,13 +56,6 @@ export function SiteFooter() {
             </div>
           ))}
         </nav>
-      </div>
-      <div className="footer-base">
-        <span data-testid="footer-line">Testnet prototype. Built on Stellar. Not audited.</span>
-        <span>Test USDC only. No real funds.</span>
-        <span>Made in Istanbul, Türkiye.</span>
-        <MotionSwitch />
-        <FooterWave />
       </div>
       <p className="footer-giant" aria-hidden="true">
         Arrha

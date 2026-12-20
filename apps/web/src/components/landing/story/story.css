@@ -441,10 +441,6 @@ body:has(.st-track) {
     scale(calc(0.25 + var(--burst) * 0.75));
   pointer-events: none;
 }
-/* With Arri hidden the star stays a star all the way through. */
-.st-stage[data-arri-hidden] .st-star {
-  opacity: 1;
-}
 .st-glyph {
   display: block;
   width: 100%;

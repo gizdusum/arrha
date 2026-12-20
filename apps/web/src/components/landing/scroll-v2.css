@@ -203,11 +203,6 @@ html:not([data-js]) .close-step {
 .close-steps-sticky[data-screen="released"] .close-steps-glow {
   background: radial-gradient(closest-side, rgb(110 214 176 / 0.2), transparent);
 }
-/* The lone phone (Arri hidden) is a still: no loops to run on or off screen. */
-.close-steps-phone,
-.close-steps-phone * {
-  animation: none !important;
-}
 .close-steps-arri {
   position: relative;
   width: min(100%, 26rem);
