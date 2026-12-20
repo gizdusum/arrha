@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useBetaGate } from "./beta-gate";
+import { CtaArrow } from "./cta-arrow";
 
 /**
  * The landing's way into the app. With the beta gate on it leads to the door (`/beta`); with
  * the gate off or this browser unlocked it opens the beta home (`/app`).
  */
 export function BetaCta({
-  className = "btn btn-primary land-cta-btn",
+  className = "btn btn-primary land-cta-btn cta-premium",
   entry = "/beta",
 }: {
   className?: string;
@@ -24,7 +25,8 @@ export function BetaCta({
       data-testid="beta-cta"
       data-gate={gate}
     >
-      {locked ? "Join the beta" : "Open the app"}
+      <span className="cta-label">{locked ? "Join the beta" : "Open the app"}</span>
+      <CtaArrow />
     </Link>
   );
 }
