@@ -158,11 +158,14 @@ function StoryFrame({
   beat,
   live = false,
   stageRef,
+  entrance,
 }: {
   p: number;
   beat: number;
   live?: boolean;
   stageRef?: React.Ref<HTMLDivElement>;
+  /** The landing's entrance (components/hero/arri-entrance), over the first frame. */
+  entrance?: ReactNode;
 }) {
   const a = amountsAt(p);
   const pose = POSES[beat] ?? "idle";
@@ -179,6 +182,7 @@ function StoryFrame({
     >
       <Sky />
       <div className="st-glow" />
+      {entrance}
       <div className="st-world">
         <Shared name="ghost-word" on={live}>
           <div className="st-words">
@@ -332,7 +336,16 @@ interface Pointer {
   ty: number;
 }
 
-export function Story({ title, children }: { title: string; children: ReactNode }) {
+export function Story({
+  title,
+  children,
+  entrance,
+}: {
+  title: string;
+  children: ReactNode;
+  /** Drawn over the first screen of the live stage and the first still (the hero's Arri). */
+  entrance?: ReactNode;
+}) {
   const trackRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [beat, setBeat] = useState(0);
@@ -482,14 +495,14 @@ export function Story({ title, children }: { title: string; children: ReactNode 
       </ol>
 
       <div className="st-track" ref={trackRef} data-testid="story-track" data-demo-shot="arri">
-        <StoryFrame p={0} beat={beat} live stageRef={stageRef} />
+        <StoryFrame p={0} beat={beat} live stageRef={stageRef} entrance={entrance} />
       </div>
 
       <ol className="st-stills" data-testid="story-stills" aria-hidden="true">
         {STILLS.map((s, i) => (
           <li key={s.beat} className="st-still" data-still={i}>
             <div className="st-still-frame">
-              <StoryFrame p={s.p} beat={s.beat} />
+              <StoryFrame p={s.p} beat={s.beat} entrance={i === 0 ? entrance : undefined} />
             </div>
             <p className="st-still-line">
               {LINES[s.beat] ?? `${SLOGAN} ${SLOGAN_SUPPORT} ${PASSKEY_LINE}`}

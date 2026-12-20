@@ -370,6 +370,11 @@ test.describe("the landing, v4", () => {
     const stage = story.locator("[data-testid=story-track] .st-stage");
     await expect(stage.locator(".st-wordmark")).toHaveText("Arrha.");
     await expect(stage.locator(".st-star")).toHaveCount(1);
+    // The glass Arri opens the page; scrolling hands it to the story's star.
+    await expect(stage.getByTestId("hero-arri")).toHaveCount(1);
+    await page.evaluate(() => window.scrollTo(0, 600));
+    await expect(stage.getByTestId("hero-arri")).toHaveAttribute("data-done", "");
+    await expect(stage.locator(".st-star")).toHaveCSS("visibility", "visible");
     // Arri is decorative: hidden from assistive technology, in one of its states.
     await expect(stage).toHaveAttribute("aria-hidden", "true");
     await expect(stage.locator("svg.arri")).toHaveAttribute("aria-hidden", "true");

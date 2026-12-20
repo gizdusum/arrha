@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Glass Arri render</title>
+    <!-- Step 2 of the glass Arri pipeline (README.md beside this file). Served by render.ts;
+         not part of the site. -->
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/node_modules/three/build/three.module.js",
+          "three/addons/": "/node_modules/three/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <script type="module" src="./render.mjs"></script>
+  </body>
+</html>
