@@ -57,6 +57,8 @@ describe("verifyHold: a real hold", () => {
         remaining: 140n,
         validUntilLedger: UNTIL,
         ledger: LATEST,
+        balance: 1_000n,
+        heldTotal: 140n,
       },
     });
   });
@@ -256,6 +258,63 @@ describe("verifyHold: step 6, consistent reads", () => {
     }));
 });
 
+describe("verifyHold: step 7, the balance covers all holds", () => {
+  const heldTotal = async (w: World) => {
+    const r = await verifyHold(fakeReader(w), paramsOf(w));
+    assert.ok(r.ok, r.ok ? "" : r.detail);
+    return r.hold.heldTotal;
+  };
+
+  it("passes when the balance covers every active hold", async () => {
+    const w = world();
+    addHold(w, gAddress());
+    addHold(w, w.merchant);
+    w.balance = 500n;
+    assert.equal(await heldTotal(w), 160n);
+  });
+
+  it("passes when the balance exactly covers every active hold", () =>
+    passes((w) => {
+      addHold(w, gAddress());
+      w.balance = 150n;
+    }));
+
+  it("rejects a balance below this hold alone", () =>
+    refused((w) => (w.balance = 139n), "BALANCE_BELOW_HELD"));
+
+  it("rejects a balance that covers this hold but not the others too", async () => {
+    const w = world();
+    addHold(w, gAddress());
+    addHold(w, gAddress());
+    w.balance = 159n;
+    const r = await verifyHold(fakeReader(w), paramsOf(w));
+    assert.equal(outcome(r), "BALANCE_BELOW_HELD");
+    assert.match(r.ok ? "" : r.detail, /balance 159 is below the 160 held/);
+  });
+
+  it("ignores expired, released and fully captured holds", async () => {
+    const w = world();
+    const expired = addHold(w, gAddress());
+    const released = addHold(w, gAddress());
+    addHold(w, gAddress(), true);
+    for (const h of w.otherHolds) {
+      if (h.ruleId === expired) h.validUntil = LATEST - 1;
+      if (h.ruleId === released) h.released = true;
+    }
+    w.balance = 140n;
+    assert.equal(await heldTotal(w), 140n);
+  });
+
+  it("counts a hold that expires on the read's own ledger", () =>
+    refused((w) => {
+      const id = addHold(w, gAddress());
+      const h = w.otherHolds.find((x) => x.ruleId === id);
+      assert.ok(h);
+      h.validUntil = LATEST;
+      w.balance = 149n;
+    }, "BALANCE_BELOW_HELD"));
+});
+
 describe("verifyHold: fail-closed", () => {
   for (const fn of [
     "latestLedger",
@@ -267,6 +326,7 @@ describe("verifyHold: fail-closed", () => {
     "guarded_token",
     "get_holds",
     "get_hold",
+    "balance",
   ])
     it(`fails when ${fn} fails`, () =>
       refused(
