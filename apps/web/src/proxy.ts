@@ -4,18 +4,23 @@
  *
  * With the gate on, a page without a pass redirects to `/beta?next=<path>` and an API answers
  * 401 JSON. A request link's `&p=` guest pass opens `/wallet` for that request and becomes a
- * guest cookie bound to that request. Rules: lib/beta/gate.ts (`pathRule`). The route handlers check again.
+ * guest cookie bound to that request. A `?handoff=` token (the /app QR for the visitor's own
+ * phone) becomes a full pass for the same code, and the token is taken out of the address with
+ * a redirect. Rules: lib/beta/gate.ts (`pathRule`). The route handlers check again.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import {
+  HANDOFF_PARAM,
+  PASS_TTL_S,
   labelOf,
   makePass,
   passOpens,
   pathRule,
   readGuestLinkPass,
+  readHandoff,
   requestIdOf,
 } from "@/lib/beta/gate.ts";
-import { touchUsage } from "@/lib/beta/usage.ts";
+import { recordUsage, touchUsage } from "@/lib/beta/usage.ts";
 import {
   currentGate,
   lockedResponse,
@@ -38,6 +43,29 @@ export async function proxy(req: NextRequest): Promise<Response> {
 
   const query = req.nextUrl.searchParams;
   const pass = await passOf(req, gate);
+
+  // A device hand-off: always leaves the address bar. A good one gives this browser a full
+  // pass for the same code (a fresh 30 days); a bad one (expired, tampered, revoked) is simply
+  // dropped, and the page then needs a pass as usual.
+  if (rule.kind === "page" && query.has(HANDOFF_PARAM)) {
+    const clean = new URL(req.nextUrl.href);
+    clean.searchParams.delete(HANDOFF_PARAM);
+    const handoff = await readHandoff(query.get(HANDOFF_PARAM), gate.config, nowS());
+    if (handoff !== null) {
+      const res = NextResponse.redirect(clean, 303);
+      const expS = nowS() + PASS_TTL_S;
+      const token = await makePass(gate.config.secret, "full", handoff.kid, expS);
+      res.headers.append("set-cookie", passCookie(token, expS));
+      res.headers.set("cache-control", "no-store");
+      const label = labelOf(gate.config, handoff.kid);
+      recordUsage(label, "handoffs");
+      touchUsage(label);
+      return res;
+    }
+    return passOpens(pass, rule, clean.searchParams)
+      ? NextResponse.redirect(clean, 303)
+      : toGate(req);
+  }
   if (passOpens(pass, rule, query)) {
     // Last seen, per code holder's label (throttled; lib/beta/usage.ts).
     if (pass !== null) touchUsage(labelOf(gate.config, pass.kid));
@@ -64,6 +92,7 @@ export async function proxy(req: NextRequest): Promise<Response> {
 function toGate(req: NextRequest): Response {
   const back = new URL(req.nextUrl.href);
   back.searchParams.delete("p");
+  back.searchParams.delete(HANDOFF_PARAM);
   const target = new URL("/beta", req.nextUrl.origin);
   target.searchParams.set("next", `${back.pathname}${back.search}`);
   return NextResponse.redirect(target, 307);

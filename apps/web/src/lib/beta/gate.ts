@@ -439,3 +439,40 @@ export function passOpens(pass: Pass | null, rule: PathRule, query: URLSearchPar
   if (!query.has("hold") && !query.has("req")) return true;
   return requestIdOf(query) === pass.requestId;
 }
+
+/** A device hand-off (the /app QR) lasts 15 minutes. */
+export const HANDOFF_TTL_S = 15 * 60;
+/** The query parameter a hand-off travels in. */
+export const HANDOFF_PARAM = "handoff";
+
+const handoffMessage = (kid: string, exp: string) => `arrha-beta.v1|handoff|${kid}|${exp}`;
+
+/**
+ * A hand-off token `h1.<kid>.<exp>.<sig>`: an unlocked visitor's QR for their own phone. It
+ * names only the code's key id (never the code) and lasts `HANDOFF_TTL_S`; opening it gives the
+ * phone a full pass under the same key id, so usage stays with the same label.
+ */
+export async function makeHandoff(secret: string, kid: string, nowS: number): Promise<string> {
+  const exp = String(Math.floor(nowS + HANDOFF_TTL_S));
+  return `h1.${kid}.${exp}.${await sign(secret, handoffMessage(kid, exp))}`;
+}
+
+/**
+ * The hand-off, if its signature is right, it has not expired (nor ends further out than a
+ * hand-off can) and its code is still listed. Null for anything else.
+ */
+export async function readHandoff(
+  token: string | null,
+  config: GateConfig,
+  nowS: number,
+): Promise<{ readonly kid: string; readonly expS: number } | null> {
+  if (token === null || token.length > 200) return null;
+  const parts = token.split(".");
+  if (parts.length !== 4) return null;
+  const [v, kid, exp, sig] = parts as [string, string, string, string];
+  if (v !== "h1" || !KID.test(kid) || !EXP.test(exp)) return null;
+  if (!(await verify(config.secret, handoffMessage(kid, exp), sig))) return null;
+  if (Number(exp) <= nowS || Number(exp) > nowS + HANDOFF_TTL_S) return null;
+  if (!config.hashes.some((h) => keyId(h) === kid)) return null;
+  return { kid, expS: Number(exp) };
+}

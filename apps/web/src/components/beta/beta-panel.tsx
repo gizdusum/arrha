@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useEffect, useId, useRef } from "react";
 import { useMounted } from "@/components/ui";
 import { BetaForm, BetaFormFallback } from "@/app/beta/beta-form";
+import { PhoneQr } from "./phone-qr";
 import { useBetaGate } from "./beta-gate";
 
 /**
@@ -121,6 +122,7 @@ function OpenBuild({ unlocked }: { unlocked: boolean }) {
           Open the guest wallet
         </Link>
       </div>
+      {unlocked ? <PhoneQr /> : null}
     </div>
   );
 }

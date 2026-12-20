@@ -277,7 +277,11 @@ one. Relay limits and fee ceilings are listed, names only, in [`.env.example`](.
 The local demo is not gated: `/merchant` and `/wallet` open directly, with no beta code. The
 hosted beta's gate (labelled codes, per-label usage counts, revocation) is described in
 [`deploy/app/README.md`](deploy/app/README.md); it is access control for a testnet beta, not
-what protects funds.
+what protects funds. Whoever unlocks the hosted beta gets their own phone QR (on the beta home,
+and as "Continue on your phone" on the door, the beta panel and, folded, the desk): it carries a
+15-minute hand-off token signed for their code, never the code itself, and renews itself while
+the page is open, so their phone opens the wallet with its own 30-day pass and is never asked
+for the code.
 
 ### Offline demo (mock backend)
 
@@ -305,8 +309,8 @@ Counted on 20 Dec 2026 on this branch:
 | Suite                 | Count | Runs on                                                                                     |
 | --------------------- | ----: | ------------------------------------------------------------------------------------------- |
 | Contract tests        |   157 | Soroban test environment: arrha-policy 116, arrha-factory 11, spike (frozen) 30             |
-| TypeScript unit tests |   733 | fakes, no network: web 311, relay 244, sdk 146, waitlist 21, holding page 11                |
-| Playwright end-to-end |   230 | mock backend in Chromium: main 215, beta gate 9, Fystack mock adapter 6                     |
+| TypeScript unit tests |   737 | fakes, no network: web 315, relay 244, sdk 146, waitlist 21, holding page 11                |
+| Playwright end-to-end |   231 | mock backend in Chromium: main 215, beta gate 10, Fystack mock adapter 6                    |
 | Testnet runs (opt-in) |     3 | the web flow, the contracts with factory-made wallets, the relay against deployed contracts |
 
 The contract tests include the adversarial cases: over-capture and the sum of partials, capture

@@ -1,0 +1,40 @@
+/* "Continue on your phone" (phone-qr.tsx): the visitor's own hand-off QR after an unlock. */
+.phone-qr {
+  margin: var(--sp-3) 0 0;
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: var(--sp-3);
+  align-items: center;
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.phone-qr img {
+  display: block;
+  width: 120px;
+  height: 120px;
+  border-radius: var(--r-chip);
+  background: #fff;
+}
+
+.phone-qr figcaption {
+  display: grid;
+  gap: var(--sp-1);
+  color: var(--muted);
+}
+
+.phone-qr figcaption strong {
+  color: var(--text);
+}
+
+/* PhoneQrDetails: the folded version (the desk). */
+.phone-qr-more {
+  margin-top: var(--sp-5);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.phone-qr-more summary {
+  cursor: pointer;
+  width: fit-content;
+}

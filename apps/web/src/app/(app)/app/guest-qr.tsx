@@ -1,33 +1,20 @@
 "use client";
 
-import QRCode from "qrcode";
-import { useEffect, useState } from "react";
+import { usePhoneLink } from "@/components/beta/phone-qr";
 
 /**
- * The guest wallet on a phone: a QR of this site's own `/wallet`, drawn here from the address
- * the tester is on (no credentials in it). With the beta gate on, the phone asks for the code
- * once; a request link from the desk carries its own guest pass and opens without one.
+ * The guest wallet on a phone: this visitor's own QR of this site's `/wallet`
+ * (components/beta/phone-qr.tsx). With the beta gate on it carries a 15-minute hand-off token
+ * signed for their code (never the code), so the phone opens the wallet already unlocked, and
+ * it renews itself while the page is open.
  */
 export function GuestQr() {
-  const [drawn, setDrawn] = useState<{ url: string; qr: string | null } | null>(null);
-  const qr = drawn ? (drawn.qr ?? "failed") : null;
-  const target = drawn?.url ?? null;
-
-  useEffect(() => {
-    const url = `${window.location.origin}/wallet`;
-    QRCode.toDataURL(url, {
-      margin: 4,
-      width: 320,
-      errorCorrectionLevel: "M",
-      color: { dark: "#0b1621", light: "#ffffff" },
-    }).then(
-      (dataUrl) => setDrawn({ url, qr: dataUrl }),
-      () => setDrawn({ url, qr: null }),
-    );
-  }, []);
+  const link = usePhoneLink();
+  const qr = link ? (link.qr ?? "failed") : null;
+  const target = link ? `${new URL(link.url).origin}/wallet` : null;
 
   return (
-    <figure className="home-qr" data-testid="guest-qr">
+    <figure className="home-qr" data-testid="guest-qr" data-url={link?.url}>
       <div className="home-qr-box">
         {qr && qr !== "failed" ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -37,8 +24,9 @@ export function GuestQr() {
       <figcaption>
         <strong>Guest wallet on your phone</strong>
         <span>
-          Scan to open the wallet on your phone. It asks for the beta code once; a request link from
-          the desk opens without one.
+          {link?.personal
+            ? "Your own QR: scan it to open the wallet on your phone, already unlocked, no beta code to type. It renews itself every few minutes."
+            : "Scan to open the wallet on your phone."}
         </span>
         {qr === "failed" ? <span>Could not draw the QR code. Use the link instead.</span> : null}
         {target ? <a href="/wallet">{target.replace(/^https?:\/\//, "")}</a> : null}

@@ -21,6 +21,7 @@ async function usageOf(request: APIRequestContext, label: string): Promise<Recor
   const out: Record<string, number> = {};
   for (const k of [
     "unlocks",
+    "handoffs",
     "desks",
     "requests",
     "wallets",
@@ -345,4 +346,63 @@ test("two labelled codes each unlock, and usage counts move under the right labe
   await expect(
     page.getByTestId("usage-table").getByRole("rowheader", { name: BETA_TEST_LABELS.b }),
   ).toBeVisible();
+});
+
+test("the /app phone QR hands the unlock to another device, then leaves the address bar", async ({
+  page,
+  browser,
+  request,
+}) => {
+  await page.goto("/beta?next=%2Fapp");
+  await expect(page.getByRole("button", { name: "Unlock", exact: true })).toBeEnabled();
+  await page.getByLabel("Beta code", { exact: true }).fill(BETA_TEST_CODE);
+  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(page).toHaveURL(/\/app$/);
+  const qr = page.getByTestId("guest-qr");
+  await expect(qr).toHaveAttribute("data-url", /\/wallet\?handoff=h1\./);
+  await expect(qr.locator("img")).toHaveAttribute("src", /^data:image\/png/);
+  const url = (await qr.getAttribute("data-url")) ?? "";
+  expect(url).not.toContain(BETA_TEST_CODE);
+  // The same visitor's own QR on the door, once unlocked ("Continue on your phone").
+  await page.goto("/beta");
+  await expect(page.getByTestId("phone-qr")).toHaveAttribute("data-url", /\/wallet\?handoff=h1\./);
+  await expect(page.getByTestId("phone-qr")).toContainText("Continue on your phone");
+  // And on the desk, folded away until opened.
+  await page.goto("/merchant");
+  const more = page.getByTestId("phone-qr-more");
+  await expect(more.getByTestId("phone-qr")).toHaveCount(0);
+  await more.getByText("Continue on your phone").click();
+  await expect(more.getByTestId("phone-qr")).toHaveAttribute("data-url", /\/wallet\?handoff=h1\./);
+  const before = await usageOf(request, BETA_TEST_LABELS.a);
+
+  // The phone: no cookie, no code. It lands on the wallet with the token gone from the URL.
+  const phone = await browser.newContext({
+    extraHTTPHeaders: clientHeaders(test.info(), "phone"),
+  });
+  const guest = await phone.newPage();
+  await guest.goto(url);
+  await expect(guest).toHaveURL(/\/wallet$/);
+  await expect(guest.getByRole("heading", { name: "Your wallet", exact: true })).toBeVisible();
+  const pass = (await phone.cookies()).find((c) => c.name === "arrha_beta");
+  expect(pass?.value).toMatch(/^v1\.f\./);
+  // A full pass under the same code: the phone is unlocked like the desktop.
+  await guest.goto("/merchant");
+  await expect(guest).toHaveURL(/\/merchant$/);
+  expect((await usageOf(request, BETA_TEST_LABELS.a)).handoffs).toBeGreaterThan(
+    before.handoffs ?? 0,
+  );
+
+  // A tampered token opens nothing, and does not stay in the address either.
+  const other = await browser.newContext({
+    extraHTTPHeaders: clientHeaders(test.info(), "other"),
+  });
+  const stranger = await other.newPage();
+  const token = new URL(url).searchParams.get("handoff") ?? "";
+  const bad = token.slice(0, -2) + (token.endsWith("AA") ? "BB" : "AA");
+  await stranger.goto(`/wallet?handoff=${encodeURIComponent(bad)}`);
+  await expect(stranger).toHaveURL(/\/beta\?next=%2Fwallet$/);
+  // Minting needs an unlocked visitor.
+  expect((await stranger.request.post("/api/beta/handoff")).status()).toBe(401);
+  await phone.close();
+  await other.close();
 });

@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PhoneQrDetails } from "@/components/beta/phone-qr";
 import { FlowSteps, type FlowStep } from "@/components/flow-steps/flow-steps";
 import { ActionError, Address, MockBanner, useAnnounce } from "@/components/ui";
 import { formatUsdc, type HoldRecord } from "@/lib/arrha";
@@ -231,6 +232,8 @@ export function MerchantConsole() {
             {leftColumn}
             {rightColumn}
           </div>
+          {/* The visitor's own phone hand-off, folded so it never competes with the guest's QR. */}
+          <PhoneQrDetails />
         </>
       )}
     </div>

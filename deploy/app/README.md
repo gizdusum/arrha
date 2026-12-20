@@ -138,8 +138,14 @@ warning, so a deployed beta is never left open by accident. Enforcement is in
   it (48 hours at most), so a guest's phone opens it without a code. It becomes a guest cookie
   for that request only: the wallet for that request (or with no request in the URL), and the
   relay and faucet within a budget per request link (30 relay calls and 2 faucet calls,
-  shared by everyone who opens the link). A full pass comes only from a code.
-- Usage per label: the app counts, for each label, the first unlock, last seen, unlocks, desks
+  shared by everyone who opens the link).
+- The phone QR on the beta home (`/app`) carries `?handoff=`, a token signed with the same
+  secret that names the visitor's code (its key id, never the code) and lasts 15 minutes
+  (`POST /api/beta/handoff`, unlocked visitors only, 30 per code per 10 minutes). Opening it
+  gives that browser a full 30-day pass for the same code and redirects to the same address
+  without the token. An expired, tampered or revoked token is dropped and the door asks for a
+  code. A full pass comes only from a code or from a hand-off made by a code's pass.
+- Usage per label: the app counts, for each label, the first unlock, last seen, unlocks, phone hand-offs, desks
   set up, hold requests (each request link once), guest wallets created, holds approved,
   captures and releases. Guest-side events count under the label of the desk whose link the
   guest opened. Nothing finer is kept: no IP addresses, wallet addresses, request ids (only a
