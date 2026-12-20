@@ -15,7 +15,9 @@
  *
  * Checks that need chain state (did the Arrha factory deploy this wallet, does the hold
  * exist and belong to this merchant, is the hold whose rule is removed closed) are returned
- * as `checks` for the pipeline to run.
+ * as `checks` for the pipeline to run. Every call that names a wallet (including capture and
+ * release, whose hold record alone could come from any self-authorizing contract) carries the
+ * `arrhaWallet` check, and hold records are read only from the pinned `cfg.policyId`.
  * Any other way to deploy a wallet (`createContractV2`, e.g. the kit's shared deployer) is
  * refused: only the factory installs the guard before any other rule can exist.
  */
@@ -478,7 +480,12 @@ function checkCapture(call: xdr.InvokeContractArgs, entries: readonly EntryInfo[
   if (signer !== merchant) return deny("CAPTURE_SIGNER_NOT_RECIPIENT");
   return (
     entriesOnlyFor(entries, call, [account]) ??
-    match("capture", account, [{ kind: "hold", account, ruleId, merchants: [merchant] }])
+    match("capture", account, [
+      // The policy lets any self-authorizing contract record holds, so a hold record alone does
+      // not prove an Arrha wallet: the factory must vouch for the account first.
+      { kind: "arrhaWallet", account },
+      { kind: "hold", account, ruleId, merchants: [merchant] },
+    ])
   );
 }
 
@@ -491,7 +498,10 @@ function checkRelease(call: xdr.InvokeContractArgs, entries: readonly EntryInfo[
   if (signers.length === 0) return deny("RELEASE_AUTH_MISSING");
   return (
     entriesOnlyFor(entries, call, signers) ??
-    match("release", account, [{ kind: "hold", account, ruleId, merchants: signers }])
+    match("release", account, [
+      { kind: "arrhaWallet", account },
+      { kind: "hold", account, ruleId, merchants: signers },
+    ])
   );
 }
 

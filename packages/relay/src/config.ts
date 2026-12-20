@@ -13,13 +13,16 @@ export const TESTNET_WEBAUTHN_VERIFIER = "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHT
 /** Circle's testnet USDC issuer. */
 export const TESTNET_USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 /**
- * Testnet `arrha-factory` for USDC (17 Dec 2026): deploys kit wallets with the Arrha guard
+ * Testnet `arrha-factory` for USDC (21 Dec 2026, pinning the policy below): deploys kit wallets with the Arrha guard
  * on rule 0 and records them (`is_arrha_account`). Its config pins the kit wasm, the Arrha
  * policy and the USDC SAC.
  */
-export const TESTNET_FACTORY_ID = "CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B";
-/** Testnet `arrha-policy` (holds and guard), the one the testnet factory installs. */
-export const TESTNET_POLICY_ID = "CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY";
+export const TESTNET_FACTORY_ID = "CAAXCL6R3ITX4MZ7DQAWI3PVWENQVUVROGBJ2OSXA2VJWAALHC7LAEA4";
+/**
+ * Testnet `arrha-policy` (holds and guard), the one the testnet factory installs (21 Dec 2026,
+ * the audit F1 fix). The earlier policy `CAU4OLZJ…II3FY` and factory `CCDOAQUI…RH5B` are superseded.
+ */
+export const TESTNET_POLICY_ID = "CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE644IMMKTPCO";
 /**
  * `arrha-factory` wasm (17 Dec 2026). The relay trusts the factory's `is_arrha_account` only if
  * the factory contract runs this code: a look-alike factory could vouch for anything.

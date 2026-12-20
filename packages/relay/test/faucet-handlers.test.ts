@@ -346,6 +346,31 @@ describe("handlers", () => {
     assert.equal(res.status, 200);
   });
 
+  describe("origin check (audit F8): a browser signal, not access control", () => {
+    const allowed = { allowedOrigins: ["https://arrha.app"] };
+
+    it("a cross-origin browser call is refused for the relay and the faucet", async () => {
+      for (const h of [createRelayHandler(deps, allowed), createFaucetHandler(deps, allowed)]) {
+        const res = await h(post({}, { origin: "https://evil.example" }));
+        assert.equal(ErrorBody.parse(await res.json()).reason, "ORIGIN_NOT_ALLOWED");
+      }
+    });
+
+    it("an opaque origin (`Origin: null`, e.g. a sandboxed iframe) is refused", async () => {
+      const res = await createRelayHandler(deps, allowed)(post({}, { origin: "null" }));
+      assert.equal(ErrorBody.parse(await res.json()).reason, "ORIGIN_NOT_ALLOWED");
+    });
+
+    it("a request with no Origin header reaches the allowlist (scripts, server calls, e2e)", async () => {
+      // Any non-browser client can set Origin to anything, so refusing a missing one would
+      // stop no attacker; the allowlist, chain checks, fee ceiling and rate limits still apply.
+      const h = createRelayHandler(deps, allowed);
+      const refused = await h(post(toBody(removeRule(contract()))));
+      assert.equal(ErrorBody.parse(await refused.json()).reason, "NOT_ARRHA_WALLET");
+      assert.equal((await h(post(toBody(net.removal())))).status, 200);
+    });
+  });
+
   it("trusts only the X-Forwarded-For entries our own proxies appended", () => {
     const req = new Request("http://x", {
       headers: { "x-forwarded-for": "6.6.6.6, 7.7.7.7, 1.2.3.4" },
