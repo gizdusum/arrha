@@ -111,6 +111,78 @@ machine, so the after numbers are conservative.
 GPU memory, landing, half way down (after): desktop 75 MB compositor tiles (219 MB in the GPU
 process), phone 6 MB (65 MB). Layer counts are not available from headless Chromium over CDP.
 
+## Macs: Safari and Chrome at MacBook sizes
+
+Both testers who reported the stutter are on Macs. This round compares the build before the fix
+(`main` at 72bca8e) with the fix, served side by side, one run at a time:
+
+- **Engines**: Playwright WebKit 27.2 (Safari's engine) and Chromium with ANGLE on Metal.
+- **Viewports**: `mac1512` is 1512x982 and `mac1728` is 1728x1117, both at device pixel
+  ratio 2 (Retina MacBooks).
+- **Scrolling**: the steady 100 px wheel, and `-trackpad`, a Mac trackpad swipe (a finger
+  phase of 2 to 12 px deltas, then a momentum tail decaying from 40 px, events 8 ms apart).
+  The trackpad runs take longer before the fix because the page fell behind the input.
+
+**Safari engine (Playwright WebKit 27.2), landing.** WebKit offers no CDP, so these are in-page numbers only: frame times, frames over budget, style writes on `<html>`.
+
+| Profile          | Frame p95 / max (ms) | Janky (>25 ms) | Dropped (>50 ms) | Style writes on `<html>` | Sea fps     |
+| ---------------- | -------------------- | -------------- | ---------------- | ------------------------ | ----------- |
+| mac1512          | 30 / 47 → 18 / 62    | 37 → 3         | 0 → 1            | 686 → 0                  | 24.7 → 27.3 |
+| mac1728          | 31 / 75 → 19 / 82    | 35 → 5         | 1 → 1            | 730 → 0                  | 25.8 → 27.3 |
+| mac1512-trackpad | 20 / 50 → 18 / 61    | 25 → 7         | 0 → 1            | 3663 → 0                 | 25.7 → 27.1 |
+| mac1728-trackpad | 22 / 65 → 18 / 77    | 39 → 7         | 1 → 3            | 4017 → 0                 | 25.3 → 27.1 |
+
+**Chrome (Chromium, ANGLE on Metal), landing.**
+
+| Profile             | Frame p95 / max (ms)       | Janky (>25 ms) | Dropped (>50 ms) | Long tasks (count, worst ms) | Style recalc (s) |
+| ------------------- | -------------------------- | -------------- | ---------------- | ---------------------------- | ---------------- |
+| mac1512             | 16.8 / 233.3 → 16.7 / 33.4 | 30 → 1         | 11 → 0           | 10, 82 → 0, 0                | 7.1 → 1.4        |
+| mac1728             | 16.8 / 133.3 → 16.7 / 33.3 | 25 → 1         | 6 → 0            | 11, 62 → 0, 0                | 4.8 → 1.6        |
+| mac1512-trackpad    | 16.7 / 216.7 → 16.8 / 66.7 | 18 → 1         | 8 → 1            | 11, 88 → 0, 0                | 21.6 → 7.2       |
+| mac1728-trackpad    | 16.8 / 150 → 16.8 / 116.6  | 20 → 2         | 7 → 1            | 9, 102 → 0, 0                | 28.5 → 8.7       |
+| mac1512-trackpad-4x | 50 / 749.9 → 16.8 / 266.6  | 2604 → 119     | 127 → 5          | 74, 498 → 1, 50              | 103.0 → 43.1     |
+
+**Safari engine, subpages, mac1512 wheel.**
+
+| Page            | Frame p95 / max (ms) | Janky (>25 ms) | Dropped (>50 ms) |
+| --------------- | -------------------- | -------------- | ---------------- |
+| `/how-it-works` | 56 / 78 → 42 / 61    | 286 → 162      | 130 → 1          |
+| `/safety`       | 30 / 37 → 27 / 64    | 86 → 22        | 0 → 1            |
+| `/use-cases`    | 21 / 26 → 19 / 32    | 2 → 1          | 0 → 0            |
+| `/ledger`       | 23 / 33 → 20 / 41    | 3 → 3          | 0 → 0            |
+| `/developers`   | 20 / 25 → 20 / 24    | 0 → 0          | 0 → 0            |
+| `/faq`          | 18 / 24 → 18 / 25    | 0 → 0          | 0 → 0            |
+| `/roadmap`      | 19 / 28 → 18 / 21    | 1 → 0          | 0 → 0            |
+
+The one remaining long frame on the WebKit landing (60 to 80 ms) is the proof's colour swap
+itself: about 30 colour tokens change on `<html>` as the flood passes its midpoint, so every
+element restyles and repaints once. Removing the transitions, the cards' blur or the flood
+layers did not remove it, and neither did `content-visibility` on the off-screen story (86 to
+80 ms). It happens once in each direction.
+
+**WebKit on `/how-it-works`** is the weakest page left: 162 of ~330 frames over 25 ms (130
+dropped before, 1 after). About half goes away with Arri's SVG pose animations off (the close-up
+phone in the steps): WebKit lays those out on the main thread every frame. The other half is
+the scroll itself on that page. Two candidate fixes were tested and dropped: CSS containment on
+the Arri SVGs changed nothing, and taking the scroll position from Lenis instead of reading
+`window.scrollY` (which makes WebKit lay out at once) only moved the layout into the rendering
+step. Chrome is smooth on this page (1 janky frame).
+
+**Checks:**
+
+- `backdrop-filter` on the ghost cards: with WebKit at 1728x1117, removing it made no
+  difference (janky frames 6 and 6 with blur, 7 and 8 without). It stays.
+- **The sea at device pixel ratio 2**: the caps hold in both engines. At 1512x982 the sea is
+  1512x678 CSS pixels drawn into a 2004x898 buffer (scale 1.33). At 1728x1117 it is 1728x771
+  into 2009x896 (scale 1.16, held by the 1.8 megapixel cap). It draws 25 to 27.5 frames a
+  second while scrolling, under its 30 cap.
+- **120 Hz (ProMotion)** cannot be emulated headless. After the fix a Chrome frame on the
+  landing averages about 3.5 ms of main-thread work at 1512x982 (style, script and paint over
+  807 frames), inside the 8.3 ms a 120 Hz frame allows. The sea stays at 30 frames a second
+  regardless of the display rate.
+- Headless WebKit paces frames on a timer, not the display, so its absolute numbers are rough.
+  The before/after comparison on the same machine is what counts.
+
 ## What is left
 
 - At 4x CPU the landing still misses frames now and then inside the story (p95 33 ms): each

@@ -18,13 +18,20 @@
  *   node scripts/perf-scroll.mjs --base http://localhost:3190 [--pages /,/safety]
  *     [--profiles desktop,phone,desktop-4x,phone-4x,desktop-swgl] [--trace-dir DIR]
  *
- * Profiles: desktop is 1440x900, phone is 375x812 at 3x with touch; "-4x" adds 4x CPU
- * throttling; "-swgl" runs without the GPU (SwiftShader WebGL, as on a machine without one).
+ * Profiles: desktop is 1440x900, mac1512 is 1512x982 and mac1728 is 1728x1117 (MacBook
+ * sizes), all at 2x; phone is 375x812 at 3x with touch. "-trackpad" scrolls like a Mac trackpad
+ * (many small wheel deltas, then a decaying momentum tail) instead of steady 100 px ticks;
+ * "-4x" adds 4x CPU throttling; "-swgl" runs without the GPU (SwiftShader WebGL).
  * The GPU profiles use ANGLE on Metal (macOS); elsewhere pass --gpu-args.
+ *
+ * --engine webkit runs Playwright's WebKit (Safari's engine) instead. WebKit has no CDP, so
+ * only the in-page numbers are recorded there: frame times, frames over budget, the sea's
+ * draws per second and its drawing buffer, and style writes on <html>. No CPU throttling and
+ * no touch flings there either.
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "@playwright/test";
+import { chromium, webkit } from "@playwright/test";
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -34,6 +41,7 @@ const BASE = arg("base", "http://localhost:3190");
 const PAGES = arg("pages", "/").split(",");
 const PROFILES = arg("profiles", "desktop,phone").split(",");
 const TRACE_DIR = arg("trace-dir", "");
+const ENGINE = arg("engine", "chromium");
 /** For experiments only: CSS added to every page (the context bypasses the CSP for it). */
 const INJECT_CSS = arg("inject-css", "");
 const GPU_ARGS = arg("gpu-args", "--use-angle=metal,--enable-gpu,--ignore-gpu-blocklist").split(
@@ -76,14 +84,23 @@ const PAINT = new Set([
   "ImageDecodeTask",
 ]);
 
+const VIEWPORTS = {
+  desktop: { width: 1440, height: 900 },
+  mac1512: { width: 1512, height: 982 },
+  mac1728: { width: 1728, height: 1117 },
+  phone: { width: 375, height: 812 },
+};
+
 function profileOf(name) {
-  const phone = name.startsWith("phone");
+  const base = name.split("-")[0];
+  const phone = base === "phone";
   return {
-    name,
+    name: ENGINE === "chromium" ? name : `${ENGINE}:${name}`,
     phone,
+    trackpad: name.includes("trackpad"),
     throttle: name.includes("4x") ? 4 : 1,
     gpu: !name.includes("swgl"),
-    viewport: phone ? { width: 375, height: 812 } : { width: 1440, height: 900 },
+    viewport: VIEWPORTS[base] ?? VIEWPORTS.desktop,
   };
 }
 
@@ -136,14 +153,29 @@ async function run(browser, path, prof) {
     bypassCSP: Boolean(INJECT_CSS),
   });
   const page = await context.newPage();
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("Performance.enable");
-  if (prof.throttle > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: prof.throttle });
+  const cdp = ENGINE === "chromium" ? await context.newCDPSession(page) : null;
+  await cdp?.send("Performance.enable");
+  if (cdp && prof.throttle > 1)
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: prof.throttle });
 
   // In-page probes: rAF deltas, long tasks, long animation frames, layout shifts.
   await page.addInitScript(() => {
     const w = /** @type {any} */ (window);
-    w.__perf = { deltas: [], long: [], loaf: [], cls: 0, on: false };
+    w.__perf = { deltas: [], long: [], loaf: [], cls: 0, on: false, draws: 0, htmlStyle: 0 };
+    // The sea's frames: every WebGL draw call while measuring (the sea is the only WebGL).
+    for (const C of [globalThis.WebGLRenderingContext, globalThis.WebGL2RenderingContext]) {
+      if (!C) continue;
+      const draw = C.prototype.drawArrays;
+      C.prototype.drawArrays = function (...a) {
+        if (w.__perf.on) w.__perf.draws++;
+        return draw.apply(this, a);
+      };
+    }
+    document.addEventListener("DOMContentLoaded", () => {
+      new MutationObserver((l) => {
+        if (w.__perf.on) w.__perf.htmlStyle += l.length;
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+    });
     let last = 0;
     const loop = (t) => {
       if (w.__perf.on && last) w.__perf.deltas.push(t - last);
@@ -199,14 +231,18 @@ async function run(browser, path, prof) {
     () => document.documentElement.scrollHeight - window.innerHeight,
   );
 
-  const before = Object.fromEntries(
-    (await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]),
-  );
+  const metrics = async () =>
+    cdp
+      ? Object.fromEntries(
+          (await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]),
+        )
+      : {};
+  const before = await metrics();
   const traceEvents = [];
-  cdp.on("Tracing.dataCollected", (e) => {
+  cdp?.on("Tracing.dataCollected", (e) => {
     for (const v of e.value) traceEvents.push(v);
   });
-  await cdp.send("Tracing.start", {
+  await cdp?.send("Tracing.start", {
     traceConfig: {
       includedCategories: [
         "devtools.timeline",
@@ -231,9 +267,9 @@ async function run(browser, path, prof) {
   const maybeDump = async (y) => {
     if (dumped || y < scrollMax / 2) return;
     dumped = true;
-    await cdp.send("Tracing.requestMemoryDump").catch(() => {});
+    await cdp?.send("Tracing.requestMemoryDump").catch(() => {});
   };
-  if (prof.phone) {
+  if (prof.phone && cdp) {
     // Native touch flings, as a thumb does: about one screen each, until the bottom.
     for (let i = 0; i < 80; i++) {
       const y = await page.evaluate(() => window.scrollY);
@@ -248,8 +284,26 @@ async function run(browser, path, prof) {
         repeatCount: 1,
       });
     }
+  } else if (prof.trackpad) {
+    // A Mac trackpad: a finger phase of small, growing deltas, then a momentum tail that
+    // decays, events about 8 ms apart; a short pause, then the next swipe.
+    await page.mouse.move(prof.viewport.width / 2, prof.viewport.height / 2);
+    for (let g = 0; g < 120; g++) {
+      const deltas = [2, 3, 4, 6, 8, 10, 12, 12, 12, 12];
+      for (let v = 40; v > 0.5; v *= 0.94) deltas.push(Math.round(v * 10) / 10);
+      for (const dy of deltas) {
+        await page.mouse.wheel(0, dy);
+        await page.waitForTimeout(8);
+      }
+      const y = await page.evaluate(() => window.scrollY);
+      await maybeDump(y);
+      if (y >= scrollMax - 2) break;
+      await page.waitForTimeout(120);
+    }
+    await page.waitForTimeout(600);
   } else {
     // A steady wheel: 100 px a tick, ~60 ticks a second, through the smooth scroller.
+    await page.mouse.move(prof.viewport.width / 2, prof.viewport.height / 2);
     for (let i = 0; i < 2000; i++) {
       await page.mouse.wheel(0, 100);
       await page.waitForTimeout(16);
@@ -268,12 +322,23 @@ async function run(browser, path, prof) {
     return w.__perf;
   });
 
-  const done = new Promise((r) => cdp.once("Tracing.tracingComplete", r));
-  await cdp.send("Tracing.end");
-  await done;
-  const after = Object.fromEntries(
-    (await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]),
-  );
+  if (cdp) {
+    const done = new Promise((r) => cdp.once("Tracing.tracingComplete", r));
+    await cdp.send("Tracing.end");
+    await done;
+  }
+  const after = await metrics();
+  // The sea's drawing buffer against its CSS size: the DPR and pixel caps (sea.tsx).
+  const sea = await page.evaluate(() => {
+    const c = document.querySelector(".bd-sea-live");
+    if (!(c instanceof HTMLCanvasElement) || !c.clientWidth) return null;
+    return {
+      css: `${c.clientWidth}x${c.clientHeight}`,
+      buffer: `${c.width}x${c.height}`,
+      scale: Math.round((c.width / c.clientWidth) * 100) / 100,
+      dpr: window.devicePixelRatio,
+    };
+  });
 
   let from = Infinity;
   let to = 0;
@@ -283,7 +348,7 @@ async function run(browser, path, prof) {
     if (e.ts > to) to = e.ts;
   }
   const trace = summarizeTrace(traceEvents, from, to);
-  if (TRACE_DIR) {
+  if (TRACE_DIR && cdp) {
     const file = join(TRACE_DIR, `${prof.name}${path.replace(/\//g, "_") || "_root"}.trace.json`);
     writeFileSync(file, JSON.stringify({ traceEvents }));
   }
@@ -317,6 +382,8 @@ async function run(browser, path, prof) {
     profile: prof.name,
     load: await loadavg(),
     seaLive,
+    sea: sea && { ...sea, fps: Math.round((perf.draws / (ms / 1000)) * 10) / 10 },
+    htmlStyleWrites: perf.htmlStyle,
     scrollPx: scrollMax,
     ms,
     frames: {
@@ -367,10 +434,16 @@ async function loadavg() {
   }
 }
 
-const gpu = PROFILES.some((p) => !p.includes("swgl"))
-  ? await chromium.launch({ args: GPU_ARGS })
-  : null;
-const soft = PROFILES.some((p) => p.includes("swgl")) ? await chromium.launch() : null;
+const gpu =
+  ENGINE === "webkit"
+    ? await webkit.launch()
+    : PROFILES.some((p) => !p.includes("swgl"))
+      ? await chromium.launch({ args: GPU_ARGS })
+      : null;
+const soft =
+  ENGINE === "chromium" && PROFILES.some((p) => p.includes("swgl"))
+    ? await chromium.launch()
+    : null;
 for (const path of PAGES) {
   for (const name of PROFILES) {
     const prof = profileOf(name);
