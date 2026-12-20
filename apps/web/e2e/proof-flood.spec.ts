@@ -128,6 +128,46 @@ test.describe("the proof's flood", () => {
     });
   }
 
+  test("the amber never blends with the night: a clean circle out of the seal", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const layer = page.locator(".flood");
+    // Never faded: full strength, shown or hidden by its clip only.
+    await expect(layer).toHaveCSS("opacity", "1");
+    await expect(layer).toHaveCSS("clip-path", /circle\(0px/);
+    await centre(page);
+    await expect.poll(() => flood(page)).toBeGreaterThan(0.95);
+    await expect(layer).toHaveCSS("clip-path", /circle\(\d{3,}(\.\d+)?px at/);
+    await expect(layer).toHaveCSS("opacity", "1");
+    await expect(page.locator(".flood-rim")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  test("the calls to action lean a few pixels toward the pointer, never into each other", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    for (const sel of [".land-cta", ".beta-panel"]) {
+      const row = page.locator(sel).first();
+      await row.scrollIntoViewIfNeeded();
+      const btns = row.locator(".btn");
+      if ((await btns.count()) < 2) continue;
+      const a = await btns.nth(0).boundingBox();
+      const b = await btns.nth(1).boundingBox();
+      if (!a || !b || Math.abs(a.y - b.y) > 4) continue;
+      // The pointer right between them pulls both toward each other.
+      await page.mouse.move(a.x + a.width + (b.x - a.x - a.width) / 2, a.y + a.height / 2, {
+        steps: 4,
+      });
+      await page.waitForTimeout(800);
+      const gap = await btns.evaluateAll((els) => {
+        const [p, q] = els.map((e) => e.getBoundingClientRect());
+        return p && q ? q.left - p.right : 99;
+      });
+      expect(gap, sel).toBeGreaterThan(2);
+    }
+  });
+
   test("instant under reduced motion: flooded or not, never in between, the seal pressed", async ({
     page,
   }) => {

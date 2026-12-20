@@ -15,9 +15,12 @@ const smooth = (x: number) => {
  * with Arri's star yellow, as if the theme changed, and the round Arrha seal rises in the middle
  * and presses down; on leaving, the night comes back.
  *
- * - Scroll linked through the site's one scroll clock: `--flood` (0 to 1) on the root fades a
- *   fixed amber layer over the backdrop, and `--seal` on the section raises the seal. The
- *   section's place is measured on resize, not per frame.
+ * - Scroll linked through the site's one scroll clock. The amber never blends with the night:
+ *   it is a clean circle that grows out of the seal (`--flood-r` at `--flood-x`/`--flood-y`, a
+ *   clip-path on a fixed layer) with a thin bright rim, and shrinks back on the way out, so
+ *   every pixel is either night or amber. `--flood` (0 to 1) is the share of the way to a full
+ *   screen; `--seal` on the section raises the seal. Places are measured on resize, not per
+ *   frame.
  * - The ink changes once, at the flood's midpoint: `html[data-flood]` swaps the colour tokens
  *   for dark ink on amber (chrome.css), with a short colour transition while it switches.
  * - Under reduced motion and with the site's motion paused it is instant: flooded while the
@@ -29,13 +32,24 @@ export function ProofFlood({ target = "proof" }: { target?: string }) {
     const section = document.getElementById(target);
     if (!section) return;
     const root = document.documentElement;
+    const seal = section.querySelector<HTMLElement>(".proof-seal");
     let top = 0;
     let height = 0;
+    let sealX = 0;
+    let sealY = 0;
     let flooded = false;
     let switchTimer = 0;
     const measure = () => {
       top = docTop(section);
       height = section.offsetHeight;
+      // The seal's place in the section, as laid out (its rise is a transform, not layout).
+      if (seal) {
+        sealX = seal.offsetLeft + seal.offsetWidth / 2 + section.getBoundingClientRect().left;
+        sealY = seal.offsetTop + seal.offsetHeight / 2;
+      } else {
+        sealX = window.innerWidth / 2;
+        sealY = 0;
+      }
     };
     measure();
     const set = (k: string, v: number, el: HTMLElement = root) =>
@@ -57,7 +71,17 @@ export function ProofFlood({ target = "proof" }: { target?: string }) {
         flood = t < vh * 0.5 && b > vh * 0.5 ? 1 : 0;
         seal = 1;
       }
+      // The circle: from the seal's centre to the farthest corner of the screen.
+      const vw = document.documentElement.clientWidth;
+      const cy = t + sealY;
+      const far = Math.hypot(
+        Math.max(sealX, vw - sealX),
+        Math.max(Math.abs(cy), Math.abs(vh - cy)),
+      );
       set("--flood", flood);
+      root.style.setProperty("--flood-r", `${(flood * far).toFixed(1)}px`);
+      root.style.setProperty("--flood-x", `${sealX.toFixed(1)}px`);
+      root.style.setProperty("--flood-y", `${cy.toFixed(1)}px`);
       set("--seal", seal, section);
       const now = flood >= 0.5;
       if (now !== flooded) {
@@ -85,11 +109,17 @@ export function ProofFlood({ target = "proof" }: { target?: string }) {
       window.clearTimeout(switchTimer);
       delete root.dataset.flood;
       delete root.dataset.floodSwitch;
-      root.style.removeProperty("--flood");
+      for (const k of ["--flood", "--flood-r", "--flood-x", "--flood-y"])
+        root.style.removeProperty(k);
     };
   }, [target]);
 
-  return <div className="flood" aria-hidden="true" />;
+  return (
+    <>
+      <div className="flood" aria-hidden="true" />
+      <div className="flood-rim" aria-hidden="true" />
+    </>
+  );
 }
 
 /** The round Arrha seal that rises and presses as the flood comes in. Decorative. */
