@@ -1079,7 +1079,7 @@ fn guard_rule_changes_while_held() {
     assert_eq!(
         u.self_call("update_context_rule_valid_until", until.clone())
             .unwrap_err(),
-        err(ArrhaError::BlockedWhileHeld)
+        err(ArrhaError::Forbidden)
     );
     // Stricter changes stay allowed: more signers, more policies.
     let s = Signer::Delegated(Address::generate(e));
@@ -1106,10 +1106,13 @@ fn guard_rule_changes_while_held() {
         vec![e, GUARD_RULE.into_val(e), 21u32.into_val(e)],
     );
     u.pol().enforce(&ctx, &signers, &rule, &u.account);
-    // Once nothing is held, the payer's rule may get an expiry.
+    // Even with nothing held, the payer's rule can never get an expiry (audit 3, F9).
     u.pol().release(&u.account, &1);
-    u.self_call("update_context_rule_valid_until", until)
-        .unwrap();
+    assert_eq!(
+        u.self_call("update_context_rule_valid_until", until)
+            .unwrap_err(),
+        err(ArrhaError::Forbidden)
+    );
 }
 
 #[test]

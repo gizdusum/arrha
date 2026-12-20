@@ -2,7 +2,8 @@
 //! (18 Dec audit): removal of hold rules in every state, the guard on factory wallets,
 //! capture at the expiry edge by landing ledger, replayed capture auth, and fourteen
 //! concurrent holds with interleaved captures. Real kit account wasm, real SAC, real
-//! auth entries, as in `integration`.
+//! auth entries, as in `integration`. Audit 3 (F1) added the payer over-committing
+//! through an accomplice capture; the ordering variants are in `batch`.
 use super::*;
 use crate::ArrhaError;
 
@@ -244,4 +245,41 @@ fn fourteen_holds_with_interleaved_captures() {
     }
     assert_eq!(t.acct().get_context_rules_count(), 1);
     assert_eq!(t.balance(), 0);
+}
+
+/// Payer tries to over-commit (audit 3, F1): one auth entry carries a capture by a
+/// merchant the payer controls and a new hold for an honest merchant. The capture is
+/// booked at auth time, but the tokens it moves must not count as free for the new hold.
+#[test]
+fn payer_cannot_overcommit_with_accomplice_capture() {
+    let (t, b, _) = super::batch::setup();
+    let accomplice = t.other_merchant.clone();
+    let h1 = t.create_hold(&accomplice, 1_000, UNTIL);
+    t.next_ledger();
+    let r = outcome(|| {
+        t.batch_with(
+            &b,
+            &[
+                t.add_hold(&t.merchant, 500),
+                t.capture_call(&accomplice, 500),
+            ],
+            &[0, 0, h1],
+            &accomplice,
+        )
+    });
+    assert_eq!(r, rejected(ArrhaError::InsufficientFunds));
+    // Nothing moved and no unfunded hold exists: the balance covers every active hold.
+    assert_eq!(t.balance(), 1_000);
+    assert_eq!(t.pol().held_total(&t.account), 1_000);
+    assert!(t
+        .pol()
+        .get_holds(&t.account)
+        .iter()
+        .all(|h| h.merchant == accomplice));
+    // The accomplice can still take only what its own hold allows.
+    assert_eq!(t.capture(&accomplice, h1, &accomplice, 1_000), Ok(()));
+    assert_eq!(
+        t.capture(&accomplice, h1, &accomplice, 1),
+        rejected(ArrhaError::HoldClosed)
+    );
 }

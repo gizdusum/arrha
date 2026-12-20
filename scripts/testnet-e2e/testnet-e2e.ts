@@ -35,7 +35,7 @@ import { fileURLToPath } from "node:url";
 const RPC_URL = process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 const KIT_ACCOUNT_WASM_HASH = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
-const DEPLOYED_POLICY = "CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY";
+const DEPLOYED_POLICY = "CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE644IMMKTPCO";
 const FACTORY_WASM_HASH = "1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8";
 const POLICY_WASM = fileURLToPath(
   new URL("../../contracts/target/wasm32v1-none/release/arrha_policy.wasm", import.meta.url),
@@ -495,7 +495,11 @@ await step(
   true,
 );
 
-// 3. Payer spends: free balance through execute only.
+// 3. Payer spends: free balance through execute only. A capture counts as an outflow for
+// the rest of its ledger (docs/LIMITATIONS.md, same-ledger rule), and simulation runs at the
+// latest closed ledger, so wait for the ledger after the capture first, as clients do.
+const afterCapture = (await server.getLatestLedger()).sequence;
+while ((await server.getLatestLedger()).sequence <= afterCapture) await sleep(1000);
 await step("payer execute transfer 800 ARRT (free balance)", () =>
   invokeAsAccount(
     ops,

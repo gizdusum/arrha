@@ -11,8 +11,8 @@ pnpm agent-budget
 ## What it uses
 
 - **Contracts.** Only the deployed testnet contracts of [`docs/testnet.md`](../../docs/testnet.md):
-  - the `arrha-policy` contract `CAU4OLZJ…II3FY`;
-  - the USDC `arrha-factory` `CCDOAQUI…VRH5B`, which makes the user's wallet;
+  - the `arrha-policy` contract `CAZ3BY4S…KTPCO`;
+  - the USDC `arrha-factory` `CAAXCL6R…AEA4`, which makes the user's wallet;
   - Circle testnet USDC (`CBIELTK6…XDAMA`).
   - No contract changes.
 - **Arrha logic.** All of it goes through [`@arrha/sdk`](../../packages/sdk): `buildWalletDeploy`, `walletStatus`, `buildHoldRule`, `verifyHold`, `buildCapture`, `buildRelease`, `authorizeForRule` and `decodeArrhaError`. `@stellar/stellar-sdk` only builds, simulates and sends the transactions.

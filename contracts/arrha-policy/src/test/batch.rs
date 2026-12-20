@@ -27,7 +27,7 @@ impl Batcher {
     }
 }
 
-type Call = (Address, &'static str, Vec<Val>);
+pub(super) type Call = (Address, &'static str, Vec<Val>);
 
 fn to_list(e: &Env, calls: &[Call]) -> Vec<(Address, Symbol, Vec<Val>)> {
     let mut out = Vec::new(e);
@@ -46,7 +46,7 @@ fn to_inv(e: &Env, c: &Call) -> SorobanAuthorizedInvocation {
 }
 
 impl T {
-    fn spend(&self, to: &Address, amount: i128) -> Call {
+    pub(super) fn spend(&self, to: &Address, amount: i128) -> Call {
         let e = &self.e;
         let inner: Vec<Val> = vec![
             e,
@@ -63,7 +63,7 @@ impl T {
         (self.account.clone(), "execute", args)
     }
 
-    fn add_hold(&self, merchant: &Address, amount: i128) -> Call {
+    pub(super) fn add_hold(&self, merchant: &Address, amount: i128) -> Call {
         let e = &self.e;
         let ctype = kit::ContextRuleType::CallContract(self.token.clone());
         let args = vec![
@@ -143,9 +143,97 @@ impl T {
         e.set_auths(&entries);
         BatcherClient::new(e, batcher).run_each(&to_list(e, calls));
     }
+
+    /// One auth entry rooted at `Batcher.run`, signed by the payer and by `merchant`,
+    /// with explicit rule ids per context (root first, then each call in order).
+    pub(super) fn batch_with(
+        &self,
+        batcher: &Address,
+        calls: &[Call],
+        ids: &[u32],
+        merchant: &Address,
+    ) {
+        let e = &self.e;
+        let list = to_list(e, calls);
+        let mut root = inv(
+            batcher,
+            "run",
+            std::vec![sv(e, self.account.clone()), sv(e, list.clone())],
+        );
+        let subs: std::vec::Vec<_> = calls.iter().map(|c| to_inv(e, c)).collect();
+        root.sub_invocations = subs.try_into().unwrap();
+        let n = self.next_nonce();
+        let mut rule_ids = Vec::new(e);
+        for id in ids {
+            rule_ids.push_back(*id);
+        }
+        let payload = AuthPayload {
+            signers: map![
+                e,
+                (Signer::Delegated(self.payer.clone()), Bytes::new(e)),
+                (Signer::Delegated(merchant.clone()), Bytes::new(e))
+            ],
+            context_rule_ids: rule_ids.clone(),
+        };
+        let pre = AuthDigestPreimage {
+            account: self.account.clone(),
+            signature_payload: payload_hash(e, n, &root),
+            context_rule_ids: rule_ids,
+        };
+        let check = inv(&self.account, "__check_auth", std::vec![sv(e, pre)]);
+        e.set_auths(&[
+            entry(&self.account, n, sv(e, payload), root),
+            entry(&self.payer, signer_nonce(n), ScVal::Void, check.clone()),
+            entry(merchant, signer_nonce(n), ScVal::Void, check),
+        ]);
+        BatcherClient::new(e, batcher).run(&self.account, &list);
+    }
+
+    /// One auth entry per call, each signed by its own signer through its own rule, all
+    /// submitted in one transaction.
+    pub(super) fn each_with(&self, batcher: &Address, calls: &[(Call, u32, Address)]) {
+        let e = &self.e;
+        let mut entries = std::vec::Vec::new();
+        for (c, rule_id, signer) in calls {
+            let root = to_inv(e, c);
+            let n = self.next_nonce();
+            let payload = AuthPayload {
+                signers: map![e, (Signer::Delegated(signer.clone()), Bytes::new(e))],
+                context_rule_ids: vec![e, *rule_id],
+            };
+            let pre = AuthDigestPreimage {
+                account: self.account.clone(),
+                signature_payload: payload_hash(e, n, &root),
+                context_rule_ids: vec![e, *rule_id],
+            };
+            entries.push(entry(&self.account, n, sv(e, payload), root));
+            entries.push(entry(
+                signer,
+                signer_nonce(n),
+                ScVal::Void,
+                inv(&self.account, "__check_auth", std::vec![sv(e, pre)]),
+            ));
+        }
+        e.set_auths(&entries);
+        let list: std::vec::Vec<Call> = calls.iter().map(|(c, _, _)| c.clone()).collect();
+        BatcherClient::new(e, batcher).run_each(&to_list(e, &list));
+    }
+
+    /// A merchant capture: `token.transfer(account, to, amount)`, authorized through a
+    /// hold rule.
+    pub(super) fn capture_call(&self, to: &Address, amount: i128) -> Call {
+        let e = &self.e;
+        let args = vec![
+            e,
+            self.account.into_val(e),
+            to.into_val(e),
+            amount.into_val(e),
+        ];
+        (self.token.clone(), "transfer", args)
+    }
 }
 
-fn setup() -> (T, Address, Address) {
+pub(super) fn setup() -> (T, Address, Address) {
     let t = T::new();
     let batcher = t.e.register(Batcher, ());
     let to = Address::generate(&t.e);
@@ -252,4 +340,160 @@ fn spend_then_hold_in_two_transactions_of_one_ledger_is_rejected() {
     t.create_hold(&t.merchant, 300, START + 1_000);
     assert_eq!(t.pol().held_total(&t.account), 300);
     assert_eq!(t.balance(), 600);
+}
+
+// ---- Captures booked at auth time (audit 3, F1) ----------------------------------------
+//
+// A capture lowers the held total in `__check_auth`, before its transfer runs. It is
+// counted as an approved outflow, so nothing checked or run before that transfer can
+// treat the captured tokens as free. The payer controls an "accomplice" merchant
+// (`other_merchant`, any address the payer owns) and tries to open a hold for an honest
+// merchant on tokens that are about to leave.
+
+/// Accomplice hold of the whole balance, then the next ledger.
+fn accomplice_holds_all(t: &T) -> (Address, u32) {
+    let accomplice = t.other_merchant.clone();
+    let h1 = t.create_hold(&accomplice, 1_000, START + 1_000);
+    t.next_ledger();
+    (accomplice, h1)
+}
+
+#[test]
+fn hold_then_capture_in_one_entry_cannot_double_book() {
+    // The audit PoC: the hold executes before the capture's transfer.
+    let (t, b, _) = setup();
+    let (accomplice, h1) = accomplice_holds_all(&t);
+    let r = outcome(|| {
+        t.batch_with(
+            &b,
+            &[
+                t.add_hold(&t.merchant, 500),
+                t.capture_call(&accomplice, 500),
+            ],
+            &[0, 0, h1],
+            &accomplice,
+        )
+    });
+    assert_eq!(r, rejected(ArrhaError::InsufficientFunds));
+    assert_eq!(t.balance(), 1_000);
+    assert_eq!(t.pol().held_total(&t.account), 1_000);
+    assert_eq!(t.pol().get_holds(&t.account).len(), 1);
+}
+
+#[test]
+fn capture_then_hold_in_one_entry_cannot_double_book() {
+    // Reverse order: the transfer runs first, then the hold sees what is left.
+    let (t, b, _) = setup();
+    let (accomplice, h1) = accomplice_holds_all(&t);
+    let r = outcome(|| {
+        t.batch_with(
+            &b,
+            &[
+                t.capture_call(&accomplice, 500),
+                t.add_hold(&t.merchant, 500),
+            ],
+            &[0, h1, 0],
+            &accomplice,
+        )
+    });
+    assert_eq!(r, rejected(ArrhaError::InsufficientFunds));
+    assert_eq!(t.balance(), 1_000);
+    assert_eq!(t.pol().held_total(&t.account), 1_000);
+}
+
+#[test]
+fn hold_then_capture_in_two_entries_cannot_double_book() {
+    // Same attack with one auth entry per call in one transaction.
+    let (t, b, _) = setup();
+    let (accomplice, h1) = accomplice_holds_all(&t);
+    for calls in [
+        [
+            (t.capture_call(&accomplice, 500), h1, accomplice.clone()),
+            (t.add_hold(&t.merchant, 500), 0, t.payer.clone()),
+        ],
+        [
+            (t.add_hold(&t.merchant, 500), 0, t.payer.clone()),
+            (t.capture_call(&accomplice, 500), h1, accomplice.clone()),
+        ],
+    ] {
+        t.next_ledger();
+        let r = outcome(|| t.each_with(&b, &calls));
+        assert_eq!(r, rejected(ArrhaError::InsufficientFunds));
+        assert_eq!(t.balance(), 1_000);
+        assert_eq!(t.pol().held_total(&t.account), 1_000);
+    }
+}
+
+#[test]
+fn capture_and_spend_in_one_entry_cannot_dip_into_held() {
+    // An accomplice capture and a payer spend together must not take an honest
+    // merchant's held funds: the spend check sees the capture as an outflow.
+    let (t, b, to) = setup();
+    let accomplice = t.other_merchant.clone();
+    let h1 = t.create_hold(&accomplice, 500, START + 1_000);
+    let honest = t.create_hold(&t.merchant, 500, START + 1_000);
+    t.next_ledger();
+    let r = outcome(|| {
+        t.batch_with(
+            &b,
+            &[t.capture_call(&accomplice, 500), t.spend(&to, 500)],
+            &[0, h1, 0],
+            &accomplice,
+        )
+    });
+    assert_eq!(r, rejected(ArrhaError::BelowHeld));
+    assert_eq!(t.balance(), 1_000);
+    assert_eq!(t.capture(&t.merchant, honest, &t.merchant, 500), Ok(()));
+}
+
+#[test]
+fn capture_and_hold_that_fit_together_pass() {
+    // Control: a capture and a new hold that the balance covers together.
+    let (t, b, _) = setup();
+    let accomplice = t.other_merchant.clone();
+    let h1 = t.create_hold(&accomplice, 500, START + 1_000);
+    t.next_ledger();
+    t.batch_with(
+        &b,
+        &[
+            t.add_hold(&t.merchant, 300),
+            t.capture_call(&accomplice, 200),
+        ],
+        &[0, 0, h1],
+        &accomplice,
+    );
+    assert_eq!(t.balance(), 800);
+    assert_eq!(t.pol().held_total(&t.account), 600);
+    // Every active hold stays fully funded and capturable.
+    let honest = t
+        .pol()
+        .get_holds(&t.account)
+        .iter()
+        .find(|h| h.merchant == t.merchant)
+        .unwrap()
+        .rule_id;
+    assert_eq!(t.capture(&t.merchant, honest, &t.merchant, 300), Ok(()));
+    assert_eq!(t.capture(&accomplice, h1, &accomplice, 300), Ok(()));
+    assert_eq!(t.balance(), 200);
+    assert_eq!(t.pol().held_total(&t.account), 0);
+}
+
+#[test]
+fn capture_then_hold_in_two_transactions_of_one_ledger_is_strict() {
+    // Documented strict behaviour (docs/LIMITATIONS.md): a capture counts as an outflow
+    // for the rest of its ledger, so a hold in a later transaction of that ledger sees
+    // the 500 left minus the 500 already counted. The next ledger is exact again.
+    let (t, _, _) = setup();
+    let accomplice = t.other_merchant.clone();
+    let h1 = t.create_hold(&accomplice, 500, START + 1_000);
+    let hold = t.same_ledger(|| {
+        assert_eq!(t.capture(&accomplice, h1, &accomplice, 500), Ok(()));
+        outcome(|| {
+            t.create_hold(&t.merchant, 500, START + 1_000);
+        })
+    });
+    assert_eq!(hold, rejected(ArrhaError::InsufficientFunds));
+    t.create_hold(&t.merchant, 500, START + 1_000);
+    assert_eq!(t.pol().held_total(&t.account), 500);
+    assert_eq!(t.balance(), 500);
 }

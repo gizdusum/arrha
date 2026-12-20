@@ -122,16 +122,18 @@ pub(crate) enum Key {
     HoldIds(Address),
     /// Persistent: the account's guard.
     Guard(Address),
-    /// Temporary: outflows the guard approved in the current ledger.
+    /// Temporary: outflows (spends and captures) approved in the current ledger.
     Outflow(Address),
 }
 
-/// Sum of the account's own outflows (`transfer` / `burn` from the account) that the
-/// guard approved during one ledger.
+/// Sum of the account's own outflows (`transfer` / `burn` from the account) approved
+/// during one ledger: payer spends approved by the guard and merchant captures approved
+/// through a hold rule.
 ///
 /// `__check_auth` sees every context of an auth entry before any of them runs, so the
-/// balance read for a spend does not yet reflect the other spends approved with it. The
-/// guard and `install` therefore subtract this sum from the balance. It also counts
+/// balance read for a spend does not yet reflect the other spends approved with it, and
+/// a capture already lowers the held total before its transfer runs. The guard and
+/// `install` therefore subtract this sum from the balance. It also counts
 /// spends that already ran in an earlier transaction of the same ledger, which makes
 /// the check stricter than needed (it may reject a spend that would fit) but never
 /// looser.

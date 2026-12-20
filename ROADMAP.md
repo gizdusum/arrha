@@ -8,7 +8,7 @@ promises. The same list is on the app's `/roadmap` page.
 
 - **Hold policy and wallet factory.** Authorize, capture, release and expiry, enforced by a
   Soroban policy on passkey smart wallets. A permanent guard stops the payer from spending held
-  funds or weakening the wallet. No admin, no upgrade path. 157 contract tests, including the
+  funds or weakening the wallet. No admin, no upgrade path. 164 contract tests, including the
   adversarial cases ([`docs/test-coverage.md`](docs/test-coverage.md)).
 - **Merchant SDK.** `verifyHold` (fail-closed on-chain check), capture and release builders, an
   error decoder; tested against testnet. Used from this repository.

@@ -133,6 +133,12 @@ pub fn enforce(
         .checked_add(amount)
         .unwrap_or_else(|| panic_with_error!(e, ArrhaError::OverCapture));
     storage::set_hold(e, account, &hold);
+    // Booking the capture lowers the held total now, but its transfer has not run yet:
+    // every context of the auth entry is checked first. Count it as an approved outflow
+    // so a hold installed before the transfer runs cannot reserve the same tokens
+    // (`storage::Outflow`). Then `balance - pending_outflow - held_total` stays the same
+    // across a capture, so the free balance can never grow from one.
+    storage::add_outflow(e, account, amount);
     HoldCaptured {
         account: account.clone(),
         merchant: hold.merchant.clone(),
