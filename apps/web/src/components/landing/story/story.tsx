@@ -2,7 +2,6 @@
 
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Arri } from "@/components/arri";
-import { River } from "@/components/river";
 import { Shared } from "@/components/site/page-flow";
 import {
   pointerFine,
@@ -19,6 +18,7 @@ import {
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 import { SLOGAN, SLOGAN_SUPPORT, sloganWords } from "@/lib/slogan";
 import {
+  CHIPS,
   LINES,
   NARROW,
   POSES,
@@ -39,7 +39,8 @@ import "./story-stage.css";
  * "Arrha." wordmark with a tiny star in the air and one line: a passkey is all it takes.
  * Scrolling pushes the camera in while the star flies to the middle, grows, winds up and turns
  * into Arri in a burst of light. Then one hold plays out in large, full-bleed motion
- * (approve 200 of 500 with a passkey, capture 140, 141 more refused, the last 60 released) and
+ * (a bill that is a question mark, approve a limit of 200 of 500 with a passkey, the hotel takes 140,
+ * 61 more refused as 201 of 200, the last 60 freed) with small chips naming the technology, and
  * Arri turns back into the small star over the wordmark.
  *
  * - One sticky stage over a tall track. The scroll is never taken over: no snap, no pull back,
@@ -53,7 +54,7 @@ import "./story-stage.css";
  *   the track's place is measured on resize, not per frame. Off screen it does nothing.
  * - The stage is drawn in container units (cqw, cqh), so the same markup is the live stage
  *   and the still frames: under reduced motion, with the site's motion paused, or without
- *   scripts, the story shows as six stills with one line each.
+ *   scripts, the story shows as seven stills with one line and its chips each.
  * - Decorative: the stage is aria-hidden. The h1 and the transcript carry the story in words.
  */
 
@@ -176,11 +177,6 @@ function StoryFrame({
       data-demo-shot={live ? "hero" : undefined}
       aria-hidden="true"
     >
-      {live ? (
-        <div className="st-river">
-          <River activeWhile=".st-track" />
-        </div>
-      ) : null}
       <Sky />
       <div className="st-glow" />
       <div className="st-world">
@@ -220,6 +216,15 @@ function StoryFrame({
           </p>
         </div>
 
+        {/* The problem: the final bill is a question mark until checkout. */}
+        <div className="st-bill">
+          <span className="st-label">Hotel Galata, 3 nights</span>
+          <span className="st-big">
+            <span className="st-q">?</span> <small>USDC</small>
+          </span>
+          <span className="st-bill-foot">Known at checkout</span>
+        </div>
+
         <div className="st-money">
           <div className="st-wallet">
             <span className="st-label">Your wallet</span>
@@ -231,8 +236,8 @@ function StoryFrame({
           <div className="st-approve">
             <PasskeyGlyph />
             <span className="st-approve-text">
-              <span className="st-label">Hotel Galata asks to hold</span>
-              <span className="st-approve-n">200 USDC</span>
+              <span className="st-label">Hotel Galata asks for a limit</span>
+              <span className="st-approve-n">Up to 200 USDC</span>
             </span>
           </div>
           <div className="st-bar">
@@ -293,8 +298,16 @@ function StoryFrame({
             </p>
           ) : null,
         )}
+        {CHIPS.map((c) => (
+          <p key={c.v} className="st-chips" data-c={c.v}>
+            {c.chips.map((t) => (
+              <span key={t} className="st-chip">
+                {t}
+              </span>
+            ))}
+          </p>
+        ))}
       </div>
-      {live ? <p className="st-cue">Scroll</p> : null}
     </div>
   );
 }
@@ -303,11 +316,12 @@ const SLOGAN_WORDS = sloganWords();
 
 const TRANSCRIPT = [
   `Arrha. ${SLOGAN} ${SLOGAN_SUPPORT} A passkey is all it takes: no wallet app to install.`,
-  "A small star becomes Arri, the keeper of the hold.",
-  "The guest approves a hold of 200 of their 500 USDC for Hotel Galata with a passkey. The 200 stays in the guest's own wallet, sealed.",
-  "At checkout the hotel captures 140. Only that moves.",
-  "A try at 141 more is refused by the contract: never more than the 200 the guest approved.",
-  "The last 60 is released and free in the wallet at once.",
+  "Some bills are only known at the end: a hotel stay is a question mark until checkout.",
+  "The guest approves a limit of 200 of their 500 USDC for Hotel Galata once, with Face ID. The passkey signs on Stellar: no app, no seed phrase. The 200 stays in the guest's own wallet, held by a Soroban rule on that wallet that only Hotel Galata can capture through, until a set ledger (one closes about every 5 seconds).",
+  "At checkout the hotel takes the real amount: 140 of the 200, in USDC on Stellar, settled in seconds. Only that moves.",
+  "A try at 61 more, 201 of the 200, is refused by the contract on the network itself, not by a promise.",
+  "The rest frees itself: the hotel releases the last 60, or at the latest the hold expires.",
+  "This runs as real transactions on Stellar testnet, with fees paid by a sponsor. Testnet only, not audited.",
 ] as const;
 
 /** How far the pointer moves things: -1 to 1 across the stage, softened by a spring. */
@@ -480,6 +494,17 @@ export function Story({ title, children }: { title: string; children: ReactNode 
             <p className="st-still-line">
               {LINES[s.beat] ?? `${SLOGAN} ${SLOGAN_SUPPORT} ${PASSKEY_LINE}`}
             </p>
+            {CHIPS.some((c) => c.beat === s.beat) ? (
+              <p className="st-still-chips">
+                {CHIPS.filter((c) => c.beat === s.beat)
+                  .flatMap((c) => c.chips)
+                  .map((t) => (
+                    <span key={t} className="st-chip">
+                      {t}
+                    </span>
+                  ))}
+              </p>
+            ) : null}
           </li>
         ))}
       </ol>

@@ -379,8 +379,8 @@ escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ
   rise in on load over a short amber horizon line.
 - **Footer** on every page: a sign-off ("The money stays where it is. Only what was used ever
   moves.") over a horizon line with the seal, then Arri waving at the far left (where the companion lands), the wordmark, the slogan
-  and its line (`lib/slogan.ts`: "Pay the real amount." / "Approve a limit once. Get charged
-  only what you used.") and Arrha on X, four columns (Product, Project, Support, Legal), and the name
+  and its line (`lib/slogan.ts`: "Pay the real amount." / "Approve a limit once. Pay only
+  for what you use.") and Arrha on X, four columns (Product, Project, Support, Legal), and the name
   set large and faint as the last line (decorative). The plain facts (testnet, not audited, test
   USDC only) are on the landing's proof, Safety and Known limits.
 

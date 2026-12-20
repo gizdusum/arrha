@@ -374,8 +374,10 @@ test.describe("the landing, v4", () => {
     await expect(stage).toHaveAttribute("aria-hidden", "true");
     await expect(stage.locator("svg.arri")).toHaveAttribute("aria-hidden", "true");
     // The written story is always there.
-    await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(6);
-    await expect(page.getByTestId("story-transcript")).toContainText("141 more is refused");
+    await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(7);
+    await expect(page.getByTestId("story-transcript")).toContainText(
+      "201 of the 200, is refused by the contract",
+    );
     await expect(story.locator(".story-promise")).toContainText("Testnet prototype");
     // The answers page and /how-it-works answer the wallet question the same way.
     const answer = "Your wallet is a smart account you open with a passkey";
@@ -426,11 +428,11 @@ test.describe("the landing, v4", () => {
     );
     await page.keyboard.press("ArrowRight");
     await expect(range).toHaveAttribute("aria-valuetext", /200 is held/);
-    await slider.getByRole("button", { name: "141 refused" }).click();
-    await expect(slider.locator(".slider-event-refused")).toBeVisible();
-    await expect(range).toHaveAttribute("aria-valuetext", /refused/);
     await slider.getByRole("button", { name: "Capture 140" }).click();
     await expect(range).toHaveAttribute("aria-valuetext", /captured 140\. The other 60/);
+    await slider.getByRole("button", { name: "201 of 200 refused" }).click();
+    await expect(slider.locator(".slider-event-refused")).toBeVisible();
+    await expect(range).toHaveAttribute("aria-valuetext", /201 of the 200, was refused/);
     await range.focus();
     await page.keyboard.press("End");
     await expect(range).toHaveAttribute("aria-valuetext", /the hold is over/);
@@ -494,7 +496,7 @@ test.describe("without scripts", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pay the real amount.");
     // The story is its stills; the transcript tells it in words.
     await expect(page.getByTestId("story-stills")).toContainText("Hotel Galata");
-    await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(6);
+    await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(7);
     // The stay's slider lives on How it works.
     await page.goto("/how-it-works");
     const slider = page.getByTestId("hold-slider");

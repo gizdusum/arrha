@@ -28,8 +28,8 @@ export interface StoryEvent {
 export const EVENTS: readonly StoryEvent[] = [
   { at: 0, kind: "request", text: "Hotel Galata asks to hold 200 USDC until Mon 12:00" },
   { at: 1, kind: "approve", text: "Guest approves with a passkey: 200 held", id: "a3f1…07c2" },
-  { at: 43, kind: "refused", text: "Capture of 141 refused by the chain: more than held" },
-  { at: 44, kind: "capture", text: "Front desk captures 140", id: "9be0…41d8" },
+  { at: 43, kind: "capture", text: "Front desk captures 140", id: "9be0…41d8" },
+  { at: 44, kind: "refused", text: "61 more refused by the network: 201 of 200" },
   { at: 45, kind: "release", text: "Front desk releases the other 60", id: "5c72…e019" },
   { at: LIFE_HOURS, kind: "end", text: "The hold's time is over: nothing more can be taken" },
 ];
@@ -38,8 +38,8 @@ export const EVENTS: readonly StoryEvent[] = [
 export const STOPS = [
   { at: 0, label: "Request" },
   { at: 1, label: "Approve" },
-  { at: 43, label: "141 refused" },
-  { at: 44, label: "Capture 140" },
+  { at: 43, label: "Capture 140" },
+  { at: 44, label: "201 of 200 refused" },
   { at: 45, label: "Release 60" },
   { at: LIFE_HOURS, label: "Hold ends" },
 ] as const;
@@ -84,14 +84,13 @@ export function momentAt(hours: number): HoldMoment {
     };
   }
   if (!has("capture")) {
-    const refused = has("refused") ? " A capture of 141 was refused." : "";
     return {
       free: START_BALANCE - HELD,
       held: HELD,
       merchant: 0n,
       events,
       clock,
-      summary: `${clock}: 200 is held in the guest's own wallet for Hotel Galata.${refused}`,
+      summary: `${clock}: 200 is held in the guest's own wallet for Hotel Galata.`,
     };
   }
   if (!has("release")) {
@@ -101,7 +100,9 @@ export function momentAt(hours: number): HoldMoment {
       merchant: CAPTURED,
       events,
       clock,
-      summary: `${clock}: the hotel captured 140. The other 60 is still held.`,
+      summary: has("refused")
+        ? `${clock}: the hotel captured 140. 61 more, 201 of the 200, was refused by the network. The other 60 is still held.`
+        : `${clock}: the hotel captured 140. The other 60 is still held.`,
     };
   }
   return {

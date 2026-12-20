@@ -62,13 +62,20 @@ body:has(.st-track) {
   /* The stage's own surfaces, night by default and dawn under the light theme. Text keeps the
      site's --text and --muted, which flip with the theme; every surface here flips with them,
      so no text ever sits on a surface of its own colour. */
-  --st-sky-top: #070f18;
-  --st-sky-bottom: #04090f;
+  /* The live stage is clear: the site's backdrop (site-backdrop.tsx) is its sky, band, horizon
+     and water, the same as every page. These are that backdrop's lightest and darkest stops,
+     for the stills' own frame and for the contrast check. */
+  --st-sky-top: #1b2a3c;
+  --st-sky-bottom: #0b1520;
+  /* Muted a shade lighter on the stage, for 7:1 on the band's lightest point. */
+  --muted: #b4c2cf;
   --st-card: rgb(8 17 27 / 0.96);
   --st-chip: rgb(10 20 30 / 0.78);
   --st-mark: #f7f1e6;
   --st-mark-shadow: rgb(0 0 0 / 0.35);
   --st-star: #f6efe2;
+  --st-still-top: #0b1520;
+  --st-still-water: #0b1520;
   --px: 0;
   --py: 0;
   /* The wordmark is monumental; the star floats off its shoulder. Arri stands half the
@@ -82,21 +89,11 @@ body:has(.st-track) {
   height: 100svh;
   overflow: hidden;
   container: story / size;
-  background:
-    radial-gradient(120% 70% at 50% 108%, rgb(var(--water) / 0.08), transparent 60%),
-    linear-gradient(180deg, var(--st-sky-top) 0%, var(--bg) 46%, var(--st-sky-bottom) 100%);
   color: var(--text);
   contain: paint;
 }
 .st-stage * {
   box-sizing: border-box;
-}
-
-.st-river {
-  position: absolute;
-  inset: 0;
-  opacity: calc(0.35 + var(--mark) * 0.65);
-  transform: translate3d(calc(var(--px) * -0.6cqw), calc(var(--py) * -0.4cqh), 0);
 }
 
 /* ------------------------------------------------------------------ the night sky */
@@ -117,11 +114,11 @@ body:has(.st-track) {
   will-change: transform;
 }
 .st-stars-far {
-  opacity: 0.5;
+  opacity: 0.25;
   transform: translate3d(calc(var(--px) * -0.8cqw), calc(var(--py) * -0.6cqh), 0);
 }
 .st-stars-near {
-  opacity: 0.9;
+  opacity: 0.6;
   transform: translate3d(calc(var(--px) * -2cqw), calc(var(--py) * -1.4cqh), 0);
 }
 /* Faint twinkle; phones and windows without a fine pointer drift slowly instead. */
@@ -160,11 +157,6 @@ body:has(.st-track) {
     radial-gradient(60% 46% at 50% 100%, rgb(242 165 65 / 0.16), transparent 70%),
     radial-gradient(90% 60% at 50% 100%, rgb(var(--water) / 0.12), transparent 75%);
   transform: translate3d(calc(var(--px) * 1.2cqw), 0, 0);
-}
-.st-river .river {
-  position: absolute;
-  height: 100%;
-  z-index: 0;
 }
 
 /* A warm light that gathers where Arri is, and fades with the wordmark's return. */
@@ -275,6 +267,13 @@ body:has(.st-track) {
   font: 400 max(0.8rem, min(2cqw, 1.15rem)) / 1.45 var(--wordmark);
   text-align: center;
   text-wrap: balance;
+}
+/* One line under the slogan wherever it fits (desktop, tablet); phones break it, balanced. */
+@container story (min-width: 600px) {
+  .st-support {
+    max-width: none;
+    white-space: nowrap;
+  }
 }
 /* The core message on the first screen: no wallet app, a passkey on the guest's own device. */
 .st-passkey-line {
@@ -550,7 +549,8 @@ body:has(.st-track) {
 .st-approve {
   position: absolute;
   right: 0;
-  bottom: calc(100% + 3cqh);
+  /* Low enough to clear the passkey chips under the line above it. */
+  bottom: calc(100% - 1.5cqh);
   display: inline-flex;
   align-items: center;
   gap: 0.8em;
@@ -707,7 +707,36 @@ body:has(.st-track) {
   font-size: min(5cqw, 6.4cqh);
 }
 
-/* The 141 try: from the hotel up to the seal, a knock, and back, refused. */
+/* The problem beat: the hotel's final bill, a question mark until checkout, beside Arri. */
+.st-bill {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  gap: 0.35em;
+  width: min(24cqw, 19rem);
+  padding: min(2.6cqh, 1.3rem) min(2cqw, 1.5rem);
+  border: 1px solid rgb(var(--water) / 0.16);
+  border-radius: 1.1rem;
+  background: var(--st-card);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
+  font-family: var(--wordmark);
+  opacity: var(--bill);
+  transform: translate3d(17cqw, calc(-50% + (1 - var(--bill)) * 3cqh), 0);
+}
+.st-bill .st-big {
+  margin: 0;
+  font-size: min(6.4cqw, 9cqh);
+}
+.st-q {
+  color: var(--amber);
+}
+.st-bill-foot {
+  color: var(--muted);
+  font: 600 max(0.6875rem, min(1.2cqw, 0.85rem)) / 1.2 var(--mono);
+}
+
+/* The 61 try: from the hotel up to the seal, a knock, and back, refused. */
 .st-try {
   position: absolute;
   right: 6%;
@@ -768,38 +797,45 @@ body:has(.st-track) {
   transform: translate3d(0, calc((1 - var(--li, 0)) * 1.4rem), 0);
 }
 
-.st-cue {
-  position: absolute;
-  inset: auto 0 max(4cqh, 1.5rem);
-  margin: 0;
-  color: var(--muted);
-  font: 600 0.72rem / 1 var(--mono);
-  letter-spacing: 0.2em;
-  text-align: center;
-  text-transform: uppercase;
-  opacity: var(--cue);
+/* The technology, as tiny mono chips under each beat's line: one set at a time. */
+.st-chips {
+  grid-area: 2 / 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  max-width: min(46rem, 92cqw);
+  margin: max(1.4cqh, 0.7rem) 0 0;
+  opacity: var(--ci, 0);
 }
-.st-cue::after {
-  display: block;
-  width: 1px;
-  height: 2.4rem;
-  margin: 0.8rem auto 0;
-  background: linear-gradient(180deg, var(--muted), transparent);
-  transform-origin: top;
-  animation: st-cue 2.2s ease-in-out infinite;
+.st-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.38em 0.8em;
+  border: 1px solid rgb(242 165 65 / 0.26);
+  border-radius: 999px;
+  background: var(--st-card);
+  color: var(--text);
+  font: 600 max(0.6875rem, min(1.05cqw, 0.8rem)) / 1.2 var(--mono);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  transform: translate3d(0, calc((1 - var(--ci, 0)) * 0.5rem * var(--k, 1)), 0);
+}
+.st-chip::before {
+  width: 0.42em;
+  height: 0.42em;
+  border-radius: 50%;
+  background: var(--amber);
   content: "";
 }
-@keyframes st-cue {
-  0% {
-    transform: scaleY(0);
-  }
-  50% {
-    transform: scaleY(1);
-  }
-  100% {
-    transform: scaleY(1);
-    opacity: 0;
-  }
+.st-chip:nth-child(2) {
+  --k: 1.8;
+}
+.st-chip:nth-child(3) {
+  --k: 2.6;
 }
 
 /* ------------------------------------------------------------------ phones and tall screens */
@@ -818,8 +854,9 @@ body:has(.st-track) {
     top: calc(100% + 3cqh);
     translate: -50% 0;
   }
+  /* Higher than the middle, so the line and its chips fit under the hotel's card. */
   .st-money {
-    transform: translate3d(0, -4cqh, 0) scale(calc(0.94 + var(--money) * 0.06));
+    transform: translate3d(0, -12cqh, 0) scale(calc(0.94 + var(--money) * 0.06));
   }
   .st-big {
     font-size: min(11cqw, 7cqh);
@@ -851,7 +888,18 @@ body:has(.st-track) {
     font-size: min(34cqw, 30cqh);
   }
   .st-lines {
-    inset: auto 0 max(9cqh, 3.5rem);
+    inset: auto 0 max(7cqh, 2.5rem);
+  }
+  .st-bill {
+    width: min(64cqw, 18rem);
+    transform: translate3d(-50%, calc(9cqh + (1 - var(--bill)) * 3cqh), 0);
+  }
+  /* Under Arri's boots there is room for the bill, not for its footnote: the line says it. */
+  .st-bill-foot {
+    display: none;
+  }
+  .st-bill .st-big {
+    font-size: min(11cqw, 7cqh);
   }
 }
 
@@ -876,6 +924,14 @@ body:has(.st-track) {
   border-radius: var(--r-card, 1.25rem);
 }
 .st-still .st-stage {
+  /* A still has no fixed backdrop behind it of its own: it draws the same night in small. */
+  background: linear-gradient(
+    180deg,
+    var(--st-still-top) 0%,
+    var(--st-sky-top) 31%,
+    var(--st-still-water) 31.4%,
+    var(--st-sky-bottom) 100%
+  );
   position: absolute;
   inset: 0;
   height: auto;
@@ -889,6 +945,18 @@ body:has(.st-track) {
 /* The stills carry their line outside the frame, in page text. */
 .st-still .st-lines {
   display: none;
+}
+.st-still-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+}
+.st-still-chips .st-chip {
+  border-color: var(--line);
+  background: none;
+  font-size: 0.72rem;
+  transform: none;
 }
 
 /* ------------------------------------------------------------------ after the story */
@@ -950,14 +1018,12 @@ body:has(.story) .page {
 html[data-landing-motion="paused"]
   .st-stage
   :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
-html[data-landing-motion="paused"] .st-stage .st-cue::after,
 html[data-landing-motion="stopped"]
   .st-stage
   :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
-html[data-landing-motion="stopped"] .st-stage .st-cue::after,
 .st-stage[data-play="off"] :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
-.st-stage[data-play="off"] :is(.st-letter, .st-dot, .st-slogan span, .st-support, .st-passkey-line),
-.st-stage[data-play="off"] .st-cue::after {
+.st-stage[data-play="off"]
+  :is(.st-letter, .st-dot, .st-slogan span, .st-support, .st-passkey-line) {
   animation-play-state: paused !important;
 }
 
@@ -977,6 +1043,27 @@ html[data-landing-motion="stopped"] .st-stage .st-cue::after,
 }
 .st-line[data-l="5"] {
   --li: var(--l5, 0);
+}
+.st-line[data-l="6"] {
+  --li: var(--l6, 0);
+}
+.st-chips[data-c="c2a"] {
+  --ci: var(--c2a, 0);
+}
+.st-chips[data-c="c2b"] {
+  --ci: var(--c2b, 0);
+}
+.st-chips[data-c="c3"] {
+  --ci: var(--c3, 0);
+}
+.st-chips[data-c="c4"] {
+  --ci: var(--c4, 0);
+}
+.st-chips[data-c="c5"] {
+  --ci: var(--c5, 0);
+}
+.st-chips[data-c="c6"] {
+  --ci: var(--c6, 0);
 }
 .st-word[data-w="2"] {
   --wi: var(--w2, 0);
@@ -1008,11 +1095,14 @@ html[data-landing-motion="stopped"] .st-stage .st-cue::after,
 
 /* Dawn: the same stage at first light. */
 :root[data-theme="dawn"] .st-stage {
-  --st-sky-top: #e3edf0;
-  --st-sky-bottom: #d6e3e8;
+  /* The dawn backdrop's darkest band stop and its water. */
+  --st-sky-top: #e8d3b8;
+  --st-sky-bottom: #dce8ec;
+  --st-still-top: #f4ead9;
+  --st-still-water: #dce8ec;
   /* The dawn tokens a shade deeper on the stage, for 7:1 on its sky. */
   --muted: #27404a;
-  --amber: #6b3a00;
+  --amber: #5a3000;
   --st-card: rgb(248 251 252 / 0.96);
   --st-chip: rgb(248 251 252 / 0.9);
   --st-mark: #122b37;
