@@ -640,7 +640,7 @@ body:has(.st-track) {
   transform-origin: 50% 50%;
 }
 /* The seal: Arri's gold ring round the hold. It closes on the 200, tightens to the 60 after
-   the capture, flinches when the 141 knocks, and opens at the release. */
+   the capture, flinches when the +61 knocks, and opens at the release. */
 .st-ring {
   position: absolute;
   top: -12%;

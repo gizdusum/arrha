@@ -369,14 +369,14 @@ export function MapProp() {
   );
 }
 
-/** The gold ring held up as a shield, and the 141 that bounces off it. */
+/** The gold ring held up as a shield, and the +61 (201 of the 200) that bounces off it. */
 export function Shield() {
   return (
     <g className="arri-prop arri-shield">
       <g className="arri-shield-chip" transform="translate(70 -4)">
         <rect x="-11" y="-6.5" width="22" height="13" rx="6.5" fill={P.danger} />
         <text x="0" y="2.2" fontSize="6" textAnchor="middle" fill={P.night} {...ui}>
-          141
+          +61
         </text>
       </g>
       <g transform="translate(40 2)">

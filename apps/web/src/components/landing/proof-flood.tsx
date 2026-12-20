@@ -1,0 +1,105 @@
+"use client";
+
+import { useEffect } from "react";
+import { Mark } from "@/components/brand/mark";
+import { docTop, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
+import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
+
+const smooth = (x: number) => {
+  const t = x < 0 ? 0 : x > 1 ? 1 : x;
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * The proof's theme moment (owner, 20 Dec): as the proof section scrolls in, the page floods
+ * with Arri's star yellow, as if the theme changed, and the round Arrha seal rises in the middle
+ * and presses down; on leaving, the night comes back.
+ *
+ * - Scroll linked through the site's one scroll clock: `--flood` (0 to 1) on the root fades a
+ *   fixed amber layer over the backdrop, and `--seal` on the section raises the seal. The
+ *   section's place is measured on resize, not per frame.
+ * - The ink changes once, at the flood's midpoint: `html[data-flood]` swaps the colour tokens
+ *   for dark ink on amber (chrome.css), with a short colour transition while it switches.
+ * - Under reduced motion and with the site's motion paused it is instant: flooded while the
+ *   section holds the middle of the screen, night otherwise, the seal already pressed.
+ * - Decorative: the layer and the seal are aria-hidden; nothing is said twice to a reader.
+ */
+export function ProofFlood({ target = "proof" }: { target?: string }) {
+  useEffect(() => {
+    const section = document.getElementById(target);
+    if (!section) return;
+    const root = document.documentElement;
+    let top = 0;
+    let height = 0;
+    let flooded = false;
+    let switchTimer = 0;
+    const measure = () => {
+      top = docTop(section);
+      height = section.offsetHeight;
+    };
+    measure();
+    const set = (k: string, v: number, el: HTMLElement = root) =>
+      el.style.setProperty(k, String(Math.round(v * 1000) / 1000));
+
+    const off = subscribeClock(({ y, vh }) => {
+      const t = top - y;
+      const b = t + height;
+      let flood: number;
+      let seal: number;
+      if (motionAllowed()) {
+        // In as the section's top climbs from 85% to 50% of the screen; out as its bottom
+        // climbs from 70% to 40%, so the night is back before the next section is read.
+        const fin = smooth((vh * 0.85 - t) / (vh * 0.35));
+        const fout = smooth((b - vh * 0.4) / (vh * 0.3));
+        flood = Math.min(fin, fout);
+        seal = smooth((fin - 0.15) / 0.75);
+      } else {
+        flood = t < vh * 0.5 && b > vh * 0.5 ? 1 : 0;
+        seal = 1;
+      }
+      set("--flood", flood);
+      set("--seal", seal, section);
+      const now = flood >= 0.5;
+      if (now !== flooded) {
+        flooded = now;
+        if (motionAllowed()) {
+          root.dataset.floodSwitch = "";
+          window.clearTimeout(switchTimer);
+          switchTimer = window.setTimeout(() => delete root.dataset.floodSwitch, 420);
+        }
+        if (now) root.dataset.flood = "";
+        else delete root.dataset.flood;
+      }
+    });
+    const ro = new ResizeObserver(() => {
+      measure();
+      wakeClock();
+    });
+    ro.observe(section);
+    ro.observe(document.body);
+    const offMotion = subscribeMotion(wakeClock);
+    return () => {
+      off();
+      offMotion();
+      ro.disconnect();
+      window.clearTimeout(switchTimer);
+      delete root.dataset.flood;
+      delete root.dataset.floodSwitch;
+      root.style.removeProperty("--flood");
+    };
+  }, [target]);
+
+  return <div className="flood" aria-hidden="true" />;
+}
+
+/** The round Arrha seal that rises and presses as the flood comes in. Decorative. */
+export function ProofSeal() {
+  return (
+    <div className="proof-seal" aria-hidden="true" data-testid="proof-seal">
+      <span className="proof-seal-ring" />
+      <span className="proof-seal-disc">
+        <Mark size={44} />
+      </span>
+    </div>
+  );
+}

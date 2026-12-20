@@ -479,10 +479,12 @@ test.describe("the landing, v4", () => {
       "href",
       "/ledger",
     );
-    await expect(proof.getByRole("link", { name: /Not audited/ })).toHaveAttribute(
+    await expect(proof.getByRole("link", { name: /refuses any charge/ })).toHaveAttribute(
       "href",
-      "/safety#limits",
+      "/safety",
     );
+    // Two facts: the limits are said on Safety and Known limits, not as a proof tile.
+    await expect(proof.getByRole("link", { name: /Not audited/ })).toHaveCount(0);
   });
 });
 

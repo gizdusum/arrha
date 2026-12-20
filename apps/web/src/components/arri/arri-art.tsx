@@ -802,7 +802,7 @@ export function Shield() {
         </g>
         <Line d="M223 345H293" c="#ffb694" w={8} />
         <Label x={258} y={386} size={25} color="#fff4db">
-          141
+          +61
         </Label>
         <g className="arri-shield-hit">
           <Line d="M404 263L425 245M418 286L446 281M407 309L427 321" c="#f6a873" w={6} />

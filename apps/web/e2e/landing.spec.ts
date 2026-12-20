@@ -307,6 +307,7 @@ test("the page says plainly what it is: testnet, not audited", async ({ page }) 
   await expect(page.locator("main")).toContainText(
     "Testnet prototype. Built on Stellar. Not audited.",
   );
-  await expect(page.locator("#proof")).toContainText("Testnet only. Not audited.");
+  // The proof shows what is on chain; the plain limits live on Safety and Known limits.
+  await expect(page.locator("#proof")).not.toContainText("Not audited");
   await expect(page.locator("body")).not.toContainText(/\b(earn|yield|interest)\b/i);
 });

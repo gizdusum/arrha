@@ -4,6 +4,7 @@ import { BetaPanel } from "@/components/beta/beta-panel";
 import { LedgerFeed } from "@/components/landing/ledger-feed";
 import { Story } from "@/components/landing/story/story";
 import { PointerLife } from "@/components/landing/pointer-life";
+import { ProofFlood, ProofSeal } from "@/components/landing/proof-flood";
 import { PageFlow } from "@/components/site/page-flow";
 import { ExplorerLink } from "@/components/site/explorer-link";
 import { MockBadge } from "@/components/ui";
@@ -40,9 +41,11 @@ export default function Home() {
           )}
         </Story>
         <PointerLife />
+        <ProofFlood />
 
         {/* The proof, short: the rest lives on its own pages (nav and footer). */}
         <section className="land-section land-trust" id="proof" aria-labelledby="proof-title">
+          <ProofSeal />
           <h2 id="proof-title" className="land-h2">
             On chain, and open to check.
           </h2>
@@ -52,9 +55,6 @@ export default function Home() {
             </li>
             <li>
               <Link href="/ledger">Every hold is a public testnet record</Link>
-            </li>
-            <li>
-              <Link href="/safety#limits">Testnet only. Not audited.</Link>
             </li>
           </ul>
           <LedgerFeed limit={3} compact />

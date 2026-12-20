@@ -19,7 +19,7 @@ const RULES = [
   {
     rule: "Never more than approved",
     check:
-      "Every capture is checked against the hold's approved amount minus what was already captured. A capture of 141 on a hold with 140 left is refused.",
+      "Every capture is checked against the hold's approved amount minus what was already captured. On a 200 hold with 140 already captured, a capture of 61 more (201 of the 200) is refused.",
   },
   {
     rule: "Nothing after the end",
