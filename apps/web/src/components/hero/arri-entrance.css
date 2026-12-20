@@ -11,7 +11,7 @@
 .hero-arri {
   --hp: 0;
   --e: calc(var(--hp) * var(--hp) * (3 - 2 * var(--hp)));
-  --hx: 34cqw;
+  --hx: 37cqw;
   --hy: 3cqh;
   --hw: calc(var(--A) * 1.56);
   --rot: -13deg;
@@ -29,7 +29,7 @@
 /* Squarer wide screens: smaller and higher, clear of the slogan. */
 @container story (max-aspect-ratio: 3/2) {
   .hero-arri {
-    --hx: 44cqw;
+    --hx: 45cqw;
     --hy: -8cqh;
     --hw: calc(var(--A) * 1.25);
     --end: 0.068;

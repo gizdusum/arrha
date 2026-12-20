@@ -12,11 +12,12 @@ reproducibly, from Arri's own drawing.
    ```
 
 2. `render.ts` opens `render.html` in headless Chromium (SwiftShader WebGL) and renders it with
-   three.js (`render.mjs`): the body, arms and legs extruded from the SVG paths as clear glass with
-   faceted bevels (MeshPhysicalMaterial transmission, dispersion, clearcoat), the mittens and boots
-   in tinted glass, the face and bracelet as a decal, and behind the glass the site's own night
-   (sky band, stars, shore lights, `public/sea/night-wide.jpg`) with Arri's warm light at its
-   heart. A second pass gives a clean alpha mask; both are rendered at 2x and scaled down.
+   three.js (`render.mjs`): the star alone (owner, 20 Dec: no mittens, boots or bracelet). Its
+   body, arms and legs are extruded from the SVG paths as one clear glass with faceted bevels
+   (MeshPhysicalMaterial transmission, dispersion, clearcoat); each arm's straight cut, where the
+   mitten sat, becomes a rounded star point (`pointed()`); the face is a decal. Behind the glass is
+   the site's own night (sky band, stars, shore lights, `public/sea/night-wide.jpg`) with Arri's
+   warm light at its heart. A second pass gives a clean alpha mask; both are rendered at 2x and scaled down.
 
    ```bash
    node --experimental-strip-types --no-warnings scripts/glass-arri/render.ts [preview-folder]

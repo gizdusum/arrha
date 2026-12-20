@@ -1,7 +1,7 @@
 // The glass Arri renderer (README.md beside this file), run in a headless browser by render.ts.
-// It builds Arri from its own drawing (arri-idle.svg, the landing's opening pose): the body, arms
-// and legs as one clear glass with faceted bevels and a warm amber core, the mittens and boots in
-// tinted glass, the face and the bracelet as a decal on the front. The glass refracts the site's
+// It builds Arri from its own drawing (arri-idle.svg, the landing's opening pose): the star alone,
+// its body, arms and legs as one clear glass with faceted bevels and a warm amber core, each arm
+// ending in a rounded point where the mitten sat, and the face as a decal on the front. The glass refracts the site's
 // own night (or dawn) backdrop. Two passes give the colour and a clean alpha mask.
 import * as THREE from "three";
 import { SVGLoader } from "three/addons/loaders/SVGLoader.js";
@@ -150,18 +150,16 @@ function environment(renderer, theme) {
   return pmrem.fromScene(scene, 0.015).texture;
 }
 
-/** The face and the bracelet alone, drawn from the SVG, for the decal on the front. */
+/** The face alone, drawn from the SVG, for the decal on the front. */
 async function faceTexture(svgText, scale) {
   const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
   const svg = doc.documentElement;
-  // Hide every drawn part but the face and the bracelet.
-  const keep = (el) => el.closest(".arri-face, .arri-ring") !== null;
+  // Hide every drawn part but the face.
+  const keep = (el) => el.closest(".arri-face") !== null;
   svg.querySelectorAll("path, ellipse, circle, rect, line, polyline, polygon").forEach((el) => {
     if (!keep(el) && !el.closest("defs")) el.setAttribute("visibility", "hidden");
   });
-  svg
-    .querySelectorAll(".arri-face *, .arri-ring *")
-    .forEach((el) => el.removeAttribute("visibility"));
+  svg.querySelectorAll(".arri-face *").forEach((el) => el.removeAttribute("visibility"));
   svg.setAttribute("width", String(W * scale));
   svg.setAttribute("height", String(H * scale));
   const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" });
@@ -174,6 +172,59 @@ async function faceTexture(svgText, scale) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   return tex;
+}
+
+/**
+ * The glass Arri is the star alone (owner, 20 Dec): no mittens, boots or bracelet. The arms end
+ * where the mittens sat, in a straight cut; each gets a rounded star point instead, grown from
+ * that cut outward from the body's middle. The legs already end in rounded points.
+ */
+function starOnly(svgText) {
+  const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
+  doc
+    .querySelectorAll(".arri-hand-l, .arri-hand-r, .arri-ring, .arri-prop")
+    .forEach((n) => n.remove());
+  // The boots: the transformed group inside each leg.
+  doc.querySelectorAll(".arri-leg-l > g, .arri-leg-r > g").forEach((n) => n.remove());
+  for (const sel of [".arri-arm-l > path", ".arri-arm-r > path"]) {
+    const path = doc.querySelector(sel);
+    if (path) path.setAttribute("d", pointed(path.getAttribute("d") ?? ""));
+  }
+  return new XMLSerializer().serializeToString(doc);
+}
+
+/** Replaces an arm's cut (the line from the end of its first curve) with a rounded point. */
+function pointed(d) {
+  const m = /C[-\d.\s]*?(-?[\d.]+) (-?[\d.]+)L(-?[\d.]+) (-?[\d.]+)/.exec(d);
+  if (!m) throw new Error(`no cut in ${d}`);
+  const [ax, ay, bx, by] = m.slice(1, 5).map(Number);
+  const mx = (ax + bx) / 2;
+  const my = (ay + by) / 2;
+  let dx = mx - 250;
+  let dy = my - 220;
+  const dl = Math.hypot(dx, dy);
+  dx /= dl;
+  dy /= dl;
+  const cut = Math.hypot(bx - ax, by - ay);
+  const ux = (bx - ax) / cut;
+  const uy = (by - ay) / cut;
+  const len = cut * 1.05;
+  const w = cut * 0.13;
+  const tx = mx + dx * len;
+  const ty = my + dy * len;
+  const f = (n) => n.toFixed(1);
+  // The sides taper toward the axis (k), so the point narrows like the star's own points.
+  const k = 0.38;
+  const c1x = ax + dx * len * 0.55 + (mx - ax) * k;
+  const c1y = ay + dy * len * 0.55 + (my - ay) * k;
+  const c2x = bx + dx * len * 0.55 + (mx - bx) * k;
+  const c2y = by + dy * len * 0.55 + (my - by) * k;
+  const tip =
+    `C${f(c1x)} ${f(c1y)} ${f(tx - ux * w)} ${f(ty - uy * w)} ${f(tx)} ${f(ty)}` +
+    `C${f(tx + ux * w)} ${f(ty + uy * w)} ${f(c2x)} ${f(c2y)} ${f(bx)} ${f(by)}`;
+  const at = m.index + m[0].lastIndexOf("L");
+  const end = at + 1 + `${m[3]} ${m[4]}`.length;
+  return d.slice(0, at) + tip + d.slice(end);
 }
 
 /** The first path inside each group of the class, with its transforms applied. */
@@ -287,17 +338,6 @@ window.renderArri = async ({ svgText, theme, width: outWidth }) => {
     iridescenceIOR: 1.3,
     side: THREE.FrontSide,
   });
-  const frosted = glass.clone();
-  frosted.roughness = 0.32;
-  frosted.color = new THREE.Color("#ffe6b0");
-  frosted.attenuationColor = new THREE.Color("#ffc46a");
-  frosted.attenuationDistance = 240;
-  frosted.envMapIntensity = 2;
-  const boot = glass.clone();
-  boot.color = new THREE.Color("#e8c0a0");
-  boot.attenuationColor = new THREE.Color("#7a4426");
-  boot.attenuationDistance = 120;
-  boot.roughness = 0.14;
 
   // Lights for the speculars on the bevels: a warm key from the upper left, a cool rim.
   const key = new THREE.DirectionalLight("#ffe2b0", 3.2);
@@ -307,7 +347,7 @@ window.renderArri = async ({ svgText, theme, width: outWidth }) => {
   rimLight.position.set(600, -100, -200);
   scene.add(rimLight);
 
-  const parts = partShapes(svgText);
+  const parts = partShapes(starOnly(svgText));
   const meshes = [];
   const add = (geo, mat) => {
     const m = new THREE.Mesh(geo, mat);
@@ -317,8 +357,6 @@ window.renderArri = async ({ svgText, theme, width: outWidth }) => {
   };
   add(extrude(parts.limbs, { depth: 16, bevel: 18, size: 12, segments: 3, z: -14 }), glass);
   add(extrude(parts.body, { depth: 26, bevel: 30, size: 20, segments: 3, z: 0 }), glass);
-  add(extrude(parts.mitts, { depth: 22, bevel: 14, size: 7, segments: 3, z: 12 }), frosted);
-  add(extrude(parts.boots, { depth: 22, bevel: 12, size: 6, segments: 3, z: 6 }), boot);
 
   // The warm core: just behind the glass, the night itself (the shore's lights, the sea, the
   // stars) with Arri's own light added at its heart, so the glass shows both, refracted. It is
@@ -359,7 +397,7 @@ window.renderArri = async ({ svgText, theme, width: outWidth }) => {
   arri.add(core);
   meshes.push(core);
 
-  // The face and the bracelet: a decal on the front of the glass.
+  // The face: a decal on the front of the glass.
   const decal = new THREE.Mesh(
     new THREE.PlaneGeometry(W, H),
     new THREE.MeshBasicMaterial({
