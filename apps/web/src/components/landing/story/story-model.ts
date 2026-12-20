@@ -3,10 +3,14 @@
  * and the money move between key frames. Pure, so it is unit tested (story-model.test.ts) and the
  * component only turns a scroll position into CSS custom properties.
  *
- * The story: the wordmark, a tiny star in the air, the star grows into Arri, then one hold plays
- * out in full-bleed motion: authorize 200 of 500, capture 140, a try at 141 more is refused, the
- * last 60 is released. Arri ends as the small star again, back over the wordmark. The money moves
- * between the wallet and the hotel only; it never goes to Arri.
+ * The story (owner brief, 20 Dec: "understandable at first sight"): the wordmark, a tiny star in
+ * the air, the star grows into Arri, who meets the problem (a hotel bill that is a question mark
+ * until checkout). Then one hold plays out in full-bleed motion: approve a limit of 200 once with
+ * a passkey (the money stays in the guest's wallet, under a rule on it), the hotel takes the real
+ * 140, a try at 61 more (201 of the 200) is refused by the contract, and the last 60 frees itself.
+ * Arri ends as the small star again over the wordmark, with the proof that it runs on testnet.
+ * The money moves between the wallet and the hotel only; it never goes to Arri. Small mono chips
+ * name the technology at each step; every one matches the README and the contract.
  */
 
 export const BEATS = ["mark", "arri", "hold", "capture", "refuse", "release", "return"] as const;
@@ -70,7 +74,8 @@ export function track(keys: readonly Key[], p: number): number[] {
 export const WALLET = 500;
 export const HOLD = 200;
 export const CAPTURE = 140;
-export const TRY = 141;
+/** The try after the capture: 140 + 61 = 201, one over the 200 the guest approved. */
+export const TRY = 61;
 export const RELEASE = HOLD - CAPTURE;
 
 export interface Amounts {
@@ -236,19 +241,29 @@ export function frameVars(p: number, layout: Layout): Record<string, number> {
     w3: inOut(b3),
     w4: inOut(b4),
     w5: inOut(b5),
-    l1: span(b1, 0.74, 0.86) * (1 - span(b1, 0.95, 1)),
-    l2: inOut(b2, 0.2),
+    // The problem: the line and the bill stay until the money arrives.
+    l1: span(b1, 0.72, 0.84) * (1 - span(b2, 0, 0.1)),
+    bill: span(b1, 0.7, 0.82) * (1 - span(b2, 0, 0.12)),
+    l2: span(b2, 0.1, 0.24) * (1 - span(b2, 0.88, 1)),
     l3: inOut(b3, 0.2),
     l4: inOut(b4, 0.2),
     l5: inOut(b5, 0.2),
+    l6: span(b6, 0.06, 0.2),
+    // The technology chips: the passkey while it signs, then the rule once the 200 is held.
+    c2a: span(b2, 0.16, 0.26) * (1 - span(b2, 0.42, 0.5)),
+    c2b: span(b2, 0.52, 0.62) * (1 - span(b2, 0.9, 1)),
+    c3: span(b3, 0.3, 0.45) * (1 - span(b3, 0.9, 1)),
+    c4: span(b4, 0.4, 0.5) * (1 - span(b4, 0.9, 1)),
+    c5: span(b5, 0.3, 0.45) * (1 - span(b5, 0.9, 1)),
+    c6: span(b6, 0.1, 0.24),
   };
 }
 
 /** Arri's pose for each beat (the `<Arri state>` names). The wordmark beat shows the star. */
 export const POSES = [
   "idle",
-  "greeting",
-  "sealing",
+  "shrugging",
+  "explaining",
   "pointing",
   "refusing",
   "releasing",
@@ -261,12 +276,48 @@ export const POSES = [
  */
 export const LINES: readonly (string | null)[] = [
   null,
-  "Meet Arri, keeper of the hold.",
-  "Approve 200 with a passkey. It stays in your wallet.",
-  "Checkout. The hotel takes 140.",
-  "141 more? Refused. Never past the 200.",
-  "The last 60 is yours again, at once.",
-  null,
+  "Some bills are only known at the end.",
+  "Approve a limit once, with Face ID. The money stays in your wallet.",
+  "Checkout: the hotel takes the real amount.",
+  "201 of 200? Refused by the network, not by a promise.",
+  "The rest frees itself.",
+  "Real transactions on Stellar testnet.",
+];
+
+/**
+ * The technology at each step, as tiny chips: one set per chip variable (see frameVars). Each
+ * names what the code does: the passkey (WebAuthn) signs the hold on the guest's smart wallet,
+ * the arrha-policy contract installs a rule on that wallet that only the merchant can capture
+ * through, up to the amount and until a ledger; OverCapture refuses more; release or expiry
+ * frees the rest; the testnet run in the README is the proof.
+ */
+export const CHIPS: readonly { v: string; beat: number; chips: readonly string[] }[] = [
+  {
+    v: "c2a",
+    beat: 2,
+    chips: ["Passkey signature", "Your phone is the wallet", "No app, no seed phrase"],
+  },
+  {
+    v: "c2b",
+    beat: 2,
+    chips: [
+      "Soroban rule on your wallet",
+      "Only Hotel Galata",
+      "Until a set ledger, about 5 s each",
+    ],
+  },
+  {
+    v: "c3",
+    beat: 3,
+    chips: ["Merchant signs the capture", "USDC on Stellar", "Settles in seconds"],
+  },
+  { v: "c4", beat: 4, chips: ["OverCapture: 201 > 200", "Checked by the contract, every call"] },
+  { v: "c5", beat: 5, chips: ["Released by the hotel", "Or by itself at expiry"] },
+  {
+    v: "c6",
+    beat: 6,
+    chips: ["tx f526b817…3b7a", "Fees paid by a sponsor", "Testnet only, not audited"],
+  },
 ];
 
 /** The giant word behind each money beat. */
@@ -288,6 +339,7 @@ export const STILLS = [
   { p: at(3, 0.95), beat: 3 },
   { p: at(4, 0.42), beat: 4 },
   { p: at(5, 0.95), beat: 5 },
+  { p: 1, beat: 6 },
 ] as const;
 
 function block(selector: string, vars: Record<string, number>): string {

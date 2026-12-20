@@ -346,7 +346,7 @@ test.describe("on the landing", () => {
       await expect(page.locator(".story-title")).toHaveCount(0);
       // Decorative: the stage is hidden from readers; the transcript tells the story.
       await expect(first).toHaveAttribute("aria-hidden", "true");
-      await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(6);
+      await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(7);
     });
   }
 
@@ -359,7 +359,7 @@ test.describe("on the landing", () => {
 
     await scrollStory(page, 0.15);
     await expect(stage).toHaveAttribute("data-beat", "1");
-    await expect(stage.locator(".st-arri svg.arri")).toHaveAttribute("data-arri", "greeting");
+    await expect(stage.locator(".st-arri svg.arri")).toHaveAttribute("data-arri", "shrugging");
 
     // Authorize 200 of 500: held, still in the wallet.
     await scrollStory(page, 0.38);
@@ -375,7 +375,7 @@ test.describe("on the landing", () => {
     await expect(amount("wallet")).toHaveText("360");
     await expect(amount("held")).toHaveText("60");
 
-    // 141 more is refused.
+    // 61 more, 201 of the 200, is refused.
     await scrollStory(page, 0.62);
     await expect(stage).toHaveAttribute("data-beat", "4");
     await expect(stage.locator(".st-arri svg.arri")).toHaveAttribute("data-arri", "refusing");
@@ -469,7 +469,7 @@ test.describe("on the landing", () => {
     await expect(page.getByTestId("story-track")).toBeVisible();
     await page.evaluate(() => (document.documentElement.dataset.motion = "paused"));
     await expect(page.getByTestId("story-track")).toBeHidden();
-    await expect(page.getByTestId("story-stills").locator(".st-still")).toHaveCount(6);
+    await expect(page.getByTestId("story-stills").locator(".st-still")).toHaveCount(7);
     await expect(page.getByTestId("story-stills")).toBeVisible();
   });
 });
@@ -657,7 +657,7 @@ test.describe("story v3, with the site's motion paused", () => {
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
     await expect(page.getByTestId("story-track")).toBeHidden();
-    await expect(page.getByTestId("story-stills").locator(".st-still")).toHaveCount(6);
+    await expect(page.getByTestId("story-stills").locator(".st-still")).toHaveCount(7);
     // Scrolling to the end moves nothing back into the scrub.
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.evaluate(
@@ -682,14 +682,28 @@ test.describe("story v3, with the site's motion paused", () => {
 test.describe("story v3, under reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
-  test("the story is six stills with one line each, and nothing moves", async ({ page }) => {
+  test("the story is seven stills with one line each, and nothing moves", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByTestId("story-track")).toBeHidden();
     const stills = page.getByTestId("story-stills").locator(".st-still");
-    await expect(stills).toHaveCount(6);
+    await expect(stills).toHaveCount(7);
     await expect(stills.first()).toBeVisible();
-    await expect(stills.nth(2).locator(".st-still-line")).toHaveText(/Approve 200 with a passkey/);
+    await expect(stills.nth(2).locator(".st-still-line")).toHaveText(
+      /Approve a limit once, with Face ID/,
+    );
     await expect(stills.nth(4).locator("[data-amount=hotel]")).toHaveText("140");
+    // Each step names its technology in small chips, and the problem is a bill nobody knows yet.
+    await expect(stills.nth(1).locator(".st-bill")).toContainText("? USDC");
+    await expect(stills.nth(2).locator(".st-still-chips")).toContainText("Passkey signature");
+    await expect(stills.nth(2).locator(".st-still-chips")).toContainText("No app, no seed phrase");
+    await expect(stills.nth(2).locator(".st-still-chips")).toContainText(
+      "Soroban rule on your wallet",
+    );
+    await expect(stills.nth(4).locator(".st-still-chips")).toContainText("OverCapture: 201 > 200");
+    await expect(stills.nth(5).locator(".st-still-chips")).toContainText("Or by itself at expiry");
+    await expect(stills.nth(6).locator(".st-still-chips")).toContainText(
+      "Testnet only, not audited",
+    );
     const animated = await page.evaluate(
       () =>
         [...document.querySelectorAll(".st-stills svg.arri, .st-stills svg.arri *")].filter(
