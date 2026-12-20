@@ -66,11 +66,13 @@ describe("buildWalletDeploy", () => {
 /**
  * A passkey wallet the testnet factory deployed on 18 Dec 2026, read back from the chain: its
  * rule 0 signer gives the key data, and salt = sha256(credential id), the last bytes of it.
+ * That factory (`CCDOAQUI…RH5B`) was superseded on 21 Dec by {@link TESTNET_FACTORY_ID}; it runs
+ * the same wasm, so the derivation checked here is the same.
  */
 const TESTNET_WALLET = {
   address: "CDZ4ANDQ2QQVPTSS2KDMSFA7DZNALSHK4XCEKYJOMW7WFT5QIEQKUCSZ",
   params: {
-    factory: TESTNET_FACTORY_ID,
+    factory: "CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B",
     salt: "6b6fee2f25d71d2f400ee187d76eb1454fc420214bfcef05e64642e6e78c4079",
     signers: [
       {

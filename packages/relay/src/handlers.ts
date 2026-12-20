@@ -204,6 +204,14 @@ async function readJson(req: Request): Promise<{ ok: true; body: unknown } | Den
   }
 }
 
+/**
+ * Refuse browser calls from an origin outside `allowedOrigins`. A request with no `Origin`
+ * header passes on purpose (audit F8): browsers send `Origin` on every POST, same-origin ones
+ * included, so this stops cross-site pages; a script can send any `Origin` it likes, so
+ * requiring one would only break server-side callers and tests while stopping no one. Access
+ * control is the beta gate in front of the route, the allowlist, the chain checks, the fee
+ * ceiling and the rate limits.
+ */
 function originAllowed(req: Request, opts: HandlerOptions): boolean {
   const origin = req.headers.get("origin");
   return (

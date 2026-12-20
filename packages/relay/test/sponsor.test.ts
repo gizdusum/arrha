@@ -117,6 +117,47 @@ describe("sponsorCall", () => {
     assert.ok((await sponsorCall(dec(release(cfg, account, merchant)), meta, deps)).ok);
   });
 
+  describe("capture and release only for Arrha wallets (audit F2)", () => {
+    // The policy lets any self-authorizing contract record holds, so a hold record proves nothing
+    // about the account: a contract the factory did not deploy is refused before any hold is read.
+    it("a non-Arrha contract that recorded its own hold is refused for capture and release", async () => {
+      const impostor = contract();
+      const merchant = gAddress();
+      net.hold(impostor, 3, merchant);
+      for (const c of [capture(cfg, impostor, merchant), release(cfg, impostor, merchant)]) {
+        const r = await sponsorCall(dec(c), meta, deps);
+        assert.equal(r.ok ? "ALLOWED" : r.reason, "NOT_ARRHA_WALLET");
+      }
+      assert.ok(!net.reads.includes("get_hold"), net.reads.join(","));
+      assert.equal(net.simulated.length, 0);
+      assert.equal(net.sent.length, 0);
+    });
+
+    it("a contract with the kit wasm but not vouched for by the factory is refused", async () => {
+      const account = net.wallet();
+      net.arrha.delete(account);
+      const merchant = gAddress();
+      net.hold(account, 3, merchant);
+      for (const c of [capture(cfg, account, merchant), release(cfg, account, merchant)]) {
+        const r = await sponsorCall(dec(c), meta, deps);
+        assert.equal(r.ok ? "ALLOWED" : r.reason, "NOT_ARRHA_WALLET");
+      }
+      assert.equal(net.sent.length, 0);
+    });
+
+    it("a failed factory read refuses capture and release (fail-closed)", async () => {
+      const account = net.wallet();
+      const merchant = gAddress();
+      net.hold(account, 3, merchant);
+      net.readFails = true;
+      for (const c of [capture(cfg, account, merchant), release(cfg, account, merchant)]) {
+        const r = await sponsorCall(dec(c), meta, deps);
+        assert.equal(r.ok ? "ALLOWED" : r.reason, "CHAIN_STATE_UNAVAILABLE");
+      }
+      assert.equal(net.sent.length, 0);
+    });
+  });
+
   describe("rule removal: only the rule of a closed hold", () => {
     for (const state of ["captured", "released", "expired"] as const) {
       it(`allowed for a ${state} hold`, async () => {

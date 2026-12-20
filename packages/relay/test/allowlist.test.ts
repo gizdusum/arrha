@@ -106,6 +106,7 @@ describe("allow paths", () => {
     const account = contract();
     const m = gAddress();
     assert.deepEqual(allowed(capture(cfg, account, m), "capture").checks, [
+      { kind: "arrhaWallet", account },
       { kind: "hold", account, ruleId: 3, merchants: [m] },
     ]);
   });
@@ -123,6 +124,7 @@ describe("allow paths", () => {
     const account = contract();
     const m = gAddress();
     assert.deepEqual(allowed(release(cfg, account, m), "release").checks, [
+      { kind: "arrhaWallet", account },
       { kind: "hold", account, ruleId: 3, merchants: [m] },
     ]);
   });
