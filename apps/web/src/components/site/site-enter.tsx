@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useBetaGate } from "@/components/beta/beta-gate";
+import { CtaArrow } from "@/components/beta/cta-arrow";
 
 /**
  * The public bar's one way inside: the door (`/beta`) while this browser has no access, the
@@ -14,11 +15,17 @@ export function SiteEnter() {
   const label = locked ? "Enter the beta" : "Open the app";
   return (
     <nav aria-label="Beta" className="site-nav site-enter">
-      <Link href={locked ? "/beta" : "/app"} aria-label={label} data-testid="site-enter">
+      <Link
+        href={locked ? "/beta" : "/app"}
+        aria-label={label}
+        data-testid="site-enter"
+        className="enter-premium"
+      >
         <span className="nav-long">{label}</span>
         <span className="nav-short" aria-hidden="true">
           {locked ? "Beta" : "App"}
         </span>
+        <CtaArrow />
       </Link>
     </nav>
   );
