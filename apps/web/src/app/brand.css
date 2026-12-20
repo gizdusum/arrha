@@ -96,10 +96,10 @@
   height: auto;
   overflow: visible;
 }
-/* Another Arri is on screen, or it is hopping sides: out of sight. Over the footer it always
-   shows, and at the very end the footer's own Arri stands in its place. */
+/* Another Arri is on screen, or it is hopping sides: out of sight. Over the footer it shows even
+   beside another Arri, and at the very end the footer's own Arri stands in its place. */
 .arri-travel[data-away]:not([data-landing]),
-.arri-travel[data-hop]:not([data-landing]),
+.arri-travel[data-hop],
 .arri-travel[data-home] {
   opacity: 0;
 }

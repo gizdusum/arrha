@@ -126,7 +126,11 @@ export function ArriCompanion() {
       lay.anchors.forEach((a, k) => {
         if (a <= line) i = k;
       });
-      const want: "left" | "right" = i % 2 ? "left" : "right";
+      // Over the footer: into its slot (far left) by the end of the page. Half a screen before
+      // the footer it hops to the left gutter, so the way down never crosses the text.
+      const start = Math.min(lay.footerTop - vh, lay.maxY);
+      const q = lay.maxY > start ? Math.min(1, Math.max(0, (sy - start) / (lay.maxY - start))) : 1;
+      const want: "left" | "right" = sy > start - vh * 0.5 || i % 2 ? "left" : "right";
       const tx = want === "right" ? lay.vw - lay.gutter / 2 - size / 2 : lay.gutter / 2 - size / 2;
       // Beside the heading as it rises, then kept between 30% and 62% of the screen.
       const head = (lay.anchors[i] ?? sy) - sy;
@@ -160,13 +164,14 @@ export function ArriCompanion() {
       }
       lastY = sy;
 
-      // Over the footer: into the slot by the end of the page.
-      const start = Math.min(lay.footerTop - vh, lay.maxY);
-      const q = lay.maxY > start ? Math.min(1, Math.max(0, (sy - start) / (lay.maxY - start))) : 1;
-      const e = q * q * (3 - 2 * q);
-      const px = x.x + (lay.slotX - x.x) * e;
+      // Down the gutter to the slot's height, then the last quarter steps in and grows to the
+      // footer's size: the slot's own row, empty but for Arri.
+      const smooth = (t: number) => t * t * (3 - 2 * t);
+      const e = smooth(q);
+      const inward = smooth(Math.min(1, Math.max(0, (q - 0.75) / 0.25)));
+      const px = x.x + (lay.slotX - x.x) * inward;
       const py = y.x + (lay.slotY - sy - y.x) * e;
-      const scale = TRAVEL + (1 - TRAVEL) * e;
+      const scale = TRAVEL + (1 - TRAVEL) * inward;
       const rot = lean.x * (1 - e);
       el.style.setProperty(
         "transform",
