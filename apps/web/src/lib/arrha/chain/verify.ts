@@ -105,6 +105,8 @@ export function verifyMessage(reason: VerifyFailure): string {
       return "This hold has expired.";
     case "HOLD_EXPIRES_TOO_SOON":
       return "This hold ends in less than about 10 minutes, too soon to rely on.";
+    case "BALANCE_BELOW_HELD":
+      return "The payer's wallet holds less than its active holds add up to, so this hold may not be fully capturable.";
   }
 }
 

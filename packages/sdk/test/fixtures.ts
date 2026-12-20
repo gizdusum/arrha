@@ -50,6 +50,8 @@ export interface World {
   rules: Map<number, RuleState>;
   guardedToken: string | null;
   hold: HoldState | null;
+  /** The account's balance of `token`. */
+  balance: bigint;
   /** Other hold records of the account (closed or for other merchants). */
   otherHolds: HoldState[];
   /** Ledger each read reports, by function name; defaults to `latest`. */
@@ -72,6 +74,7 @@ export function world(): World {
     vouched: new Set([account]),
     factoryWasm: FACTORY_WASM_HASH,
     factoryConfig: { wasm: KIT_ACCOUNT_WASM_HASH, policy, token },
+    balance: 1_000n,
     otherHolds: [],
     readLedger: new Map(),
     policy,
@@ -226,6 +229,8 @@ export function fakeReader(w: World): ChainReader & { calls: string[] } {
         return at(fn, toB64(w.hold === null ? xdr.ScVal.scvVoid() : holdVal(w.hold)));
       if (id === w.policy && fn === "get_holds")
         return at(fn, toB64(xdr.ScVal.scvVec(allHolds(w).map(holdVal))));
+      if (id === w.token && fn === "balance")
+        return at(fn, toB64(arg0 === w.account ? i128(w.balance) : i128(0n)));
       return Promise.reject(new Error(`HostError: Error(WasmVm, MissingValue) ${fn}`));
     },
   };

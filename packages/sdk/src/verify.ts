@@ -92,7 +92,8 @@ export type VerifyReason =
   | "HOLD_RELEASED"
   | "HOLD_CAPTURED"
   | "HOLD_EXPIRED"
-  | "HOLD_EXPIRES_TOO_SOON";
+  | "HOLD_EXPIRES_TOO_SOON"
+  | "BALANCE_BELOW_HELD";
 
 /** A hold that passed every check. */
 export interface VerifiedHold {
@@ -110,6 +111,13 @@ export interface VerifiedHold {
   readonly validUntilLedger: number;
   /** The newest ledger any read saw; every read lay within `maxLedgerSpread` of it. */
   readonly ledger: number;
+  /** The account's `token` balance at the time of the read. */
+  readonly balance: bigint;
+  /**
+   * Sum of `remaining` over every active hold of the account (this one included), at
+   * `ledger`. Released, fully captured and expired holds do not count.
+   */
+  readonly heldTotal: bigint;
 }
 
 /** Result of {@link verifyHold}. */
@@ -191,12 +199,15 @@ const isOnly = <T>(list: readonly T[], want: (x: T) => boolean): boolean =>
  * 5. the policy's record for `(account, ruleId)` names the same token, merchant and
  *    `valid_until`, is not released or fully captured, and has more than
  *    `minLedgersLeft` ledgers left;
- * 6. all reads lie within `maxLedgerSpread` ledgers of each other.
+ * 6. all reads lie within `maxLedgerSpread` ledgers of each other;
+ * 7. the account's `token` balance covers the remaining amounts of all its active holds
+ *    (this one and the others), so every hold could be captured in full.
  *
  * Use an RPC you trust (your own node or a provider you contract with): every check
  * reads through it. The result is a snapshot; while the hold is active the guard stops
  * the payer from changing it, so it can only shrink by the merchant's own captures or
- * end by expiry or release.
+ * end by expiry or release. Check 7 is a check of the moment: the balance can change
+ * after it (the contract, not this check, keeps it at or above the held total).
  *
  * @example
  * ```ts
@@ -249,7 +260,7 @@ async function check(r: Reads, p: Params): Promise<VerifyResult> {
         throw e;
       },
     );
-  const [latest, factoryCode, config, vouched, wasm, count, guard, guarded, holdList] =
+  const [latest, factoryCode, config, vouched, wasm, count, guard, guarded, holdList, balance] =
     await Promise.all([
       settled(r.latest()),
       settled(r.wasm(p.factory)),
@@ -260,6 +271,7 @@ async function check(r: Reads, p: Params): Promise<VerifyResult> {
       settled(r.call(ContextRuleSchema, p.account, "get_context_rule", ruleArg(GUARD_RULE_ID))),
       settled(r.call(GuardedTokenSchema, p.policy, "guarded_token", [account])),
       settled(r.call(HoldListSchema, p.policy, "get_holds", [account])),
+      settled(r.call(z.bigint(), p.token, "balance", [account])),
     ]);
   latest();
 
@@ -346,6 +358,19 @@ async function check(r: Reads, p: Params): Promise<VerifyResult> {
       `${String(hold.valid_until - ledger)} ledgers left, need more than ${String(p.minLedgersLeft)}`,
     );
 
+  // 7. The balance covers every active hold, not just this one. Active as the policy
+  // counts it: not released, not fully captured, not expired at `ledger`.
+  let heldTotal = 0n;
+  for (const h of holds)
+    if (!h.released && h.captured < h.authorized && h.valid_until >= ledger)
+      heldTotal += h.authorized - (h.captured > 0n ? h.captured : 0n);
+  const funds = balance();
+  if (funds < heldTotal)
+    return fail(
+      "BALANCE_BELOW_HELD",
+      `balance ${String(funds)} is below the ${String(heldTotal)} held by all active holds`,
+    );
+
   return {
     ok: true,
     hold: {
@@ -358,6 +383,8 @@ async function check(r: Reads, p: Params): Promise<VerifyResult> {
       remaining: hold.authorized - hold.captured,
       validUntilLedger: hold.valid_until,
       ledger,
+      balance: funds,
+      heldTotal,
     },
   };
 }
