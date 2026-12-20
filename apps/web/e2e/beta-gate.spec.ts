@@ -363,6 +363,10 @@ test("the /app phone QR hands the unlock to another device, then leaves the addr
   await expect(qr.locator("img")).toHaveAttribute("src", /^data:image\/png/);
   const url = (await qr.getAttribute("data-url")) ?? "";
   expect(url).not.toContain(BETA_TEST_CODE);
+  // The same visitor's own QR on the door, once unlocked ("Continue on your phone").
+  await page.goto("/beta");
+  await expect(page.getByTestId("phone-qr")).toHaveAttribute("data-url", /\/wallet\?handoff=h1\./);
+  await expect(page.getByTestId("phone-qr")).toContainText("Continue on your phone");
   const before = await usageOf(request, BETA_TEST_LABELS.a);
 
   // The phone: no cookie, no code. It lands on the wallet with the token gone from the URL.

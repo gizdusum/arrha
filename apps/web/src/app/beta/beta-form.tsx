@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PhoneQr } from "@/components/beta/phone-qr";
 import { useEffect, useId, useRef, useState } from "react";
 import { codeProblem, completeCode, tidyCode } from "@/components/beta/code-input";
 import { ActionError, useMounted } from "@/components/ui";
@@ -65,6 +66,7 @@ function BetaFormView({
         <Link className="btn btn-primary land-cta-btn" href={next}>
           Continue
         </Link>
+        {phase === "unlocked" ? <PhoneQr /> : null}
       </div>
     );
   }

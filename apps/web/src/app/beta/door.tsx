@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PhoneQr } from "@/components/beta/phone-qr";
 import { useEffect, useRef, useState } from "react";
 import { Arri } from "@/components/arri/arri";
 import { Mark } from "@/components/brand/mark";
@@ -215,6 +216,7 @@ export function Door() {
                 Continue
               </Link>
             ) : null}
+            {phase === "unlocked" ? <PhoneQr /> : null}
           </div>
         )}
 

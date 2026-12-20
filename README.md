@@ -208,9 +208,11 @@ cookie for 30 days. Every holder gets their own code with its own label (each ha
 judges, friends, Stellar ecosystem testers), so one code can be revoked without touching the
 others. Judges get a code in the submission form. A request link shared from an
 unlocked desk opens the wallet for that one request without a code, for at most 48 hours and
-within a small relay and faucet budget for that link. The phone QR on the beta home carries a
-15-minute hand-off token (never the code itself), so an unlocked visitor's own phone opens the
-wallet already unlocked under the same code.
+within a small relay and faucet budget for that link. Whoever unlocks gets their own phone QR (on the
+beta home, and as "Continue on your phone" on the beta door and beta panel once unlocked): it
+carries a 15-minute hand-off token signed for their code (never the code itself) and renews
+itself while the page is open, so their phone opens the wallet with its own 30-day pass and is
+never asked for the code.
 
 The gate is access control for a testnet beta, not what protects funds: every hold is still
 approved by the payer's passkey and enforced on chain. Usage is recorded per label only:
