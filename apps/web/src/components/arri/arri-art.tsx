@@ -33,7 +33,7 @@ const PAPER = "#fff1cf";
 const MARK = "M3 20V9l7-5v4L6 11v9zm18 0V9l-7-5v4l4 3v9zM12 12l3 4-3 4-3-4z";
 
 type Url = (name: Grad) => string;
-type Grad = "amber" | "edge" | "mitt" | "gold" | "shoe" | "iris" | "flush" | "bloom";
+type Grad = "amber" | "edge" | "tip" | "gold" | "iris" | "flush" | "bloom";
 const UrlContext = createContext<Url>((n) => `url(#${n})`);
 const useUrl = () => useContext(UrlContext);
 
@@ -55,10 +55,10 @@ export function ArtDefs({ prefix, children }: { prefix: string; children: ReactN
           <stop offset=".52" stopColor="#eca042" />
           <stop offset="1" stopColor="#b65217" />
         </linearGradient>
-        <radialGradient id={id("mitt")} cx=".36" cy=".23" r=".81">
-          <stop stopColor="#ffe8a9" />
-          <stop offset=".58" stopColor="#ffcd76" />
-          <stop offset="1" stopColor="#e99537" />
+        <radialGradient id={id("tip")} cx=".38" cy=".3" r=".85">
+          <stop stopColor="#ffc865" />
+          <stop offset=".6" stopColor="#f2a541" />
+          <stop offset="1" stopColor="#e2852b" />
         </radialGradient>
         <linearGradient id={id("gold")} x2=".94" y2=".38">
           <stop stopColor="#ba651c" />
@@ -66,10 +66,6 @@ export function ArtDefs({ prefix, children }: { prefix: string; children: ReactN
           <stop offset=".52" stopColor="#fff1b9" />
           <stop offset=".7" stopColor="#f5b335" />
           <stop offset="1" stopColor="#bb6113" />
-        </linearGradient>
-        <linearGradient id={id("shoe")} x1=".32" y1="0" x2=".69" y2=".96">
-          <stop stopColor="#b55528" />
-          <stop offset="1" stopColor="#662e20" />
         </linearGradient>
         <radialGradient id={id("iris")} cx=".3" cy=".23" r=".83">
           <stop stopColor="#442717" />
@@ -194,30 +190,6 @@ export function Body() {
   );
 }
 
-function Boot() {
-  const url = useUrl();
-  return (
-    <>
-      <path
-        d="M-39 17C-42 6-34-4-24-8L-13-12L-10-23Q11-30 29-19L32 16Q32 27 16 27L-25 27Q-38 27-39 17Z"
-        fill="#43251f"
-      />
-      <path
-        d="M-39 14Q-41-4-15-11L-11-22Q8-29 29-19L31 12Q30 18 18 18H-24Q-35 18-39 14Z"
-        fill={url("shoe")}
-      />
-      <path d="M-13-26Q3-34 28-25Q34-23 32-11Q27-6 18-10Q2-15-14-9Q-21-18-13-26Z" fill="#78381f" />
-      <Line d="M-11-23Q7-29 27-22" c="#d37b39" w={3.5} />
-      <Line d="M-32 6Q-28 0-20-1" c="#e5904a" w={4} />
-      <path
-        d="M-38 15Q-35 20-11 19H18Q28 19 31 14L31 19Q26 23 18 23H-23Q-34 23-38 19Z"
-        fill="#d38940"
-      />
-      <ellipse cx="14" cy="-4" rx="3" ry="3" fill="#f6bf65" />
-    </>
-  );
-}
-
 export function Leg({ side, raised = false }: { side: "l" | "r"; raised?: boolean }) {
   const url = useUrl();
   const left = side === "l";
@@ -231,14 +203,10 @@ export function Leg({ side, raised = false }: { side: "l" | "r"; raised?: boolea
     : raised
       ? "M399 345L376 292L404 338Z"
       : "M382 371L364 315Q356 286 354 262Q349 293 361 332L373 378Z";
-  const boot = left ? at(145, 386, -4) : raised ? at(383, 366, -9) : at(353, 386, 7);
   return (
     <g className={`arri-leg-${side}`}>
       <path d={geom} fill={url("amber")} />
       <path d={shade} fill={left ? "#ffc165" : EDGE} />
-      <g transform={boot + (left ? "" : " scale(-1 1)")}>
-        <Boot />
-      </g>
     </g>
   );
 }
@@ -499,53 +467,40 @@ export function Face({ mood }: { mood: Mood }) {
 
 /* ---------- hands and the seal ring ---------- */
 
-/** The gold bracelet with the seal on its bezel. Local wrist at 0 0. */
-export function Bracelet({ x, y, a = 0, s = 1 }: { x: number; y: number; a?: number; s?: number }) {
-  const url = useUrl();
-  return (
-    <g className="arri-ring" transform={at(x, y, a, s)}>
-      <path d="M-34-7Q-43 10-29 18Q-5 30 29 17Q44 9 35-8L29-10Q-5 4-34-7Z" fill="#8d460e" />
-      <path d="M-34-7Q-41 5-30 13Q-4 26 29 13Q39 9 34-7Q-5 9-34-7Z" fill={url("gold")} />
-      <Line d="M-32-5Q-12 7 31-5" c="#ffebb1" w={3} />
-      <path d="M-15 2L-8-5H9L17 2V17L9 23H-8L-15 17Z" fill="#7d3d11" />
-      <path
-        d="M-14 1L-8-5H9L15 1V14L9 20H-8L-14 14Z"
-        fill="#ffcf5f"
-        stroke="#fff1ac"
-        strokeWidth="2.4"
-      />
-      <Seal x={0.5} y={7.5} scale={0.91} color="#754013" />
-    </g>
-  );
+/**
+ * Arri wears no bracelet (owner, 20 Dec: the star alone, no mittens, boots or band). Kept so the
+ * poses and scenes that place it need no change; it draws nothing.
+ */
+export function Bracelet(_: { x: number; y: number; a?: number; s?: number }) {
+  return null;
 }
 
 type HandType = "open" | "point" | "grip" | "rest";
-const HANDS: Record<HandType, [string, string, string, string]> = {
-  open: [
-    "M-22 2C-32-4-51-20-47-33Q-42-46-29-36L-21-28L-21-50C-21-67-4-73 3-62Q14-71 23-56Q37-58 39-42Q44-16 22 2Q4 11-22 2Z",
-    "M-45-36Q-41-20-23-16Q14 7 38-46Q43-17 22 2Q-4 11-22 2Q-52-20-45-36Z",
-    "M3-62L4-51M23-56L23-46M-22-30Q-17-28-12-20",
-    "M-13-46Q-14-56-9-58",
-  ],
-  point: [
-    "M-24 3Q-53-22-47-34Q-44-42-31-37L-23-31L-24-68C-24-87-3-87-1-70L2-48Q15-52 20-42Q35-43 37-30Q40-12 22 3Q4 12-24 3Z",
-    "M-46-34Q-32-12-16-10Q25-1 36-31Q40-12 22 3Q4 12-24 3Q-52-21-46-34Z",
-    "M2-48L3-37M20-42L20-32M-28-34L-17-24",
-    "M-16-59V-69",
-  ],
-  grip: [
-    "M-27 0C-32-6-41-10-39-25Q-38-34-29-34Q-33-49-16-53Q3-61 18-50Q29-45 27-32Q41-22 34-10Q24 10 2 8Z",
-    "M-36-15Q11-4 27-32Q41-22 34-10Q24 10 2 8L-27 0Z",
-    "M-29-34Q-12-38 0-33M-39-22Q-22-27-10-21M23-36Q13-42 4-36",
-    "M-20-44Q-11-49-5-48",
-  ],
-  rest: [
-    "M-27-2Q-48-15-38-33C-34-39-24-40-17-32L-12-42Q3-58 21-49Q32-45 34-34Q41-18 28-6Q17 7-6 6Z",
-    "M-40-26Q-31-11-7-10Q24-9 34-34Q40-18 28-6Q17 7-6 6L-27-2Q-42-13-40-26Z",
-    "M-17-32Q-14-28-14-22M29-39L22-36",
-    "M1-39Q9-47 18-42",
-  ],
-};
+
+/**
+ * The end of an arm: a rounded star point (owner, 20 Dec: no mittens). Local wrist at 0 0, the
+ * point up (-y), so every pose places it where the mitten was. The type only sets its reach.
+ */
+const REACH: Record<HandType, number> = { open: 50, point: 54, grip: 40, rest: 44 };
+
+export function Tip({ len = 46 }: { len?: number }) {
+  const url = useUrl();
+  const r = len;
+  return (
+    <>
+      <path
+        d={`M-27 8C-26-${String(r * 0.35)}-13-${String(r * 0.82)}-3-${String(r * 0.98)}Q0-${String(r)} 3-${String(r * 0.98)}C13-${String(r * 0.82)} 26-${String(r * 0.35)} 27 8Q0 16-27 8Z`}
+        fill={url("tip")}
+      />
+      <Line
+        d={`M-15-${String(r * 0.3)}Q-9-${String(r * 0.62)}-3-${String(r * 0.82)}`}
+        c={RIM}
+        w={4}
+        o={0.7}
+      />
+    </>
+  );
+}
 
 export function Hand({
   side,
@@ -564,20 +519,9 @@ export function Hand({
   s?: number;
   mirror?: boolean;
 }) {
-  const url = useUrl();
-  const [outline, shade, seam, glint] = HANDS[type];
   return (
     <g className={`arri-hand-${side}`} transform={at(x, y, a, s) + (mirror ? " scale(-1 1)" : "")}>
-      <path
-        d={outline}
-        fill={url("mitt")}
-        stroke="#c36821"
-        strokeWidth="3"
-        strokeLinejoin="round"
-      />
-      <path d={shade} fill="#df8836" opacity=".59" />
-      <Line d={seam} c="#d88d41" w={3.2} />
-      <Line d={glint} c="#fff1ba" w={4.1} />
+      <Tip len={REACH[type]} />
     </g>
   );
 }
@@ -690,60 +634,20 @@ export function PhoneArt({ screen, data }: { screen: ArtScreen; data: string }) 
   );
 }
 
-/** Both mittens on the phone, the right thumb over the screen, the ring on the right wrist. */
-export function PhoneGrip({ screen, ring }: { screen: ArtScreen; ring: boolean }) {
-  const url = useUrl();
-  const rest = screen === "surprised" || screen === "pleased";
+/**
+ * The phone held between two star points, one on each side (owner, 20 Dec: no mittens). `ring`
+ * is kept for the callers; Arri wears no band.
+ */
+export function PhoneGrip({ screen }: { screen: ArtScreen; ring: boolean }) {
   const y = screen === "approving" ? 388 : 347;
   return (
     <>
-      <g className="arri-hold-l" transform="translate(-8 1)">
-        <path
-          d="M135 294C112 304 107 328 120 355C129 375 157 392 179 382Q197 376 186 358Q202 347 191 332Q201 314 185 308Q176 305 163 315Q157 298 135 294Z"
-          fill={url("mitt")}
-          stroke="#c56a20"
-          strokeWidth="3"
-        />
-        <path
-          d="M119 317C119 350 159 386 190 366Q190 390 162 385C135 381 107 344 119 317"
-          fill="#dc7822"
-          opacity=".56"
-        />
-        <Line
-          d="M191 332Q181 325 165 336M186 358Q177 352 166 358M162 315L152 323"
-          c="#d28134"
-          w={3.2}
-        />
-        <Line d="M128 319Q130 309 136 308" c="#fff0b7" w={4} />
+      <g className="arri-hold-l" transform={at(122, 352, 84, 0.95)}>
+        <Tip len={48} />
       </g>
-      <g className="arri-hold-r" transform={at(2, (y - 347) * 0.64)}>
-        <path
-          d="M370 301C392 315 391 346 370 367Q350 387 331 381C316 378 312 367 319 358Q305 348 315 335Q307 320 316 312Q325 304 341 315Q357 300 370 301"
-          fill={url("mitt")}
-          stroke="#c56a20"
-          strokeWidth="3"
-        />
-        <Line d="M319 358Q329 354 338 358M315 335Q320 328 336 333" c="#dc8d37" w={3} />
-        {rest ? null : (
-          <g transform={at(7, (y - 347) * 0.32)}>
-            <g className="arri-thumb">
-              <path
-                d="M352 324C340 323 328 326 305 330C285 333 284 355 303 362Q326 371 341 358Q360 344 352 324"
-                fill={url("mitt")}
-                stroke="#bf651e"
-                strokeWidth="3"
-              />
-              <path
-                d="M293 350Q311 366 344 348Q339 357 327 360Q303 365 293 350"
-                fill="#d9802d"
-                opacity=".55"
-              />
-              <Line d="M302 341Q309 336 318 338" c="#ffeeb3" w={4} />
-            </g>
-          </g>
-        )}
+      <g className="arri-hold-r" transform={at(378, 350 + (y - 347) * 0.64, -84, 0.95)}>
+        <Tip len={48} />
       </g>
-      {ring ? <Bracelet x={384} y={309 + (y - 347) * 0.41} a={38} s={0.86} /> : null}
     </>
   );
 }
@@ -1001,7 +905,7 @@ export function Question() {
   );
 }
 
-/** Hush: the left arm comes across and one mitten finger rises to the lips. */
+/** Hush: the left arm comes across and one point rises to the lips. */
 export function HushArm() {
   const url = useUrl();
   return (

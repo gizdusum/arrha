@@ -42,11 +42,11 @@ import "./arri.css";
 
 /**
  * Arri, Arrha's mascot: one amber five-point star whose points are its head, arms and legs,
- * with mitten hands, small boots and the gold seal ring worn as a bracelet. Hand-drawn SVG, no
+ * the star alone, its arms ending in rounded points (no mittens, boots or band). Hand-drawn SVG, no
  * raster and no fetched file: the v2 drawing (design/v4/character-arri/v2, ported part by part
  * in arri-art.tsx) composed per state below.
  *
- * Each state is one key pose: arm shapes, a lean, a mood for the face, and what the mittens
+ * Each state is one key pose: arm shapes, a lean, a mood for the face, and what the points
  * hold. That pose is also the still under reduced motion, while the site's motion is paused,
  * and after the landing's pause control stops. With motion allowed, arri.css adds an entrance
  * and a small loop on named parts (a blink, a breath, a wave, the thumb on the phone). Every
@@ -111,7 +111,7 @@ export interface ArriProps {
   /** Alias of `state`, for page heroes: `<Arri mode="inspecting" />`. Wins over `state`. */
   mode?: ArriMode;
   /**
-   * "full" (default): the whole figure. "closeup": face, mittens and the prop fill the frame
+   * "full" (default): the whole figure. "closeup": face, points and the prop fill the frame
    * (the top of the head point and the legs are cropped), for a phone held up to the viewer.
    */
   framing?: ArriFraming;
@@ -211,9 +211,9 @@ interface Pose {
   lean?: number;
   /** The right heel lifts. */
   raised?: boolean;
-  /** Behind the mittens. */
+  /** Behind the hands. */
   prop?: ReactNode;
-  /** The mittens (and the ring, when `ring` is true). */
+  /** The arm ends, rounded star points (the ring draws nothing since 20 Dec). */
   hands: (ring: boolean) => ReactNode;
 }
 
@@ -225,7 +225,7 @@ const holdRight = (ring: boolean) => (
   </>
 );
 const restRight = <Hand side="r" x={366} y={239} a={-135} type="rest" s={0.91} />;
-/** The waving right mitten with the ring, in its own group so CSS can swing it. */
+/** The waving right point, in its own group so CSS can swing it. */
 const waveRight = (ring: boolean, a = 33, s = 0.97, ra = 33, rs = 0.92) => (
   <g className="arri-wave">
     <Hand side="r" x={403} y={139} a={a} type="open" s={s} />
@@ -516,7 +516,7 @@ const POSES: Record<Exclude<ArriState, "choosing" | "explaining">, Pose> = {
   },
 };
 
-/** The phone poses: both mittens on the phone, the screen by step. */
+/** The phone poses: both points on the phone, the screen by step. */
 function phonePose(screen: PhoneScreen, close: boolean): Pose {
   const art = SCREEN_ART[screen];
   const t = close ? "rotate(-5 250 338)" : "translate(38 50) scale(.85) rotate(-5 250 338)";
