@@ -130,22 +130,24 @@ test.describe("ghost surfaces", () => {
 });
 
 test.describe("the pause, site-wide", () => {
-  test("every public page has the one docked Pause, top right, the landing included", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    for (const path of ["/", "/how-it-works", "/use-cases", "/faq", "/ledger", "/no-such-page"]) {
+  // One test per page, so a slow page under load fails alone, with its own budget.
+  for (const path of ["/", "/how-it-works", "/use-cases", "/faq", "/ledger", "/no-such-page"]) {
+    test(`${path} has the one docked Pause, top right`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(path);
       const pause = page.getByTestId("motion-switch");
-      await expect(pause, path).toBeInViewport();
+      await expect(pause).toBeInViewport();
       await expect(pause).toHaveAccessibleName("Pause motion");
       await expect(pause).toHaveAttribute("aria-pressed", "false");
       const b = await pause.boundingBox();
       expect((b?.x ?? 0) + (b?.width ?? 0)).toBeGreaterThan(1440 - 40);
       expect(b?.y ?? 999).toBeLessThan(120);
-    }
-    await expect(page.getByTestId("motion-toggle")).toHaveCount(0);
-  });
+      // No second, page-level toggle, except the hold demo's own on How it works.
+      if (path !== "/how-it-works") {
+        await expect(page.getByTestId("motion-toggle")).toHaveCount(0);
+      }
+    });
+  }
 });
 
 test.describe("Arrha on X", () => {
@@ -256,15 +258,25 @@ test.describe("the backdrop", () => {
     }
   });
 
-  test("the sea moves where WebGL is there, and keeps its still frame under reduced motion", async ({
+  test("the sea moves on a GPU, and keeps its still frame on software WebGL and under reduced motion", async ({
     browser,
   }) => {
     const live = await browser.newContext({ reducedMotion: "no-preference" });
     const page = await live.newPage();
     await page.goto("/faq");
-    const gl = await page.evaluate(() => !!document.createElement("canvas").getContext("webgl"));
+    const gpu = await page.evaluate(() => {
+      const gl = document.createElement("canvas").getContext("webgl");
+      if (!gl) return false;
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+      return !/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+    });
     const canvas = page.locator(".bd-sea-live");
-    if (gl) {
+    if (!gpu) {
+      // Headless runs here: the still stays, and nothing is drawn.
+      await page.waitForTimeout(1500);
+      await expect(canvas).not.toHaveAttribute("data-live");
+    } else {
       await expect(canvas).toHaveAttribute("data-live", "", { timeout: 15_000 });
       // The drawing buffer is capped: never more than 1.5 device pixels per CSS pixel.
       const [bw, cw] = await canvas.evaluate((c: HTMLCanvasElement) => [c.width, c.clientWidth]);

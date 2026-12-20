@@ -190,8 +190,23 @@ function compile(gl: WebGLRenderingContext, type: number, src: string): WebGLSha
   return s;
 }
 
-/** The sea on a canvas, or null where WebGL is missing or the shader will not build. */
-export function createSea(canvas: HTMLCanvasElement): Sea | null {
+/** A GPU-less WebGL (SwiftShader, llvmpipe, Microsoft's basic renderer): far too slow to animate. */
+const SOFTWARE_GL = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+
+export function softwareRenderer(gl: WebGLRenderingContext): boolean {
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? "");
+  return SOFTWARE_GL.test(name);
+}
+
+/**
+ * The sea on a canvas, or null where WebGL is missing, runs on the CPU (the still frame is far
+ * cheaper there) or the shader will not build. `allowSoftware` is for rendering the stills.
+ */
+export function createSea(
+  canvas: HTMLCanvasElement,
+  { allowSoftware = false }: { allowSoftware?: boolean } = {},
+): Sea | null {
   const gl = canvas.getContext("webgl", {
     alpha: false,
     antialias: false,
@@ -200,7 +215,7 @@ export function createSea(canvas: HTMLCanvasElement): Sea | null {
     powerPreference: "low-power",
     preserveDrawingBuffer: false,
   });
-  if (!gl) return null;
+  if (!gl || (!allowSoftware && softwareRenderer(gl))) return null;
   const vs = compile(gl, gl.VERTEX_SHADER, VERT);
   const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG);
   if (!vs || !fs) return null;
