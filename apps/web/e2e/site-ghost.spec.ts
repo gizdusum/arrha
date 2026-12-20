@@ -168,6 +168,9 @@ test.describe("Arrha on X", () => {
     const inMenu = page.getByTestId("menu-sheet").getByRole("link", { name: "Arrha on X" });
     await expect(inMenu).toBeVisible();
     await expect(inMenu).toHaveAttribute("target", "_blank");
+    const ghMenu = page.getByTestId("menu-sheet").getByRole("link", { name: "Arrha on GitHub" });
+    await expect(ghMenu).toBeVisible();
+    await expect(ghMenu).toHaveAttribute("href", "https://github.com/gizdusum/arrha");
   });
 });
 

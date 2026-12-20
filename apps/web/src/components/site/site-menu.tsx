@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { PRIMARY_LINKS } from "./links";
 import { ThemeToggle } from "./theme-toggle";
-import { XLink } from "./x-link";
+import { SocialLinks } from "./x-link";
 
 function isCurrent(path: string, href: string) {
   return path === href || path.startsWith(`${href}/`);
@@ -45,7 +45,7 @@ export function SiteMenu() {
 
   return (
     <>
-      <XLink className="x-link-bar" />
+      <SocialLinks className="social-bar" itemClassName="x-link-bar" />
       <ThemeToggle className="theme-toggle-bar" />
       <button
         type="button"
@@ -114,7 +114,7 @@ export function SiteMenu() {
           </div>
           <div className="menu-theme">
             <span>Follow</span>
-            <XLink label />
+            <SocialLinks className="social-menu" label />
           </div>
           <p className="menu-note">Testnet prototype. Built on Stellar. Not audited.</p>
         </div>

@@ -4,7 +4,7 @@ import { Mark, Wordmark } from "@/components/brand/mark";
 import { display } from "@/fonts/display";
 import { SLOGAN, SLOGAN_SUPPORT } from "@/lib/slogan";
 import { FOOTER_COLUMNS } from "./links";
-import { XLink } from "./x-link";
+import { SocialLinks } from "./x-link";
 
 /**
  * The footer on every page: the sign-off, then Arri at the far left (where the site companion
@@ -41,7 +41,7 @@ export function SiteFooter() {
             {SLOGAN}
           </p>
           <p className="footer-sub">{SLOGAN_SUPPORT}</p>
-          <XLink className="footer-x" label />
+          <SocialLinks className="footer-x" label />
         </div>
         <nav className="footer-cols" aria-label="Footer">
           {FOOTER_COLUMNS.map((col) => (

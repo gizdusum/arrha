@@ -23,3 +23,6 @@ export function sloganWords(slogan: string = SLOGAN): { word: string; key: boole
 
 /** Arrha on X. */
 export const X_URL = "https://x.com/arrhaapp";
+
+/** Arrha's source on GitHub. */
+export const GITHUB_URL = "https://github.com/gizdusum/arrha";

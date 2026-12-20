@@ -345,7 +345,7 @@ body:has(.site-page) .page {
   overflow: visible;
 }
 
-/* Arrha on X (components/site/x-link.tsx). */
+/* Arrha on X and GitHub (components/site/x-link.tsx). */
 .x-link {
   display: inline-flex;
   align-items: center;
@@ -373,6 +373,22 @@ body:has(.site-page) .page {
 .footer-x {
   margin-top: var(--sp-2);
   font-size: var(--fs-sm);
+}
+/* X and GitHub side by side (SocialLinks); they wrap on a narrow column. */
+.social-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--sp-4);
+}
+.social-bar {
+  column-gap: 0;
+}
+.social-menu {
+  justify-content: flex-end;
+}
+.footer-x .x-link {
+  color: var(--muted);
 }
 
 .footer-cols {

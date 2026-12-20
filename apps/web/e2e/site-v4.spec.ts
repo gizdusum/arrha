@@ -239,12 +239,19 @@ test.describe("footer", () => {
     await expect(x).toHaveAttribute("href", "https://x.com/arrhaapp");
     await expect(x).toHaveAttribute("target", "_blank");
     await expect(x).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(x).toContainText("arrhaapp");
+    await expect(x).not.toContainText("@");
+    const gh = footer.getByRole("link", { name: "Arrha on GitHub" });
+    await expect(gh).toHaveAttribute("href", "https://github.com/gizdusum/arrha");
+    await expect(gh).toHaveAttribute("target", "_blank");
+    await expect(gh).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(gh).toContainText("gizdusum/arrha");
     await expect(footer.getByTestId("footer-tag")).toHaveText("Pay the real amount.");
     const hrefs = await footer
       .locator("a")
       .evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
     expect(hrefs.length).toBeGreaterThanOrEqual(15);
-    // Our own pages; the one external link (X) is checked above.
+    // Our own pages; the external links (X, GitHub) are checked above.
     for (const href of new Set(
       hrefs
         .filter((h) => h.startsWith("/"))
