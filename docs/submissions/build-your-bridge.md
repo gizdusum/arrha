@@ -83,7 +83,7 @@ An over-capture (16 USDC when 15 are left) is refused by the network; this is co
 
 ## Demo
 
-- Live demo: https://staging.arrha.app (beta code: README, "For judges")
+- Live demo: https://arrha.app (beta code: README, "For judges")
 - Hotel stay, step by step: on `/merchant` press "Set up the front desk" and "Create hold request"; open the link on a phone (or another tab), "Create wallet with passkey", "Approve hold"; back on the desk the hold shows "Verified on chain"; capture part of it, then "Release all". With the Fystack panel on, "Send to Fystack wallet" follows a capture.
 - Run it yourself from a clean clone: `pnpm demo` starts the app on testnet at http://localhost:3100 (README, "How to run").
 - Demo video: `<VIDEO URL, or remove this line if there is none>`

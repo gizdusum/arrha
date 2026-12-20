@@ -24,7 +24,7 @@ Example uses. None of these integrations is built; the demo is the hotel check-i
 
 Testnet only, no real funds, not audited.
 
-- **Live demo:** https://staging.arrha.app
+- **Live demo:** https://arrha.app
 - **Beta code:** `<JUDGES BETA CODE>` (unlocks `/merchant` and `/wallet`; a testnet beta code for
   the judging period, revoked afterwards).
 - **The hotel stay in about three minutes:** on `/merchant` press "Set up the front desk", then
