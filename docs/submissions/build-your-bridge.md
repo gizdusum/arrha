@@ -1,6 +1,6 @@
 # Build Your Bridge submission (draft)
 
-Draft of 20 Dec 2026. Not submitted. Each section is one form field, ready to paste. The submission form itself is only visible after sign-in, so the field names below follow the project cards on the public Projects tab ("What does it do?", track, team) and are **not confirmed against the real form**. Placeholders in angle brackets are filled in by the owner in the form; no login is stored in this repository. The judges' beta code is written in the README ("For judges").
+Draft of 20 Dec 2026. Not submitted. Each section is one form field, ready to paste. The submission form itself is only visible after sign-in, so the field names below follow the project cards on the public Projects tab ("What does it do?", track, team) and are **not confirmed against the real form**. Placeholders in angle brackets are filled in by the owner in the form; no login is stored in this repository. The BYB beta code is added by the owner in the form's description only (label `byb`); it is never written in this repository.
 
 ## Project name
 
@@ -83,7 +83,7 @@ An over-capture (16 USDC when 15 are left) is refused by the network; this is co
 
 ## Demo
 
-- Live demo: https://arrha.app (beta code: README, "For judges")
+- Live demo: https://arrha.app. If you like, try the beta with this code: `<BYB BETA CODE>` (owner fills it in the form only).
 - Hotel stay, step by step: on `/merchant` press "Set up the front desk" and "Create hold request"; open the link on a phone (or another tab), "Create wallet with passkey", "Approve hold"; back on the desk the hold shows "Verified on chain"; capture part of it, then "Release all". With the Fystack panel on, "Send to Fystack wallet" follows a capture.
 - Run it yourself from a clean clone: `pnpm demo` starts the app on testnet at http://localhost:3100 (README, "How to run").
 - Demo video: `<VIDEO URL, or remove this line if there is none>`

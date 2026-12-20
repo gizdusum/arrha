@@ -25,8 +25,8 @@ Example uses. None of these integrations is built; the demo is the hotel check-i
 Testnet only, no real funds, not audited.
 
 - **Live demo:** https://arrha.app
-- **Beta code:** `<JUDGES BETA CODE>` (unlocks `/merchant` and `/wallet`; a testnet beta code for
-  the judging period, revoked afterwards).
+- **Beta code:** given in each hackathon submission's description, never in this repository
+  (unlocks `/merchant` and `/wallet`; each event has its own testnet code, revoked afterwards).
 - **The hotel stay in about three minutes:** on `/merchant` press "Set up the front desk", then
   "Create hold request". Open the request link on a phone (or in a second tab), press "Create
   wallet with passkey" and "Approve hold" (Face ID, Touch ID or the device PIN; no wallet app,
@@ -225,7 +225,7 @@ clean-clone run, with its transactions, is in
 
 The hosted demo is a testnet beta behind a beta access gate: `/merchant`, `/wallet` and the
 relay and faucet APIs ask for a beta code (`ARRHA-` and six characters) and then keep a signed
-cookie for 30 days. Judges find a code under "For judges" above. A request link shared from an
+cookie for 30 days. Judges find a code in the submission they are reviewing; no code is ever published here. A request link shared from an
 unlocked desk opens the wallet for that one request without a code, for at most 48 hours and
 within a small relay and faucet budget for that link.
 
