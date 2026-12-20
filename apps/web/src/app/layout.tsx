@@ -7,7 +7,7 @@ import "./chrome.css";
 import "./brand.css";
 
 export const metadata: Metadata = {
-  title: "Arrha: card-style holds for stablecoins",
+  title: "Arrha - Pay the real amount.",
   description: SITE_DESCRIPTION,
 };
 
