@@ -3,7 +3,7 @@ import { CounterScene } from "@/components/arri/counter-scene";
 import "./opening.css";
 
 /**
- * The landing's opening (docs/design-v4-plan.md, "The idea: the counter").
+ * The landing's opening: the hotel counter.
  *
  * It opens as an ordinary hotel booking page, with nothing about crypto on the first screen:
  * the counter scene (`CounterScene`, components/arri), which Arri takes over in four

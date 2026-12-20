@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-/** The P1 findings of docs/design-audit-2.md that this branch fixes: A2-01, A2-03, A2-10. */
+/** The P1 findings of the second design audit that this spec guards: A2-01, A2-03, A2-10. */
 
 const PHONE = { width: 375, height: 812 };
 

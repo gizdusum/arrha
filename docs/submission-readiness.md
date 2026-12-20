@@ -9,7 +9,7 @@ from 18 Dec.
 `pnpm demo` now starts the app on Stellar testnet; the mock is `pnpm demo:offline`. Proof that
 the README's "How to run" works as written, from nothing:
 
-- `git clone -b feat/testnet-default` (commit `d030908`) into an empty temp directory. Every
+- `git clone` of the branch that made testnet the default into an empty temp directory. Every
   later step ran with `HOME` pointed at another empty directory, so there was no
   `~/.arrha/testnet.env` and no pnpm store, as on a judge's machine (the clone itself used the
   normal `HOME`, because the repository is still private). macOS (Apple silicon), Node 25.6.1,
@@ -127,18 +127,18 @@ Nothing describing the violet brand or `script-src 'none'` is left in the checke
 
 ## Hygiene scan (working tree and all 121 commits)
 
-| Check                                    | Tree                                               | History                                                                                                                                  |
-| ---------------------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Stellar secret keys (`S…`, 56 chars)     | none                                               | none                                                                                                                                     |
-| Private keys, PEM, tokens, `.env` files  | none                                               | none ever added (only `.env.example` files)                                                                                              |
-| Server IP (the `arrha.app` A record)     | none                                               | none                                                                                                                                     |
-| Other IPs                                | test values only (`1.1.1.1`, documentation ranges) | same                                                                                                                                     |
-| Personal emails                          | none                                               | none; only the noreply author, `hello@` and `security@arrha.app`, and `example.com` test addresses                                       |
-| Em dashes outside the three exempt files | none                                               | 33 commits added lines with one before the rule (all on 17 Dec); no commit message has one                                               |
-| "earn", "yield", "interest" wording      | only the rules that forbid them                    | one line in an early `docs/scf/traction-plan.md` ("measure interest, not demand"), removed in "Avoid the word interest in traction plan" |
-| Author and committer not `gizdusum`      | n/a                                                | none (121 of 121 are `gizdusum <gizdusum@users.noreply.github.com>`)                                                                     |
-| `Co-Authored-By` trailers                | n/a                                                | none (the phrase appears only in the rule text of `the project rules` and `docs/HANDOFF.md`)                                                     |
-| Commit dates                             | n/a                                                | all on 17 Dec 2026, inside the hackathon window                                                                                          |
+| Check                                    | Tree                                               | History                                                                                                                        |
+| ---------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Stellar secret keys (`S…`, 56 chars)     | none                                               | none                                                                                                                           |
+| Private keys, PEM, tokens, `.env` files  | none                                               | none ever added (only `.env.example` files)                                                                                    |
+| Server IP (the `arrha.app` A record)     | none                                               | none                                                                                                                           |
+| Other IPs                                | test values only (`1.1.1.1`, documentation ranges) | same                                                                                                                           |
+| Personal emails                          | none                                               | none; only the noreply author, `hello@` and `security@arrha.app`, and `example.com` test addresses                             |
+| Em dashes outside the three exempt files | none                                               | 33 commits added lines with one before the rule (all on 17 Dec); no commit message has one                                     |
+| "earn", "yield", "interest" wording      | only the rules that forbid them                    | one line in an early SCF planning note ("measure interest, not demand"), removed in "Avoid the word interest in traction plan" |
+| Author and committer not `gizdusum`      | n/a                                                | none (121 of 121 are `gizdusum <gizdusum@users.noreply.github.com>`)                                                           |
+| `Co-Authored-By` trailers                | n/a                                                | none (the phrase appeared only in the text of the rule that forbids it)                                                        |
+| Commit dates                             | n/a                                                | all on 17 Dec 2026, inside the hackathon window                                                                                |
 
 History was not rewritten. The only historic findings are the em dashes and the one
 "interest" line, both already gone from the tree; rewriting history for them is the owner's
@@ -154,7 +154,7 @@ version of every file, listed below. Nothing sensitive was found, so history was
 | Check                         | Method                                                                                                                                 | Result                                                                                                                                                              |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Stellar secret keys           | `S[A-Z2-7]{55}` on every file version and every commit message                                                                         | none                                                                                                                                                                |
-| Seed phrases                  | "mnemonic", "seed phrase", "recovery phrase", "bip39"                                                                                  | only the rule in `the project rules` and a wallet UI line telling users there is no seed phrase                                                                             |
+| Seed phrases                  | "mnemonic", "seed phrase", "recovery phrase", "bip39"                                                                                  | only the project rule and a wallet UI line telling users there is no seed phrase                                                                                    |
 | Tokens and private keys       | GitHub (`ghp_`, `github_pat_`), `sk-`, Slack, AWS, Google, Resend prefixes; `BEGIN … PRIVATE KEY`; `secret=`/`token=` with long values | none (three `token` matches are test variable names for contract IDs)                                                                                               |
 | `.env` and key files          | every path ever added                                                                                                                  | only `.env.example` and `apps/web/.env.example`; `.env` and `.env.*` are git-ignored                                                                                |
 | Server IP                     | the current A and AAAA records of `arrha.app`, `www` and `staging` looked up and searched for                                          | not present                                                                                                                                                         |

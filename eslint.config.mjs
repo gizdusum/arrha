@@ -41,7 +41,8 @@ export default tseslint
         "**/playwright-report/**",
         "**/test-results/**",
         "contracts/target/**",
-        ".local/**",
+        // Local tool folders (dot folders); .github holds no linted code.
+        ".*/**",
       ],
     },
     { linterOptions: { reportUnusedDisableDirectives: "error" } },

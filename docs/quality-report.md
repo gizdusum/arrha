@@ -7,8 +7,7 @@ Re-run every gate with `pnpm check`.
 - All gates pass locally and in CI, with no em dashes in tracked files.
 - The ESLint baseline holds only the frozen `scripts/spike-e2e` (12). Web, relay, sdk,
   holding and waitlist have no suppressed errors.
-- The Prettier baseline holds only six owner and SCF docs: `docs/HANDOFF.md`,
-  `docs/spike-results.md` and four in `docs/scf/`.
+- The Prettier baseline is empty: every tracked file is formatted (20 Dec 2026).
 - Contracts: the workspace lint set covers `arrha-policy` and `arrha-factory`; 157 contract
   tests pass (116, 11 and the spike's 30; counted 19 Dec 2026).
 - The deployed policy and factory wasm match a fresh build of `main` byte for byte.
@@ -45,7 +44,7 @@ Violations per workstream on `main`:
 | docs (manager, SCF)         |    n/a |              6 |                                                 n/a | none                                |
 | spike-e2e (frozen, quality) |     12 |              0 |                                                 n/a | 3 type errors under strict flags    |
 
-¹ Fixed on `feat/web-quality`; see the web section.
+¹ Fixed on the web quality branch; see the web section.
 
 ## How the baseline works
 
@@ -80,7 +79,7 @@ The goal is an empty suppressions file and an empty baseline block before submis
 
 ## Web (`apps/web`): 49 ESLint errors, 15 unformatted files
 
-**Status: resolved on branch `feat/web-quality`.** All 49 errors and 15 files are fixed, and
+**Status: resolved on the web quality branch.** All 49 errors and 15 files are fixed, and
 the web entries are removed from `eslint-suppressions.json` and the `.prettierignore` baseline,
 so CI enforces them. Every user action (create, cancel, approve, decline, capture, release,
 send, copy, sign out) now runs through `runAction`/`useAction` and shows its failure in a
@@ -180,9 +179,8 @@ placeholder), no TSDoc examples, no generated API docs yet.
 
 ## Docs (manager, SCF)
 
-Unformatted (Prettier, mostly table alignment): `docs/HANDOFF.md`, `docs/spike-results.md`
-(manager); `docs/scf/competitive-landscape.md`, `docs/scf/integration-targets.md`,
-`docs/scf/milestones-budget-draft.md`, `docs/scf/traction-plan.md` (SCF).
+Six docs were unformatted (Prettier, mostly table alignment). All six were formatted on
+20 Dec 2026 and the baseline block in `.prettierignore` is gone.
 
 ## Spike e2e (`scripts/spike-e2e`, frozen): 12 ESLint errors
 
@@ -210,7 +208,7 @@ These ran with this branch's config on the pushed heads of the other workstreams
 owners can fix them before merging. They are not baselined: when these branches merge, CI
 will fail until they are clean.
 
-### contracts: `feat/arrha-policy-ef17fc`
+### contracts: the `arrha-policy` branch
 
 - **`cargo fmt --check`:** 195 hunks (`arrha-policy/src/**` 151, `spike/**` 44). Run
   `cargo fmt` after rebasing on this branch, which already formats `spike/`.
@@ -236,7 +234,7 @@ ledger arithmetic must be `checked_*` with a named error. For the test modules, 
 `#[cfg(test)] mod test;` line rather than loosening the workspace. No `unwrap`, `expect` or
 bare `panic!` was found in contract code.
 
-### relay: `feat/relay-2f920d`
+### relay: the relay branch
 
 - **ESLint:** 94 errors in `packages/relay`. Largest groups: `no-non-null-assertion` 26,
   `prefer-nullish-coalescing` 14, `require-await` 10, `prefer-optional-chain` 10,

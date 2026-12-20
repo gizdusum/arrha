@@ -1,8 +1,8 @@
 import { createContext, useContext, type ReactNode } from "react";
 
 /**
- * Arri v2's drawing, ported from the build-time writer design/v4/character-arri/v2/draw.mjs
- * (Dec 2026). Every coordinate is the writer's own, in its 500 by 470 frame; nothing
+ * Arri v2's drawing, ported from its build-time drawing script (kept outside this repository,
+ * Dec 2026). Every coordinate is the writer's own, in its 500 by 470 frame; nothing
  * here runs at build time and no SVG file is fetched.
  *
  * Parts are groups with stable class names (arri-leg-l, arri-arm-r, arri-face, arri-eye,
