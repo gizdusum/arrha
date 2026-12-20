@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Arri } from "@/components/arri/arri";
 import { HeroStage } from "@/components/page-hero/page-hero";
 import { GuestQr } from "./guest-qr";
 import { RecentHolds } from "./recent-holds";
@@ -8,68 +9,74 @@ import "./home.css";
 export const metadata: Metadata = { title: "Arrha: beta workspace", robots: { index: false } };
 
 /**
- * The beta home (design v4, "Two worlds"; design/v4/beta-home): where the door leads. One
- * screen says what the two roles are, walks the Hotel Galata scenario (desk and wallet side by
- * side, or the wallet on a phone by QR) and lists this browser's recent holds.
+ * The beta home (design v4, "Two worlds"; design/v4/beta-home): where the door leads. Four
+ * steps drawn as one route (request, guest approves, charge, done), one primary action, the
+ * guest wallet by QR for a phone, the "201 of 200" limit in one picture, and this browser's
+ * recent holds.
  */
 export default function BetaHome() {
   return (
     <div className="home" data-testid="beta-home">
       <header className="home-intro">
         <div>
-          <p className="home-kicker">Stellar testnet · test USDC</p>
+          <p className="home-kicker">Stellar testnet · test money only</p>
           <h1>Beta workspace</h1>
-          <p className="home-lede">Run a hold from check-in to checkout, on both sides.</p>
+          <p className="home-lede">
+            A hotel deposit from both sides, in about two minutes. You play the desk and the guest.
+          </p>
         </div>
         <HeroStage scene="choosing" closeup />
       </header>
 
       <section className="home-panel home-scenario" aria-labelledby="scenario-title">
         <div className="home-scenario-main">
-          <p className="home-kicker home-kicker-amber">Guided scenario · room 204</p>
+          <p className="home-kicker home-kicker-amber">Try it · room 204</p>
           <h2 id="scenario-title">Check in at Hotel Galata</h2>
-          <ol className="home-route" aria-label="The hold, step by step">
+          <ol className="home-flow" aria-label="The hold, step by step">
             <li>
-              <span>Authorize</span>
+              <span className="home-flow-num" aria-hidden="true">
+                1
+              </span>
+              <span className="home-flow-name">Request</span>
               <strong>
                 200 <small>USDC</small>
               </strong>
+              <span className="home-flow-who">The desk asks to hold the deposit.</span>
             </li>
             <li>
-              <span>Capture</span>
+              <span className="home-flow-num" aria-hidden="true">
+                2
+              </span>
+              <span className="home-flow-name">Guest approves</span>
+              <strong>Face ID</strong>
+              <span className="home-flow-who">The money stays in the guest&apos;s wallet.</span>
+            </li>
+            <li>
+              <span className="home-flow-num" aria-hidden="true">
+                3
+              </span>
+              <span className="home-flow-name">Charge</span>
               <strong>
                 140 <small>USDC</small>
               </strong>
+              <span className="home-flow-who">At checkout, only what was used.</span>
             </li>
             <li>
-              <span>Release</span>
+              <span className="home-flow-num" aria-hidden="true">
+                4
+              </span>
+              <span className="home-flow-name">Done</span>
               <strong>
                 60 <small>USDC</small>
               </strong>
-            </li>
-          </ol>
-          <ol className="home-steps">
-            <li>
-              <strong>Front desk:</strong> request a 200 USDC hold for room 204 and share the link.
-            </li>
-            <li>
-              <strong>Guest wallet:</strong> open the link and approve the hold with a passkey. The
-              money stays in the guest&apos;s wallet.
-            </li>
-            <li>
-              <strong>Front desk:</strong> at checkout, capture 140. Try 61 more (201 of the 200)
-              and see the network refuse it.
-            </li>
-            <li>
-              <strong>Front desk:</strong> release the remaining 60. The guest wallet shows it free
-              again.
+              <span className="home-flow-who">The rest is free again for the guest.</span>
             </li>
           </ol>
           <div className="home-actions">
             <Link className="btn btn-primary" href="/merchant">
               Start at the front desk
             </Link>
-            <a className="btn" href="/wallet" target="_blank" rel="noopener">
+            <a className="btn btn-ghost" href="/wallet" target="_blank" rel="noopener">
               Open the guest wallet beside it
               <span className="sr-only"> (opens in a new window)</span>
             </a>
@@ -78,22 +85,27 @@ export default function BetaHome() {
         <GuestQr />
       </section>
 
-      <div className="home-roles">
-        <section className="home-panel" aria-labelledby="role-desk">
-          <h2 id="role-desk">Front desk</h2>
-          <p>Request the hold, verify it on chain, capture the final bill, release the rest.</p>
-          <Link className="btn" href="/merchant">
-            Open the front desk
-          </Link>
-        </section>
-        <section className="home-panel" aria-labelledby="role-guest">
-          <h2 id="role-guest">Guest wallet</h2>
-          <p>Approve with a passkey and watch what is held, charged and free again.</p>
-          <Link className="btn" href="/wallet">
-            Open the guest wallet
-          </Link>
-        </section>
-      </div>
+      <section className="home-panel home-limit" aria-labelledby="limit-title">
+        <Arri state="refusing" size={72} />
+        <div>
+          <h2 id="limit-title">Try to charge 201 of the 200</h2>
+          <svg
+            className="home-limit-bar"
+            viewBox="0 0 204 12"
+            preserveAspectRatio="none"
+            width="100%"
+            height="12"
+            aria-hidden="true"
+          >
+            <rect className="home-limit-ok" x="0" y="0" width="200" height="12" />
+            <rect className="home-limit-no" x="200" y="0" width="4" height="12" />
+          </svg>
+          <p>
+            The guest approved 200, so the network refuses 201 and nothing moves. The limit is kept
+            by Stellar itself, not by this page.
+          </p>
+        </div>
+      </section>
 
       <RecentHolds />
     </div>

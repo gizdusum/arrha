@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { FlowSteps, type FlowStep } from "@/components/flow-steps/flow-steps";
 import { ActionError, Address, MockBanner, useAnnounce } from "@/components/ui";
 import { formatUsdc, type HoldRecord } from "@/lib/arrha";
 import { config } from "@/lib/arrha/config";
@@ -30,6 +31,15 @@ function useNow(ms: number): Date {
     return () => window.clearInterval(t);
   }, [ms]);
   return now;
+}
+
+/** Where the hold the desk is working on stands, as one of the four beta steps. */
+function stepOf(h: HoldRecord | null): FlowStep {
+  if (!h) return 0;
+  if (h.status === "requested") return 1;
+  if (h.status === "active") return 2;
+  if (h.status === "captured" || h.status === "released" || h.status === "expired") return 3;
+  return 0;
 }
 
 /**
@@ -87,6 +97,8 @@ export function MerchantConsole() {
 
   const listError = chain.error ?? local.error;
   const listLoading = address !== null && !chain.loaded && holds.length === 0;
+  // The hold on screen: the one being shown to a guest, else the newest open one.
+  const focusHold = sharedLive ?? open[0] ?? null;
   const closedShown = showAllClosed ? closed : closed.slice(0, CLOSED_PREVIEW);
 
   const leftColumn = (
@@ -190,7 +202,7 @@ export function MerchantConsole() {
         <div>
           <h1>Front desk</h1>
           <p className={styles.lede}>
-            Ask for a hold, let the guest approve it, capture what was used.
+            Ask for a hold, the guest approves with Face ID, then charge the real amount.
           </p>
         </div>
         <DeskAccount merchant={merchant} />
@@ -210,6 +222,11 @@ export function MerchantConsole() {
           <a href="#open-title" className={styles.skipToHolds} data-testid="skip-to-holds">
             Go to open holds{open.length > 0 ? ` (${String(open.length)})` : ""}
           </a>
+          <FlowSteps
+            current={stepOf(focusHold)}
+            label={focusHold?.reference ? `${focusHold.reference}: progress` : "Progress"}
+            className={styles.steps}
+          />
           <div className={styles.columns}>
             {leftColumn}
             {rightColumn}
@@ -284,9 +301,9 @@ function HowItWorks() {
       <p className={styles.howLead}>No holds yet. Your first request will appear here.</p>
       <ol className={styles.howSteps}>
         <li>Enter the deposit and how long to hold it.</li>
-        <li>Show the QR or send the link to the guest.</li>
-        <li>The guest approves with a passkey. The money stays in their wallet, held for you.</li>
-        <li>At checkout, capture what was used. The rest goes back to the guest.</li>
+        <li>The guest scans the QR and approves with Face ID. The money stays in their wallet.</li>
+        <li>At checkout, charge what was used.</li>
+        <li>The rest is free again for the guest when you close the hold, or when it ends.</li>
       </ol>
     </div>
   );

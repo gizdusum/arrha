@@ -15,5 +15,11 @@ export { LiveRegionProvider, useAnnounce } from "./live-region";
 export { MockBanner } from "./mock-banner";
 export { Receipt, type ReceiptProps } from "./receipt";
 export { receiptText, type Perspective, type ReceiptKind } from "./receipt-model";
-export { formatDateTime, formatDeadline, formatTime, type TimeOptions } from "./time";
+export {
+  formatDateTime,
+  formatDeadline,
+  formatEnds,
+  formatTime,
+  type TimeOptions,
+} from "./time";
 export { TxLink } from "./tx-link";

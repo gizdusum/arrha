@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Arri } from "@/components/arri/arri";
 import {
   Address,
   ChainProgress,
@@ -251,6 +252,11 @@ export function OpenRow({
           {action.kind === "capture" && phase.kind === "confirm" && (
             <OverCapture hold={hold} amount={action.amount} />
           )}
+          {action.kind === "capture" &&
+            phase.kind === "failed" &&
+            action.amount > remainingOf(hold) && (
+              <Refusal tried={action.amount} limit={remainingOf(hold)} />
+            )}
           <ChainProgress
             step={step}
             signer={signerKind}
@@ -299,6 +305,43 @@ export function OpenRow({
 
       <ChainDetails hold={hold} />
     </li>
+  );
+}
+
+/**
+ * The "201 of 200" moment, drawn: a bar filled to what the guest approved, the part above it
+ * marked as refused, and Arri sorry about it (never cross). Plain words; the network's own
+ * message stays in the progress panel under it.
+ */
+function Refusal({ tried, limit }: { tried: bigint; limit: bigint }) {
+  // Width as an SVG attribute: the CSP forbids style attributes.
+  // At most 96 %, so even 201 of 200 shows a visible refused part.
+  const pct = tried > 0n ? Math.min(96, Number((limit * 1000n) / tried) / 10) : 0;
+  return (
+    <div className={styles.refusal} data-testid="over-capture-refused">
+      <Arri state="refusing" size={56} />
+      <div>
+        <p className={styles.refusalTitle}>The network said no. Nothing moved.</p>
+        <svg
+          className={styles.refusalBar}
+          viewBox="0 0 100 12"
+          preserveAspectRatio="none"
+          width="100%"
+          height="12"
+          aria-hidden="true"
+        >
+          <rect x="0" y="0" width={pct} height="12" />
+        </svg>
+        <div className={styles.refusalScale}>
+          <span>Left to charge {formatUsdc(limit)}</span>
+          <span>Tried {formatUsdc(tried)}</span>
+        </div>
+        <p className={styles.meta}>
+          Only {formatUsdc(limit)} USDC of the approved hold is left to charge. Stellar itself
+          refuses anything above it, not just this page.
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -357,6 +400,7 @@ function CaptureForm({
         }
       }}
     >
+      <p className={styles.chargeHead}>Charge the final bill</p>
       <div className={styles.amountField}>
         <label htmlFor={id} className={styles.fieldLabel}>
           Capture amount (USDC)
@@ -487,8 +531,14 @@ function ChainDetails({ hold }: { hold: HoldRecord }) {
   if (!hold.payer && hold.ruleId === null) return null;
   return (
     <details className={styles.details}>
-      <summary>Chain details</summary>
+      <summary>Details</summary>
       <dl>
+        {hold.status === "active" && hold.verification.state === "verified" && (
+          <>
+            <dt>Checked on chain</dt>
+            <dd>Arrha wallet, guard on, hold only for this desk</dd>
+          </>
+        )}
         {hold.payer && (
           <>
             <dt>Guest wallet</dt>
@@ -547,7 +597,7 @@ function Verification({ hold, isMock }: { hold: HoldRecord; isMock: boolean }) {
     case "verified":
       return (
         <p className={styles.okLine} data-testid="verification">
-          Verified on chain: Arrha wallet, guard on, hold rule only for you.
+          Verified on chain: the guest&rsquo;s money is held for you.
         </p>
       );
     case "failed":

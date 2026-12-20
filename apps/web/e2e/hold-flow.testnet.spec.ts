@@ -75,8 +75,10 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
 
   await page.getByLabel("Reference", { exact: true }).fill("Room 204");
   await page.getByLabel("Amount (USDC)", { exact: true }).fill("20");
-  await page.getByRole("combobox").selectOption({ label: "1 hour (demo)" });
+  await page.getByRole("radio", { name: "1 hour (demo)" }).check();
   await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+  // The chosen hour reaches the request (the iPhone bug of 20 Dec sent "1 night").
+  await expect(page.getByTestId("share-ends")).toHaveText(/^Ends (today|tomorrow) at \d{2}:\d{2}$/);
   // The link waits for its beta guest pass (none when the gate is off).
   await expect(page.getByTestId("share-link")).toHaveValue(/\/wallet\?/);
   const link = await page.getByTestId("share-link").inputValue();
@@ -92,6 +94,9 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   const preview = guest.getByTestId("wallet-request");
   await expect(preview).toContainText("20.00 USDC");
   await expect(preview.getByTestId("pays-to")).toBeVisible();
+  await expect(preview.getByTestId("request-ends")).toHaveText(
+    (await page.getByTestId("share-ends").textContent()) ?? "",
+  );
   await guest.getByRole("button", { name: "Create wallet with passkey", exact: true }).click();
   await expect(guest.getByText("Passkey · testnet", { exact: true })).toBeVisible(CHAIN_STEP);
   expect(await auth.credentials()).toHaveLength(1);

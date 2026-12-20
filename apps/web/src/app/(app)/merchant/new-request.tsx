@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { ActionError } from "@/components/ui";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { ActionError, formatEnds } from "@/components/ui";
 import { requireBackend } from "@/components/use-action";
 import { HOLD_TOKEN, parseUsdc, type HoldRecord } from "@/lib/arrha";
 import { errorText } from "@/lib/arrha/action";
@@ -9,18 +9,29 @@ import { config } from "@/lib/arrha/config";
 import { useHoldBackend } from "@/lib/arrha/react";
 import styles from "./desk.module.css";
 import { defaultRequestAmount } from "./request-defaults";
+import { DEFAULT_EXPIRY, EXPIRY_OPTIONS, type ExpiryId, expiresAtFor } from "./request-expiry";
 
-const HOUR = 3600_000;
-const NIGHT = 24 * HOUR;
-const DEFAULT_EXPIRY_MS = 3 * NIGHT;
-const EXPIRY_OPTIONS = [
-  { label: "1 hour (demo)", ms: HOUR },
-  { label: "1 night", ms: NIGHT },
-  { label: "3 nights", ms: DEFAULT_EXPIRY_MS },
-  { label: "7 nights", ms: 7 * NIGHT },
-];
+const subscribeMinute = (tick: () => void) => {
+  const t = window.setInterval(tick, 15_000);
+  return () => window.clearInterval(t);
+};
+/** The current minute, as a stable number between ticks. */
+const minuteNow = () => Math.floor(Date.now() / 60_000) * 60_000;
 
-/** The request form. Nothing is held until the guest approves; nothing here touches the chain. */
+/**
+ * The current time to the minute, for the "Ends today at" preview. null on the server and in
+ * the first client render, so the server's clock and zone never show (no hydration mismatch).
+ */
+function useMinute(): Date | null {
+  const at = useSyncExternalStore(subscribeMinute, minuteNow, () => null);
+  return at === null ? null : new Date(at);
+}
+
+/**
+ * The request form. Nothing is held until the guest approves; nothing here touches the chain.
+ * How long to hold is a row of radio buttons read from the form at submit (request-expiry.ts
+ * says why: an iPhone picker once sent "1 night" for "1 hour").
+ */
 export function NewRequest({
   merchant,
   onCreated,
@@ -35,10 +46,13 @@ export function NewRequest({
   const [reference, setReference] = useState("Room 204");
   const [amount, setAmount] = useState(() => defaultRequestAmount(config.backend));
   const [amountError, setAmountError] = useState<string | null>(null);
-  const [expiry, setExpiry] = useState(String(DEFAULT_EXPIRY_MS));
+  // For the preview line only: the request itself reads the checked button at submit.
+  const [shown, setShown] = useState<ExpiryId>(DEFAULT_EXPIRY);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
+  const now = useMinute();
+  const preview = now ? formatEnds(expiresAtFor(shown, now), { now }) : "\u00a0";
 
   const checkAmount = (value: string): bigint | null => {
     try {
@@ -58,13 +72,21 @@ export function NewRequest({
         <h2 id="new-title">New hold request</h2>
       </header>
       <form
-        className="form"
+        className={`form ${styles.requestForm}`}
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
           const a = checkAmount(amount);
           if (a === null) {
             amountRef.current?.focus();
+            return;
+          }
+          let expiresAt: Date;
+          try {
+            // The checked button, as the form holds it now: what the desk sees is what is sent.
+            expiresAt = expiresAtFor(new FormData(e.currentTarget).get("expiry"), new Date());
+          } catch (err) {
+            setFailure(errorText(err));
             return;
           }
           setBusy(true);
@@ -76,7 +98,7 @@ export function NewRequest({
               merchantName: merchantName.trim() || "Merchant",
               reference: reference.trim(),
               amount: a,
-              expiresAt: new Date(Date.now() + Number(expiry)),
+              expiresAt,
             })
             .then(
               (h) => {
@@ -90,15 +112,57 @@ export function NewRequest({
             .finally(() => setBusy(false));
         }}
       >
-        <label>
-          Shown to the guest as
+        <div className={styles.amountField}>
+          <label htmlFor="request-amount" className={styles.fieldLabel}>
+            Amount (USDC)
+          </label>
           <input
-            value={merchantName}
-            onChange={(e) => setMerchantName(e.target.value)}
-            maxLength={60}
-            autoComplete="organization"
+            ref={amountRef}
+            id="request-amount"
+            name="amount"
+            inputMode="decimal"
+            autoComplete="off"
+            value={amount}
+            onChange={(e) => {
+              setAmount(e.target.value);
+              if (amountError) checkAmount(e.target.value);
+            }}
+            aria-invalid={amountError ? true : undefined}
+            aria-describedby={amountError ? "amount-error" : "amount-help"}
+            className={`${styles.money} ${styles.moneyBig}`}
           />
-        </label>
+          {amountError ? (
+            <span id="amount-error" className={styles.fieldError}>
+              {amountError}
+            </span>
+          ) : (
+            <span id="amount-help" className={styles.fieldHelp}>
+              The most you may charge. The guest keeps the money until you do.
+            </span>
+          )}
+        </div>
+
+        <fieldset className={styles.choices} aria-describedby="expiry-ends">
+          <legend className={styles.fieldLabel}>Hold for</legend>
+          <div className={styles.choiceRow}>
+            {EXPIRY_OPTIONS.map((o) => (
+              <label key={o.id} className={styles.choice}>
+                <input
+                  type="radio"
+                  name="expiry"
+                  value={o.id}
+                  defaultChecked={o.id === DEFAULT_EXPIRY}
+                  onChange={() => setShown(o.id)}
+                />
+                <span>{o.label}</span>
+              </label>
+            ))}
+          </div>
+          <p id="expiry-ends" className={styles.endsPreview} data-testid="request-ends">
+            {preview}
+          </p>
+        </fieldset>
+
         <label>
           Reference
           <input
@@ -109,49 +173,26 @@ export function NewRequest({
             autoComplete="off"
           />
         </label>
-        <div className="row">
-          <div className={styles.amountField}>
-            <label htmlFor="request-amount" className={styles.fieldLabel}>
-              Amount (USDC)
-            </label>
-            <input
-              ref={amountRef}
-              id="request-amount"
-              name="amount"
-              inputMode="decimal"
-              autoComplete="off"
-              value={amount}
-              onChange={(e) => {
-                setAmount(e.target.value);
-                if (amountError) checkAmount(e.target.value);
-              }}
-              aria-invalid={amountError ? true : undefined}
-              aria-describedby={amountError ? "amount-error" : undefined}
-              className={styles.money}
-            />
-            {amountError && (
-              <span id="amount-error" className={styles.fieldError}>
-                {amountError}
-              </span>
-            )}
-          </div>
+
+        <details className={styles.moreFields}>
+          <summary>Name shown to the guest</summary>
           <label>
-            Hold for
-            <select value={expiry} onChange={(e) => setExpiry(e.target.value)}>
-              {EXPIRY_OPTIONS.map((o) => (
-                <option key={o.ms} value={o.ms}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+            Shown to the guest as
+            <input
+              value={merchantName}
+              onChange={(e) => setMerchantName(e.target.value)}
+              maxLength={60}
+              autoComplete="organization"
+            />
           </label>
-        </div>
+        </details>
+
         <ActionError message={failure} />
-        <button className="btn btn-primary" type="submit" disabled={!backend || busy}>
+        <button className="btn btn-primary btn-block" type="submit" disabled={!backend || busy}>
           {busy ? "Creating…" : "Create hold request"}
         </button>
         <p className={styles.formNote}>
-          Nothing is held until the guest approves with their passkey.
+          Nothing is held until the guest approves with Face ID or their device PIN.
         </p>
       </form>
     </section>

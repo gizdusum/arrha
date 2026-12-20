@@ -1344,6 +1344,41 @@ select:focus-visible,
   font-size: var(--fs-sm);
 }
 
+/* Beta simplification (20 Dec): where the hold stands, who asks, and when it ends, in words. */
+.sheet-steps {
+  margin-bottom: var(--sp-1);
+}
+
+.sheet-from-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: calc(var(--sp-4) * -1);
+  min-width: 0;
+}
+
+.sheet-from-row .sheet-from {
+  margin: 0;
+}
+
+.sheet-ends {
+  margin: calc(var(--sp-3) * -1) 0 0;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+}
+
+.wallet-steps {
+  margin-bottom: var(--sp-4);
+}
+
+.wallet-next {
+  margin: 0 0 var(--sp-3);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
 /* The approval sheet: the request a guest came for, first on the page (audit W-01, W-02). */
 .sheet-anchor:focus {
   outline: none;

@@ -46,7 +46,7 @@
 
 .columns {
   display: grid;
-  grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
+  grid-template-columns: minmax(340px, 440px) minmax(0, 1fr);
   gap: var(--sp-6, 24px);
   align-items: start;
 }
@@ -272,7 +272,7 @@
 .qr {
   display: block;
   width: 100%;
-  max-width: 320px;
+  max-width: 440px;
   height: auto;
   aspect-ratio: 1;
   border-radius: var(--r-row, 10px);
@@ -293,7 +293,8 @@
 .qrButton {
   display: block;
   width: 100%;
-  max-width: 320px;
+  max-width: 440px;
+  justify-self: center;
   padding: 0;
   border: 0;
   background: none;
@@ -718,4 +719,205 @@
   .rowFigures {
     align-items: flex-start;
   }
+}
+
+/* ------------------------------------------------------------ beta simplification (Dec 20) */
+
+.requestForm {
+  gap: var(--sp-4, 16px);
+}
+
+/* The amount is the one number the desk decides: large, like on a card terminal. */
+.moneyBig {
+  font-size: clamp(1.75rem, 6vw, 2.25rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  padding-block: var(--sp-2, 8px);
+}
+
+.choices {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-2, 8px);
+  min-width: 0;
+}
+
+.choices legend {
+  padding: 0;
+  margin-bottom: var(--sp-2, 8px);
+}
+
+.choiceRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2, 8px);
+}
+
+/* One tap per choice, no picker wheel (request-expiry.ts). */
+.choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap, 44px);
+  padding: var(--sp-2, 8px) var(--sp-3, 12px);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-row, 10px);
+  background: var(--surface-2, var(--surface));
+  color: var(--text);
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choice:has(input:checked) {
+  border-color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+  color: var(--text);
+}
+
+.choice:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.endsPreview {
+  margin: 0;
+  font-weight: 600;
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+}
+
+.moreFields {
+  font-size: var(--fs-sm, 0.875rem);
+  color: var(--muted);
+}
+
+.moreFields summary {
+  cursor: pointer;
+  min-height: var(--tap, 44px);
+  display: flex;
+  align-items: center;
+  width: fit-content;
+}
+
+.moreFields label {
+  color: var(--text);
+}
+
+.moreFields summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.scanHint {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--fs-sm, 0.875rem);
+  text-wrap: balance;
+}
+
+.shareEnds {
+  font-weight: 600;
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+}
+
+.shareStatus {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3, 12px);
+  margin-top: var(--sp-2, 8px);
+}
+
+.shareStatus p {
+  margin: 0;
+}
+
+.share .shareAmount {
+  font-size: clamp(2rem, 8vw, 2.75rem);
+}
+
+/* The charge step, said in plain words above the capture field. */
+.chargeHead {
+  margin: 0;
+  font-weight: 600;
+  grid-column: 1 / -1;
+}
+
+/* "201 of 200": the refusal drawn as a bar that stops at the approved limit. */
+.refusal {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-3, 12px);
+  align-items: center;
+  padding: var(--sp-3, 12px);
+  border-radius: var(--r-row, 10px);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2, var(--surface));
+}
+
+.refusal p {
+  margin: 0;
+}
+
+.refusalTitle {
+  font-weight: 600;
+}
+
+.refusalBar {
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin: var(--sp-2, 8px) 0;
+  border-radius: var(--r-pill, 999px);
+  background: color-mix(in srgb, var(--danger) 55%, transparent);
+  overflow: hidden;
+}
+
+.refusalBar rect {
+  fill: var(--amber);
+}
+
+.refusalScale {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-xs, 0.75rem);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.steps {
+  max-width: 640px;
+}
+
+/* While a QR is shown, it gets the room: the guest's camera reads big modules from further. */
+@media (min-width: 961px) {
+  .columns:has([data-testid="share-card"]) {
+    grid-template-columns: minmax(420px, 580px) minmax(0, 1fr);
+  }
+  .share .qr,
+  .share .qrButton {
+    max-width: 540px;
+  }
+}
+
+/* A narrower holds column (while a QR is shown) wraps the row head instead of overflowing. */
+.list > li {
+  min-width: 0;
+}
+
+.rowHead {
+  flex-wrap: wrap;
 }

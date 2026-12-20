@@ -1,0 +1,73 @@
+/* Four steps on one line, a thread between the dots. Fits 375 px: names wrap under the dots. */
+.flow-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  counter-reset: none;
+}
+
+.flow-steps li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-1, 4px);
+  text-align: center;
+  font-size: var(--fs-sm, 0.875rem);
+  color: var(--muted);
+  min-width: 0;
+}
+
+/* The thread to the next step. */
+.flow-steps li:not(:last-child)::after {
+  content: "" / "";
+  position: absolute;
+  top: 15px;
+  left: calc(50% + 18px);
+  right: calc(-50% + 18px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--line-strong);
+}
+
+.flow-steps li[data-state="done"]:not(:last-child)::after {
+  background: var(--amber);
+}
+
+.flow-steps-dot {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+  background: var(--surface);
+  font-family: var(--mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.flow-steps li[data-state="done"] .flow-steps-dot {
+  border-color: var(--amber);
+  background: var(--amber);
+  color: var(--bg, #050b12);
+}
+
+.flow-steps li[data-state="current"] .flow-steps-dot {
+  border-color: var(--amber);
+  color: var(--amber);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--amber) 22%, transparent);
+}
+
+.flow-steps li[data-state="current"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.flow-steps-name {
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}

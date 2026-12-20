@@ -2,6 +2,7 @@
 
 import { SealPress } from "@/components/brand/seal-press";
 import { Arri } from "@/components/arri/arri";
+import { FlowSteps } from "@/components/flow-steps/flow-steps";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
@@ -184,8 +185,8 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
   return (
     <Card title={title}>
       <p className="muted">
-        A smart account on Stellar testnet, unlocked with a passkey: Face ID, Touch ID or your
-        device PIN. No seed phrase.
+        A wallet on Stellar testnet that opens with Face ID, Touch ID or your device PIN. No app to
+        install, no seed phrase, test money only.
       </p>
       <div className="button-col">
         <button
@@ -302,10 +303,17 @@ function SignedIn({
           {outcome.kind === "approve" && (
             // The seal presses once the approval is confirmed on chain (never before); Arri
             // nods beside it, small and above the receipt's amounts.
-            <div className="sealed-row">
-              <Arri state="sealing" size={40} />
-              <SealPress label="Hold approved and sealed" />
-            </div>
+            <>
+              <FlowSteps current={2} className="wallet-steps" />
+              <div className="sealed-row">
+                <Arri state="sealing" size={40} />
+                <SealPress label="Hold approved and sealed" />
+              </div>
+              <p className="wallet-next">
+                Done on your side. The desk now charges only what you used, and the rest is free
+                again.
+              </p>
+            </>
           )}
           <Receipt {...outcome} onDismiss={() => setOutcome(null)} mock={mock} announce={false} />
         </div>
