@@ -5,6 +5,9 @@
  * - `POST /api/beta/lock`        → clears it.
  * - `POST /api/beta/guest-pass`  `{requestId, expiresAt}` → `{pass}` for a request link's `&p=`;
  *   only for a full pass, so only an unlocked merchant desk can hand out guest links.
+ * - `POST /api/beta/handoff`    → `{handoff, expiresAt}`: a 15-minute token for the /app QR, so
+ *   the visitor's own phone opens the wallet without the code (src/proxy.ts redeems it). Only
+ *   for a full pass; rate limited per code.
  * - `POST /api/beta/event`       `{event: "desk"}` → counts a desk set up, for a full pass.
  * - `POST /api/beta/usage`       `Authorization: Bearer <ARRHA_BETA_ADMIN_SECRET>` → usage per
  *   label (lib/beta/usage.ts). Not found without that secret configured; rate limited.
@@ -15,7 +18,13 @@
 import { allowedOrigins, readEnv, relayClientIp, relayRateLimitStore } from "@arrha/relay";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { MINUTE_MS, hitAll, undoAll } from "@arrha/relay";
-import { labelOf, makeGuestLinkPass } from "@/lib/beta/gate.ts";
+import {
+  HANDOFF_TTL_S,
+  labelOf,
+  makeGuestLinkPass,
+  makeHandoff,
+  type GateConfig,
+} from "@/lib/beta/gate.ts";
 import { tryUnlock } from "@/lib/beta/unlock.ts";
 import { UsageStore, recordUsage, usagePath, usageReport } from "@/lib/beta/usage.ts";
 import {
@@ -48,7 +57,8 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
 
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   const action = (await ctx.params).action;
-  if (!["lock", "unlock", "guest-pass", "event", "usage"].includes(action)) return notFound();
+  if (!["lock", "unlock", "guest-pass", "handoff", "event", "usage"].includes(action))
+    return notFound();
   // Another site may not sign a visitor out, try codes or mint links (CSRF).
   if (!sameOrigin(req)) return json(403, { error: "This origin may not call the beta API." });
   if (action === "lock") {
@@ -62,7 +72,14 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   const gate = currentGate();
   if (!gate.on) {
     // No gate on this build: nothing to unlock, and links need no pass.
-    return json(200, action === "unlock" ? { gate: false, unlocked: true } : { pass: null });
+    return json(
+      200,
+      action === "unlock"
+        ? { gate: false, unlocked: true }
+        : action === "handoff"
+          ? { handoff: null }
+          : { pass: null },
+    );
   }
   if (gate.config === null) return notConfiguredResponse();
   if (action === "usage") return usage(req);
@@ -75,6 +92,8 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
     recordUsage(labelOf(gate.config, pass.kid), "desks");
     return json(200, { ok: true });
   }
+
+  if (action === "handoff") return handoff(req, gate.config);
 
   if (action === "guest-pass") {
     const pass = await passOf(req, gate);
@@ -119,6 +138,39 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         { "retry-after": String(r.retryAfterS) },
       )
     : json(401, { error: "That code did not work. Check it and try again." });
+}
+
+/** Hand-offs per code in one window (the QR redraws itself every few minutes). */
+const HANDOFF_TRIES = 30;
+const HANDOFF_WINDOW_MS = 10 * MINUTE_MS;
+
+/** A hand-off token for a full pass's own phone; counted when the phone opens it. */
+async function handoff(req: Request, config: GateConfig): Promise<Response> {
+  const pass = await passOf(req, { on: true, config });
+  if (pass?.scope !== "full") return json(401, { error: "Unlock the beta first." });
+  let store;
+  try {
+    store = relayRateLimitStore();
+  } catch {
+    return json(503, { error: "Try again in a minute." });
+  }
+  const counted = await hitAll(
+    store,
+    [{ key: `beta:handoff:kid:${pass.kid}`, limit: HANDOFF_TRIES, windowMs: HANDOFF_WINDOW_MS }],
+    Date.now(),
+  );
+  if (!counted.ok) {
+    return json(
+      429,
+      { error: "Too many phone links. Wait a few minutes." },
+      { "retry-after": String(Math.ceil(counted.retryAfterMs / 1000)) },
+    );
+  }
+  const now = nowS();
+  return json(200, {
+    handoff: await makeHandoff(config.secret, pass.kid, now),
+    expiresAt: new Date((now + HANDOFF_TTL_S) * 1000).toISOString(),
+  });
 }
 
 /** Wrong admin secrets per client address in one window. */

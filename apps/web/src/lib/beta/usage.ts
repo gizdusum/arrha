@@ -1,6 +1,6 @@
 /**
  * Beta usage, counted per code holder's label (lib/beta/gate.ts `labelOf`) and nothing finer:
- * when the label first unlocked, when it was last seen, and how many unlocks, desks, hold
+ * when the label first unlocked, when it was last seen, and how many unlocks, phone hand-offs (the /app QR), desks, hold
  * requests, guest wallets, approvals, captures and releases it led to. Guest-side events count
  * under the label of the desk whose link the guest opened (a guest pass carries that code's
  * key id). No addresses, IPs, wallet or request ids are kept: request ids only as a short hash,
@@ -20,6 +20,7 @@ import { dirname, join } from "node:path";
 
 export const USAGE_EVENTS = [
   "unlocks",
+  "handoffs",
   "desks",
   "requests",
   "wallets",

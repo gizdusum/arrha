@@ -7,6 +7,7 @@ interface Row {
   firstUnlock: string | null;
   lastSeen: string | null;
   unlocks: number;
+  handoffs: number;
   desks: number;
   requests: number;
   wallets: number;
@@ -17,6 +18,7 @@ interface Row {
 
 const COLUMNS = [
   ["unlocks", "Unlocks"],
+  ["handoffs", "Phone hand-offs"],
   ["desks", "Desks"],
   ["requests", "Requests"],
   ["wallets", "Guest wallets"],

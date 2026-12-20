@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 
 const COLUMNS = [
   ["unlocks", "unlocks"],
+  ["handoffs", "phone hand-offs"],
   ["desks", "desks"],
   ["requests", "requests"],
   ["wallets", "guest wallets"],
