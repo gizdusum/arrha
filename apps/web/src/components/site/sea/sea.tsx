@@ -11,6 +11,9 @@ import { createSea, type Sea, type SeaTheme } from "./sea-gl";
  * its first frame is drawn, and it starts at the still's own moment (STILL_T), so the hand-over
  * is seamless.
  *
+ * A WebGL that runs on the CPU (SwiftShader, llvmpipe: no GPU, or a GPU blocklisted) keeps the
+ * still too: animating there would cost far more than it gives.
+ *
  * Cost: one full-screen triangle, at most 30 frames a second and 1.5 device pixels per CSS
  * pixel (fewer on big screens), drawn only while the tab is visible, motion is allowed and the
  * proof's amber flood is not covering the night. Its size comes from a ResizeObserver, so a

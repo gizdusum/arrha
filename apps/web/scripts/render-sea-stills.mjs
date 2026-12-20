@@ -41,7 +41,7 @@ for (const theme of ["night", "dawn"]) {
           c.style.width = `${s.width}px`;
           c.style.height = `${s.height}px`;
           c.style.display = "block";
-          const sea = window.createSea(c);
+          const sea = window.createSea(c, { allowSoftware: true });
           if (!sea) throw new Error("no WebGL");
           sea.resize(s.width, s.height);
           sea.setTheme(theme);
