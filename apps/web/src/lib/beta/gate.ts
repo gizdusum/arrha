@@ -8,7 +8,8 @@
  *
  * - Codes look like `ARRHA-K7M2QX`: the prefix, then 6 characters from an alphabet without
  *   look-alikes (no 0, O, 1, I, L). They are never stored: the server holds SHA-256 hashes of
- *   the canonical form (`normalizeCode`) in `ARRHA_BETA_CODES`.
+ *   the canonical form (`normalizeCode`) in `ARRHA_BETA_CODES`, each with a label naming who
+ *   holds it (`byb:<hash>`, `friend-1:<hash>`). Usage is counted per label (usage.ts).
  * - A full pass is `v1.f.<kid>.<exp>.<sig>` (desk, wallet, APIs; only from a code): `kid` the
  *   first 16 hex characters of the code's hash, `exp` seconds since epoch, `sig` HMAC-SHA256
  *   with `ARRHA_BETA_SECRET`. A guest pass is `v1.g.<kid>.<exp>.<request id>.<sig>`: bound to
@@ -33,6 +34,19 @@ export interface GateConfig {
   /** SHA-256 hex (lower-case hex digits) of each valid code in its canonical form. */
   readonly hashes: readonly string[];
   readonly secret: string;
+  /** The holder's label for each code, by key id (`keyId`). Unlabelled codes have none. */
+  readonly labels?: Readonly<Record<string, string>>;
+}
+
+/** A code holder's label: lower case letters, digits and hyphens, 1 to 32 characters. */
+export const LABEL = /^[a-z0-9][a-z0-9-]{0,31}$/;
+
+/**
+ * The label usage is counted under for a pass's key id: the code's label, or `code-<kid>` for
+ * a code listed without one.
+ */
+export function labelOf(config: GateConfig, kid: string): string {
+  return config.labels?.[kid] ?? `code-${kid.slice(0, 8)}`;
 }
 
 /** What the environment says about the gate. `warning`: a value read as on, but not `on`. */
@@ -67,14 +81,34 @@ export function gateFromEnv(env: Readonly<Record<string, string | undefined>>): 
     warning === undefined
       ? { on: true, config: null, problem }
       : { on: true, config: null, problem, warning };
-  const hashes = (env.ARRHA_BETA_CODES ?? "")
+  const entries = (env.ARRHA_BETA_CODES ?? "")
     .split(",")
-    .map((h) => h.trim().toLowerCase())
-    .filter((h) => h !== "");
+    .map((e) => e.trim())
+    .filter((e) => e !== "");
   const secret = env.ARRHA_BETA_SECRET ?? "";
-  if (hashes.length === 0) return closed("ARRHA_BETA_CODES is empty");
-  if (!hashes.every((h) => HEX64.test(h))) {
-    return closed("ARRHA_BETA_CODES holds a value that is not SHA-256 hex");
+  if (entries.length === 0) return closed("ARRHA_BETA_CODES is empty");
+  const hashes: string[] = [];
+  const labels: Record<string, string> = {};
+  const seenLabels = new Set<string>();
+  for (const entry of entries) {
+    // `label:hash` or a bare hash (a code listed before labels existed).
+    const at = entry.lastIndexOf(":");
+    const label = at === -1 ? null : entry.slice(0, at).trim().toLowerCase();
+    const hash = (at === -1 ? entry : entry.slice(at + 1)).trim().toLowerCase();
+    if (!HEX64.test(hash)) return closed("ARRHA_BETA_CODES holds a value that is not SHA-256 hex");
+    if (label !== null && !LABEL.test(label)) {
+      return closed("ARRHA_BETA_CODES holds a label that is not a-z, 0-9 and hyphens (1-32)");
+    }
+    const kid = keyId(hash);
+    if (hashes.some((h) => keyId(h) === kid)) {
+      return closed("ARRHA_BETA_CODES lists the same code twice");
+    }
+    if (label !== null) {
+      if (seenLabels.has(label)) return closed("ARRHA_BETA_CODES uses the same label twice");
+      seenLabels.add(label);
+      labels[kid] = label;
+    }
+    hashes.push(hash);
   }
   if (secret.length < 32) return closed("ARRHA_BETA_SECRET is shorter than 32 characters");
   // The wrong-code limit is per client address: without the proxy count every visitor behind
@@ -84,7 +118,7 @@ export function gateFromEnv(env: Readonly<Record<string, string | undefined>>): 
       "ARRHA_TRUSTED_PROXY_HOPS must be set with the gate on (1 behind nginx, 0 with no proxy)",
     );
   }
-  const config = { hashes, secret };
+  const config: GateConfig = { hashes, secret, labels };
   return warning === undefined ? { on: true, config } : { on: true, config, warning };
 }
 

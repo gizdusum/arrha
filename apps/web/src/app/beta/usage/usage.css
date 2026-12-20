@@ -1,0 +1,38 @@
+/* The owner's beta usage view (beta/usage/page.tsx): plain and legible, not a designed page. */
+.usage-page {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem;
+  font-family: system-ui, sans-serif;
+}
+.usage-note {
+  opacity: 0.8;
+}
+.usage-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 1rem 0;
+}
+.usage-form input {
+  min-width: 18rem;
+  padding: 0.4rem 0.6rem;
+}
+.usage-form button {
+  padding: 0.4rem 1rem;
+}
+.usage-error {
+  color: #ff8a80;
+}
+.usage-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.usage-table th,
+.usage-table td {
+  border-bottom: 1px solid rgb(127 127 127 / 35%);
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+}

@@ -1,5 +1,37 @@
+import type { APIRequestContext } from "@playwright/test";
 import { clientHeaders, expect, test } from "./helpers/client";
-import { BETA_TEST_CODE } from "../playwright.config";
+import {
+  BETA_TEST_ADMIN_SECRET,
+  BETA_TEST_CODE,
+  BETA_TEST_CODE_B,
+  BETA_TEST_LABELS,
+} from "../playwright.config";
+
+type UsageRow = Record<string, number | string | null> & { label: string };
+
+/** The owner's usage read, one label's row (zeros if the label has none yet). */
+async function usageOf(request: APIRequestContext, label: string): Promise<Record<string, number>> {
+  const res = await request.post("/api/beta/usage", {
+    headers: { authorization: `Bearer ${BETA_TEST_ADMIN_SECRET}` },
+  });
+  expect(res.status()).toBe(200);
+  const body = (await res.json()) as { recorded: boolean; labels: UsageRow[] };
+  expect(body.recorded).toBe(true);
+  const row = body.labels.find((r) => r.label === label);
+  const out: Record<string, number> = {};
+  for (const k of [
+    "unlocks",
+    "desks",
+    "requests",
+    "wallets",
+    "approvals",
+    "captures",
+    "releases",
+  ]) {
+    out[k] = typeof row?.[k] === "number" ? row[k] : 0;
+  }
+  return out;
+}
 
 /**
  * The beta gate, on a server started with ARRHA_BETA_GATE=on (playwright.config.ts). The
@@ -239,4 +271,78 @@ test("the door answers a wrong code calmly and keeps the field", async ({ page }
   await expect(page.locator(".door-keyway")).toHaveAttribute("data-invalid", "");
   await expect(field).toBeFocused();
   await expect(page).toHaveURL(/\/beta$/);
+});
+
+test("two labelled codes each unlock, and usage counts move under the right label only", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const a0 = await usageOf(request, BETA_TEST_LABELS.a);
+  const b0 = await usageOf(request, BETA_TEST_LABELS.b);
+
+  // Holder B unlocks with its own code and makes one request link (asked for twice).
+  await page.goto("/beta?next=%2Fmerchant");
+  await expect(page.getByRole("button", { name: "Unlock", exact: true })).toBeEnabled();
+  await page.getByLabel("Beta code", { exact: true }).fill(BETA_TEST_CODE_B);
+  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(page).toHaveURL(/\/merchant$/);
+  const expiresAt = new Date(Date.now() + 3600_000).toISOString();
+  // New per run: the usage file outlives the server, and a request is counted only once.
+  const requestId = `e2eusage${Date.now().toString(36)}`;
+  for (let i = 0; i < 2; i++) {
+    const res = await page.request.post("/api/beta/guest-pass", {
+      data: { requestId, expiresAt },
+    });
+    expect(res.status()).toBe(200);
+  }
+  // A desk set up (the testnet desk reports it after its trustline lands).
+  expect((await page.request.post("/api/beta/event", { data: { event: "desk" } })).status()).toBe(
+    200,
+  );
+  expect(
+    (await page.request.post("/api/beta/event", { data: { event: "capture" } })).status(),
+  ).toBe(400);
+
+  const b1 = await usageOf(request, BETA_TEST_LABELS.b);
+  expect(b1.unlocks).toBe((b0.unlocks ?? 0) + 1);
+  expect(b1.requests).toBe((b0.requests ?? 0) + 1);
+  expect(b1.desks).toBe((b0.desks ?? 0) + 1);
+  // (Holder A's counts are not compared here: other tests in this file unlock with A's code
+  // at the same time. Only this test uses B's code, so B's counts are exact.)
+
+  // Without a pass nothing is counted, and the usage read needs the admin secret, not a code.
+  const stranger = await browser.newContext({
+    extraHTTPHeaders: clientHeaders(test.info(), "stranger"),
+  });
+  expect(
+    (await stranger.request.post("/api/beta/event", { data: { event: "desk" } })).status(),
+  ).toBe(401);
+  expect((await stranger.request.post("/api/beta/usage")).status()).toBe(401);
+  expect(
+    (
+      await stranger.request.post("/api/beta/usage", {
+        headers: { authorization: `Bearer ${BETA_TEST_CODE}` },
+      })
+    ).status(),
+  ).toBe(401);
+  // A beta pass does not open it either.
+  expect((await page.request.post("/api/beta/usage")).status()).toBe(401);
+  await stranger.close();
+
+  // Holder A's code still works next to B's.
+  await page.request.post("/api/beta/lock");
+  const unlock = await page.request.post("/api/beta/unlock", { data: { code: BETA_TEST_CODE } });
+  expect(unlock.status()).toBe(200);
+  expect((await usageOf(request, BETA_TEST_LABELS.a)).unlocks).toBeGreaterThan(a0.unlocks ?? 0);
+  expect((await usageOf(request, BETA_TEST_LABELS.b)).unlocks).toBe(b1.unlocks);
+
+  // The owner's page: nothing until the admin secret is entered, then the table.
+  await page.goto("/beta/usage");
+  await expect(page.getByTestId("usage-table")).toHaveCount(0);
+  await page.getByLabel("Admin secret").fill(BETA_TEST_ADMIN_SECRET);
+  await page.getByRole("button", { name: "Read", exact: true }).click();
+  await expect(
+    page.getByTestId("usage-table").getByRole("rowheader", { name: BETA_TEST_LABELS.b }),
+  ).toBeVisible();
 });

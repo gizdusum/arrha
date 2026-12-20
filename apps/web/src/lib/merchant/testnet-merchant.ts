@@ -53,6 +53,15 @@ function loadOrCreateKey(): Keypair {
   return kp;
 }
 
+/** Beta usage: one desk set up under this browser's beta code (no-op without the gate). */
+function countDeskSetUp(): void {
+  void fetch("/api/beta/event", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ event: "desk" }),
+  }).catch(() => undefined);
+}
+
 let cached: TestnetMerchant | null = null;
 
 /** This browser's testnet merchant, created on first use. */
@@ -63,7 +72,7 @@ export function testnetMerchant(): TestnetMerchant {
     address: kp.publicKey(),
     signer: keypairMerchantSigner(kp, config.networkPassphrase),
     checkReady: () => merchantReady(getChainReader(), kp.publicKey(), config.usdcAsset),
-    setup: () => setupMerchantAccount(getChainReader(), kp, config.usdcAsset),
+    setup: () => setupMerchantAccount(getChainReader(), kp, config.usdcAsset).then(countDeskSetUp),
     usdcBalance: () => getChainReader().balance(kp.publicKey()),
     canReceiveUsdc: (address) => merchantReady(getChainReader(), address, config.usdcAsset),
     prepareUsdc: (to, amount, memo) =>
