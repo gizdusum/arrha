@@ -66,7 +66,7 @@ function Amount({ name, value }: { name: string; value: number }) {
   return <span data-amount={name}>{value}</span>;
 }
 
-/** The plain five-point star: Arri before the face, mittens and boots arrive. */
+/** The plain five-point star: Arri before the face and points arrive. */
 function StarGlyph() {
   const id = `st-glyph-${useId().replace(/:/g, "")}`;
   return (
@@ -454,8 +454,9 @@ export function Story({
       return more;
     });
 
-    const io = new IntersectionObserver(([entry]) => {
-      active = entry?.isIntersecting ?? false;
+    const io = new IntersectionObserver((entries) => {
+      // The newest entry: one batch can hold the track hidden and then shown (a resume).
+      active = entries[entries.length - 1]?.isIntersecting ?? false;
       stage.dataset.play = active ? "on" : "off";
       syncPointer();
       if (active) {

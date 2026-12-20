@@ -496,7 +496,7 @@ body:has(.st-track) {
   transform: translate3d(calc(var(--ax) * 1cqw), calc(var(--ay) * 1cqh), 0) scale(var(--as));
   will-change: transform;
 }
-/* Arri pops into being with a spring's overshoot, then the mittens and boots unfold and the
+/* Arri pops into being with a spring's overshoot, then the star points unfold and the
    face arrives. The parts use the individual scale property, which adds to the pose
    animations Arri's own stylesheet runs on transform. */
 .st-arri {
@@ -903,7 +903,7 @@ body:has(.st-track) {
     width: min(64cqw, 18rem);
     transform: translate3d(-50%, calc(9cqh + (1 - var(--bill)) * 3cqh), 0);
   }
-  /* Under Arri's boots there is room for the bill, not for its footnote: the line says it. */
+  /* Under Arri's feet there is room for the bill, not for its footnote: the line says it. */
   .st-bill-foot {
     display: none;
   }
