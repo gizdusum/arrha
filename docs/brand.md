@@ -246,7 +246,8 @@ mode (`components/page-hero`; `PageHead scene="..."`).
   `theme-init.js`). It also stops the backdrop's twinkle and drift.
 - **The proof's flood** (`components/landing/proof-flood.tsx`, landing.css): as the landing's
   proof ("On chain, and open to check.") scrolls in, the page floods with Arri's star yellow
-  (#f2a541) and the round Arrha seal rises in the middle and presses; past the midpoint
+  (#f2a541), a clean circle with a thin bright rim that grows out of the round Arrha seal as
+  it rises and presses (a clip, never a blend), and shrinks back on leaving; past the midpoint
   `html[data-flood]` swaps the colour tokens for dark ink on amber (7:1, `proof-flood.spec.ts`),
   and the night comes back as the section leaves. Scroll linked; instant under reduced motion
   and the pause. The proof shows two facts; the limits (testnet, not audited) stay in the bar's

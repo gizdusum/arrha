@@ -1121,15 +1121,29 @@
    rising in the middle. Past the midpoint html[data-flood] swaps the colour tokens for dark ink
    on amber, so every text and hairline on screen reads on the new ground (7:1, proof-flood
    spec). */
-.flood {
+.flood,
+.flood-rim {
   position: fixed;
   z-index: -1;
   inset: 0;
+  pointer-events: none;
+}
+/* Clean amber inside the circle, clean night outside: a clip, never an opacity. */
+.flood {
   background:
     radial-gradient(90% 70% at 50% 40%, rgb(255 214 140 / 0.55), transparent 70%),
     var(--flood-ground);
-  opacity: var(--flood, 0);
-  pointer-events: none;
+  clip-path: circle(var(--flood-r, 0px) at var(--flood-x, 50%) var(--flood-y, 50%));
+}
+/* The circle's edge: one thin bright line, so the reveal reads as a sweep, not a blend. */
+.flood-rim {
+  background: radial-gradient(
+    circle at var(--flood-x, 50%) var(--flood-y, 50%),
+    transparent calc(var(--flood-r, 0px) - 2px),
+    #ffe7b8 calc(var(--flood-r, 0px) - 2px),
+    #ffe7b8 var(--flood-r, 0px),
+    transparent var(--flood-r, 0px)
+  );
 }
 :root {
   --flood-ground: #f2a541;

@@ -28,6 +28,29 @@ const CARDS =
   ".landing .land-card, .landing .rule, .landing .beta-card, .landing .cases, .landing .live-contracts";
 /** How near (px) the pointer must come for a call to action to lean toward it. */
 const REACH = 110;
+/** The most a call to action leans (px), before its spring's overshoot (about 1.4 times). */
+const LEAN_X = 6;
+const LEAN_Y = 3;
+const OVERSHOOT = 1.4;
+
+/**
+ * How far an element may lean left and right without touching its neighbours in the same row:
+ * half of each gap (a neighbour may lean toward it too), less a pixel, allowing for overshoot.
+ */
+function leanRoom(el: HTMLElement): { left: number; right: number } {
+  const room = (gap: number) => Math.max(0, (gap / 2 - 1) / OVERSHOOT);
+  let left = LEAN_X;
+  let right = LEAN_X;
+  const prev = el.previousElementSibling;
+  const next = el.nextElementSibling;
+  if (prev instanceof HTMLElement && prev.offsetTop === el.offsetTop)
+    left = Math.min(left, room(el.offsetLeft - (prev.offsetLeft + prev.offsetWidth)));
+  if (next instanceof HTMLElement && next.offsetTop === el.offsetTop)
+    right = Math.min(right, room(next.offsetLeft - (el.offsetLeft + el.offsetWidth)));
+  return { left, right };
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export function PointerLife() {
   useEffect(() => {
@@ -93,10 +116,11 @@ export function PointerLife() {
           cx,
           cy,
           r: { left: cx - width / 2, top: cy - height / 2, width, height },
+          room: magnetSet.has(el) ? leanRoom(el) : null,
         };
       });
-      for (const { el, cx, cy, r } of reads) {
-        if (magnetSet.has(el)) {
+      for (const { el, cx, cy, r, room } of reads) {
+        if (room) {
           const dx = x - cx;
           const dy = y - cy;
           const near =
@@ -104,8 +128,9 @@ export function PointerLife() {
               Math.max(0, Math.abs(dy) - r.height / 2) ** 2 <
             REACH ** 2;
           if (near) {
-            el.style.setProperty("--mx", (dx * 0.22).toFixed(1));
-            el.style.setProperty("--my", (dy * 0.28).toFixed(1));
+            // A nudge, never a jump: a few pixels, and never into a neighbour.
+            el.style.setProperty("--mx", clamp(dx * 0.22, -room.left, room.right).toFixed(1));
+            el.style.setProperty("--my", clamp(dy * 0.28, -LEAN_Y, LEAN_Y).toFixed(1));
             el.dataset.near = "";
           } else if ("near" in el.dataset) rest(el);
         } else {
