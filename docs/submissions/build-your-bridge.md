@@ -30,7 +30,7 @@ In the sponsored track, the desk can send the captured USDC on to a Fystack MPC 
 - **Contracts (Soroban, Rust):** `arrha-policy` holds the rules for hold and guard roles. `arrha-factory` deploys guest wallets with the guard already installed and answers whether it made a given wallet. Wallets run the Smart Account Kit 0.11.1 account contract.
 - **Merchant SDK (`@arrha/sdk`):** `verifyHold` checks on chain that a hold is real before the merchant relies on it (it fails closed), plus builders for hold approval, capture and release, and an error decoder.
 - **Web app:** a merchant console (the front desk) and a guest wallet with passkey sign-in, a fee sponsor and a test USDC faucet, so a guest needs no XLM.
-- **Tests:** 157 contract tests (arrha-policy 116, arrha-factory 11, spike 30), 695 TypeScript unit tests and a Playwright e2e suite, including over-capture, capture after expiry, replay, wrong merchant, a payer draining funds during a hold, and removing a hold rule or the guard. Details: `docs/threat-model.md`.
+- **Tests:** 157 contract tests (arrha-policy 116, arrha-factory 11, spike 30), 733 TypeScript unit tests and 230 Playwright e2e tests, including over-capture, capture after expiry, replay, wrong merchant, a payer draining funds during a hold, and removing a hold rule or the guard. Details: `docs/threat-model.md`.
 
 Stellar features used: Soroban smart accounts, passkey (WebAuthn) signers, Stellar Asset Contract USDC, fee sponsorship, Soroban events for indexing, and the Reflector FX oracle (read only) for an indicative local-currency estimate under each USDC amount.
 
