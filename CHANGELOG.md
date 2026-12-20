@@ -1,0 +1,86 @@
+# Changelog
+
+Notable changes, newest first. Arrha has no tagged releases yet: everything below is on `main`
+and runs on Stellar testnet only. Dates are Istanbul time.
+
+## 20 Dec 2026
+
+### Added
+
+- A second real passkey run on an iPhone: a 20 USDC hold approved with Face ID on staging,
+  14 captured and 6 released on chain (README, "On-chain evidence").
+- Labelled beta codes, one per holder, with per-label usage counts and revocation.
+- A simpler beta flow: a big QR on the desk, a Request to Done progress bar, and the chosen hold
+  length carried into the request.
+- Public repository files: `SECURITY.md`, `ROADMAP.md`, `DEPLOYMENT.md`, this changelog, issue
+  and pull request templates, a documentation index and product screenshots.
+
+### Changed
+
+- The landing opens with the slogan "Pay the real amount." and the line "Approve a limit once.
+  Pay only for what you use.", a glass Arri entrance and a night sea backdrop.
+- Smooth scrolling on the public site without per-frame restyles of the whole page.
+- The README is rewritten for the public repository.
+
+### Fixed
+
+- The hold length chosen on the desk now reaches the request (it was sent as one night).
+
+## 19 Dec 2026
+
+### Added
+
+- Fystack settlement for the Build Your Bridge sponsored track: the desk sends captured USDC on
+  to a Fystack custody wallet, confirmed by Fystack's signed webhook. Fail-closed, idempotent,
+  never pays twice.
+- A server-side beta access gate for deployed builds, with codes in the `ARRHA-XXXXXX` format.
+- A display-only local-currency estimate under hold amounts, read from the Reflector FX oracle.
+- Live chain reads on the public site: recent holds, captures and releases, and the deployed
+  wasm hashes compared with this repository's builds.
+- Design v4: the public site and the beta app as two worlds, night and dawn themes, public pages
+  (`/how-it-works`, `/safety`, `/ledger`, `/developers`, `/roadmap`), the `/beta` door, and
+  Arri, the character.
+
+## 18 Dec 2026
+
+### Added
+
+- The first real passkey run: a wallet, a 20 USDC hold approved with Face ID on an iPhone, a
+  capture and a release, all on testnet.
+- `pnpm demo` runs on Stellar testnet by default; the mock backend became `pnpm demo:offline`.
+- A clean-clone run of "How to run", recorded with its transactions.
+- Opening a passkey's wallet on another device from the passkey alone.
+- The agent budget example scenario on testnet (`pnpm agent-budget`).
+- The guest can remove closed holds; the wallet lists its own sends.
+- A daily TTL upkeep timer for the shared contracts on staging.
+
+### Changed
+
+- The merchant console became a front desk, and the guest wallet was redesigned around the
+  approval sheet.
+- Relay fee ceilings sized from measured testnet fees.
+
+## 17 Dec 2026
+
+### Added
+
+- A feasibility spike on testnet: holding funds through smart-account policies instead of an
+  escrow contract ([`docs/spike-results.md`](docs/spike-results.md)). Go for the policy design.
+- `arrha-policy`: holds and the guard as one Soroban policy, with unit, integration (real Smart
+  Account Kit account wasm) and adversarial tests, deployed on testnet.
+- `arrha-factory`: deploys wallets with the guard installed and vouches for them.
+- `@arrha/sdk`: `verifyHold`, capture and release builders, auth helpers, typed errors and a
+  next-ledger retry, with API docs and an opt-in testnet test.
+- The relay: a fail-closed fee sponsor and test-USDC faucet with typed refusals, fee ceilings and
+  rate limits.
+- The web app on the smart-account backend: front desk and passkey guest wallet on testnet.
+- The holding page and early-access waitlist for arrha.app, and staging deployment files.
+- Engineering standards, merge gates and CI; the Hold Protocol draft specification.
+
+### Security
+
+- Three policy deployments were superseded on the way to the current one; one of them could let
+  several spends in one auth entry dip into held funds and must not be used
+  ([`docs/testnet.md`](docs/testnet.md)).
+- The week-one spike contracts are marked unsafe: their guard does not check the payer's
+  signature.

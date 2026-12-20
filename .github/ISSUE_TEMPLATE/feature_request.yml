@@ -1,0 +1,20 @@
+name: Idea or use case
+description: A use case for holds, or a change you would like to see.
+labels: ["idea"]
+body:
+  - type: textarea
+    id: case
+    attributes:
+      label: The use case
+      description: Who pays, who captures, and why the final amount is only known later.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would change or add
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Links, limits you already hit, related items in docs/LIMITATIONS.md or ROADMAP.md.
