@@ -199,7 +199,7 @@ test.describe("the backdrop", () => {
         (el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length,
       );
 
-  test("a lighter sky band with many small stars, a horizon, shore lights and water lines, on every page", async ({
+  test("a lighter sky band with many small stars, shore lights and the sea, on every page", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -209,9 +209,13 @@ test.describe("the backdrop", () => {
       await expect(bd, path).toHaveCount(1);
       await expect(bd).toHaveAttribute("aria-hidden", "true");
       expect(await bd.locator(".bd-stars circle").count()).toBeGreaterThanOrEqual(70);
-      await expect(bd.locator(".bd-horizon")).toBeVisible();
+      // No drawn horizon line: the shore and its lights meet the water on their own.
+      await expect(bd.locator(".bd-horizon")).toHaveCount(0);
       await expect(bd.locator(".bd-light")).toHaveCount(9);
-      expect(await bd.locator(".bd-wave").count()).toBeGreaterThanOrEqual(20);
+      // The sea: its still frame underneath, always, and the live canvas over it.
+      await expect(bd.locator(".bd-sea")).toHaveCSS("background-image", /\/sea\/night-wide\.jpg/);
+      await expect(bd.locator(".bd-sea-live")).toHaveCount(1);
+      expect(await bd.locator(".bd-wave").count()).toBe(0);
     }
     // Every star stays small and below full strength: Arri is the brightest star there is.
     const stars = await page.locator(".bd-stars circle").evaluateAll((cs) =>
@@ -250,6 +254,34 @@ test.describe("the backdrop", () => {
       if (theme === "night") expect(sky / Math.max(water, 0.001), theme).toBeGreaterThan(4);
       else expect(Math.abs(sky - water), theme).toBeGreaterThan(0.1);
     }
+  });
+
+  test("the sea moves where WebGL is there, and keeps its still frame under reduced motion", async ({
+    browser,
+  }) => {
+    const live = await browser.newContext({ reducedMotion: "no-preference" });
+    const page = await live.newPage();
+    await page.goto("/faq");
+    const gl = await page.evaluate(() => !!document.createElement("canvas").getContext("webgl"));
+    const canvas = page.locator(".bd-sea-live");
+    if (gl) {
+      await expect(canvas).toHaveAttribute("data-live", "", { timeout: 15_000 });
+      // The drawing buffer is capped: never more than 1.5 device pixels per CSS pixel.
+      const [bw, cw] = await canvas.evaluate((c: HTMLCanvasElement) => [c.width, c.clientWidth]);
+      expect(bw).toBeLessThanOrEqual(cw * 1.5 + 1);
+    }
+    // The dawn still follows the theme.
+    await page.evaluate(() => (document.documentElement.dataset.theme = "dawn"));
+    await expect(page.locator(".bd-sea")).toHaveCSS("background-image", /\/sea\/dawn-wide\.jpg/);
+    await live.close();
+
+    const still = await browser.newContext({ reducedMotion: "reduce" });
+    const calm = await still.newPage();
+    await calm.goto("/faq");
+    await calm.waitForTimeout(1500);
+    await expect(calm.locator(".bd-sea-live")).not.toHaveAttribute("data-live");
+    await expect(calm.locator(".bd-sea")).toHaveCSS("background-image", /\/sea\/night-wide\.jpg/);
+    await still.close();
   });
 
   test("the stars twinkle, and hold still when paused and under reduced motion", async ({
