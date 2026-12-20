@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { motionAllowed } from "@/lib/motion/pause";
 import { subscribeClock } from "./scroll-clock";
 
@@ -13,7 +13,7 @@ const STAGGER_MAX = 6;
  *
  * - **Night to dawn.** On every page of the public site, the landing and the subpages alike, a
  *   fixed sky behind the page warms from night towards dawn as the visitor reads down to the
- *   end (`--dawn`, 0 to 1, on <html>, from the shared scroll clock). Only the backdrop changes:
+ *   end (`--dawn`, 0 to 1, on the sky layer, from the shared scroll clock). Only the backdrop changes:
  *   text sits on the same surfaces, so contrast is the night theme's. Off in the dawn theme
  *   (already day); the door and the beta app have no sky.
  * - **Reveal.** Sections below the first screen rise in once, as they come into view, their
@@ -25,24 +25,32 @@ export function SiteMotion() {
   // The (site) layout stays mounted across client navigation: set up for the page shown now.
   const path = usePathname();
 
+  const skyRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     const root = document.documentElement;
+    const sky = skyRef.current;
+    if (!sky) return;
     // On every site page, not only the landing: the sky shows on all of them (site.css).
     // On the shared scroll clock (scroll-clock.ts), with every other scroll-linked part.
-    // The page's height is read on resize only, not per frame.
+    // The page's height is read on resize only, not per frame. `--dawn` sits on the sky layer
+    // itself (an opacity there), never on <html>, which would restyle the whole page per frame.
     let height = root.scrollHeight;
+    let last = "";
     const ro = new ResizeObserver(() => (height = root.scrollHeight));
     ro.observe(document.body);
     const off = subscribeClock(({ y, vh, moved }) => {
       if (!moved) return;
       const max = height - vh;
-      const p = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
-      root.style.setProperty("--dawn", p.toFixed(3));
+      const p = (max > 0 ? Math.min(1, Math.max(0, y / max)) : 0).toFixed(3);
+      if (p === last) return;
+      last = p;
+      sky.style.setProperty("--dawn", p);
     });
     return () => {
       off();
       ro.disconnect();
-      root.style.removeProperty("--dawn");
+      sky.style.removeProperty("--dawn");
     };
   }, [path]);
 
@@ -75,5 +83,5 @@ export function SiteMotion() {
     };
   }, [path]);
 
-  return <div className="site-sky" aria-hidden="true" />;
+  return <div className="site-sky" ref={skyRef} aria-hidden="true" />;
 }

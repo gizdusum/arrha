@@ -186,8 +186,11 @@ export function ArriCompanion() {
       // Home: the footer's own Arri takes over, in the same place and pose.
       const home = q >= 0.999 || sy >= lay.maxY - 2;
       el.toggleAttribute("data-home", home);
-      if (home) root.dataset.arriTravel = "home";
-      else if (root.dataset.arriTravel === "home") root.dataset.arriTravel = "on";
+      // Written only when it changes: an attribute on <html> invalidates style even when the
+      // value is the same.
+      if (home) {
+        if (root.dataset.arriTravel !== "home") root.dataset.arriTravel = "home";
+      } else if (root.dataset.arriTravel === "home") root.dataset.arriTravel = "on";
       return more;
     });
     const offMotion = subscribeMotion(wakeClock);
