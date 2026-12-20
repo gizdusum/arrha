@@ -114,9 +114,11 @@ the fill keeps the brand amber with dark text, so a solid amber fill still means
 
 The choice is stored in `localStorage` (`arrha-theme`) and applied by `public/theme-init.js` in
 `<head>` before the first paint (a file, so the `script-src 'self'` policy allows it); the toggle
-is `components/site/theme-toggle.tsx`. The switch is a top-down wipe in a view transition
-(`--dur-theme`, 520ms, `--ease-in-out`) where the browser has one and motion is allowed; instant
-otherwise.
+is `components/site/theme-toggle.tsx`. The switch is a sweep in a view transition: the new
+theme widens out from the toggle as a circle whose edge is a thin star-yellow scan line
+(`--scan`), with a faint 12 px grid flickering just inside it (`--dur-theme`, 620ms,
+`--ease-sweep`). Only where the browser has view transitions and motion is allowed; instant under
+reduced motion and when the site is paused.
 
 ## Typography
 
@@ -187,12 +189,16 @@ same; on money screens it is small and never covers amounts or actions.
 - **Where**: the door (greeting, refusing on a wrong code, sealing as it opens), the beta home
   (greeting; peek in the empty history), the wallet's approval confirmation (sealing, beside the
   seal press), the landing's booking still (peek).
-- **Companion** (`components/arri/companion.tsx`, public pages only): Arri peeks in from the left
-  or right edge when a new section comes into view, stays 2.6 s and ducks back; at most once per
-  section and once every 9 s; only where the gutter beside the content is wide enough, so never
-  over text or actions and not on phones; never on the door or inside the beta, so never on a
-  screen where someone signs. "Hide Arri" in the footer (`aria-pressed`) is remembered in this
-  browser. Under reduced motion it appears as a still and leaves without motion.
+- **Companion** (`components/arri/companion.tsx`, public pages only): one Arri travels with the
+  reader in the empty gutter beside the content, next to the section being read. It rides that
+  section's heading up the screen and stays there, hops to the other side (out, then in, never
+  across the text) when the next section takes over, leans with the scroll's speed and follows
+  the pointer with its eyes. It steps away while another Arri is on screen (the story, a page
+  head, a close-up). Over the footer it glides into the footer's slot and becomes the footer's
+  own Arri, waving at the far left: the closing pose on every page. Only where the gutter is wide
+  enough, so never over text or actions; on phones the footer's Arri alone closes the page.
+  Never on the door or inside the beta. Under reduced motion or the site's pause it keeps its
+  place without springs or the hop.
 
 ## Page heroes (v4, "Arri on every page")
 
@@ -234,8 +240,18 @@ mode (`components/page-hero`; `PageHead scene="..."`).
   scroll clock (`components/site/scroll-clock.ts`, one passive listener, one frame per
   change, layout measured on resize only, nothing while off screen). Lenis drives the real window scroll, so smooth and native
   scrolling feed the same clock, on the landing and the subpages alike.
-- **Pause motion**: the footer has a remembered "Pause motion" switch (`lib/motion/pause.ts`;
-  applied before the first paint by `theme-init.js`). Paused works like reduced motion: Lenis
+- **Pause motion**: a remembered "Pause motion" switch docked top right under the bar on every
+  page in the site frame, the landing included: one control for everything that moves
+  (`components/site/motion-switch.tsx`, `lib/motion/pause.ts`; applied before the first paint by
+  `theme-init.js`). It also stops the backdrop's twinkle and drift.
+- **Backdrop** (`components/site/site-backdrop.tsx`, chrome.css): behind every page in the site
+  frame, after the arrha.app holding page. A lighter grey-blue sky band over the top 31% of the
+  screen (26% on phones) with 78 tiny stars in six groups that twinkle at their own rhythms, a
+  defined horizon line with the far shore and nine small lights (reflections on wide screens
+  only), and the water below with 26 wave lines that drift slowly. Dawn has its own warm band
+  and teal water lines. Stars stay at most 1.5 px and 80% strength, so Arri is always the
+  brightest star. Twinkle and drift are opacity and transform only, and stop under reduced
+  motion and the pause. Paused works like reduced motion: Lenis
   stops, heroes unpin and show their finished frame, and every animation and transition jumps
   to its end.
 - **Decorative**: the stage is `aria-hidden`; the page's words say the same. Live reads use the
@@ -362,10 +378,11 @@ escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ
   for sections already on screen, none without scripts or under reduced motion). Page titles
   rise in on load over a short amber horizon line.
 - **Footer** on every page: a sign-off ("The money stays where it is. Only what was used ever
-  moves.") over a horizon line with the seal, then the wordmark and slogan, four columns (Product, Project, Support,
-  Legal), then "Testnet prototype. Built on Stellar. Not audited.", "Test USDC only. No real
-  funds.", "Made in Istanbul, Türkiye." and the Hide Arri switch, and the name set large and
-  faint as the last line (decorative).
+  moves.") over a horizon line with the seal, then Arri waving at the far left (where the companion lands), the wordmark, the slogan
+  and its line (`lib/slogan.ts`: "Pay the real amount." / "Approve a limit once. Get charged
+  only what you used.") and Arrha on X, four columns (Product, Project, Support, Legal), and the name
+  set large and faint as the last line (decorative). The plain facts (testnet, not audited, test
+  USDC only) are on the landing's proof, Safety and Known limits.
 
 ### Two worlds (v4): the door and the app shell
 

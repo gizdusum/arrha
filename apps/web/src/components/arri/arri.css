@@ -403,33 +403,3 @@
     transform: translateY(4px) scale(1.01, 0.98);
   }
 }
-
-/* ---------- the remembered "Hide Arri" switch ---------- */
-.arri-hide-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 44px;
-  padding: 0 0.9rem;
-  border: 1px solid var(--control, #56708a);
-  border-radius: 999px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-.arri-hide-toggle:focus-visible {
-  outline: 2px solid var(--focus, #f2a541);
-  outline-offset: 2px;
-}
-.arri-hide-toggle-dot {
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 50%;
-  background: #f2a541;
-}
-.arri-hide-toggle[aria-pressed="true"] .arri-hide-toggle-dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 2px #f2a541;
-}

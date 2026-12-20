@@ -231,15 +231,24 @@ test.describe("footer", () => {
     for (const title of ["Product", "Project", "Support", "Legal"]) {
       await expect(footer.getByRole("heading", { name: title })).toBeVisible();
     }
-    await expect(footer.getByTestId("footer-line")).toHaveText(
-      "Testnet prototype. Built on Stellar. Not audited.",
-    );
+    // The bottom bar is gone: no line, no switches. Arrha on X opens in a new tab.
+    await expect(footer.getByTestId("footer-line")).toHaveCount(0);
+    await expect(footer.getByRole("button")).toHaveCount(0);
+    await expect(footer.getByText("Hide Arri")).toHaveCount(0);
+    const x = footer.getByRole("link", { name: "Arrha on X" });
+    await expect(x).toHaveAttribute("href", "https://x.com/arrhaapp");
+    await expect(x).toHaveAttribute("target", "_blank");
+    await expect(x).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(footer.getByTestId("footer-tag")).toHaveText("Pay the real amount.");
     const hrefs = await footer
       .locator("a")
       .evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
     expect(hrefs.length).toBeGreaterThanOrEqual(15);
+    // Our own pages; the one external link (X) is checked above.
     for (const href of new Set(
-      hrefs.map((h) => (h.startsWith("/#") ? "/" : h.split("#")[0]) ?? "/"),
+      hrefs
+        .filter((h) => h.startsWith("/"))
+        .map((h) => (h.startsWith("/#") ? "/" : h.split("#")[0]) ?? "/"),
     )) {
       const res = await request.get(href);
       expect(res.status(), href).toBe(200);
@@ -254,7 +263,8 @@ test.describe("public pages", () => {
       const res = await page.goto(p.path);
       expect(res?.status()).toBe(200);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(p.h1);
-      await expect(page.locator("footer")).toContainText("Not audited.");
+      // The footer closes with Arri; the plain facts are on the landing, Safety and Known limits.
+      await expect(page.locator("footer").getByTestId("footer-arri")).toHaveCount(1);
       const text = await page.locator("main").innerText();
       expect(text).not.toMatch(/\b(earn|earning|yield|interest)\b/i);
       // The em dash, built from its code point so this file never contains one.
@@ -355,9 +365,7 @@ test.describe("the landing, v4", () => {
     await mockChain(page);
     await page.goto("/");
     const story = page.getByTestId("story");
-    await expect(story.getByRole("heading", { level: 1 })).toHaveText(
-      "Reserve now. Charge only what was used.",
-    );
+    await expect(story.getByRole("heading", { level: 1 })).toHaveText("Pay the real amount.");
     // The story opens on the wordmark (e2e/arri.spec.ts plays the beats).
     const stage = story.locator("[data-testid=story-track] .st-stage");
     await expect(stage.locator(".st-wordmark")).toHaveText("Arrha.");
@@ -483,9 +491,7 @@ test.describe("without scripts", () => {
     page,
   }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Reserve now. Charge only what was used.",
-    );
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pay the real amount.");
     // The story is its stills; the transcript tells it in words.
     await expect(page.getByTestId("story-stills")).toContainText("Hotel Galata");
     await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(6);
@@ -610,87 +616,94 @@ test.describe("brand", () => {
 });
 
 test.describe("the companion", () => {
-  test("peeks from the gutter on a wide screen, decorative, and Hide Arri is remembered", async ({
+  /** The travelling Arri's box against the content column and the footer's slot. */
+  const boxes = (page: Page) =>
+    page.evaluate(() => {
+      const r = (el: Element | null) => {
+        const b = el?.getBoundingClientRect();
+        return b ? { x: b.x, y: b.y, w: b.width, h: b.height } : null;
+      };
+      const main = document.querySelector<HTMLElement>("main#main");
+      const pad = main ? parseFloat(getComputedStyle(main).paddingLeft) : 0;
+      const m = main?.getBoundingClientRect();
+      return {
+        arri: r(document.querySelector("[data-testid=arri-companion]")),
+        slot: r(document.querySelector("[data-testid=footer-arri]")),
+        left: m ? m.left + pad : 0,
+        right: m ? m.right - pad : 0,
+        shown: Number(
+          getComputedStyle(document.querySelector("[data-testid=arri-companion]") ?? document.body)
+            .opacity,
+        ),
+      };
+    });
+
+  test("travels beside the text in the gutter, steps away for another Arri, and lands at the footer's far left", async ({
     page,
   }) => {
     await mockChain(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/how-it-works");
+    await page.goto("/safety");
     const companion = page.getByTestId("arri-companion");
-    await expect(companion).toHaveCount(0);
-    // Past the pinned hero (a short scrub track) until a section without its own Arri arrives.
+    await expect(companion).toHaveCount(1);
+    await expect(page.locator(".arri-companion")).toHaveAttribute("aria-hidden", "true");
+    await expect(page.locator(".arri-companion")).toHaveCSS("pointer-events", "none");
+    // Over the page head the head's own Arri is on screen: the companion is away.
+    await expect(companion).toHaveAttribute("data-away", "");
+    // Down the page: somewhere it is out, in the gutter, never over the content column.
+    let seen = false;
+    for (let i = 0; i < 40 && !seen; i++) {
+      await page.mouse.wheel(0, 500);
+      await page.waitForTimeout(250);
+      const b = await boxes(page);
+      if (b.arri && b.shown > 0.9 && (await companion.getAttribute("data-landing")) === null) {
+        seen = true;
+        expect(b.arri.x + b.arri.w <= b.left || b.arri.x >= b.right, JSON.stringify(b)).toBe(true);
+      }
+    }
+    expect(seen).toBe(true);
+    // The end of the page: it is the footer's own Arri, waving, at the far left.
+    // (The smooth scroller owns the position after a wheel, so the wheel takes it there.)
     await expect
       .poll(
         async () => {
-          await page.mouse.wheel(0, 700);
-          return companion.count();
+          await page.mouse.wheel(0, 2500);
+          return page.locator("html").getAttribute("data-arri-travel");
         },
         { timeout: 20_000 },
       )
-      .toBe(1);
-    await expect(companion).toBeVisible();
-    await expect(companion).toHaveAttribute("aria-hidden", "true");
-    await expect(companion).toHaveCSS("pointer-events", "none");
-    // It never sits over the content column.
-    const peek = await companion.locator(".arri").boundingBox();
-    const main = await page.locator("main#main").boundingBox();
-    expect(
-      peek && main && (peek.x + peek.width <= main.x + 40 || peek.x >= main.x + main.width - 40),
-    ).toBe(true);
-
-    const toggle = page.getByTestId("arri-switch");
-    await expect(toggle).toHaveAccessibleName("Hide Arri");
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-    // From the keyboard (the smooth scroller would glide a pointer click off its target).
-    await toggle.focus();
-    await page.keyboard.press("Enter");
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    await expect(companion).toHaveCount(0);
-    await page.reload();
-    await expect(page.getByTestId("arri-switch")).toHaveAttribute("aria-pressed", "true");
-    await page.mouse.wheel(0, 1200);
-    await page.waitForTimeout(600);
-    await expect(page.getByTestId("arri-companion")).toHaveCount(0);
+      .toBe("home");
+    await page.waitForTimeout(300);
+    const end = await boxes(page);
+    expect(Math.abs((end.arri?.x ?? 0) - (end.slot?.x ?? 99))).toBeLessThan(3);
+    expect(Math.abs((end.arri?.y ?? 0) - (end.slot?.y ?? 99))).toBeLessThan(3);
+    const slot = page.getByTestId("footer-arri");
+    await expect(slot.locator("svg.arri")).toBeVisible();
+    await expect(slot.locator("svg.arri")).toHaveAttribute("data-arri", "waving");
   });
 
-  test("Hide Arri also works with a pointer click", async ({ page }) => {
-    await mockChain(page);
-    // Reduced motion turns the smooth scroller off, so the click lands where it was aimed.
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/how-it-works");
-    // Wait for the page to be live (the site chrome marks the bar once it has mounted).
-    await expect(page.locator("html")).toHaveAttribute("data-nav", "float");
-    const toggle = page.getByTestId("arri-switch");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-  });
-
-  test("follows client navigation: it watches the new page's sections", async ({ page }) => {
+  test("lands on every page, follows client navigation, and the landing too", async ({ page }) => {
     await mockChain(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/developers");
-    await page.locator(".topbar").getByRole("link", { name: "Safety" }).click();
-    await expect(page).toHaveURL(/\/safety$/);
-    await expect
-      .poll(
-        async () => {
-          await page.mouse.wheel(0, 700);
-          return page.getByTestId("arri-companion").count();
-        },
-        { timeout: 20_000 },
-      )
-      .toBe(1);
+    await page.locator(".topbar").getByRole("link", { name: "Use cases" }).click();
+    await expect(page).toHaveURL(/\/use-cases$/);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(page.locator("html")).toHaveAttribute("data-arri-travel", "home");
+    await page.goto("/");
+    await expect(page.getByTestId("arri-companion")).toHaveCount(1);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect(page.locator("html")).toHaveAttribute("data-arri-travel", "home");
   });
 
-  test("never on a phone (no gutter) and never inside the beta", async ({ page }) => {
+  test("on a phone and inside the beta only the footer's Arri: no travel", async ({ page }) => {
     await mockChain(page);
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/how-it-works");
-    await page.mouse.wheel(0, 1200);
-    await page.waitForTimeout(600);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(400);
     await expect(page.getByTestId("arri-companion")).toHaveCount(0);
+    await expect(page.getByTestId("footer-arri").locator("svg.arri")).toBeVisible();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/wallet");
     await page.mouse.wheel(0, 900);

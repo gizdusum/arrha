@@ -5,11 +5,11 @@ import { LedgerFeed } from "@/components/landing/ledger-feed";
 import { Story } from "@/components/landing/story/story";
 import { PointerLife } from "@/components/landing/pointer-life";
 import { PageFlow } from "@/components/site/page-flow";
-import { MotionToggle } from "@/components/motion-toggle";
 import { ExplorerLink } from "@/components/site/explorer-link";
 import { MockBadge } from "@/components/ui";
 import "../landing.css";
 import { config } from "@/lib/arrha/config";
+import { SLOGAN } from "@/lib/slogan";
 import { PROOF_CONTRACTS, contractUrl } from "@/lib/testnet-proof";
 
 /**
@@ -24,12 +24,8 @@ export default function Home() {
   return (
     <PageFlow>
       <div className="landing">
-        {/* Pause, play or replay every loop on the page (html[data-landing-motion]). */}
-        <div className="landing-motion-dock">
-          <MotionToggle />
-        </div>
         {/* The opening; the floating bar appears once it has scrolled away (SiteChrome). */}
-        <Story title="Reserve now. Charge only what was used.">
+        <Story title={SLOGAN}>
           <div className="land-cta">
             <BetaCta />
             <SecondaryCta />

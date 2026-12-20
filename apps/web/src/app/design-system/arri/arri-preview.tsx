@@ -5,7 +5,6 @@ import {
   ARRI_GESTURES,
   ARRI_PAGE_MODES,
   ARRI_STORY_STATES,
-  ArriHideToggle,
   CounterScene,
   CounterSet,
   type CounterStep,
@@ -26,7 +25,6 @@ export function ArriPreview() {
           states, a mode for every page hero and the landing&apos;s gestures, in full or close-up
           framing. Decorative only; under reduced motion each is a still.
         </p>
-        <ArriHideToggle />
       </header>
 
       <section aria-labelledby="ap-states">

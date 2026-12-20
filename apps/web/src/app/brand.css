@@ -73,66 +73,46 @@
 
 /* Arri's own box and motion are in components/arri/arri.css (one .arri rule, clipped). */
 
-/* The site companion: Arri peeks in from the gutter beside the content, then ducks back. */
+/* The site companion (components/arri/companion.tsx): one Arri travels beside the text in the
+   gutter and lands at the far left of the footer. Its place is written through the CSSOM. */
 .arri-companion {
   position: fixed;
   z-index: 5;
   inset: 0;
   pointer-events: none;
+  overflow: clip;
 }
-.arri-peek {
+.arri-travel {
   position: absolute;
-  top: var(--peek-top, 40vh);
+  top: 0;
+  left: 0;
+  width: 96px;
+  transform-origin: 0 0;
+  transition: opacity 160ms var(--ease-out);
 }
-.arri-peek-right {
-  right: -10px;
+.arri-travel .arri {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
 }
-.arri-peek-left {
-  left: -10px;
+/* Another Arri is on screen, or it is hopping sides: out of sight. Over the footer it shows even
+   beside another Arri, and at the very end the footer's own Arri stands in its place. */
+.arri-travel[data-away]:not([data-landing]),
+.arri-travel[data-hop],
+.arri-travel[data-home] {
+  opacity: 0;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .arri-peek-right {
-    animation: arri-peek-right 2600ms var(--ease-out) both;
-  }
-  .arri-peek-left {
-    animation: arri-peek-left 2600ms var(--ease-out) both;
-  }
+:root[data-arri-travel="on"] .footer-arri .arri {
+  visibility: hidden;
 }
-@keyframes arri-peek-right {
-  0%,
-  100% {
-    translate: 110% 0;
-  }
-  18%,
-  80% {
-    translate: 0 0;
-  }
-}
-@keyframes arri-peek-left {
-  0%,
-  100% {
-    translate: -110% 0;
-  }
-  18%,
-  80% {
-    translate: 0 0;
+@media (prefers-reduced-motion: reduce) {
+  .arri-travel {
+    transition: none;
   }
 }
-
-.arri-switch {
-  min-height: 24px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-/* The state is aria-pressed; sighted readers see a tick, with no change to the name. */
-.arri-switch[aria-pressed="true"]::before {
-  content: "\2713\00a0" / "";
+:root[data-motion="paused"] .arri-travel {
+  transition: none;
 }
 
 /* The approval's confirmation row in the wallet: Arri and the seal, above the receipt. */

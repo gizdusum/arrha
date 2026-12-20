@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { Wordmark } from "@/components/brand/mark";
 import { SiteEnter } from "./site-enter";
+import { SiteBackdrop } from "./site-backdrop";
 import { SiteFooter } from "./site-footer";
+import { SitePause } from "./motion-switch";
 import { SiteLinks, SiteMenu } from "./site-menu";
 
 /**
@@ -12,6 +14,7 @@ import { SiteLinks, SiteMenu } from "./site-menu";
 export function SiteFrame({ children }: { children: ReactNode }) {
   return (
     <>
+      <SiteBackdrop />
       <header className="topbar">
         <div className="topbar-inner">
           <Wordmark />
@@ -23,6 +26,7 @@ export function SiteFrame({ children }: { children: ReactNode }) {
           <SiteMenu />
         </div>
       </header>
+      <SitePause />
       <main className="page" id="main" tabIndex={-1}>
         {children}
       </main>

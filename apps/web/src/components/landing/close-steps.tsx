@@ -1,9 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Arri, VIEW_CLOSE, type PhoneScreen } from "@/components/arri/arri";
-import { Phone } from "@/components/arri/arri-props";
-import { readArriHidden, subscribeArri } from "@/components/arri/arri-pref";
+import { useEffect, useRef, useState } from "react";
+import { Arri, type PhoneScreen } from "@/components/arri/arri";
 import { docTop, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
 import "./scroll-v2.css";
 
@@ -30,14 +28,12 @@ const STEPS: { screen: PhoneScreen; title: string; body: string }[] = [
  * on the left; on the right a close-up of Arri holds a phone whose screen swaps per step.
  * The step in view is read from the shared scroll clock against tops measured on resize.
  *
- * The steps are an ordered list a screen reader reads as text; the figure is decorative. When
- * Arri is hidden the phone stays (it carries the content), without the character around it.
+ * The steps are an ordered list a screen reader reads as text; the figure is decorative.
  */
 export function CloseSteps() {
   const listRef = useRef<HTMLOListElement>(null);
   const stickyRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
-  const hidden = useSyncExternalStore(subscribeArri, readArriHidden, () => false);
 
   useEffect(() => {
     const list = listRef.current;
@@ -123,26 +119,13 @@ export function CloseSteps() {
       <div className="close-steps-media" aria-hidden="true">
         <div className="close-steps-sticky" data-screen={screen} ref={stickyRef}>
           <span className="close-steps-glow" />
-          {hidden ? (
-            // Arri hidden: the phone alone, the same size and place, and still (no mode, so
-            // none of Arri's loops apply; scroll-v2.css stops the screen's own).
-            <svg
-              className="arri close-steps-arri close-steps-phone"
-              data-framing="closeup"
-              viewBox={VIEW_CLOSE}
-              focusable="false"
-            >
-              <Phone screen={screen} x={0} y={60} tilt={-7} />
-            </svg>
-          ) : (
-            <Arri
-              mode="explaining"
-              framing="closeup"
-              screen={screen}
-              size={380}
-              className="close-steps-arri"
-            />
-          )}
+          <Arri
+            mode="explaining"
+            framing="closeup"
+            screen={screen}
+            size={380}
+            className="close-steps-arri"
+          />
         </div>
       </div>
     </div>

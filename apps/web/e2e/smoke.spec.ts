@@ -3,13 +3,13 @@ import { addVirtualAuthenticator } from "./helpers/webauthn";
 
 test("landing links to both personas", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Charge only what was used");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Pay the real amount.");
   // Without a beta gate the hero opens the beta home; the beta section links both personas.
   await expect(page.getByTestId("beta-cta")).toHaveText("Open the app");
   await expect(page.getByTestId("beta-cta")).toHaveAttribute("href", "/app");
   await expect(page.getByRole("link", { name: "Open the merchant console" })).toHaveCount(1);
   await expect(page.getByRole("link", { name: "Open the guest wallet" }).first()).toBeVisible();
-  await expect(page.locator("footer").getByText("Built on Stellar")).toBeVisible();
+  await expect(page.locator("main").getByText("Built on Stellar")).toBeVisible();
 });
 
 test("merchant console loads on the mock backend", async ({ page }) => {

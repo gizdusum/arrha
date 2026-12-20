@@ -627,10 +627,6 @@ html[data-js] .cs-track {
   width: 1px;
   height: 1px;
 }
-.cs-canvas[data-arri-hidden] .cs-arri {
-  visibility: hidden;
-}
-
 .cs-ring {
   z-index: 4;
   left: var(--held-x, 0);
@@ -1408,9 +1404,6 @@ html:not([data-js]) .cs-progress {
 .cs-canvas:not([data-step="0"]) .cs-peek {
   opacity: 0;
   transform: translateY(45%);
-}
-.cs-canvas[data-arri-hidden] .cs-peek {
-  visibility: hidden;
 }
 @container cs (max-width: 720px) {
   /* On the left corner: the pause control docks on the right under the bar. */

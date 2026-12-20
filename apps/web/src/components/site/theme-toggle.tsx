@@ -20,7 +20,10 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
       data-theme-now={theme}
       aria-label={`Switch to ${next} theme`}
       title={`Switch to ${next} theme`}
-      onClick={() => setTheme(next)}
+      onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        setTheme(next, { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      }}
     >
       <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
         {next === "dawn" ? (

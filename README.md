@@ -85,8 +85,8 @@ public mission site outside, the beta product inside, and a door between them.
   the favicon; the seal presses when a passkey approval is confirmed. Arri, a small amber star
   with a gold seal ring, is the character (seven states: peek, greeting, sealing, guarding,
   refusing, releasing, dozing); until its drawing lands the app shows a placeholder in its slot.
-  On the public pages Arri peeks in from the side now and then (decorative, never over text, at
-  most once per section, "Hide Arri" in the footer). Night and dawn themes (remembered, applied
+  On the public pages Arri travels with the reader in the gutter beside the text and ends every
+  page waving at the far left of the footer (decorative, never over text, not on phones). Night and dawn themes (remembered, applied
   before the first paint), a floating top bar and smooth scrolling on the public pages (off
   under reduced motion), a menu sheet on phones, a footer with product, project, support and
   legal links. Display headings in Manrope, self-hosted (SIL OFL 1.1,
