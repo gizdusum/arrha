@@ -246,12 +246,22 @@ test.describe("footer", () => {
     await expect(gh).toHaveAttribute("target", "_blank");
     await expect(gh).toHaveAttribute("rel", "noopener noreferrer");
     await expect(gh).toContainText("gizdusum/arrha");
+    const mail = footer.getByRole("link", { name: "Email Arrha" });
+    await expect(mail).toHaveAttribute("href", "mailto:hello@arrha.app");
+    await expect(mail).toContainText("hello@arrha.app");
+    // The support line sits on one line from tablets up.
+    const sub = footer.locator(".footer-sub");
+    const { h, lh } = await sub.evaluate((el) => ({
+      h: el.getBoundingClientRect().height,
+      lh: parseFloat(getComputedStyle(el).lineHeight),
+    }));
+    expect(h).toBeLessThan(lh * 1.5);
     await expect(footer.getByTestId("footer-tag")).toHaveText("Pay the real amount.");
     const hrefs = await footer
       .locator("a")
       .evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
     expect(hrefs.length).toBeGreaterThanOrEqual(15);
-    // Our own pages; the external links (X, GitHub) are checked above.
+    // Our own pages; the external links (X, GitHub, email) are checked above.
     for (const href of new Set(
       hrefs
         .filter((h) => h.startsWith("/"))

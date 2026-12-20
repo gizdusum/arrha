@@ -318,7 +318,8 @@ body:has(.site-page) .page {
   max-width: var(--content-max);
   margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) 3fr;
+  /* The brand column is as wide as the support line, which stays on one line. */
+  grid-template-columns: minmax(180px, max-content) 1fr;
   gap: var(--sp-10);
 }
 
@@ -330,7 +331,16 @@ body:has(.site-page) .page {
 }
 .footer-sub {
   margin-top: var(--sp-1);
-  max-width: 30ch;
+}
+/* The slogan's line keeps each sentence whole (components/site/support-line.tsx): a narrow
+   screen breaks only after "once.". From tablets up it is one line. */
+.keep-phrase {
+  white-space: nowrap;
+}
+@media (min-width: 768px) {
+  .footer-sub {
+    white-space: nowrap;
+  }
 }
 
 /* Arri at the far left of the footer, the companion's closing pose (components/arri/companion.tsx). */
@@ -373,6 +383,12 @@ body:has(.site-page) .page {
 .footer-x {
   margin-top: var(--sp-2);
   font-size: var(--fs-sm);
+}
+/* The row wraps inside the brand column and never widens it. */
+.social-links.footer-x {
+  display: flex;
+  width: 0;
+  min-width: 100%;
 }
 /* X and GitHub side by side (SocialLinks); they wrap on a narrow column. */
 .social-links {

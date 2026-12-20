@@ -1,4 +1,4 @@
-import { GITHUB_URL, X_URL } from "@/lib/slogan";
+import { CONTACT_EMAIL, GITHUB_URL, X_URL } from "@/lib/slogan";
 
 /** The X glyph: two crossing strokes, drawn here (no brand file). */
 function XGlyph() {
@@ -22,6 +22,31 @@ function GitHubGlyph() {
   );
 }
 
+/** A closed envelope, outlined, the same size as the other marks. */
+function MailGlyph() {
+  return (
+    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+      <rect
+        x="2.5"
+        y="4.5"
+        width="15"
+        height="11"
+        rx="2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+      />
+      <path
+        d="m3.5 6 6.5 5 6.5-5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 const LINKS = {
   x: { href: X_URL, name: "Arrha on X", text: "arrhaapp", Glyph: XGlyph, testid: "x-link" },
   github: {
@@ -31,7 +56,17 @@ const LINKS = {
     Glyph: GitHubGlyph,
     testid: "github-link",
   },
+  mail: {
+    href: `mailto:${CONTACT_EMAIL}`,
+    name: "Email Arrha",
+    text: CONTACT_EMAIL,
+    Glyph: MailGlyph,
+    testid: "mail-link",
+  },
 } as const;
+
+/** The outside links that open a new tab; mailto opens the visitor's mail app instead. */
+const NEW_TAB = { x: true, github: true, mail: false } as const;
 
 /** One outside link, in a new tab, with its mark and (with `label`) its handle. */
 function SocialLink({
@@ -48,8 +83,8 @@ function SocialLink({
     <a
       href={href}
       className={`x-link ${className}`.trim()}
-      target="_blank"
-      rel="noopener noreferrer"
+      target={NEW_TAB[kind] ? "_blank" : undefined}
+      rel={NEW_TAB[kind] ? "noopener noreferrer" : undefined}
       aria-label={name}
       data-testid={testid}
     >
@@ -59,20 +94,26 @@ function SocialLink({
   );
 }
 
-/** Arrha on X and on GitHub, side by side: the bar, the footer and the menu sheet. */
+/**
+ * Arrha on X and on GitHub, side by side: the bar, the footer and the menu sheet. `email` adds
+ * the contact address (the footer).
+ */
 export function SocialLinks({
   className = "",
   itemClassName = "",
   label = false,
+  email = false,
 }: {
   className?: string;
   itemClassName?: string;
   label?: boolean;
+  email?: boolean;
 }) {
   return (
     <span className={`social-links ${className}`.trim()}>
       <SocialLink kind="x" className={itemClassName} label={label} />
       <SocialLink kind="github" className={itemClassName} label={label} />
+      {email ? <SocialLink kind="mail" className={itemClassName} label={label} /> : null}
     </span>
   );
 }
