@@ -7,6 +7,10 @@
  * guest cookie bound to that request. A `?handoff=` token (the /app QR for the visitor's own
  * phone) becomes a full pass for the same code, and the token is taken out of the address with
  * a redirect. Rules: lib/beta/gate.ts (`pathRule`). The route handlers check again.
+ *
+ * Every page that renders also gets the Content-Security-Policy here, with a fresh nonce
+ * (lib/csp.ts), gate on or off: the request carries it to the renderer (Next puts the nonce on
+ * its inline scripts) and the response carries it to the browser.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import {
@@ -21,6 +25,7 @@ import {
   requestIdOf,
 } from "@/lib/beta/gate.ts";
 import { recordUsage, touchUsage } from "@/lib/beta/usage.ts";
+import { contentSecurityPolicy, newNonce } from "@/lib/csp.ts";
 import {
   currentGate,
   lockedResponse,
@@ -31,10 +36,11 @@ import {
 } from "@/lib/beta/server.ts";
 
 export async function proxy(req: NextRequest): Promise<Response> {
+  const next = () => withPolicy(req);
   const gate = currentGate();
-  if (!gate.on) return NextResponse.next();
+  if (!gate.on) return next();
   const rule = pathRule(req.nextUrl.pathname);
-  if (rule.kind === "public") return NextResponse.next();
+  if (rule.kind === "public") return next();
 
   if (gate.config === null) {
     // Fail closed. The /beta page says the gate is not set up.
@@ -69,7 +75,7 @@ export async function proxy(req: NextRequest): Promise<Response> {
   if (passOpens(pass, rule, query)) {
     // Last seen, per code holder's label (throttled; lib/beta/usage.ts).
     if (pass !== null) touchUsage(labelOf(gate.config, pass.kid));
-    return NextResponse.next();
+    return next();
   }
 
   // A guest opening a request link: the link's own pass, bound to that request. It becomes a
@@ -78,7 +84,7 @@ export async function proxy(req: NextRequest): Promise<Response> {
     const requestId = requestIdOf(query);
     const link = await readGuestLinkPass(query.get("p"), requestId, gate.config, nowS());
     if (link && requestId !== null) {
-      const res = NextResponse.next();
+      const res = next();
       const token = await makePass(gate.config.secret, "guest", link.kid, link.expS, requestId);
       res.headers.append("set-cookie", passCookie(token, link.expS));
       touchUsage(labelOf(gate.config, link.kid));
@@ -86,6 +92,24 @@ export async function proxy(req: NextRequest): Promise<Response> {
     }
   }
   return rule.kind === "api" ? lockedResponse() : toGate(req);
+}
+
+/**
+ * On to the route, with this response's Content-Security-Policy: on the request, where Next
+ * reads the nonce while it renders (and `x-nonce` for the layout), and on the response.
+ */
+function withPolicy(req: NextRequest): NextResponse {
+  const nonce = newNonce();
+  const policy = contentSecurityPolicy(nonce, {
+    dev: process.env.NODE_ENV === "development",
+    https: req.nextUrl.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https",
+  });
+  const headers = new Headers(req.headers);
+  headers.set("x-nonce", nonce);
+  headers.set("content-security-policy", policy);
+  const res = NextResponse.next({ request: { headers } });
+  res.headers.set("content-security-policy", policy);
+  return res;
 }
 
 /** To the code page, coming back here after (without a guest pass that did not work). */
