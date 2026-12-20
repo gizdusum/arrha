@@ -160,21 +160,30 @@ body:has(.st-track) {
 }
 
 /* A warm light that gathers where Arri is, and fades with the wordmark's return. */
+/* Each light is drawn once around its own box's centre and moved with a transform, so the
+   scroll and the pointer never repaint a full-screen gradient. */
 .st-glow {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(
-      44cqh 44cqh at calc(50% + var(--ax) * 1cqw) calc(50% + var(--ay) * 1cqh),
-      rgb(242 165 65 / 0.18),
-      transparent 70%
-    ),
-    radial-gradient(
-      70cqh 50cqh at calc(50% + var(--px) * 18cqw) calc(42% + var(--py) * 14cqh),
-      rgb(var(--water) / 0.1),
-      transparent 70%
-    );
   opacity: calc(0.45 + min(1, var(--morph)) * 0.55);
+}
+.st-glow::before,
+.st-glow::after {
+  content: "";
+  position: absolute;
+  inset: -50%;
+}
+.st-glow::before {
+  background: radial-gradient(44cqh 44cqh at 50% 50%, rgb(242 165 65 / 0.18), transparent 70%);
+  transform: translate3d(calc(var(--ax) * 1cqw), calc(var(--ay) * 1cqh), 0);
+}
+.st-glow::after {
+  background: radial-gradient(
+    70cqh 50cqh at 50% calc(50% - 8cqh),
+    rgb(var(--water) / 0.1),
+    transparent 70%
+  );
+  transform: translate3d(calc(var(--px) * 18cqw), calc(var(--py) * 14cqh), 0);
 }
 
 .st-world {

@@ -1121,12 +1121,21 @@
    rising in the middle. Past the midpoint html[data-flood] swaps the colour tokens for dark ink
    on amber, so every text and hairline on screen reads on the new ground (7:1, proof-flood
    spec). */
+/* The flood's custom properties sit on this wrapper (never on <html>, which would restyle the
+   whole page each frame); it adds no box. With no flood, both layers are hidden: nothing to
+   paint or composite. */
+.flood-layer {
+  display: contents;
+}
 .flood,
 .flood-rim {
   position: fixed;
   z-index: -1;
   inset: 0;
   pointer-events: none;
+}
+.flood-layer:not([data-on]) > * {
+  visibility: hidden;
 }
 /* Clean amber inside the circle, clean night outside: a clip, never an opacity. */
 .flood {
@@ -1198,9 +1207,14 @@ html:root[data-flood] .site-page {
   --ghost-lit: rgb(26 17 5 / 0.85);
   --ghost-shadow: 0 24px 60px -36px rgb(90 50 0 / 0.45);
 }
-/* The ink changes over a short beat, not in one frame (only while it switches). */
+/* The ink changes over a short beat, not in one frame (only while it switches). Only what is
+   on screen at the switch takes the beat: the bar, the pause control, the proof and the beta.
+   A transition on every element of the page restyled all of it for a dozen frames, twice per
+   pass (the stutter testers felt on the way down, docs/performance.md); off screen the ink
+   simply swaps. */
 @media (prefers-reduced-motion: no-preference) {
-  html[data-flood-switch]:not([data-motion="paused"]) :is(body, body *) {
+  html[data-flood-switch]:not([data-motion="paused"])
+    :is(body, .topbar, .topbar *, .site-pause-dock *, #proof, #proof *, #beta, #beta *) {
     transition:
       color 320ms ease,
       background-color 320ms ease,

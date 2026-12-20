@@ -780,18 +780,18 @@
   z-index: -1;
   display: block;
   inset: 0;
-  background:
-    radial-gradient(
-      120% 60% at 50% 115%,
-      rgb(242 165 65 / calc(var(--dawn, 0) * 0.2)),
-      transparent 70%
-    ),
-    linear-gradient(
-      180deg,
-      rgb(13 31 52 / calc(var(--dawn, 0) * 0.55)),
-      rgb(36 30 44 / calc(var(--dawn, 0) * 0.5))
-    );
   pointer-events: none;
+}
+/* The dawn itself: drawn once at full strength and faded in with --dawn (set on .site-sky by
+   SiteMotion), so the scroll only changes an opacity: no repaint of a full-screen gradient. */
+.site-page .site-sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 60% at 50% 115%, rgb(242 165 65 / 0.18), transparent 70%),
+    linear-gradient(180deg, rgb(13 31 52 / 0.55), rgb(36 30 44 / 0.5));
+  opacity: var(--dawn, 0);
 }
 
 :root[data-theme="dawn"] .site-sky {
@@ -840,17 +840,8 @@
    low down (the dawn sky of SiteMotion still rises over it). */
 .site-page .site-sky {
   background:
-    radial-gradient(
-      120% 60% at 50% 115%,
-      rgb(242 165 65 / calc(0.04 + var(--dawn, 0) * 0.18)),
-      transparent 70%
-    ),
-    radial-gradient(90% 50% at 50% -10%, rgb(var(--water) / 0.07), transparent 70%),
-    linear-gradient(
-      180deg,
-      rgb(13 31 52 / calc(var(--dawn, 0) * 0.55)),
-      rgb(36 30 44 / calc(var(--dawn, 0) * 0.5))
-    );
+    radial-gradient(120% 60% at 50% 115%, rgb(242 165 65 / 0.04), transparent 70%),
+    radial-gradient(90% 50% at 50% -10%, rgb(var(--water) / 0.07), transparent 70%);
 }
 
 /* Display heads: the wordmark's weight and tracking, on Manrope. */
