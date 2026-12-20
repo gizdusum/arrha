@@ -20,6 +20,27 @@ Example uses. None of these integrations is built; the demo is the hotel check-i
 
 > **Status: work in progress.** Built during Stellar Hacks: Full Orbit (14–29 Dec 2026). Stellar testnet only, no real funds. The contracts are tested but **not audited**.
 
+## For judges
+
+Testnet only, no real funds, not audited.
+
+- **Live demo:** https://staging.arrha.app
+- **Beta code:** `<JUDGES BETA CODE>` (unlocks `/merchant` and `/wallet`; a testnet beta code for
+  the judging period, revoked afterwards).
+- **The hotel stay in about three minutes:** on `/merchant` press "Set up the front desk", then
+  "Create hold request". Open the request link on a phone (or in a second tab), press "Create
+  wallet with passkey" and "Approve hold" (Face ID, Touch ID or the device PIN; no wallet app,
+  no seed phrase, the testnet fee sponsor pays the fees). Back on the desk the hold shows
+  "Verified on chain": capture part of it, then "Release all". Every step links to
+  stellar.expert.
+- **Fystack (Build Your Bridge sponsored track):** after a capture, "Send to Fystack wallet" on
+  the desk pays the captured USDC on to a Fystack sandbox wallet; see "Fystack settlement".
+- **Run it yourself:** `pnpm demo` from a clean clone (see "How to run"); no beta code needed
+  locally.
+- **Proof on chain without running anything:** "Verified on testnet" below, and
+  [`docs/testnet.md`](docs/testnet.md).
+- **What is not done:** [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
+
 ## What works today
 
 On Stellar testnet, in one opt-in end-to-end run of the web app on 17 Dec 2026 (`pnpm --filter @arrha/web test:e2e:testnet`; all hashes in [`docs/testnet.md`](docs/testnet.md), "Web app run"):
@@ -204,7 +225,7 @@ clean-clone run, with its transactions, is in
 
 The hosted demo is a testnet beta behind a beta access gate: `/merchant`, `/wallet` and the
 relay and faucet APIs ask for a beta code (`ARRHA-` and six characters) and then keep a signed
-cookie for 30 days. Judges get a code in the submission form. A request link shared from an
+cookie for 30 days. Judges find a code under "For judges" above. A request link shared from an
 unlocked desk opens the wallet for that one request without a code, for at most 48 hours and
 within a small relay and faucet budget for that link.
 

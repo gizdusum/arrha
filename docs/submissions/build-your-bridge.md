@@ -1,6 +1,6 @@
 # Build Your Bridge submission (draft)
 
-Draft of 19 Dec 2026. Not submitted. Each section is one form field, ready to paste. The submission form itself is only visible after sign-in, so the field names below follow the project cards on the public Projects tab ("What does it do?", track, team) and are **not confirmed against the real form**. Placeholders in angle brackets are filled in by the owner in the form; no login is stored in this repository. The judges' beta code is written in the README (Judges).
+Draft of 20 Dec 2026. Not submitted. Each section is one form field, ready to paste. The submission form itself is only visible after sign-in, so the field names below follow the project cards on the public Projects tab ("What does it do?", track, team) and are **not confirmed against the real form**. Placeholders in angle brackets are filled in by the owner in the form; no login is stored in this repository. The judges' beta code is written in the README ("For judges").
 
 ## Project name
 
@@ -13,7 +13,7 @@ Arrha
 
 ## One-line description
 
-Card-style holds for USDC on Stellar: the guest approves with a passkey, the merchant captures only what was used, the rest is released. Built on Stellar. Testnet only.
+Pay the real amount. Card-style holds for USDC on Stellar: approve a limit once with a passkey, the merchant captures only what was used, the rest is released. No wallet app needed. Built on Stellar. Testnet only.
 
 ## What does it do?
 
@@ -30,9 +30,9 @@ In the sponsored track, the desk can send the captured USDC on to a Fystack MPC 
 - **Contracts (Soroban, Rust):** `arrha-policy` holds the rules for hold and guard roles. `arrha-factory` deploys guest wallets with the guard already installed and answers whether it made a given wallet. Wallets run the Smart Account Kit 0.11.1 account contract.
 - **Merchant SDK (`@arrha/sdk`):** `verifyHold` checks on chain that a hold is real before the merchant relies on it (it fails closed), plus builders for hold approval, capture and release, and an error decoder.
 - **Web app:** a merchant console (the front desk) and a guest wallet with passkey sign-in, a fee sponsor and a test USDC faucet, so a guest needs no XLM.
-- **Tests:** 107 contract tests, including over-capture, capture after expiry, replay, wrong merchant, a payer draining funds during a hold, and removing a hold rule or the guard. Details: `docs/threat-model.md`.
+- **Tests:** 157 contract tests (arrha-policy 116, arrha-factory 11, spike 30), 695 TypeScript unit tests and a Playwright e2e suite, including over-capture, capture after expiry, replay, wrong merchant, a payer draining funds during a hold, and removing a hold rule or the guard. Details: `docs/threat-model.md`.
 
-Stellar features used: Soroban smart accounts, passkey (WebAuthn) signers, Stellar Asset Contract USDC, fee sponsorship, and Soroban events for indexing.
+Stellar features used: Soroban smart accounts, passkey (WebAuthn) signers, Stellar Asset Contract USDC, fee sponsorship, Soroban events for indexing, and the Reflector FX oracle (read only) for an indicative local-currency estimate under each USDC amount.
 
 ## Fystack integration (sponsored track)
 
@@ -83,7 +83,7 @@ An over-capture (16 USDC when 15 are left) is refused by the network; this is co
 
 ## Demo
 
-- Live demo: https://staging.arrha.app (staging: login `<STAGING LOGIN>`, beta code: see README (Judges))
+- Live demo: https://staging.arrha.app (beta code: README, "For judges")
 - Hotel stay, step by step: on `/merchant` press "Set up the front desk" and "Create hold request"; open the link on a phone (or another tab), "Create wallet with passkey", "Approve hold"; back on the desk the hold shows "Verified on chain"; capture part of it, then "Release all". With the Fystack panel on, "Send to Fystack wallet" follows a capture.
 - Run it yourself from a clean clone: `pnpm demo` starts the app on testnet at http://localhost:3100 (README, "How to run").
 - Demo video: `<VIDEO URL, or remove this line if there is none>`
@@ -110,6 +110,6 @@ One builder: gizdusum, based in Istanbul, Türkiye. Stellar Passport profile: `<
 
 ## Ecosystem tools used
 
-Passkey smart wallets (Smart Account Kit account contract with WebAuthn signers) and Fystack (sponsored track). We do not use the separate Passkey Kit library. Reflector, escrow infrastructure and ZK are not used.
+Passkey smart wallets (Smart Account Kit account contract with WebAuthn signers), Fystack (sponsored track) and the Reflector FX oracle (display only; the USDC amount is what is signed and captured). We do not use the separate Passkey Kit library. Escrow infrastructure and ZK are not used.
 
 Built on Stellar.
