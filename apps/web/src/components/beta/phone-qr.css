@@ -26,3 +26,15 @@
 .phone-qr figcaption strong {
   color: var(--text);
 }
+
+/* PhoneQrDetails: the folded version (the desk). */
+.phone-qr-more {
+  margin-top: var(--sp-5);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.phone-qr-more summary {
+  cursor: pointer;
+  width: fit-content;
+}

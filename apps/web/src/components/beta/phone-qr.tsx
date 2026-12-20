@@ -2,6 +2,7 @@
 
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
+import { useBetaGate } from "./beta-gate";
 import "./phone-qr.css";
 
 /** Ask for a new hand-off this long before the current one ends (they last 15 minutes). */
@@ -110,5 +111,26 @@ export function PhoneQr() {
         </span>
       </figcaption>
     </figure>
+  );
+}
+
+/**
+ * The same QR folded away, for screens where it must not compete with something else (the
+ * desk, where the guest's per-request QR is the main one). Only for an unlocked visitor, and
+ * no token is asked for until it is opened.
+ */
+export function PhoneQrDetails() {
+  const gate = useBetaGate();
+  const [open, setOpen] = useState(false);
+  if (gate !== "unlocked") return null;
+  return (
+    <details
+      className="phone-qr-more"
+      data-testid="phone-qr-more"
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary>Continue on your phone</summary>
+      {open ? <PhoneQr /> : null}
+    </details>
   );
 }
