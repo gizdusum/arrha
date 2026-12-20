@@ -241,10 +241,17 @@ mode (`components/page-hero`; `PageHead scene="..."`).
   change, layout measured on resize only, nothing while off screen). Lenis drives the real window scroll, so smooth and native
   scrolling feed the same clock, on the landing and the subpages alike.
 - **Pause motion**: a remembered "Pause motion" switch docked top right under the bar on every
-  page in the site frame (`components/site/motion-switch.tsx`, `lib/motion/pause.ts`; applied
-  before the first paint by `theme-init.js`). On the landing its own Pause for the loops sits
-  there instead until the site is paused; then the site's control takes the place, offering
-  Play. Paused works like reduced motion: Lenis
+  page in the site frame, the landing included: one control for everything that moves
+  (`components/site/motion-switch.tsx`, `lib/motion/pause.ts`; applied before the first paint by
+  `theme-init.js`). It also stops the backdrop's twinkle and drift.
+- **Backdrop** (`components/site/site-backdrop.tsx`, chrome.css): behind every page in the site
+  frame, after the arrha.app holding page. A lighter grey-blue sky band over the top 31% of the
+  screen (26% on phones) with 78 tiny stars in six groups that twinkle at their own rhythms, a
+  defined horizon line with the far shore and nine small lights (reflections on wide screens
+  only), and the water below with 26 wave lines that drift slowly. Dawn has its own warm band
+  and teal water lines. Stars stay at most 1.5 px and 80% strength, so Arri is always the
+  brightest star. Twinkle and drift are opacity and transform only, and stop under reduced
+  motion and the pause. Paused works like reduced motion: Lenis
   stops, heroes unpin and show their finished frame, and every animation and transition jumps
   to its end.
 - **Decorative**: the stage is `aria-hidden`; the page's words say the same. Live reads use the
@@ -372,7 +379,8 @@ escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ
   rise in on load over a short amber horizon line.
 - **Footer** on every page: a sign-off ("The money stays where it is. Only what was used ever
   moves.") over a horizon line with the seal, then Arri waving at the far left (where the companion lands), the wordmark, the slogan
-  (`lib/slogan.ts`) and Arrha on X, four columns (Product, Project, Support, Legal), and the name
+  and its line (`lib/slogan.ts`: "Pay the real amount." / "Approve a limit once. Get charged
+  only what you used.") and Arrha on X, four columns (Product, Project, Support, Legal), and the name
   set large and faint as the last line (decorative). The plain facts (testnet, not audited, test
   USDC only) are on the landing's proof, Safety and Known limits.
 

@@ -1106,28 +1106,6 @@
 
 /* The landing's pause control (WCAG 2.2.2): one button for every loop on the page, Arri's
    included, docked under the bar so it is there from the first screen to the last. */
-/* Paused site-wide: the site's own control (SitePause) takes this place, offering Play. */
-:root[data-motion="paused"] .landing-motion-dock {
-  display: none;
-}
-.landing-motion-dock {
-  position: fixed;
-  z-index: 40;
-  top: calc(3.9rem + env(safe-area-inset-top, 0px));
-  right: max(0.75rem, env(safe-area-inset-right, 0px));
-}
-.landing-motion-dock .btn.motion-toggle {
-  min-height: 36px;
-  padding: 0 0.8rem;
-  gap: 0.4rem;
-  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--bg) 72%, transparent);
-  font-size: var(--fs-xs);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-}
-
 /* A second heading inside a landing section (the hold slider under the close-up steps). */
 .land-h3 {
   margin: 0 0 var(--sp-2);

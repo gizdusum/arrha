@@ -1,11 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 /**
  * The owner's December revisions to the public site: the theme sweep, ghost surfaces, the pause
  * on every page, Arrha on X, and the slogan from one constant (src/lib/slogan.ts).
  */
 
-const SLOGAN = "Authorize now, capture later, in USDC.";
+const SLOGAN = "Pay the real amount.";
+const SUPPORT = "Approve a limit once. Get charged only what you used.";
 
 test.describe("the theme sweep", () => {
   test("sweeps out from the toggle with a scan edge, then cleans up after itself", async ({
@@ -129,11 +130,11 @@ test.describe("ghost surfaces", () => {
 });
 
 test.describe("the pause, site-wide", () => {
-  test("every public page has the docked Pause, top right; the landing its own until paused", async ({
+  test("every public page has the one docked Pause, top right, the landing included", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    for (const path of ["/how-it-works", "/use-cases", "/faq", "/ledger", "/no-such-page"]) {
+    for (const path of ["/", "/how-it-works", "/use-cases", "/faq", "/ledger", "/no-such-page"]) {
       await page.goto(path);
       const pause = page.getByTestId("motion-switch");
       await expect(pause, path).toBeInViewport();
@@ -143,9 +144,7 @@ test.describe("the pause, site-wide", () => {
       expect((b?.x ?? 0) + (b?.width ?? 0)).toBeGreaterThan(1440 - 40);
       expect(b?.y ?? 999).toBeLessThan(120);
     }
-    await page.goto("/");
-    await expect(page.getByTestId("motion-toggle")).toBeInViewport();
-    await expect(page.getByTestId("motion-switch")).toHaveCount(0);
+    await expect(page.getByTestId("motion-toggle")).toHaveCount(0);
   });
 });
 
@@ -171,15 +170,99 @@ test.describe("Arrha on X", () => {
 });
 
 test.describe("the slogan", () => {
-  test("the hero line, the footer tag and the meta description read one constant", async ({
+  test("the hero line, the h1, the footer tag and the meta description read one constant", async ({
     page,
   }) => {
     await page.goto("/");
-    await expect(page.locator("[data-testid=story-track] .st-slogan")).toHaveText(SLOGAN);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(SLOGAN);
+    const stage = page.locator("[data-testid=story-track] .st-stage");
+    await expect(stage.locator(".st-slogan")).toHaveText(SLOGAN);
+    await expect(stage.locator(".st-slogan .st-key")).toHaveText(["real", "amount."]);
+    await expect(stage.locator(".st-support")).toHaveText(SUPPORT);
+    // The passkey line stays as it was.
+    await expect(stage.locator(".st-passkey-line")).toContainText("passkey");
     await expect(page.getByTestId("footer-tag")).toHaveText(SLOGAN);
+    await expect(page.locator("footer .footer-sub")).toHaveText(SUPPORT);
     await expect(page.locator('meta[name="description"]')).toHaveAttribute(
       "content",
-      new RegExp(`^${SLOGAN.replace(/[.,]/g, "\\$&")}`),
+      `${SLOGAN} ${SUPPORT} Card-style holds in USDC. Built on Stellar. Testnet only.`,
     );
+    await expect(page.locator("body")).not.toContainText("Authorize now");
+  });
+});
+
+test.describe("the backdrop", () => {
+  const twinkling = (page: Page) =>
+    page
+      .locator(".backdrop")
+      .evaluate(
+        (el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length,
+      );
+
+  test("a lighter sky band with many small stars, a horizon, shore lights and water lines, on every page", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    for (const path of ["/", "/faq", "/how-it-works", "/no-such-page"]) {
+      await page.goto(path);
+      const bd = page.locator(".backdrop");
+      await expect(bd, path).toHaveCount(1);
+      await expect(bd).toHaveAttribute("aria-hidden", "true");
+      expect(await bd.locator(".bd-stars circle").count()).toBeGreaterThanOrEqual(70);
+      await expect(bd.locator(".bd-horizon")).toBeVisible();
+      await expect(bd.locator(".bd-light")).toHaveCount(9);
+      expect(await bd.locator(".bd-wave").count()).toBeGreaterThanOrEqual(20);
+    }
+    // Every star stays small and below full strength: Arri is the brightest star there is.
+    const stars = await page.locator(".bd-stars circle").evaluateAll((cs) =>
+      cs.map((c) => ({
+        r: Number(c.getAttribute("r")),
+        o: Number(c.getAttribute("fill-opacity")),
+      })),
+    );
+    expect(Math.max(...stars.map((s) => s.r))).toBeLessThan(1.6);
+    expect(Math.max(...stars.map((s) => s.o))).toBeLessThanOrEqual(0.8);
+    // The band is clearly lighter than the water below it, in both themes.
+    for (const theme of ["night", "dawn"]) {
+      await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+      const [sky, water] = await page.evaluate(() => {
+        const probe = document.createElement("span");
+        document.body.append(probe);
+        const lum = (css: string) => {
+          probe.style.color = css.trim();
+          const m = getComputedStyle(probe)
+            .color.match(/\d+(\.\d+)?/g)
+            ?.map(Number) ?? [0, 0, 0];
+          const ch = (v: number) => {
+            const c = v / 255;
+            return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          };
+          return 0.2126 * ch(m[0] ?? 0) + 0.7152 * ch(m[1] ?? 0) + 0.0722 * ch(m[2] ?? 0);
+        };
+        const bd = getComputedStyle(document.querySelector(".backdrop") ?? document.body);
+        const out: [number, number] = [
+          lum(bd.getPropertyValue("--sky-low")),
+          lum(bd.getPropertyValue("--water-low")),
+        ];
+        probe.remove();
+        return out;
+      });
+      if (theme === "night") expect(sky / Math.max(water, 0.001), theme).toBeGreaterThan(4);
+      else expect(Math.abs(sky - water), theme).toBeGreaterThan(0.1);
+    }
+  });
+
+  test("the stars twinkle, and hold still when paused and under reduced motion", async ({
+    page,
+  }) => {
+    await page.goto("/faq");
+    await expect.poll(() => twinkling(page)).toBeGreaterThanOrEqual(6);
+    await page.getByTestId("motion-switch").click();
+    await expect.poll(() => twinkling(page)).toBe(0);
+    await page.getByTestId("motion-switch").click();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.reload();
+    await expect(page.locator(".backdrop")).toHaveCount(1);
+    expect(await twinkling(page)).toBe(0);
   });
 });

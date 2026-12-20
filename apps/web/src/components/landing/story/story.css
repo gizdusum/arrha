@@ -258,13 +258,23 @@ body:has(.st-track) {
   color: var(--amber);
   text-shadow: 0 0 calc(var(--F) * 0.3) rgb(242 165 65 / 0.45);
 }
+/* The slogan (lib/slogan.ts), word by word, its last words in the star's amber; then its line. */
 .st-slogan {
-  margin: calc(var(--F) * 0.14) 0 0;
-  color: var(--muted);
-  font: 400 max(0.7rem, min(2.2cqw, 1.3rem)) / 1.45 var(--wordmark);
+  margin: calc(var(--F) * 0.16) 0 0;
+  color: var(--text);
+  font: 700 max(1rem, min(3.4cqw, 2.1rem)) / 1.2 var(--wordmark);
+  letter-spacing: -0.025em;
 }
 .st-slogan .st-key {
-  color: var(--text);
+  color: var(--amber);
+}
+.st-support {
+  max-width: 34ch;
+  margin: calc(var(--F) * 0.06) 0 0;
+  color: var(--muted);
+  font: 400 max(0.8rem, min(2cqw, 1.15rem)) / 1.45 var(--wordmark);
+  text-align: center;
+  text-wrap: balance;
 }
 /* The core message on the first screen: no wallet app, a passkey on the guest's own device. */
 .st-passkey-line {
@@ -323,7 +333,12 @@ body:has(.st-track) {
 .st-stage[data-live] .st-passkey-line {
   opacity: 0;
   transform: translateY(12px);
-  animation: st-rise 0.9s ease-out 1.45s forwards;
+  animation: st-rise 0.9s ease-out 1.75s forwards;
+}
+.st-stage[data-live] .st-support {
+  opacity: 0;
+  transform: translateY(10px);
+  animation: st-rise 0.8s ease-out 1.5s forwards;
 }
 
 /* The arrha.app intro, on the live stage only: letters slide in from soft to sharp, the dot
@@ -369,6 +384,9 @@ body:has(.st-track) {
 }
 .st-stage[data-live] .st-slogan span:nth-child(3) {
   animation-delay: 1.27s;
+}
+.st-stage[data-live] .st-slogan span:nth-child(n + 4) {
+  animation-delay: 1.38s;
 }
 @keyframes st-letter {
   to {
@@ -938,7 +956,7 @@ html[data-landing-motion="stopped"]
   :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
 html[data-landing-motion="stopped"] .st-stage .st-cue::after,
 .st-stage[data-play="off"] :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
-.st-stage[data-play="off"] :is(.st-letter, .st-dot, .st-slogan span, .st-passkey-line),
+.st-stage[data-play="off"] :is(.st-letter, .st-dot, .st-slogan span, .st-support, .st-passkey-line),
 .st-stage[data-play="off"] .st-cue::after {
   animation-play-state: paused !important;
 }

@@ -398,7 +398,9 @@ test.describe("on the landing", () => {
     await expect(html).toHaveAttribute("data-nav", "float");
   });
 
-  test("Arri's loops follow the landing's pause control", async ({ page }) => {
+  test("Arri's loops follow the loops' pause state, and the site's one Pause holds them still", async ({
+    page,
+  }) => {
     await page.goto("/");
     const arri = page.locator("[data-testid=story-track] .st-arri svg.arri");
     // Arri's loops run on its named parts (a breath, a blink, a wave).
@@ -408,17 +410,30 @@ test.describe("on the landing", () => {
         state,
       );
     await expect.poll(() => loops("running")).toBeGreaterThan(0);
-    // The landing has its own control, docked under the bar from the first screen.
-    const toggle = page.getByTestId("motion-toggle");
-    await expect(toggle).toBeInViewport();
-    await toggle.click();
-    await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "paused");
+    // The CSS contract the loops read (the beta and the door still drive it with their own
+    // control): paused freezes them, stopped drops them.
+    await page.evaluate(() => (document.documentElement.dataset.landingMotion = "paused"));
     await expect.poll(() => loops("running")).toBe(0);
     await expect.poll(() => loops("paused")).toBeGreaterThan(0);
     await page.evaluate(() => (document.documentElement.dataset.landingMotion = "stopped"));
     await expect
       .poll(() => arri.evaluate((el) => el.getAnimations({ subtree: true }).length))
       .toBe(0);
+    await page.evaluate(() => delete document.documentElement.dataset.landingMotion);
+    // The landing has one control, the site's Pause, docked under the bar from the first
+    // screen: it holds the loops still too (the stills' Arri runs nothing).
+    const toggle = page.getByTestId("motion-switch");
+    await expect(toggle).toBeInViewport();
+    await expect(page.getByTestId("motion-toggle")).toHaveCount(0);
+    await toggle.click();
+    await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "stopped");
+    const still = page.getByTestId("story-stills").locator("svg.arri").first();
+    await expect(still).toBeVisible();
+    expect(
+      await still.evaluate(
+        (el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length,
+      ),
+    ).toBe(0);
   });
 
   test("the landing's Pause holds every story loop: paused, stopped after 36 s, and off screen", async ({
@@ -435,11 +450,9 @@ test.describe("on the landing", () => {
       );
     // The sky, the passkey scan, the star's bob and the scroll cue loop on the first screen.
     await expect.poll(running).toBeGreaterThan(3);
-    const toggle = page.getByTestId("motion-toggle");
-    await toggle.click();
-    await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "paused");
+    await page.evaluate(() => (document.documentElement.dataset.landingMotion = "paused"));
     await expect.poll(running).toBe(0);
-    // The control's own stop after three cycles holds them too.
+    // Stopped holds them too.
     await page.evaluate(() => (document.documentElement.dataset.landingMotion = "stopped"));
     await page.waitForTimeout(300);
     expect(await running()).toBe(0);
@@ -629,39 +642,38 @@ test.describe("scroll system v2, arriving mid-page", () => {
 });
 
 test.describe("story v3, with the site's motion paused", () => {
-  test("the site's pause holds every landing scrub as the reduced-motion stills, and Play is where Pause was", async ({
+  test("the landing's one Pause holds every scrub as the reduced-motion stills, remembered across pages", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    // Paused from the dock on another page, then the landing by the bar (no reload).
-    await page.goto("/how-it-works");
-    await expect(page.locator("html")).toHaveAttribute("data-nav", "float");
-    await page.getByTestId("motion-switch").click();
-    await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
-    await page.locator(".topbar .wordmark").first().click();
-    await expect(page).toHaveURL(/\/$/);
+    await page.goto("/");
     const stage = page.locator("[data-testid=story-track] .st-stage");
-    // The same stills as reduced motion; the landing's loop control gives way to the site's.
+    await expect(stage).toHaveAttribute("data-play", /on|off/, { timeout: 30_000 });
+    await scrollStory(page, 0.3);
+    await expect(stage).toHaveAttribute("data-beat", "2");
+    // Paused from the dock, live: the same stills as reduced motion.
+    const toggle = page.getByTestId("motion-switch");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
     await expect(page.getByTestId("story-track")).toBeHidden();
     await expect(page.getByTestId("story-stills").locator(".st-still")).toHaveCount(6);
-    await expect(page.getByTestId("motion-toggle")).toBeHidden();
-    const toggle = page.getByTestId("motion-switch");
-    await expect(toggle).toBeInViewport();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-
     // Scrolling to the end moves nothing back into the scrub.
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.evaluate(
       () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
     );
     await expect(page.getByTestId("story-track")).toBeHidden();
+    // Remembered on the next page, and back.
+    await page.goto("/how-it-works");
+    await expect(page.getByTestId("motion-switch")).toHaveAttribute("aria-pressed", "true");
+    await page.goto("/");
+    await expect(page.getByTestId("story-track")).toBeHidden();
 
-    // Resumed from the dock: the story follows the scroll again, and the landing's Pause is back.
-    await toggle.click();
+    // Resumed: the story follows the scroll again.
+    await page.getByTestId("motion-switch").click();
     await expect(page.locator("html")).not.toHaveAttribute("data-motion", "paused");
     await expect(page.getByTestId("story-track")).toBeVisible();
-    await expect(page.getByTestId("motion-toggle")).toBeVisible();
-    await expect(page.getByTestId("motion-switch")).toHaveCount(0);
     await scrollStory(page, 0.62);
     await expect(stage).toHaveAttribute("data-beat", "4");
   });

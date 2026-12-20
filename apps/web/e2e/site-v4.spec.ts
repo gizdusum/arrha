@@ -239,9 +239,7 @@ test.describe("footer", () => {
     await expect(x).toHaveAttribute("href", "https://x.com/arrhaapp");
     await expect(x).toHaveAttribute("target", "_blank");
     await expect(x).toHaveAttribute("rel", "noopener noreferrer");
-    await expect(footer.getByTestId("footer-tag")).toHaveText(
-      "Authorize now, capture later, in USDC.",
-    );
+    await expect(footer.getByTestId("footer-tag")).toHaveText("Pay the real amount.");
     const hrefs = await footer
       .locator("a")
       .evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
@@ -367,9 +365,7 @@ test.describe("the landing, v4", () => {
     await mockChain(page);
     await page.goto("/");
     const story = page.getByTestId("story");
-    await expect(story.getByRole("heading", { level: 1 })).toHaveText(
-      "Reserve now. Charge only what was used.",
-    );
+    await expect(story.getByRole("heading", { level: 1 })).toHaveText("Pay the real amount.");
     // The story opens on the wordmark (e2e/arri.spec.ts plays the beats).
     const stage = story.locator("[data-testid=story-track] .st-stage");
     await expect(stage.locator(".st-wordmark")).toHaveText("Arrha.");
@@ -495,9 +491,7 @@ test.describe("without scripts", () => {
     page,
   }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Reserve now. Charge only what was used.",
-    );
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pay the real amount.");
     // The story is its stills; the transcript tells it in words.
     await expect(page.getByTestId("story-stills")).toContainText("Hotel Galata");
     await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(6);

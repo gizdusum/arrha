@@ -17,7 +17,7 @@ import {
   wakeClock,
 } from "@/components/site/scroll-clock";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
-import { SLOGAN, sloganParts } from "@/lib/slogan";
+import { SLOGAN, SLOGAN_SUPPORT, sloganWords } from "@/lib/slogan";
 import {
   LINES,
   NARROW,
@@ -206,13 +206,14 @@ function StoryFrame({
             <span className="st-dot">.</span>
           </p>
           <p className="st-slogan">
-            {SLOGAN_PARTS.map((part, i) => (
-              <Fragment key={part}>
+            {SLOGAN_WORDS.map((w, i) => (
+              <Fragment key={`${w.word}-${i}`}>
                 {i > 0 ? " " : null}
-                <span className={i === SLOGAN_PARTS.length - 1 ? "st-key" : undefined}>{part}</span>
+                <span className={w.key ? "st-key" : undefined}>{w.word}</span>
               </Fragment>
             ))}
           </p>
+          <p className="st-support">{SLOGAN_SUPPORT}</p>
           <p className="st-passkey-line">
             <PasskeyGlyph />
             <span>{PASSKEY_LINE}</span>
@@ -298,10 +299,10 @@ function StoryFrame({
   );
 }
 
-const SLOGAN_PARTS = sloganParts();
+const SLOGAN_WORDS = sloganWords();
 
 const TRANSCRIPT = [
-  `Arrha. ${SLOGAN} A passkey is all it takes: no wallet app to install.`,
+  `Arrha. ${SLOGAN} ${SLOGAN_SUPPORT} A passkey is all it takes: no wallet app to install.`,
   "A small star becomes Arri, the keeper of the hold.",
   "The guest approves a hold of 200 of their 500 USDC for Hotel Galata with a passkey. The 200 stays in the guest's own wallet, sealed.",
   "At checkout the hotel captures 140. Only that moves.",
@@ -476,7 +477,9 @@ export function Story({ title, children }: { title: string; children: ReactNode 
             <div className="st-still-frame">
               <StoryFrame p={s.p} beat={s.beat} />
             </div>
-            <p className="st-still-line">{LINES[s.beat] ?? `${SLOGAN} ${PASSKEY_LINE}`}</p>
+            <p className="st-still-line">
+              {LINES[s.beat] ?? `${SLOGAN} ${SLOGAN_SUPPORT} ${PASSKEY_LINE}`}
+            </p>
           </li>
         ))}
       </ol>

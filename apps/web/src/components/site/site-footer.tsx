@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Arri } from "@/components/arri/arri";
 import { Mark, Wordmark } from "@/components/brand/mark";
 import { display } from "@/fonts/display";
-import { SLOGAN } from "@/lib/slogan";
+import { SLOGAN, SLOGAN_SUPPORT } from "@/lib/slogan";
 import { FOOTER_COLUMNS } from "./links";
 import { XLink } from "./x-link";
 
@@ -40,6 +40,7 @@ export function SiteFooter() {
           <p className="footer-tag" data-testid="footer-tag">
             {SLOGAN}
           </p>
+          <p className="footer-sub">{SLOGAN_SUPPORT}</p>
           <XLink className="footer-x" label />
         </div>
         <nav className="footer-cols" aria-label="Footer">

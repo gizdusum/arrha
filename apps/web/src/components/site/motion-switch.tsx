@@ -1,19 +1,16 @@
 "use client";
 
-import { usePathname } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { readMotionPaused, setMotionPaused, subscribeMotion } from "@/lib/motion/pause";
 
 /**
  * The site's remembered pause control for motion (WCAG 2.2.2), docked top right under the bar
- * on every page in the site frame. On the landing, its own Pause (the loops' MotionToggle) sits
- * in the same place; once the site is paused this one shows there instead, so Play is always
- * where Pause was.
+ * on every page in the site frame, the landing included: one control for everything that moves.
+ * Paused, smooth scrolling stops, scroll scenes show their stills, and every loop (the story's
+ * and Arri's included, through `data-landing-motion="stopped"`) holds its still frame.
  */
 export function SitePause() {
   const paused = useSyncExternalStore(subscribeMotion, readMotionPaused, () => false);
-  const path = usePathname();
-  if (path === "/" && !paused) return null;
   return (
     <div className="site-pause-dock">
       <button

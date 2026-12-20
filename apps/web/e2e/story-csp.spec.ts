@@ -77,11 +77,9 @@ for (const size of [
     // The first screen: the wordmark, and no line or giant word at all.
     await expect.poll(() => visibleBeats(page)).toEqual([{ lines: 0, words: 0 }]);
 
-    const toggle = page.getByTestId("motion-toggle");
-    await toggle.click();
-    await expect(page.locator("html")).toHaveAttribute("data-landing-motion", "paused");
+    // The loops' pause states (the CSS contract the stage reads), then running again.
+    await page.evaluate(() => (document.documentElement.dataset.landingMotion = "paused"));
     await expectOneBeatAtMost(page);
-    // Stopped, as after the control's 36 s, then replayed.
     await page.evaluate(() => (document.documentElement.dataset.landingMotion = "stopped"));
     await expectOneBeatAtMost(page);
     await page.evaluate(() => (document.documentElement.dataset.landingMotion = "running"));
