@@ -44,7 +44,7 @@ const BEATS = [
   },
   {
     title: "Capture",
-    text: "Checkout: the hotel takes 140 for the stay. A try at 141 is refused by the contract: never more than the guest approved.",
+    text: "Checkout: the hotel takes 140 for the stay. A try at 61 more, 201 of the 200, is refused by the network: never more than the guest approved.",
   },
   {
     title: "Release",

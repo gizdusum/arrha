@@ -209,7 +209,7 @@ mode (`components/page-hero`; `PageHead scene="..."`).
 | Page            | Scene      | Set                                                           | Live             |
 | --------------- | ---------- | ------------------------------------------------------------- | ---------------- |
 | `/how-it-works` | explaining | a phone with the hold request; tap, passkey glow, "Held 200"  |                  |
-| `/safety`       | guarding   | the gold ring as a shield; a 141 bounces off, "Refused"       | contracts match  |
+| `/safety`       | guarding   | the gold ring as a shield; a +61 bounces off, "Refused"       | contracts match  |
 | `/ledger`       | inspecting | three transaction rows under a magnifying glass               | the newest event |
 | `/developers`   | building   | a small laptop typing verifyHold and buildCapture             |                  |
 | `/roadmap`      | stargazing | rooftop and telescope; Built, Next, Later as a constellation  |                  |
@@ -244,6 +244,13 @@ mode (`components/page-hero`; `PageHead scene="..."`).
   page in the site frame, the landing included: one control for everything that moves
   (`components/site/motion-switch.tsx`, `lib/motion/pause.ts`; applied before the first paint by
   `theme-init.js`). It also stops the backdrop's twinkle and drift.
+- **The proof's flood** (`components/landing/proof-flood.tsx`, landing.css): as the landing's
+  proof ("On chain, and open to check.") scrolls in, the page floods with Arri's star yellow
+  (#f2a541) and the round Arrha seal rises in the middle and presses; past the midpoint
+  `html[data-flood]` swaps the colour tokens for dark ink on amber (7:1, `proof-flood.spec.ts`),
+  and the night comes back as the section leaves. Scroll linked; instant under reduced motion
+  and the pause. The proof shows two facts; the limits (testnet, not audited) stay in the bar's
+  TESTNET pill, Safety, Known limits and the README.
 - **Backdrop** (`components/site/site-backdrop.tsx`, chrome.css): behind every page in the site
   frame, after the arrha.app holding page. A lighter grey-blue sky band over the top 31% of the
   screen (26% on phones) with 78 tiny stars in six groups that twinkle at their own rhythms, a

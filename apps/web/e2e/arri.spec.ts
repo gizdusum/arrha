@@ -256,7 +256,7 @@ test("scrolling plays the four moves in order", async ({ page }) => {
   await scrollTrack(page, 0.74);
   await expect(stage).toHaveAttribute("data-step", "5");
   await expect(stage.locator(".arri")).toHaveAttribute("data-arri", "refusing");
-  await expect(stage.locator(".cs-pill")).toHaveText("141.00 refused");
+  await expect(stage.locator(".cs-pill")).toHaveText("61.00 refused");
 
   await scrollTrack(page, 0.95);
   await expect(stage).toHaveAttribute("data-step", "6");
@@ -675,8 +675,11 @@ test.describe("story v3, with the site's motion paused", () => {
     await page.getByTestId("motion-switch").click();
     await expect(page.locator("html")).not.toHaveAttribute("data-motion", "paused");
     await expect(page.getByTestId("story-track")).toBeVisible();
-    await scrollStory(page, 0.62);
-    await expect(stage).toHaveAttribute("data-beat", "4");
+    // Lenis restarts with the resume and may put back a scroll made in that same moment.
+    await expect(async () => {
+      await scrollStory(page, 0.62);
+      await expect(stage).toHaveAttribute("data-beat", "4", { timeout: 1500 });
+    }).toPass();
   });
 });
 

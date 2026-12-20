@@ -28,10 +28,10 @@ import "./counter-scene.css";
  * - Reduced motion: no pinning; the four moves are four still panels, rendered only then.
  * - Off screen: the scroll handler idles and every animation pauses.
  * - The money never goes to Arri: the ring seals 200 inside the guest's own wallet, 140 crosses
- *   to the hotel's till, the 141 grab bounces back, the ring lifts off the 60.
+ *   to the hotel's till, the grab at 61 more (201 of 200) bounces back, the ring lifts off the 60.
  */
 
-/** 0 booking page, 1 Arri arrives, 2 seal, 3 keep time, 4 capture 140, 5 refuse 141, 6 release. */
+/** 0 booking page, 1 Arri arrives, 2 seal, 3 keep time, 4 capture 140, 5 refuse 61 more (201 of 200), 6 release. */
 export type CounterStep = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 /** Where each step starts, as a share of the pinned scroll. */
@@ -65,7 +65,7 @@ export const COUNTER_CAPTIONS: (Caption | null)[] = [
   { kicker: "1 of 4 · Seal and hold", line: "Held, not taken. The 200 stays in your own wallet." },
   { kicker: "2 of 4 · Keep time", line: "Until 22 Dec, 11:00. Not a minute longer." },
   { kicker: "3 of 4 · Guard the capture", line: "Only what was used: 140 crosses to the hotel." },
-  { kicker: "3 of 4 · Guard the capture", line: "141? Never more than you approved." },
+  { kicker: "3 of 4 · Guard the capture", line: "201 of 200? Never more than you approved." },
   { kicker: "4 of 4 · Let go", line: "The rest is yours again." },
 ];
 
@@ -93,7 +93,7 @@ function deskStatus(step: CounterStep): { label: string; tone: string } {
     case 4:
       return { label: "Took 140.00", tone: "ok" };
     case 5:
-      return { label: "141.00 refused", tone: "no" };
+      return { label: "61.00 refused", tone: "no" };
     case 6:
       return { label: "Done. 60.00 released", tone: "done" };
   }
@@ -102,7 +102,7 @@ function deskStatus(step: CounterStep): { label: string; tone: string } {
 /** The wallet's activity, newest first; each line appears at its step. */
 const ACTIVITY: { from: CounterStep; text: string; tone: string }[] = [
   { from: 6, text: "60.00 released to you", tone: "free" },
-  { from: 5, text: "A 141.00 charge was refused", tone: "no" },
+  { from: 5, text: "61.00 more was refused: 201 of 200", tone: "no" },
   { from: 4, text: "Hotel Galata took 140.00", tone: "ok" },
   { from: 2, text: "You approved a 200.00 hold with your passkey", tone: "held" },
 ];
@@ -296,7 +296,7 @@ export function CounterSet({ step }: { step: CounterStep }) {
         </div>
         <span className="cs-chip cs-chip-140">140.00</span>
         <span className="cs-chip cs-chip-141">
-          141.00
+          +61.00
           <span className="cs-stamp">Refused</span>
         </span>
         <span className="cs-time-tag">until 22 Dec, 11:00</span>
@@ -316,7 +316,7 @@ function CaptionView({ caption, live }: { caption: Caption; live?: boolean }) {
 
 /**
  * One giant word per move, which the ring or Arri acts on (scroll system v2): the ring closes
- * around Held., the word turns over like the hourglass on Until., the 141 bounces off Never more.
+ * around Held., the word turns over like the hourglass on Until., the +61 bounces off Never more.
  * and the ring lifts off Yours. as it warms to dawn.
  */
 const WORD_BY_STEP: Partial<Record<CounterStep, string>> = {
@@ -344,7 +344,7 @@ function KineticWord({ word }: { word: string }) {
       <svg className="cs-word-ring" viewBox="0 0 100 40" preserveAspectRatio="none">
         <ellipse cx="50" cy="20" rx="48" ry="17" pathLength={1} />
       </svg>
-      <span className="cs-word-chip">141</span>
+      <span className="cs-word-chip">+61</span>
     </div>
   );
 }

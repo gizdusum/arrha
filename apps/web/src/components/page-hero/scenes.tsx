@@ -110,7 +110,7 @@ function Guarding({ live }: { live: SceneLive }) {
         <g className="hs-coin">
           <circle className="hs-coin-face" cx="400" cy="160" r="30" />
           <text className="hs-t-md hs-ink hs-mono" x="400" y="166" textAnchor="middle">
-            141
+            +61
           </text>
         </g>
         <g className="hs-in hs-d5 hs-pop">
