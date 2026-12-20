@@ -1,25 +1,25 @@
-import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { contentSecurityPolicy } from "../src/lib/csp.ts";
 
 /**
- * The landing story under the site's real Content-Security-Policy (deploy/app/nginx-arrha-app
- * .conf). `style-src 'self'` refuses style attributes in the HTML, and the story once drew its
+ * The landing story under the site's real Content-Security-Policy (src/lib/csp.ts, as a
+ * production build sends it). `style-src 'self'` refuses style attributes in the HTML, and the story once drew its
  * frames through them: on staging every beat's line and every giant word showed at once over the
  * first screen (owner report, 19 Dec). These tests check that the story renders no style
  * attribute, and serve the landing as the policy leaves it to check, in every motion state, that
  * each stage shows at most one line and one giant word.
  */
 
-const CONF = new URL("../../../deploy/app/nginx-arrha-app.conf", import.meta.url);
-const POLICY = /add_header Content-Security-Policy "([^"]+)"/.exec(readFileSync(CONF, "utf8"))?.[1];
+const POLICY = contentSecurityPolicy("e2e", { dev: false, https: true });
 
 /**
  * Serves the landing as the policy leaves it: `style-src 'self'` refuses every style attribute
  * in the HTML, so they are taken out before the page parses. (The e2e servers run `next dev`,
- * whose own inline styles the real header would also refuse, so the header itself is not sent.)
+ * whose own inline styles the production header would also refuse, so the dev servers send a
+ * policy with style 'unsafe-inline' and this check stands in for the production one.)
  */
 async function withPolicy(page: Page) {
-  expect(POLICY).toContain("style-src 'self'");
+  expect(POLICY).toContain("style-src 'self';");
   await page.route(
     (url) => url.pathname === "/",
     async (route) => {

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
 /**
- * The site's Content-Security-Policy (deploy/app/nginx-arrha-app.conf, `style-src 'self'`)
+ * The site's Content-Security-Policy (src/lib/csp.ts, `style-src 'self'` in production)
  * refuses every style attribute in the HTML. A page that renders one looks right in development
  * and breaks in the release: on staging the landing story once showed every beat's line at once
  * (19 Dec). So no page may render a style attribute; anything that moves writes its values
