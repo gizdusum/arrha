@@ -13,7 +13,7 @@ Arrha
 
 ## One-line description
 
-Pay the real amount. Card-style holds for USDC on Stellar: approve a limit once with a passkey, the merchant captures only what was used, the rest is released. No wallet app needed. Built on Stellar. Testnet only.
+Pay the real amount. Card-style holds for USDC on Stellar: approve a limit once with a passkey, pay only for what you use, the rest is released. No wallet app needed. Built on Stellar. Testnet only.
 
 ## What does it do?
 
