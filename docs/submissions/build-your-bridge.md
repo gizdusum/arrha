@@ -30,7 +30,7 @@ In the sponsored track, the desk can send the captured USDC on to a Fystack MPC 
 - **Contracts (Soroban, Rust):** `arrha-policy` holds the rules for hold and guard roles. `arrha-factory` deploys guest wallets with the guard already installed and answers whether it made a given wallet. Wallets run the Smart Account Kit 0.11.1 account contract.
 - **Merchant SDK (`@arrha/sdk`):** `verifyHold` checks on chain that a hold is real before the merchant relies on it (it fails closed), plus builders for hold approval, capture and release, and an error decoder.
 - **Web app:** a merchant console (the front desk) and a guest wallet with passkey sign-in, a fee sponsor and a test USDC faucet, so a guest needs no XLM.
-- **Tests:** 157 contract tests (arrha-policy 116, arrha-factory 11, spike 30), 733 TypeScript unit tests and 230 Playwright e2e tests, including over-capture, capture after expiry, replay, wrong merchant, a payer draining funds during a hold, and removing a hold rule or the guard. Details: `docs/threat-model.md`.
+- **Tests:** 157 contract tests (arrha-policy 116, arrha-factory 11, spike 30), 737 TypeScript unit tests and 231 Playwright e2e tests, including over-capture, capture after expiry, replay, wrong merchant, a payer draining funds during a hold, and removing a hold rule or the guard. Details: `docs/threat-model.md`.
 
 Stellar features used: Soroban smart accounts, passkey (WebAuthn) signers, Stellar Asset Contract USDC, fee sponsorship, Soroban events for indexing, and the Reflector FX oracle (read only) for an indicative local-currency estimate under each USDC amount.
 
@@ -84,7 +84,8 @@ An over-capture (16 USDC when 15 are left) is refused by the network; this is co
 ## Demo
 
 - Live demo: https://arrha.app. If you like, try the beta with this code: `<BYB BETA CODE>` (owner fills it in the form only).
-- Hotel stay, step by step: on `/merchant` press "Set up the front desk" and "Create hold request"; open the link on a phone (or another tab), "Create wallet with passkey", "Approve hold"; back on the desk the hold shows "Verified on chain"; capture part of it, then "Release all". With the Fystack panel on, "Send to Fystack wallet" follows a capture.
+- Hotel stay, step by step: open https://arrha.app, press "Open the app" and enter the beta code. Press "Start at the front desk", then "Set up the front desk" (about 10 seconds), and request a hold (for example 200 USDC for 1 hour). The guest scans the request QR with a phone, or presses "Open the guest wallet beside it" on the same computer, creates a wallet with a passkey (Face ID or Touch ID) and approves the hold. Back on the desk the hold shows "Verified on chain": charge part of it, and the rest is released. Trying to charge more than was approved is refused by the network. With the Fystack panel on, "Send to Fystack wallet" follows a capture.
+- On a phone: after unlocking on a computer, the personal "Continue on your phone" QR opens the app on the phone without typing the code again.
 - Run it yourself from a clean clone: `pnpm demo` starts the app on testnet at http://localhost:3100 (README, "How to run").
 - Demo video: `<VIDEO URL, or remove this line if there is none>`
 
