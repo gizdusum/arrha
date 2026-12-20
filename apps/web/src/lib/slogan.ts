@@ -6,7 +6,7 @@
 export const SLOGAN = "Pay the real amount.";
 
 /** The line under the slogan. */
-export const SLOGAN_SUPPORT = "Approve a limit once. Get charged only what you used.";
+export const SLOGAN_SUPPORT = "Approve a limit once. Pay only for what you use.";
 
 /** The site's meta description: the slogan, its line, then the plain facts. */
 export const SITE_DESCRIPTION = `${SLOGAN} ${SLOGAN_SUPPORT} Card-style holds in USDC. Built on Stellar. Testnet only.`;

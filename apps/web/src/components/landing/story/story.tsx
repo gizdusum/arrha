@@ -2,7 +2,6 @@
 
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Arri } from "@/components/arri";
-import { River } from "@/components/river";
 import { Shared } from "@/components/site/page-flow";
 import {
   pointerFine,
@@ -178,11 +177,6 @@ function StoryFrame({
       data-demo-shot={live ? "hero" : undefined}
       aria-hidden="true"
     >
-      {live ? (
-        <div className="st-river">
-          <River activeWhile=".st-track" />
-        </div>
-      ) : null}
       <Sky />
       <div className="st-glow" />
       <div className="st-world">
@@ -314,7 +308,6 @@ function StoryFrame({
           </p>
         ))}
       </div>
-      {live ? <p className="st-cue">Scroll</p> : null}
     </div>
   );
 }

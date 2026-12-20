@@ -19,7 +19,6 @@ const TEXTS = [
   ".st-seal",
   ".st-approve-n",
   ".st-try-n",
-  ".st-cue",
   ".st-chip",
   ".st-q",
   ".st-bill-foot",

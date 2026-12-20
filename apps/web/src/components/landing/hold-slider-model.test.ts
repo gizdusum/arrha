@@ -23,8 +23,8 @@ test("money is conserved at every hour: free + held + captured is the start bala
 test("each moment tells the hold's story", () => {
   assert.equal(f(momentAt(0).held), "0.00");
   assert.equal(f(momentAt(1).held), "200.00");
-  assert.match(momentAt(43).summary, /141 was refused/);
-  assert.equal(f(momentAt(43).merchant), "0.00");
+  assert.equal(f(momentAt(43).merchant), "140.00");
+  assert.match(momentAt(44).summary, /201 of the 200, was refused/);
   assert.equal(f(momentAt(44).merchant), "140.00");
   assert.equal(f(momentAt(44).held), "60.00");
   assert.equal(f(momentAt(45).free), "360.00");
@@ -43,6 +43,6 @@ test("every stop is an event, and the log never claims more than happened", () =
     );
   assert.deepEqual(
     momentAt(44).events.map((e) => e.kind),
-    ["request", "approve", "refused", "capture"],
+    ["request", "approve", "capture", "refused"],
   );
 });

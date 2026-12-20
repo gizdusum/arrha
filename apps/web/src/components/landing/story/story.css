@@ -62,13 +62,20 @@ body:has(.st-track) {
   /* The stage's own surfaces, night by default and dawn under the light theme. Text keeps the
      site's --text and --muted, which flip with the theme; every surface here flips with them,
      so no text ever sits on a surface of its own colour. */
-  --st-sky-top: #070f18;
-  --st-sky-bottom: #04090f;
+  /* The live stage is clear: the site's backdrop (site-backdrop.tsx) is its sky, band, horizon
+     and water, the same as every page. These are that backdrop's lightest and darkest stops,
+     for the stills' own frame and for the contrast check. */
+  --st-sky-top: #1b2a3c;
+  --st-sky-bottom: #0b1520;
+  /* Muted a shade lighter on the stage, for 7:1 on the band's lightest point. */
+  --muted: #b4c2cf;
   --st-card: rgb(8 17 27 / 0.96);
   --st-chip: rgb(10 20 30 / 0.78);
   --st-mark: #f7f1e6;
   --st-mark-shadow: rgb(0 0 0 / 0.35);
   --st-star: #f6efe2;
+  --st-still-top: #0b1520;
+  --st-still-water: #0b1520;
   --px: 0;
   --py: 0;
   /* The wordmark is monumental; the star floats off its shoulder. Arri stands half the
@@ -82,21 +89,11 @@ body:has(.st-track) {
   height: 100svh;
   overflow: hidden;
   container: story / size;
-  background:
-    radial-gradient(120% 70% at 50% 108%, rgb(var(--water) / 0.08), transparent 60%),
-    linear-gradient(180deg, var(--st-sky-top) 0%, var(--bg) 46%, var(--st-sky-bottom) 100%);
   color: var(--text);
   contain: paint;
 }
 .st-stage * {
   box-sizing: border-box;
-}
-
-.st-river {
-  position: absolute;
-  inset: 0;
-  opacity: calc(0.35 + var(--mark) * 0.65);
-  transform: translate3d(calc(var(--px) * -0.6cqw), calc(var(--py) * -0.4cqh), 0);
 }
 
 /* ------------------------------------------------------------------ the night sky */
@@ -117,11 +114,11 @@ body:has(.st-track) {
   will-change: transform;
 }
 .st-stars-far {
-  opacity: 0.5;
+  opacity: 0.25;
   transform: translate3d(calc(var(--px) * -0.8cqw), calc(var(--py) * -0.6cqh), 0);
 }
 .st-stars-near {
-  opacity: 0.9;
+  opacity: 0.6;
   transform: translate3d(calc(var(--px) * -2cqw), calc(var(--py) * -1.4cqh), 0);
 }
 /* Faint twinkle; phones and windows without a fine pointer drift slowly instead. */
@@ -160,11 +157,6 @@ body:has(.st-track) {
     radial-gradient(60% 46% at 50% 100%, rgb(242 165 65 / 0.16), transparent 70%),
     radial-gradient(90% 60% at 50% 100%, rgb(var(--water) / 0.12), transparent 75%);
   transform: translate3d(calc(var(--px) * 1.2cqw), 0, 0);
-}
-.st-river .river {
-  position: absolute;
-  height: 100%;
-  z-index: 0;
 }
 
 /* A warm light that gathers where Arri is, and fades with the wordmark's return. */
@@ -275,6 +267,13 @@ body:has(.st-track) {
   font: 400 max(0.8rem, min(2cqw, 1.15rem)) / 1.45 var(--wordmark);
   text-align: center;
   text-wrap: balance;
+}
+/* One line under the slogan wherever it fits (desktop, tablet); phones break it, balanced. */
+@container story (min-width: 600px) {
+  .st-support {
+    max-width: none;
+    white-space: nowrap;
+  }
 }
 /* The core message on the first screen: no wallet app, a passkey on the guest's own device. */
 .st-passkey-line {
@@ -839,40 +838,6 @@ body:has(.st-track) {
   --k: 2.6;
 }
 
-.st-cue {
-  position: absolute;
-  inset: auto 0 max(4cqh, 1.5rem);
-  margin: 0;
-  color: var(--muted);
-  font: 600 0.72rem / 1 var(--mono);
-  letter-spacing: 0.2em;
-  text-align: center;
-  text-transform: uppercase;
-  opacity: var(--cue);
-}
-.st-cue::after {
-  display: block;
-  width: 1px;
-  height: 2.4rem;
-  margin: 0.8rem auto 0;
-  background: linear-gradient(180deg, var(--muted), transparent);
-  transform-origin: top;
-  animation: st-cue 2.2s ease-in-out infinite;
-  content: "";
-}
-@keyframes st-cue {
-  0% {
-    transform: scaleY(0);
-  }
-  50% {
-    transform: scaleY(1);
-  }
-  100% {
-    transform: scaleY(1);
-    opacity: 0;
-  }
-}
-
 /* ------------------------------------------------------------------ phones and tall screens */
 
 @container story (max-aspect-ratio: 21/20) {
@@ -959,6 +924,14 @@ body:has(.st-track) {
   border-radius: var(--r-card, 1.25rem);
 }
 .st-still .st-stage {
+  /* A still has no fixed backdrop behind it of its own: it draws the same night in small. */
+  background: linear-gradient(
+    180deg,
+    var(--st-still-top) 0%,
+    var(--st-sky-top) 31%,
+    var(--st-still-water) 31.4%,
+    var(--st-sky-bottom) 100%
+  );
   position: absolute;
   inset: 0;
   height: auto;
@@ -1045,14 +1018,12 @@ body:has(.story) .page {
 html[data-landing-motion="paused"]
   .st-stage
   :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
-html[data-landing-motion="paused"] .st-stage .st-cue::after,
 html[data-landing-motion="stopped"]
   .st-stage
   :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
-html[data-landing-motion="stopped"] .st-stage .st-cue::after,
 .st-stage[data-play="off"] :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
-.st-stage[data-play="off"] :is(.st-letter, .st-dot, .st-slogan span, .st-support, .st-passkey-line),
-.st-stage[data-play="off"] .st-cue::after {
+.st-stage[data-play="off"]
+  :is(.st-letter, .st-dot, .st-slogan span, .st-support, .st-passkey-line) {
   animation-play-state: paused !important;
 }
 
@@ -1124,11 +1095,14 @@ html[data-landing-motion="stopped"] .st-stage .st-cue::after,
 
 /* Dawn: the same stage at first light. */
 :root[data-theme="dawn"] .st-stage {
-  --st-sky-top: #e3edf0;
-  --st-sky-bottom: #d6e3e8;
+  /* The dawn backdrop's darkest band stop and its water. */
+  --st-sky-top: #e8d3b8;
+  --st-sky-bottom: #dce8ec;
+  --st-still-top: #f4ead9;
+  --st-still-water: #dce8ec;
   /* The dawn tokens a shade deeper on the stage, for 7:1 on its sky. */
   --muted: #27404a;
-  --amber: #6b3a00;
+  --amber: #5a3000;
   --st-card: rgb(248 251 252 / 0.96);
   --st-chip: rgb(248 251 252 / 0.9);
   --st-mark: #122b37;

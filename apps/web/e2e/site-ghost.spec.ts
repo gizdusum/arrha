@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
  */
 
 const SLOGAN = "Pay the real amount.";
-const SUPPORT = "Approve a limit once. Get charged only what you used.";
+const SUPPORT = "Approve a limit once. Pay only for what you use.";
 
 test.describe("the theme sweep", () => {
   test("sweeps out from the toggle with a scan edge, then cleans up after itself", async ({

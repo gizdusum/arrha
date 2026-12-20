@@ -18,7 +18,9 @@ export function SitePause() {
         className="btn btn-ghost motion-switch"
         data-testid="motion-switch"
         aria-pressed={paused}
-        onClick={() => setMotionPaused(!paused)}
+        // The live state, not this render's: a click during hydration still sees the server's
+        // "not paused" here and would pause an already paused site again.
+        onClick={() => setMotionPaused(!readMotionPaused())}
       >
         <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
           {paused ? (

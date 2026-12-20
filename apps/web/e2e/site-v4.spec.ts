@@ -428,11 +428,11 @@ test.describe("the landing, v4", () => {
     );
     await page.keyboard.press("ArrowRight");
     await expect(range).toHaveAttribute("aria-valuetext", /200 is held/);
-    await slider.getByRole("button", { name: "141 refused" }).click();
-    await expect(slider.locator(".slider-event-refused")).toBeVisible();
-    await expect(range).toHaveAttribute("aria-valuetext", /refused/);
     await slider.getByRole("button", { name: "Capture 140" }).click();
     await expect(range).toHaveAttribute("aria-valuetext", /captured 140\. The other 60/);
+    await slider.getByRole("button", { name: "201 of 200 refused" }).click();
+    await expect(slider.locator(".slider-event-refused")).toBeVisible();
+    await expect(range).toHaveAttribute("aria-valuetext", /201 of the 200, was refused/);
     await range.focus();
     await page.keyboard.press("End");
     await expect(range).toHaveAttribute("aria-valuetext", /the hold is over/);

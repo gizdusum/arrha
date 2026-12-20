@@ -57,8 +57,8 @@ export default function BetaHome() {
               money stays in the guest&apos;s wallet.
             </li>
             <li>
-              <strong>Front desk:</strong> at checkout, capture 140. Try 141 more and see it
-              refused.
+              <strong>Front desk:</strong> at checkout, capture 140. Try 61 more (201 of the 200)
+              and see the network refuse it.
             </li>
             <li>
               <strong>Front desk:</strong> release the remaining 60. The guest wallet shows it free

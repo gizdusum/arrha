@@ -221,7 +221,6 @@ export function frameVars(p: number, layout: Layout): Record<string, number> {
     face: span(t, 0.6, 0.68),
     mark: 1 - span(b1, 0, 0.42) + span(b6, 0.78, 1),
     marks: b6 > 0 ? 0.92 + 0.08 * span(b6, 0.78, 1) : 1 + span(b1, 0, 0.42) * 0.7,
-    cue: 1 - span(local(p, 0), 0.2, 0.9),
     // The money arrives once Arri has stepped aside to the wallet's left.
     money: span(b2, 0.14, 0.3) * (1 - span(b6, 0, 0.14)),
     key: span(b2, 0.18, 0.28) * (1 - span(b2, 0.4, 0.5)),

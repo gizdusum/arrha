@@ -328,7 +328,8 @@ test.describe("on the landing", () => {
       await expect(first.locator(".st-wordmark")).toBeInViewport();
       await expect(first.locator(".st-wordmark")).toHaveText("Arrha.");
       await expect(first.locator(".st-star")).toBeInViewport();
-      await expect(first.locator(".st-cue")).toBeInViewport();
+      // No scroll cue: the first screen is the wordmark, the slogan and the passkey line.
+      await expect(first.locator(".st-cue")).toHaveCount(0);
       // The core message on the first screen: a passkey, no wallet app.
       await expect(first.locator(".st-passkey-line")).toHaveText("A passkey is all it takes.");
       await expect(first.locator(".st-passkey-line")).toBeInViewport();
