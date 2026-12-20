@@ -43,13 +43,13 @@ function Seal({ k = 1 }: { k?: number }) {
   );
 }
 
-/** A mitten's thumb, for the phone screens: it moves between targets in CSS. */
+/** A star point pressing the phone screens: it moves between targets in CSS. */
 function Thumb() {
   return (
     <g className="arri-thumb">
       <g className="arri-thumb-press">
         <ellipse cx="1" cy="1.6" rx="5.6" ry="7.4" fill={P.dark} />
-        <ellipse rx="5.4" ry="7.2" fill={P.light} />
+        <ellipse rx="5.4" ry="7.2" fill="#f2a541" />
         <ellipse cx="-1.6" cy="-3.4" rx="2" ry="1.3" fill={P.shine} opacity=".75" />
       </g>
     </g>
@@ -192,7 +192,7 @@ export function Phone({
   );
 }
 
-/** The magnifying glass, held in the right mitten (drawn inside its tip, upright). */
+/** The magnifying glass, held in the right point (drawn inside its tip, upright). */
 export function Magnifier() {
   return (
     <g className="arri-prop arri-magnifier">
@@ -310,7 +310,7 @@ export function Sparkle({ x, y, r = 7 }: { x: number; y: number; r?: number }) {
   );
 }
 
-/** A long paper roll held open in both mittens; its lines scroll inside a clip. */
+/** A long paper roll held open between both points; its lines scroll inside a clip. */
 export function Scroll({ clip }: { clip: string }) {
   return (
     <g className="arri-prop arri-scroll">

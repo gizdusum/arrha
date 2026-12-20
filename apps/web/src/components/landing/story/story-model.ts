@@ -197,8 +197,8 @@ export function frameVars(p: number, layout: Layout): Record<string, number> {
   const back = span(b4, 0.5, 0.85);
   const inOut = (x: number, a = 0.12, b = 0.88) => Math.min(span(x, 0, a), 1 - span(x, b, 1));
   // The transformation, there (beat 1) and back (beat 6): the star winds up (a spin and a
-  // squash), a burst of light covers the swap, Arri pops in with overshoot, then the mittens,
-  // boots and face unfold. Scrubbed, so it plays backwards just as cleanly.
+  // squash), a burst of light covers the swap, Arri pops in with overshoot, then the star
+  // points and face unfold. Scrubbed, so it plays backwards just as cleanly.
   const t = b6 > 0 ? 1 - clamp01((b6 - 0.26) / 0.52) : b1;
   const wind = span(t, 0.36, 0.6);
   const swap = span(t, 0.58, 0.63);

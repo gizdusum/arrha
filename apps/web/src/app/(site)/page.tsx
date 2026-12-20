@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BetaCta, SecondaryCta } from "@/components/beta/beta-cta";
 import { BetaPanel } from "@/components/beta/beta-panel";
+import { ArriEntrance } from "@/components/hero/arri-entrance";
 import { LedgerFeed } from "@/components/landing/ledger-feed";
 import { Story } from "@/components/landing/story/story";
 import { PointerLife } from "@/components/landing/pointer-life";
@@ -26,7 +27,7 @@ export default function Home() {
     <PageFlow>
       <div className="landing">
         {/* The opening; the floating bar appears once it has scrolled away (SiteChrome). */}
-        <Story title={SLOGAN}>
+        <Story title={SLOGAN} entrance={<ArriEntrance />}>
           <div className="land-cta">
             <BetaCta />
             <SecondaryCta />

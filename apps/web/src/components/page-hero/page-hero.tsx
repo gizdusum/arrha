@@ -13,7 +13,7 @@ import { Shared } from "@/components/site/page-flow";
 import "./page-hero.css";
 
 /** Which Arri mode each scene carries. */
-/** Close-up scenes: Arri's face, mittens and a big phone fill the stage. */
+/** Close-up scenes: Arri's face, points and a big phone fill the stage. */
 const CLOSE = new Set<SceneName>(["explaining", "choosing"]);
 
 /** Which way Arri looks, so it faces the scene's subject. */

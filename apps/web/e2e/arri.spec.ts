@@ -318,7 +318,7 @@ test.describe("on the landing", () => {
     { width: 375, height: 812 },
     { width: 1440, height: 900 },
   ]) {
-    test(`at ${String(size.width)} px the first screen is the wordmark with a tiny star`, async ({
+    test(`at ${String(size.width)} px the first screen is the wordmark with the glass Arri`, async ({
       page,
     }) => {
       await page.setViewportSize(size);
@@ -327,7 +327,34 @@ test.describe("on the landing", () => {
       await expect(first).toHaveClass(/st-stage/);
       await expect(first.locator(".st-wordmark")).toBeInViewport();
       await expect(first.locator(".st-wordmark")).toHaveText("Arrha.");
-      await expect(first.locator(".st-star")).toBeInViewport();
+      // The entrance: the glass Arri, cut by the right edge; the story's small star waits
+      // hidden at its place until the glass has glided into it.
+      const glass = first.locator("[data-testid=hero-arri] .ha-glass");
+      await expect(glass).toBeInViewport();
+      await expect(first.getByTestId("hero-arri")).toHaveAttribute("aria-hidden", "true");
+      await expect(first.locator(".st-star")).toHaveCSS("visibility", "hidden");
+      await expect
+        .poll(() =>
+          first.evaluate(
+            (el) =>
+              el
+                .getAnimations({ subtree: true })
+                .filter(
+                  (a) =>
+                    (a as CSSAnimation).animationName === "ha-enter" && a.playState === "running",
+                ).length,
+          ),
+        )
+        .toBe(0);
+      const g = await glass.boundingBox();
+      expect((g?.x ?? 0) + (g?.width ?? 0)).toBeGreaterThan(size.width);
+      if (size.width < 600) {
+        // On a phone it stays above the slogan and the passkey line.
+        for (const sel of [".st-slogan", ".st-passkey-line"]) {
+          const t = await first.locator(sel).boundingBox();
+          expect((g?.y ?? 0) + (g?.height ?? 0), `the glass covers ${sel}`).toBeLessThan(t?.y ?? 0);
+        }
+      }
       // No scroll cue: the first screen is the wordmark, the slogan and the passkey line.
       await expect(first.locator(".st-cue")).toHaveCount(0);
       // The core message on the first screen: a passkey, no wallet app.
