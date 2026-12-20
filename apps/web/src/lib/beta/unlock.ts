@@ -10,7 +10,7 @@ export const UNLOCK_TRIES = 10;
 export const UNLOCK_WINDOW_MS = 10 * MINUTE_MS;
 
 export type UnlockResult =
-  | { readonly ok: true; readonly token: string; readonly expS: number }
+  | { readonly ok: true; readonly token: string; readonly expS: number; readonly kid: string }
   | { readonly ok: false; readonly status: 401 }
   | { readonly ok: false; readonly status: 429; readonly retryAfterS: number };
 
@@ -30,5 +30,5 @@ export async function tryUnlock(
   if (kid === null) return { ok: false, status: 401 };
   await undoAll(deps.store, counted.receipts);
   const expS = Math.floor(deps.nowMs / 1000) + PASS_TTL_S;
-  return { ok: true, token: await makePass(deps.config.secret, "full", kid, expS), expS };
+  return { ok: true, token: await makePass(deps.config.secret, "full", kid, expS), expS, kid };
 }
