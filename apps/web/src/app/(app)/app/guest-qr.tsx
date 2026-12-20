@@ -31,7 +31,7 @@ export function GuestQr() {
       <div className="home-qr-box">
         {qr && qr !== "failed" ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={qr} width={120} height={120} alt="" />
+          <img src={qr} width={200} height={200} alt="" />
         ) : null}
       </div>
       <figcaption>

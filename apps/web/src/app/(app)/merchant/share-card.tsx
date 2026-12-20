@@ -3,7 +3,8 @@
 import Image from "next/image";
 import QRCode from "qrcode";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CopyButton, formatDate } from "@/components/ui";
+import { Arri } from "@/components/arri/arri";
+import { CopyButton, formatEnds } from "@/components/ui";
 import { formatUsdc, type HoldRecord } from "@/lib/arrha";
 import { useHoldBackend } from "@/lib/arrha/react";
 import { useGuestLinkPass, withGuestPass } from "@/lib/beta/use-guest-link-pass";
@@ -45,11 +46,13 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
 
   useEffect(() => {
     if (!link) return;
-    // A 4-module quiet zone and level M: dense testnet links stay readable across a desk (M-02).
+    // A 4-module quiet zone and level L: a screen is never torn or smudged, so the lowest
+    // correction gives the fewest, largest modules and the long testnet link scans from further
+    // away (M-02, owner test on iPhone 20 Dec).
     QRCode.toDataURL(link, {
       margin: 4,
       width: QR_SIZE,
-      errorCorrectionLevel: "M",
+      errorCorrectionLevel: "L",
       color: { dark: "#0b1621", light: "#ffffff" },
     }).then(
       (dataUrl) => setQr({ dataUrl }),
@@ -71,32 +74,12 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
     >
       <header className={styles.panelHead}>
         <h2 id="share-title" ref={headRef} tabIndex={-1} className={styles.focusTarget}>
-          {approved ? "The guest approved" : closed ? "Request closed" : "Show this to the guest"}
+          {approved ? "The guest approved" : closed ? "Request closed" : "Guest scans this"}
         </h2>
         <button className="btn btn-ghost" onClick={onDone}>
           {approved || closed ? "New request" : "Done"}
         </button>
       </header>
-
-      <div className={styles.shareSummary}>
-        <p className={styles.shareAmount}>
-          {formatUsdc(hold.authorized)} <span>USDC</span>
-        </p>
-        <p className={styles.meta}>
-          {hold.reference || "No reference"} · until {formatDate(hold.expiresAt)}
-        </p>
-        <p
-          role="status"
-          className={approved ? styles.okLine : styles.waitLine}
-          data-testid="share-status"
-        >
-          {approved
-            ? "Approved with a passkey. Capture it from Open holds."
-            : closed
-              ? outcomeLine(hold)
-              : "Waiting for the guest to approve."}
-        </p>
-      </div>
 
       {!approved && !closed && (
         <>
@@ -136,23 +119,42 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
           ) : (
             <div className={styles.qr} aria-hidden="true" />
           )}
-          {isMock && qr && qr !== "failed" && (
-            <p className={styles.formNote}>
-              The QR works on the testnet build. Here it points at this computer, which a phone
-              cannot open.
-            </p>
-          )}
+          <p className={styles.scanHint}>
+            {isMock
+              ? "The QR works on the testnet build. Here it points at this computer, which a phone cannot open."
+              : "The guest points the phone camera at it and approves with Face ID."}
+          </p>
+        </>
+      )}
+
+      <div className={styles.shareSummary}>
+        <p className={styles.shareAmount}>
+          {formatUsdc(hold.authorized)} <span>USDC</span>
+        </p>
+        <p className={styles.shareEnds} data-testid="share-ends">
+          {formatEnds(hold.expiresAt)}
+        </p>
+        <p className={styles.meta}>{hold.reference || "No reference"}</p>
+        <div className={styles.shareStatus}>
+          <Arri state={approved ? "sealing" : closed ? "releasing" : "timekeeping"} size={44} />
+          <p
+            role="status"
+            className={approved ? styles.okLine : styles.waitLine}
+            data-testid="share-status"
+          >
+            {approved
+              ? "Approved with a passkey. Charge it from Open holds."
+              : closed
+                ? outcomeLine(hold)
+                : "Waiting for the guest to approve."}
+          </p>
+        </div>
+      </div>
+
+      {!approved && !closed && (
+        <>
           <div className={styles.shareActions}>
-            {qr && qr !== "failed" && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => bigRef.current?.showModal()}
-                data-testid="qr-enlarge"
-              >
-                Show large QR
-              </button>
-            )}
+            <CopyButton text={link} />
             {canShare && link && (
               <button
                 type="button"
@@ -164,16 +166,28 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
                 Send link
               </button>
             )}
+            {qr && qr !== "failed" && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => bigRef.current?.showModal()}
+                data-testid="qr-enlarge"
+              >
+                Full screen
+              </button>
+            )}
           </div>
           <div className={styles.linkBox}>
             <input readOnly value={link} aria-label="Hold request link" data-testid="share-link" />
-            <CopyButton text={link} />
           </div>
-          <p className={styles.formNote}>
-            {isMock
-              ? "Offline demo: the link opens only in this browser, where the request is kept."
-              : "The link carries the request. The guest opens it on any phone and approves with a passkey on Stellar testnet."}
-          </p>
+          <details className={styles.details}>
+            <summary>Details</summary>
+            <p className={styles.formNote}>
+              {isMock
+                ? "Offline demo: the link opens only in this browser, where the request is kept."
+                : "The link carries the request itself (amount, desk address, end time). The guest opens it on any phone and approves with a passkey on Stellar testnet. Nothing is held until then, and the network never lets the desk take more than the guest approved."}
+            </p>
+          </details>
         </>
       )}
 

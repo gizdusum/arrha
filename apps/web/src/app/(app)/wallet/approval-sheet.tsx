@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
+import { Arri } from "@/components/arri/arri";
+import { FlowSteps } from "@/components/flow-steps/flow-steps";
 import {
   Address,
   ChainProgress,
   HoldBar,
   chainBusy,
   chainButtonLabel,
+  formatEnds,
   type ChainSigner,
 } from "@/components/ui";
 import { FxEstimate } from "@/components/fx-estimate";
@@ -39,7 +42,11 @@ export function RequestTerms({
   const limits = holdLimits(hold, onChain);
   return (
     <section className="sheet" aria-labelledby={`${id}-title`} data-testid="wallet-request">
-      <p className="sheet-from">{hold.merchantName}</p>
+      <FlowSteps current={1} className="sheet-steps" />
+      <div className="sheet-from-row">
+        <Arri state="greeting" size={48} />
+        <p className="sheet-from">{hold.merchantName}</p>
+      </div>
       <h2
         className={titleRef ? `sheet-title ${styles.focusTarget}` : "sheet-title"}
         id={`${id}-title`}
@@ -55,6 +62,9 @@ export function RequestTerms({
         </span>
       </h2>
       <FxEstimate amount={hold.authorized} className="sheet-fx" />
+      <p className="sheet-ends" data-testid="request-ends">
+        {formatEnds(hold.expiresAt)}
+      </p>
 
       {after && (
         <HoldBar

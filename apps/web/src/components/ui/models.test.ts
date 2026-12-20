@@ -11,7 +11,7 @@ import {
 import { confirmText } from "./confirm-model.ts";
 import { holdBarLegend, holdBarSegments, holdBarSummary, MIN_PERCENT } from "./hold-bar-model.ts";
 import { receiptText } from "./receipt-model.ts";
-import { formatDateTime, formatDeadline, formatTime } from "./time.ts";
+import { formatDateTime, formatDeadline, formatEnds, formatTime } from "./time.ts";
 
 const u = parseUsdc;
 // "earn", "yield", "interest" and the em dash (built from its code point so no dash sits here).
@@ -267,4 +267,25 @@ it("dates: one 24-hour format, the year only when it differs, the zone for deadl
   );
   assert.equal(formatTime("2026-12-18T19:24:00Z", { timeZone: "Europe/Istanbul" }), "22:24");
   assert.equal(formatDateTime("not a date"), "");
+});
+
+describe("formatEnds", () => {
+  const timeZone = "Europe/Istanbul";
+  const now = new Date("2026-12-20T13:18:00Z"); // 16:18 in Istanbul
+  it("says today, tomorrow or the day, in the reader's zone", () => {
+    assert.equal(
+      formatEnds(new Date(now.getTime() + 3_600_000), { now, timeZone }),
+      "Ends today at 17:18",
+    );
+    assert.equal(formatEnds("2026-12-21T06:00:00Z", { now, timeZone }), "Ends tomorrow at 09:00");
+    assert.equal(formatEnds("2026-12-23T11:00:00Z", { now, timeZone }), "Ends Wed 23 Dec at 14:00");
+    assert.equal(
+      formatEnds("2027-01-02T11:00:00Z", { now, timeZone }),
+      "Ends Sat 2 Jan 2027 at 14:00",
+    );
+  });
+  it("says Ended once past, and nothing for a bad date", () => {
+    assert.equal(formatEnds("2026-12-20T13:00:00Z", { now, timeZone }), "Ended at 16:00");
+    assert.equal(formatEnds("not a date", { now, timeZone }), "");
+  });
 });

@@ -55,7 +55,7 @@ export function holdLimits(
     cap: `Up to ${usdc(h.authorized)}`,
     until: onChain ? `${end}, or a little earlier` : end,
     note: onChain
-      ? "The money stays in your wallet until the merchant takes some of it. Whatever they do not take is free again when they release it or the hold ends. The network counts time in ledgers, so the hold can end a few seconds early."
+      ? "The money stays in your wallet until the merchant takes some of it. Whatever they do not take is free again when they release it or the hold ends. The network keeps its own clock, so the hold can end a few seconds early."
       : "The money stays in your wallet until the merchant takes some of it. Whatever they do not take is free again when they release it or the hold ends.",
   };
 }

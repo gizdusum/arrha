@@ -326,12 +326,12 @@ test("merchant desk: a request is listed at once and its QR stays reachable afte
   await page.getByLabel("Amount (USDC)", { exact: true }).fill("80");
   await page.getByRole("button", { name: "Create hold request", exact: true }).click();
   // Focus moves to the share card (M-05).
-  await expect(page.getByRole("heading", { name: "Show this to the guest" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Guest scans this" })).toBeFocused();
   const row = page.getByTestId("merchant-hold").filter({ hasText: "Room 512" });
   await expect(row).toContainText("Waiting for guest");
   // Time left reads as a sentence, with the exact end on screen (A2-33, A2-39).
   await expect(row.getByTestId("time-left")).toHaveText(
-    /^\d+ days?( \d+ h)? left to approve$|^\d+ h( \d+ min)? left to approve$/,
+    /^\d+ days?( \d+ h)? left to approve$|^\d+ h( \d+ min)? left to approve$|^\d+ min left to approve$/,
   );
   await expect(row).not.toContainText("valid for");
   await expect(row).toContainText(/· until \d{2} [A-Z][a-z]{2}/);
@@ -460,4 +460,77 @@ test("merchant desk: typing in the amount field keeps focus when an open hold ap
   // The skip link leads to the holds.
   await skip.click();
   await expect(page.getByRole("heading", { name: /^Open holds/ })).toBeFocused();
+});
+
+/** "17:20" for a time `ms` from now, as the page shows it (the run pins Europe/Istanbul). */
+function clockIn(ms: number): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "Europe/Istanbul",
+  }).format(new Date(Date.now() + ms));
+}
+
+test("the chosen expiry reaches the request: desk card and guest both say when it ends", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/merchant");
+  // Buttons, not a picker: one tap, and the end is said before the request is made.
+  await page.getByRole("radio", { name: "3 nights" }).check();
+  await expect(page.getByTestId("request-ends")).toContainText(
+    /^Ends [A-Z][a-z]{2} \d+ [A-Z][a-z]{2} at/,
+  );
+  await page.getByRole("radio", { name: "1 hour (demo)" }).check();
+  await expect(page.getByTestId("request-ends")).toHaveText(
+    /^Ends (today|tomorrow) at \d{2}:\d{2}$/,
+  );
+  // Either side of a minute boundary, the end is one hour from now.
+  const soon = [clockIn(3_600_000 - 60_000), clockIn(3_600_000), clockIn(3_600_000 + 60_000)];
+  const endsAt = new RegExp(`^Ends (today|tomorrow) at (${soon.join("|")})$`);
+  await page.getByLabel("Amount (USDC)", { exact: true }).fill("90");
+  await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+  await expect(page.getByTestId("share-ends")).toHaveText(endsAt);
+  const row = page.getByTestId("merchant-hold").filter({ hasText: "90.00" });
+  await expect(row.getByTestId("time-left")).toHaveText(
+    /^(59|60) min left to approve$|^1 h left to approve$/,
+  );
+
+  // The link waits for its beta guest pass (none when the gate is off).
+  await expect(page.getByTestId("share-link")).toHaveValue(/\/wallet\?/);
+  const link = await page.getByTestId("share-link").inputValue();
+  const guest = await context.newPage();
+  await guest.goto(link);
+  await guest.getByRole("button", { name: /demo wallet/ }).click();
+  const sheet = guest.getByTestId("wallet-request").first();
+  await expect(sheet.getByTestId("request-ends")).toHaveText(endsAt);
+  await expect(sheet.getByTestId("flow-steps")).toHaveAttribute("data-step", "1");
+});
+
+test("an over-capture is refused and drawn: the bar stops at what is left, nothing moved", async ({
+  page,
+  context,
+}) => {
+  const guest = await requestAndOpen(page, context, "200");
+  await guest
+    .getByTestId("wallet-request")
+    .first()
+    .getByRole("button", { name: "Approve hold", exact: true })
+    .click();
+  await expect(guest.getByTestId("wallet-receipt").getByTestId("flow-steps")).toHaveAttribute(
+    "data-step",
+    "2",
+  );
+  await page.reload();
+  await expect(page.getByTestId("flow-steps")).toHaveAttribute("data-step", "2");
+  const hold = page.getByTestId("merchant-hold").first();
+  await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("201");
+  await hold.getByRole("button", { name: "Try anyway (will be refused)", exact: true }).click();
+  await hold.getByRole("button", { name: "Capture 201.00", exact: true }).click();
+  const refused = hold.getByTestId("over-capture-refused");
+  await expect(refused).toContainText("The network said no. Nothing moved.");
+  await expect(refused).toContainText("Left to charge 200.00");
+  await expect(refused).toContainText("Tried 201.00");
+  await expect(refused.locator('[data-arri="refusing"]')).toBeVisible();
 });

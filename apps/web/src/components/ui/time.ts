@@ -62,3 +62,42 @@ export function formatTime(at: string | number | Date, opts: Pick<TimeOptions, "
     timeZone: opts.timeZone,
   }).format(date);
 }
+
+/** The calendar day of `date` in `timeZone`, as "2026-12-20", for "today"/"tomorrow". */
+function dayKey(date: Date, timeZone?: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone,
+  }).format(date);
+}
+
+/**
+ * When a hold ends, in words a guest reads at a glance: "Ends today at 17:20", "Ends tomorrow
+ * at 09:00", "Ends Tue 23 Dec at 14:00" (year added when it is another year). "Ended" once past.
+ */
+export function formatEnds(
+  at: string | number | Date,
+  opts: Pick<TimeOptions, "now" | "timeZone"> = {},
+): string {
+  const date = toDate(at);
+  if (Number.isNaN(date.getTime())) return "";
+  const { now = new Date(), timeZone } = opts;
+  const time = formatTime(date, timeZone ? { timeZone } : {});
+  if (date.getTime() <= now.getTime()) return `Ended at ${time}`;
+  const day = dayKey(date, timeZone);
+  if (day === dayKey(now, timeZone)) return `Ends today at ${time}`;
+  if (day === dayKey(new Date(now.getTime() + 86_400_000), timeZone)) {
+    return `Ends tomorrow at ${time}`;
+  }
+  const otherYear = yearIn(date, timeZone) !== yearIn(now, timeZone);
+  const label = new Intl.DateTimeFormat(LOCALE, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: otherYear ? "numeric" : undefined,
+    timeZone,
+  }).format(date);
+  return `Ends ${label.replace(/,/g, "")} at ${time}`;
+}

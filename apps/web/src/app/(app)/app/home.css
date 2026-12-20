@@ -90,59 +90,6 @@
   font-size: var(--fs-xl);
 }
 
-.home-route {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  overflow: hidden;
-  background: var(--line);
-}
-
-.home-route li {
-  padding: var(--sp-2) var(--sp-3);
-  background: var(--bg);
-}
-
-.home-route span {
-  display: block;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-}
-
-.home-route strong {
-  font: 650 var(--fs-lg) / 1.2 var(--mono);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.home-route small {
-  color: var(--muted);
-  font-size: 0.64rem;
-}
-
-.home-route li:nth-child(2) strong {
-  color: var(--sea);
-}
-
-.home-steps {
-  margin: 0;
-  padding-left: var(--sp-5);
-  display: grid;
-  gap: var(--sp-2);
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-.home-steps strong {
-  color: var(--text);
-  font-weight: 600;
-}
-
 .home-actions {
   display: flex;
   flex-wrap: wrap;
@@ -152,15 +99,15 @@
 .home-qr {
   margin: 0;
   display: grid;
-  grid-template-columns: 96px 1fr;
+  grid-template-columns: 132px 1fr;
   gap: var(--sp-3);
   align-items: center;
   font-size: var(--fs-sm);
 }
 
 .home-qr-box {
-  width: 96px;
-  height: 96px;
+  width: 132px;
+  height: 132px;
   border-radius: var(--r-chip);
   background: #fff;
   overflow: hidden;
@@ -184,11 +131,6 @@
 
 .home-qr a {
   overflow-wrap: anywhere;
-}
-
-.home-roles {
-  display: grid;
-  gap: var(--sp-4);
 }
 
 .home-recent-head {
@@ -261,11 +203,8 @@
 }
 
 @media (min-width: 680px) {
-  .home-roles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .home-scenario {
-    grid-template-columns: minmax(0, 1fr) 15rem;
+    grid-template-columns: minmax(0, 1fr) 15.5rem;
     align-items: center;
   }
   .home-qr {
@@ -274,8 +213,8 @@
     border-left: 1px solid var(--line);
   }
   .home-qr-box {
-    width: 120px;
-    height: 120px;
+    width: 200px;
+    height: 200px;
   }
   .home-activity li {
     grid-template-columns: 1fr 9rem 9rem;
@@ -298,9 +237,6 @@
   .home > :nth-child(4) {
     animation-delay: 180ms;
   }
-  .home-route::after {
-    animation: home-route-fill 1100ms var(--ease-out) 320ms both;
-  }
 }
 
 @keyframes home-in {
@@ -310,35 +246,89 @@
   }
 }
 
-@keyframes home-route-fill {
-  from {
-    scale: 0 1;
-  }
+/* The four steps as cards on a route; one row on wide screens, two by two on phones. */
+.home-flow {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
 }
 
-.home-route {
-  position: relative;
+.home-flow li {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-row, 10px);
+  background: var(--bg);
+  min-width: 0;
 }
 
-.home-route::after {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  background: linear-gradient(90deg, var(--amber-fill), var(--sea) 50%, var(--muted));
-  transform-origin: left;
-  content: "";
+.home-flow-num {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--amber);
+  color: var(--amber);
+  font: 600 var(--fs-sm) / 1 var(--mono);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .home-roles .home-panel {
-    transition:
-      border-color 160ms ease,
-      translate 200ms var(--ease-out);
-  }
-  .home-roles .home-panel:hover {
-    border-color: var(--line-strong);
-    translate: 0 -2px;
+.home-flow-name {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.home-flow strong {
+  font: 650 var(--fs-lg) / 1.2 var(--mono);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-flow small {
+  color: var(--muted);
+  font-size: 0.64rem;
+}
+
+.home-flow li:nth-child(3) strong {
+  color: var(--sea);
+}
+
+.home-flow-who {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-wrap: pretty;
+}
+
+.home-limit {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+.home-limit-bar {
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin: var(--sp-3) 0;
+  border-radius: var(--r-pill, 999px);
+  overflow: hidden;
+}
+
+.home-limit-ok {
+  fill: var(--amber);
+}
+
+.home-limit-no {
+  fill: var(--danger);
+}
+
+@media (min-width: 900px) {
+  .home-flow {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
