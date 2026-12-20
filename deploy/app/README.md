@@ -91,23 +91,44 @@ warning, so a deployed beta is never left open by accident. Enforcement is in
 `apps/web/src/proxy.ts`; the rules are in `apps/web/src/lib/beta/gate.ts`.
 
 - Codes look like `ARRHA-K7M2QX`: `ARRHA-` and 6 characters from an alphabet without look-alikes
-  (no 0, O, 1, I, L). Make one on your own machine, not the server:
+  (no 0, O, 1, I, L). Each code has its own label naming who holds it (`full-orbit`, `byb`,
+  `friend-1`, `stellar-1`): codes are independent, and usage is counted per label (below).
+  Make them on your own machine, not the server:
 
   ```bash
-  pnpm beta:code --label judges
+  node scripts/beta-codes-new.mjs full-orbit byb
+  node scripts/beta-codes-new.mjs --count 4 --prefix friend     # friend-1 .. friend-4
   ```
 
-  It prints the code once and its hash, and appends `label, code, created date` to
-  `~/.arrha/beta-codes.txt` (mode 600, outside the repository). Never commit a code.
+  Each code goes only into `~/.arrha/beta-codes.txt` (mode 600, appended, `label code date`;
+  `--file <path>` for another file, refused inside a git checkout unless git ignores it). The
+  terminal shows only the server entries, `label:<sha256 hex>`, one per line and then all on
+  one line. Never commit a code. (`pnpm beta:code --label judges` makes a single one and prints
+  it once.)
 
-- `ARRHA_BETA_CODES`: comma-separated SHA-256 hex hashes of the codes, never the codes. A typed
-  code is trimmed, upper-cased, freed of spaces and given its hyphen back before it is hashed, so
-  hash the canonical form. To hash an existing code by hand, `read -rs` keeps it off the screen
-  and out of the shell history:
+- `ARRHA_BETA_CODES`: comma-separated `label:hash` entries, never the codes. Labels are `a-z`,
+  `0-9` and hyphens (1 to 32); a label or code listed twice, or a malformed entry, fails closed.
+  A bare hash without a label (the format before labels) still works and is counted as
+  `code-<first 8 hex>`. A typed code is trimmed, upper-cased, freed of spaces and given its
+  hyphen back before it is hashed, so hash the canonical form. To hash an existing code by hand,
+  `read -rs` keeps it off the screen and out of the shell history:
 
   ```bash
   read -rs CODE; printf %s "$CODE" | sha256sum | cut -d' ' -f1; unset CODE
   ```
+
+  Installing new codes: append the generator's one-line output to the existing value, then
+  restart:
+
+  ```bash
+  sudoedit /etc/arrha/app.env        # ARRHA_BETA_CODES=<existing entries>,<new entries>
+  sudo systemctl restart arrha-app
+  sudo journalctl -u arrha-app -n 20 --no-pager | grep -i beta   # no "refuses every gated path"
+  ```
+
+  Revoking one holder: delete only that `label:hash` entry and restart. Their pass and the guest
+  links their desk shared stop working; every other code is untouched. Their usage stays in the
+  usage file.
 
 - `ARRHA_BETA_SECRET`: the key that signs the pass cookie and guest link passes, at least 32
   characters: `openssl rand -hex 32`. Changing it signs everyone out.
@@ -118,6 +139,28 @@ warning, so a deployed beta is never left open by accident. Enforcement is in
   for that request only: the wallet for that request (or with no request in the URL), and the
   relay and faucet within a budget per request link (30 relay calls and 2 faucet calls,
   shared by everyone who opens the link). A full pass comes only from a code.
+- Usage per label: the app counts, for each label, the first unlock, last seen, unlocks, desks
+  set up, hold requests (each request link once), guest wallets created, holds approved,
+  captures and releases. Guest-side events count under the label of the desk whose link the
+  guest opened. Nothing finer is kept: no IP addresses, wallet addresses, request ids (only a
+  short hash, to count each request once) or names. Relay events count when the relay sent the
+  transaction; desks when the testnet desk's trustline landed (the desk reports it to
+  `POST /api/beta/event`).
+  The counts are in `/srv/arrha/app-data/beta-usage.json` (the default: `beta-usage.json` next
+  to `ARRHA_RELAY_DB`; `ARRHA_BETA_USAGE_FILE` moves it), owned by `arrha`, mode 600, kept across
+  restarts and redeploys. Read them from your machine:
+
+  ```bash
+  ssh <server> 'sudo cat /srv/arrha/app-data/beta-usage.json' | node apps/web/scripts/beta-usage.mjs -
+  ```
+
+  or on the server from the checkout: `sudo cat /srv/arrha/app-data/beta-usage.json | node
+apps/web/scripts/beta-usage.mjs -` (`--json` for JSON). Optionally, set
+  `ARRHA_BETA_ADMIN_SECRET` (`openssl rand -hex 32`, not a beta code) in `app.env` to read the
+  same table at `/beta/usage` (unlinked, noindex; the page sends the secret to
+  `POST /api/beta/usage`, 5 wrong tries per address per 10 minutes). Without it that route
+  answers 404.
+
 - `ARRHA_TRUSTED_PROXY_HOPS` must be set with the gate on (`1` behind this nginx, `0` with no
   proxy): wrong codes are limited to 10 per client address per 10 minutes, and without the
   proxy count every visitor would share nginx's address and one bucket. Counted in the relay's

@@ -204,12 +204,17 @@ clean-clone run, with its transactions, is in
 
 The hosted demo is a testnet beta behind a beta access gate: `/merchant`, `/wallet` and the
 relay and faucet APIs ask for a beta code (`ARRHA-` and six characters) and then keep a signed
-cookie for 30 days. Judges get a code in the submission form. A request link shared from an
+cookie for 30 days. Every holder gets their own code with its own label (each hackathon's
+judges, friends, Stellar ecosystem testers), so one code can be revoked without touching the
+others. Judges get a code in the submission form. A request link shared from an
 unlocked desk opens the wallet for that one request without a code, for at most 48 hours and
 within a small relay and faucet budget for that link.
 
 The gate is access control for a testnet beta, not what protects funds: every hold is still
-approved by the payer's passkey and enforced on chain. It is off unless a deployment sets
+approved by the payer's passkey and enforced on chain. Usage is recorded per label only:
+first unlock, last seen, and counts of unlocks, desks set up, hold requests, guest wallets,
+approvals, captures and releases; no IP addresses, wallet addresses or names. The owner reads
+it over ssh (`apps/web/scripts/beta-usage.mjs`). It is off unless a deployment sets
 `ARRHA_BETA_GATE=on`, so local runs (`pnpm demo`, `pnpm demo:offline`) and CI need no code.
 Setup, code generation and revocation: [`deploy/app/README.md`](deploy/app/README.md), "Beta
 access gate". What it does not cover: [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).

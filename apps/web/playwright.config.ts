@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 export const PORT = Number(process.env.E2E_PORT ?? 3101);
@@ -16,7 +18,18 @@ const REUSE = process.env.E2E_REUSE === "1" && !process.env.CI;
 
 /** Test-only values: this code and secret open nothing but the local e2e server. */
 export const BETA_TEST_CODE = "ARRHA-E2ETST";
+/** A second holder's code, under its own label, for per-label usage. */
+export const BETA_TEST_CODE_B = "ARRHA-E2EBYB";
+export const BETA_TEST_LABELS = { a: "e2e-a", b: "e2e-b" } as const;
 const BETA_TEST_SECRET = "e2e-only-beta-secret-not-used-anywhere-else";
+/** Opens the e2e server's usage read (`POST /api/beta/usage`); not a beta code. */
+export const BETA_TEST_ADMIN_SECRET = "e2e-only-beta-admin-secret-not-used-anywhere";
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+/** One usage file per checkout, outside the repository (tests read differences, not totals). */
+const BETA_USAGE_FILE = join(
+  tmpdir(),
+  `arrha-e2e-beta-usage-${sha(process.cwd()).slice(0, 8)}.json`,
+);
 
 export default defineConfig({
   testDir: "./e2e",
@@ -84,8 +97,13 @@ export default defineConfig({
         ARRHA_FYSTACK_MODE: "off",
         NEXT_DIST_DIR: ".next-beta",
         ARRHA_BETA_GATE: "on",
-        ARRHA_BETA_CODES: createHash("sha256").update(BETA_TEST_CODE).digest("hex"),
+        ARRHA_BETA_CODES: [
+          `${BETA_TEST_LABELS.a}:${sha(BETA_TEST_CODE)}`,
+          `${BETA_TEST_LABELS.b}:${sha(BETA_TEST_CODE_B)}`,
+        ].join(","),
         ARRHA_BETA_SECRET: BETA_TEST_SECRET,
+        ARRHA_BETA_ADMIN_SECRET: BETA_TEST_ADMIN_SECRET,
+        ARRHA_BETA_USAGE_FILE: BETA_USAGE_FILE,
         // One hop, as behind nginx: each test sends its own address (e2e/helpers/client.ts).
         ARRHA_TRUSTED_PROXY_HOPS: "1",
         ARRHA_ALLOWED_ORIGINS: `http://localhost:${String(BETA_PORT)}`,

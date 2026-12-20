@@ -5,12 +5,19 @@
  * - `POST /api/beta/lock`        → clears it.
  * - `POST /api/beta/guest-pass`  `{requestId, expiresAt}` → `{pass}` for a request link's `&p=`;
  *   only for a full pass, so only an unlocked merchant desk can hand out guest links.
+ * - `POST /api/beta/event`       `{event: "desk"}` → counts a desk set up, for a full pass.
+ * - `POST /api/beta/usage`       `Authorization: Bearer <ARRHA_BETA_ADMIN_SECRET>` → usage per
+ *   label (lib/beta/usage.ts). Not found without that secret configured; rate limited.
  *
+ * Unlocks, request links and desks count under the code holder's label (lib/beta/usage.ts).
  * No code is ever logged or echoed; every wrong code gets the same answer.
  */
 import { allowedOrigins, readEnv, relayClientIp, relayRateLimitStore } from "@arrha/relay";
-import { makeGuestLinkPass } from "@/lib/beta/gate.ts";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { MINUTE_MS, hitAll, undoAll } from "@arrha/relay";
+import { labelOf, makeGuestLinkPass } from "@/lib/beta/gate.ts";
 import { tryUnlock } from "@/lib/beta/unlock.ts";
+import { UsageStore, recordUsage, usagePath, usageReport } from "@/lib/beta/usage.ts";
 import {
   clearPassCookie,
   currentGate,
@@ -41,7 +48,7 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
 
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   const action = (await ctx.params).action;
-  if (action !== "lock" && action !== "unlock" && action !== "guest-pass") return notFound();
+  if (!["lock", "unlock", "guest-pass", "event", "usage"].includes(action)) return notFound();
   // Another site may not sign a visitor out, try codes or mint links (CSRF).
   if (!sameOrigin(req)) return json(403, { error: "This origin may not call the beta API." });
   if (action === "lock") {
@@ -58,7 +65,16 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
     return json(200, action === "unlock" ? { gate: false, unlocked: true } : { pass: null });
   }
   if (gate.config === null) return notConfiguredResponse();
+  if (action === "usage") return usage(req);
   const body = await readBody(req);
+
+  if (action === "event") {
+    const pass = await passOf(req, gate);
+    if (pass?.scope !== "full") return json(401, { error: "Unlock the beta first." });
+    if (body?.event !== "desk") return json(400, { error: "Unknown event." });
+    recordUsage(labelOf(gate.config, pass.kid), "desks");
+    return json(200, { ok: true });
+  }
 
   if (action === "guest-pass") {
     const pass = await passOf(req, gate);
@@ -75,6 +91,8 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
     );
     if (token === null)
       return json(400, { error: "That request has ended or its id is not valid." });
+    // Counted once per request however often its link is made.
+    recordUsage(labelOf(gate.config, pass.kid), "requests", requestId);
     return json(200, { pass: token });
   }
 
@@ -91,6 +109,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   }
   const r = await tryUnlock(code, { store, ip, config: gate.config, nowMs: Date.now() });
   if (r.ok) {
+    recordUsage(labelOf(gate.config, r.kid), "unlocks");
     return json(200, { gate: true, unlocked: true }, { "set-cookie": passCookie(r.token, r.expS) });
   }
   return r.status === 429
@@ -100,6 +119,53 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         { "retry-after": String(r.retryAfterS) },
       )
     : json(401, { error: "That code did not work. Check it and try again." });
+}
+
+/** Wrong admin secrets per client address in one window. */
+const ADMIN_TRIES = 5;
+const ADMIN_WINDOW_MS = 10 * MINUTE_MS;
+
+/**
+ * The owner's usage read. Off (not found) unless `ARRHA_BETA_ADMIN_SECRET` is set (32+
+ * characters); it is not a beta code and no beta pass opens it.
+ */
+async function usage(req: Request): Promise<Response> {
+  const secret = process.env.ARRHA_BETA_ADMIN_SECRET ?? "";
+  if (secret.length < 32) return notFound();
+  let store;
+  let ip;
+  try {
+    store = relayRateLimitStore();
+    ip = relayClientIp(req);
+  } catch {
+    return json(503, { error: "Try again in a minute." });
+  }
+  const counted = await hitAll(
+    store,
+    [{ key: `beta:admin:ip:${ip}`, limit: ADMIN_TRIES, windowMs: ADMIN_WINDOW_MS }],
+    Date.now(),
+  );
+  if (!counted.ok) {
+    return json(
+      429,
+      { error: "Too many tries. Wait a few minutes." },
+      { "retry-after": String(Math.ceil(counted.retryAfterMs / 1000)) },
+    );
+  }
+  const auth = req.headers.get("authorization") ?? "";
+  const given = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  const digest = (s: string) => createHash("sha256").update(s).digest();
+  if (!timingSafeEqual(digest(given), digest(secret))) {
+    return json(401, { error: "Wrong admin secret." });
+  }
+  await undoAll(store, counted.receipts);
+  const path = usagePath(process.env);
+  if (path === null) return json(200, { recorded: false, labels: [] });
+  try {
+    return json(200, { recorded: true, labels: usageReport(new UsageStore(path).read()) });
+  } catch {
+    return json(503, { error: "The usage file cannot be read." });
+  }
 }
 
 function notFound(): Response {

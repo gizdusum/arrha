@@ -7,7 +7,15 @@
  * guest cookie bound to that request. Rules: lib/beta/gate.ts (`pathRule`). The route handlers check again.
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { makePass, passOpens, pathRule, readGuestLinkPass, requestIdOf } from "@/lib/beta/gate.ts";
+import {
+  labelOf,
+  makePass,
+  passOpens,
+  pathRule,
+  readGuestLinkPass,
+  requestIdOf,
+} from "@/lib/beta/gate.ts";
+import { touchUsage } from "@/lib/beta/usage.ts";
 import {
   currentGate,
   lockedResponse,
@@ -30,7 +38,11 @@ export async function proxy(req: NextRequest): Promise<Response> {
 
   const query = req.nextUrl.searchParams;
   const pass = await passOf(req, gate);
-  if (passOpens(pass, rule, query)) return NextResponse.next();
+  if (passOpens(pass, rule, query)) {
+    // Last seen, per code holder's label (throttled; lib/beta/usage.ts).
+    if (pass !== null) touchUsage(labelOf(gate.config, pass.kid));
+    return NextResponse.next();
+  }
 
   // A guest opening a request link: the link's own pass, bound to that request. It becomes a
   // guest cookie for that request only (replacing a guest cookie for another one).
@@ -41,6 +53,7 @@ export async function proxy(req: NextRequest): Promise<Response> {
       const res = NextResponse.next();
       const token = await makePass(gate.config.secret, "guest", link.kid, link.expS, requestId);
       res.headers.append("set-cookie", passCookie(token, link.expS));
+      touchUsage(labelOf(gate.config, link.kid));
       return res;
     }
   }

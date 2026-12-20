@@ -9,8 +9,9 @@
  */
 import { handleFaucet, handleRelay, relayRateLimitStore } from "@arrha/relay";
 import { spendGuestBudget, type GuestApi } from "@/lib/beta/guest-budget.ts";
-import type { Pass } from "@/lib/beta/gate.ts";
-import { apiAccess, json } from "@/lib/beta/server.ts";
+import { labelOf, type Pass } from "@/lib/beta/gate.ts";
+import { apiAccess, currentGate, json } from "@/lib/beta/server.ts";
+import { recordUsage, relayActionEvent } from "@/lib/beta/usage.ts";
 
 // node:fs for the secrets file; never cached.
 export const runtime = "nodejs";
@@ -34,7 +35,29 @@ export async function POST(
     const spent = await guestSpend(access.pass, endpoint);
     if (spent) return spent;
   }
-  return endpoint === "relay" ? handleRelay(req) : handleFaucet(req);
+  if (endpoint === "faucet") return handleFaucet(req);
+  const res = await handleRelay(req);
+  if (access.pass !== null && res.ok) await countRelayAction(access.pass, res);
+  return res;
+}
+
+/**
+ * Beta usage: a sponsored call that was sent (SUCCESS or PENDING, not a repeat of a wallet
+ * already deployed) counts under the label of the pass's code (lib/beta/usage.ts).
+ */
+async function countRelayAction(pass: Pass, res: Response): Promise<void> {
+  const gate = currentGate();
+  if (!gate.on || gate.config === null) return;
+  try {
+    const body = (await res.clone().json()) as { data?: { action?: unknown; status?: unknown } };
+    const event = relayActionEvent(body.data?.action);
+    const status = body.data?.status;
+    if (event !== null && (status === "SUCCESS" || status === "PENDING")) {
+      recordUsage(labelOf(gate.config, pass.kid), event);
+    }
+  } catch {
+    // Not counted; the answer itself is unchanged.
+  }
 }
 
 /** Null when the guest's request still has budget; a refusal otherwise (fail closed). */
