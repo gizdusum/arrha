@@ -13,7 +13,8 @@ import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
  *   opening section, `[data-nav-sentinel]`). Other public pages float from the start (CSS default). Only paint
  *   changes, never the bar's size, so nothing below it moves.
  * - **Smooth scrolling** with Lenis, loaded on demand from this app's own bundle. Off under
- *   `prefers-reduced-motion: reduce`, and switched off if that preference changes.
+ *   `prefers-reduced-motion: reduce`, and switched off if that preference changes. Never on a
+ *   touch-only device, which scrolls natively.
  */
 /** The live smooth scroller, if any: a jump must go through it, or it glides back. */
 let scroller: { scrollTo(target: number, options: { immediate: boolean }): void } | null = null;
@@ -70,8 +71,12 @@ export function SiteChrome() {
       cancelled: false,
     };
 
+    // Touch only (a phone, a tablet without a trackpad): Lenis would leave touch scrolling
+    // native anyway (syncTouch off) and only add a handler to every scroll event, so the
+    // platform's own scrolling runs alone. A tablet with a trackpad or mouse keeps it.
+    const touchOnly = () => !window.matchMedia("(any-pointer: fine)").matches;
     // A function, so the check is read again after the import resolves.
-    const unwanted = () => live.cancelled || !motionAllowed() || live.lenis !== null;
+    const unwanted = () => live.cancelled || !motionAllowed() || touchOnly() || live.lenis !== null;
 
     async function start() {
       if (unwanted()) return;

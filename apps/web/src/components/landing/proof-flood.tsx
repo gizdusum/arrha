@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Mark } from "@/components/brand/mark";
 import { docTop, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
@@ -17,7 +17,8 @@ const smooth = (x: number) => {
  *
  * - Scroll linked through the site's one scroll clock. The amber never blends with the night:
  *   it is a clean circle that grows out of the seal (`--flood-r` at `--flood-x`/`--flood-y`, a
- *   clip-path on a fixed layer) with a thin bright rim, and shrinks back on the way out, so
+ *   clip-path on a fixed layer; the properties live on `.flood-layer`, never on <html>, and the
+ *   layers are hidden while there is no flood) with a thin bright rim, and shrinks back on the way out, so
  *   every pixel is either night or amber. `--flood` (0 to 1) is the share of the way to a full
  *   screen; `--seal` on the section raises the seal. Places are measured on resize, not per
  *   frame.
@@ -28,18 +29,22 @@ const smooth = (x: number) => {
  * - Decorative: the layer and the seal are aria-hidden; nothing is said twice to a reader.
  */
 export function ProofFlood({ target = "proof" }: { target?: string }) {
+  const layerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const section = document.getElementById(target);
-    if (!section) return;
+    const layer = layerRef.current;
+    if (!section || !layer) return;
     const root = document.documentElement;
     const seal = section.querySelector<HTMLElement>(".proof-seal");
     let top = 0;
     let height = 0;
     let sealX = 0;
     let sealY = 0;
+    let vw = 0;
     let flooded = false;
     let switchTimer = 0;
     const measure = () => {
+      vw = root.clientWidth;
       top = docTop(section);
       height = section.offsetHeight;
       // The seal's place in the section, as laid out (its rise is a transform, not layout).
@@ -52,8 +57,16 @@ export function ProofFlood({ target = "proof" }: { target?: string }) {
       }
     };
     measure();
-    const set = (k: string, v: number, el: HTMLElement = root) =>
-      el.style.setProperty(k, String(Math.round(v * 1000) / 1000));
+    // Written only when they change, and only on the flood's own layer (and the section for the
+    // seal): a custom property on <html> would restyle the whole page every frame.
+    const painted = new Map<string, string>();
+    const set = (k: string, v: string, el: HTMLElement = layer) => {
+      const key = el === layer ? k : `s${k}`;
+      if (painted.get(key) === v) return;
+      painted.set(key, v);
+      el.style.setProperty(k, v);
+    };
+    const num = (v: number) => String(Math.round(v * 1000) / 1000);
 
     const off = subscribeClock(({ y, vh }) => {
       const t = top - y;
@@ -71,18 +84,21 @@ export function ProofFlood({ target = "proof" }: { target?: string }) {
         flood = t < vh * 0.5 && b > vh * 0.5 ? 1 : 0;
         seal = 1;
       }
-      // The circle: from the seal's centre to the farthest corner of the screen.
-      const vw = document.documentElement.clientWidth;
-      const cy = t + sealY;
-      const far = Math.hypot(
-        Math.max(sealX, vw - sealX),
-        Math.max(Math.abs(cy), Math.abs(vh - cy)),
-      );
-      set("--flood", flood);
-      root.style.setProperty("--flood-r", `${(flood * far).toFixed(1)}px`);
-      root.style.setProperty("--flood-x", `${sealX.toFixed(1)}px`);
-      root.style.setProperty("--flood-y", `${cy.toFixed(1)}px`);
-      set("--seal", seal, section);
+      // The circle: from the seal's centre to the farthest corner of the screen. With no flood
+      // the circle is empty wherever it sits, so its centre is not followed (no paint at all).
+      set("--flood", num(flood));
+      if (flood > 0) {
+        const cy = t + sealY;
+        const far = Math.hypot(
+          Math.max(sealX, vw - sealX),
+          Math.max(Math.abs(cy), Math.abs(vh - cy)),
+        );
+        set("--flood-r", `${(flood * far).toFixed(1)}px`);
+        set("--flood-x", `${sealX.toFixed(1)}px`);
+        set("--flood-y", `${cy.toFixed(1)}px`);
+      } else set("--flood-r", "0px");
+      layer.toggleAttribute("data-on", flood > 0);
+      set("--seal", num(seal), section);
       const now = flood >= 0.5;
       if (now !== flooded) {
         flooded = now;
@@ -110,15 +126,15 @@ export function ProofFlood({ target = "proof" }: { target?: string }) {
       delete root.dataset.flood;
       delete root.dataset.floodSwitch;
       for (const k of ["--flood", "--flood-r", "--flood-x", "--flood-y"])
-        root.style.removeProperty(k);
+        layer.style.removeProperty(k);
     };
   }, [target]);
 
   return (
-    <>
+    <div className="flood-layer" ref={layerRef} aria-hidden="true">
       <div className="flood" aria-hidden="true" />
       <div className="flood-rim" aria-hidden="true" />
-    </>
+    </div>
   );
 }
 

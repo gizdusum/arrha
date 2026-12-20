@@ -23,7 +23,11 @@ async function centre(page: Page, sel = "#proof") {
 
 const flood = (page: Page) =>
   page.evaluate(() =>
-    Number(getComputedStyle(document.documentElement).getPropertyValue("--flood") || 0),
+    Number(
+      getComputedStyle(
+        document.querySelector(".flood") ?? document.documentElement,
+      ).getPropertyValue("--flood") || 0,
+    ),
   );
 
 /** The worst contrast of any visible text in the proof and the bar, on the amber ground. */

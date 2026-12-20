@@ -50,7 +50,9 @@ export function CloseSteps() {
     let stickyH = 0;
     let rest = 0;
     let bar = 0;
+    let narrow = false;
     const measure = () => {
+      narrow = window.innerWidth < 720;
       mids = items.map((el) => docTop(el) + el.offsetHeight / 2);
       const col = sticky?.parentElement;
       if (sticky && col) {
@@ -80,7 +82,7 @@ export function CloseSteps() {
       }
       // The step whose middle is nearest the reading line: a little above the middle on wide
       // screens, and below the close-up that rides at the top on a phone.
-      const line = y + vh * (window.innerWidth < 720 ? 0.72 : 0.45);
+      const line = y + vh * (narrow ? 0.72 : 0.45);
       let best = 0;
       mids.forEach((m, i) => {
         if (Math.abs(m - line) < Math.abs((mids[best] ?? 0) - line)) best = i;
