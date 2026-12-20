@@ -2,7 +2,7 @@
 // Do not edit. Regenerate when the deployed policy changes (docs/testnet.md).
 
 /** sha256 of the wasm these entries came from: the deployed arrha-policy. */
-export const POLICY_WASM_HASH = "48bd842781e83b6dc3432f0023dbbaf02b4b8ec8f0167de95c9aac441ad08cda";
+export const POLICY_WASM_HASH = "e0005409cf59363c6811cd585ef5471b07ed4076a63d94213acacb3451c8db50";
 
 /** The contract's `contractspecv0` entries (ScSpecEntry XDR, base64). */
 export const POLICY_SPEC_ENTRIES: readonly string[] = [

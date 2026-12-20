@@ -21,12 +21,12 @@ export const PROOF_CONTRACTS: readonly ProofContract[] = [
   {
     name: "arrha-policy",
     role: "Guard and hold rules on every Arrha wallet",
-    id: "CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY",
+    id: "CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE644IMMKTPCO",
   },
   {
     name: "arrha-factory",
     role: "Deploys passkey wallets with the guard installed",
-    id: "CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B",
+    id: "CAAXCL6R3ITX4MZ7DQAWI3PVWENQVUVROGBJ2OSXA2VJWAALHC7LAEA4",
   },
 ];
 
@@ -52,35 +52,35 @@ export interface ProofRun {
   steps: readonly ProofStep[];
 }
 
-/** docs/testnet.md, "Real passkey run (18 Dec 2026, staging.arrha.app)". */
+/** docs/testnet.md, "Web app run (21 Dec 2026, current contracts)". */
 export const PROOF_RUN: ProofRun = {
   label:
-    "Staging run, 18 Dec 2026: the guest approved with a passkey on a phone, the merchant acted from another device",
-  note: "The chain shows a passkey signature for staging.arrha.app; which devices were used comes from our own record of the run.",
+    "Automated run, 21 Dec 2026, on the current contracts: a passkey wallet in Chromium, fees paid by the relay",
+  note: "The passkey was Chromium's virtual authenticator. The runs with a real iPhone passkey (18 and 20 Dec) used the earlier contract deployment; they are listed in docs/testnet.md.",
   parties: [
-    { role: "Guest wallet", id: "CAE2DW24M4YWFGA5Q6F44SQT63VLS5VWKMZ6KZVELJZ57EWPOJYGCPTW" },
-    { role: "Merchant", id: "GAI2MVH2BJY7QXJUDS3475LVPXQZKEGX3E2NQ4C4BTWE4FRTH4OE5L34" },
+    { role: "Guest wallet", id: "CCZCVYWSXRSOIDA4LSUZBQHCTXDRFNKAMCZF5JKVPP4W6U6CPIYPVXNP" },
+    { role: "Merchant", id: "GA4BDXLLIAN3LNMX4JKC635GATSYUC6NWXDPNPRVRENSQ6AUTYVTBRUW" },
   ],
   steps: [
     {
       step: "Wallet",
       detail: "Factory deploys the guest's passkey wallet with the guard",
-      hash: "81cea874e44c40fbb4ab69dd9abcc3132b00971aa85d51184e50dd213c2375a8",
+      hash: "a0fe773e17a1cf66b9c524193e70c562740052bb70d9dac23250b55e8d20c3a9",
     },
     {
       step: "Hold",
       detail: "Guest approves 20 USDC with a passkey",
-      hash: "f526b817ae2fce6aed81b12356080efaf29c5966d7236b11940e9b43adee3b7a",
+      hash: "73dc5e34ee988bcb3883dc7670c8f68af7a93e8cdbb00935a73533059d6e74fa",
     },
     {
       step: "Capture",
       detail: "Merchant captures 5 USDC",
-      hash: "84cc65905e0905269dd8c8035dd633d79b9ca6eea8d9cebb3fc69d08956523fd",
+      hash: "c11ca04b9f3a936639c631abd01b4bc975a4271dfd5aa6eb652b587c445b28d5",
     },
     {
       step: "Release",
       detail: "Merchant releases the other 15",
-      hash: "9fab8ae0e80b63e9c1e16cb3655259d23cdbba41afa429bd0a5d2054c77dd823",
+      hash: "940feed95f0ca4d1c91ff8c2bd9c0df814008610c63ee5bc17a79c46409da684",
     },
   ],
 };

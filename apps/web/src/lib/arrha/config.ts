@@ -63,7 +63,7 @@ function unsetIfEmpty(value: string | undefined): string | null {
 }
 
 /** Deployed testnet contracts (README, "Testnet deployments"; docs/testnet.md). */
-export const TESTNET_POLICY_ID = "CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY";
+export const TESTNET_POLICY_ID = "CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE644IMMKTPCO";
 export const TESTNET_USDC_SAC_ID = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
 
 const backend = process.env.NEXT_PUBLIC_ARRHA_BACKEND ?? "smart-account";
@@ -94,7 +94,7 @@ export const config: ArrhaConfig = schema.parse({
   usdcToken: chainDefault(process.env.NEXT_PUBLIC_USDC_SAC_ID, TESTNET_USDC_SAC_ID),
   factoryId:
     unsetIfEmpty(process.env.NEXT_PUBLIC_ARRHA_FACTORY_ID) ??
-    "CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B",
+    "CAAXCL6R3ITX4MZ7DQAWI3PVWENQVUVROGBJ2OSXA2VJWAALHC7LAEA4",
   faucetUrl:
     unsetIfEmpty(process.env.NEXT_PUBLIC_FAUCET_URL) ?? (relayerUrl ? "/api/faucet" : null),
   webauthnRpId: unsetIfEmpty(process.env.NEXT_PUBLIC_WEBAUTHN_RP_ID),

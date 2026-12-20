@@ -102,7 +102,8 @@ Friction found, and what changed:
 
 Checked against the code and the chain on `main`:
 
-- **Contract IDs and wasm hashes:** the policy (`CAU4OLZJ…II3FY`) and factory
+- **Contract IDs and wasm hashes (superseded 21 Dec 2026, see `DEPLOYMENT.md`; current policy
+  `CAZ3BY4S…KTPCO`, wasm `e0005409…db50`, factory `CAAXCL6R…AEA4`):** the policy (`CAU4OLZJ…II3FY`) and factory
   (`CCDOAQUI…RH5B`) were fetched from testnet; their wasm sha256 equals a fresh
   `pnpm contracts:build` of `main` (`48bd8427…8cda`, `1179ee0f…4ca8`). Wasm sizes in
   `docs/testnet.md` match (27 254 and 5 696 bytes).

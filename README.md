@@ -126,6 +126,24 @@ A refusal is the product working: an over-capture stops at step 6 and nothing mo
 
 ## On-chain evidence (Stellar testnet)
 
+**The current contracts, 21 Dec 2026** (policy `CAZ3BY4S…KTPCO`, factory `CAAXCL6R…AEA4`,
+deployed after the audit 3 fix). An automated run of the web app
+(`pnpm --filter @arrha/web test:e2e:testnet`, Chromium's virtual passkey, the relay paying fees,
+Circle testnet USDC):
+
+| Step            | Transaction                                                                                                                    | What the chain shows                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Wallet created  | [`a0fe773e…c3a9`](https://stellar.expert/explorer/testnet/tx/a0fe773e17a1cf66b9c524193e70c562740052bb70d9dac23250b55e8d20c3a9) | `factory.deploy` on `CAAXCL6R…AEA4`: wallet `CCZCVYWS…VXNP` with the guard on rule 0 |
+| Faucet          | [`49c0c8af…fdf4`](https://stellar.expert/explorer/testnet/tx/49c0c8afa341c3a8c761347fa17f0cf082c45d36099633f9d7a92ecbac8cfdf4) | 50 USDC `transfer` to the wallet                                                     |
+| Hold approved   | [`73dc5e34…74fa`](https://stellar.expert/explorer/testnet/tx/73dc5e34ee988bcb3883dc7670c8f68af7a93e8cdbb00935a73533059d6e74fa) | `add_context_rule` signed by the passkey; `hold_created`: 20 USDC                    |
+| Send while held | [`8d0a97e8…7e06`](https://stellar.expert/explorer/testnet/tx/8d0a97e826206963987a12c4e14df93d3cc1311d22c808c565cf73548afe7e06) | 1 USDC from the free balance through `execute`                                       |
+| Capture         | [`c11ca04b…28d5`](https://stellar.expert/explorer/testnet/tx/c11ca04b9f3a936639c631abd01b4bc975a4271dfd5aa6eb652b587c445b28d5) | `hold_captured`: 5 USDC to merchant `GA4BDXLL…BRUW`, 15 left; 16 more was refused    |
+| Release         | [`940feed9…a684`](https://stellar.expert/explorer/testnet/tx/940feed95f0ca4d1c91ff8c2bd9c0df814008610c63ee5bc17a79c46409da684) | `hold_released`: the remaining 15 USDC are free again                                |
+
+The runs below used the earlier deployment (policy `CAU4OLZJ…II3FY`, factory `CCDOAQUI…RH5B`),
+replaced on 21 Dec 2026 because of audit finding F1 ([`DEPLOYMENT.md`](DEPLOYMENT.md)). They show
+the same flow with a real phone.
+
 **A real passkey on an iPhone, 20 Dec 2026 (16:18 to 16:20 Istanbul).** The guest approved a
 20 USDC hold on staging.arrha.app with Face ID; the desk captured 14 and released 6. The approval
 carries the wallet's own WebAuthn signature with origin `https://staging.arrha.app`. The device
@@ -164,7 +182,8 @@ after which a 16 USDC capture (1 more than the 15 left) was refused by the netwo
 release of 15
 ([`531e7b8b…a1a1`](https://stellar.expert/explorer/testnet/tx/531e7b8bc42a450cb93610f138e3e55557f381b6ab94523183cb9d807b56a1a1)).
 
-Every transaction above was checked on Horizon testnet as successful on 20 Dec 2026. Contract
+Every transaction above was checked on Horizon testnet as successful (the 21 Dec run on 21 Dec,
+the others on 20 Dec 2026). Contract
 IDs and wasm hashes: [`DEPLOYMENT.md`](DEPLOYMENT.md). Every run, step by step:
 [`docs/testnet.md`](docs/testnet.md).
 
@@ -174,7 +193,7 @@ IDs and wasm hashes: [`DEPLOYMENT.md`](DEPLOYMENT.md). Every run, step by step:
 flowchart LR
   guest["Guest phone<br/>passkey wallet"] -- "approve hold<br/>(passkey signature)" --> relay
   desk["Merchant front desk<br/>@arrha/sdk"] -- "capture / release<br/>(merchant key)" --> relay
-  relay["Relay<br/>fail-closed fee sponsor"] -- "fee-bump, submit" --> chain
+  relay["Relay<br/>fail-closed fee sponsor"] -- "sponsor as source, sign, submit" --> chain
   subgraph chain["Stellar testnet (Soroban)"]
     wallet["Smart wallet<br/>guard on rule 0, one rule per hold"]
     policy["arrha-policy<br/>holds and guard"]
@@ -308,7 +327,7 @@ Counted on 20 Dec 2026 on this branch:
 
 | Suite                 | Count | Runs on                                                                                     |
 | --------------------- | ----: | ------------------------------------------------------------------------------------------- |
-| Contract tests        |   157 | Soroban test environment: arrha-policy 116, arrha-factory 11, spike (frozen) 30             |
+| Contract tests        |   164 | Soroban test environment: arrha-policy 123, arrha-factory 11, spike (frozen) 30             |
 | TypeScript unit tests |   737 | fakes, no network: web 315, relay 244, sdk 146, waitlist 21, holding page 11                |
 | Playwright end-to-end |   231 | mock backend in Chromium: main 215, beta gate 10, Fystack mock adapter 6                    |
 | Testnet runs (opt-in) |     3 | the web flow, the contracts with factory-made wallets, the relay against deployed contracts |

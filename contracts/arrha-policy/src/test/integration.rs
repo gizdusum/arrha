@@ -737,9 +737,21 @@ fn payer_cannot_remove_guard() {
             t.acct().remove_policy(&0, &pid)
         })
     };
-    // Forbidden even with nothing held: the guard is permanent.
+    let set_expiry = || {
+        let v = Some(START + 50);
+        t.payer_self_call(
+            "update_context_rule_valid_until",
+            std::vec![sv(e, 0u32), sv(e, v)],
+            || {
+                t.acct().update_context_rule_valid_until(&0, &v);
+            },
+        )
+    };
+    // Forbidden even with nothing held: the guard is permanent, and an expiry on the
+    // payer's rule would lock the account once it passes (audit 3, F9).
     assert_eq!(remove_guard(), forbidden);
     assert_eq!(t.remove_rule(0), forbidden);
+    assert_eq!(set_expiry(), forbidden);
     t.create_hold(&t.merchant, 200, UNTIL);
     assert_eq!(remove_guard(), forbidden);
     assert_eq!(t.remove_rule(0), forbidden);
@@ -750,15 +762,7 @@ fn payer_cannot_remove_guard() {
         t.acct().remove_signer(&0, &sid)
     });
     assert_eq!(r, forbidden, "last signer");
-    let v = Some(START + 50);
-    let r = t.payer_self_call(
-        "update_context_rule_valid_until",
-        std::vec![sv(e, 0u32), sv(e, v)],
-        || {
-            t.acct().update_context_rule_valid_until(&0, &v);
-        },
-    );
-    assert_eq!(r, rejected(ArrhaError::BlockedWhileHeld));
+    assert_eq!(set_expiry(), forbidden);
     assert_eq!(t.pol().guarded_token(&t.account), Some(t.token.clone()));
 }
 

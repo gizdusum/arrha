@@ -315,7 +315,7 @@ export const CHIPS: readonly { v: string; beat: number; chips: readonly string[]
   {
     v: "c6",
     beat: 6,
-    chips: ["tx f526b817…3b7a", "Fees paid by a sponsor", "Testnet only, not audited"],
+    chips: ["tx 73dc5e34…74fa", "Fees paid by a sponsor", "Testnet only, not audited"],
   },
 ];
 

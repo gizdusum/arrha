@@ -30,7 +30,7 @@ In the sponsored track, the desk can send the captured USDC on to a Fystack MPC 
 - **Contracts (Soroban, Rust):** `arrha-policy` holds the rules for hold and guard roles. `arrha-factory` deploys guest wallets with the guard already installed and answers whether it made a given wallet. Wallets run the Smart Account Kit 0.11.1 account contract.
 - **Merchant SDK (`@arrha/sdk`):** `verifyHold` checks on chain that a hold is real before the merchant relies on it (it fails closed), plus builders for hold approval, capture and release, and an error decoder.
 - **Web app:** a merchant console (the front desk) and a guest wallet with passkey sign-in, a fee sponsor and a test USDC faucet, so a guest needs no XLM.
-- **Tests:** 157 contract tests (arrha-policy 116, arrha-factory 11, spike 30), 737 TypeScript unit tests and 231 Playwright e2e tests, including over-capture, capture after expiry, replay, wrong merchant, a payer draining funds during a hold, and removing a hold rule or the guard. Details: `docs/threat-model.md`.
+- **Tests:** 164 contract tests (arrha-policy 123, arrha-factory 11, spike 30), 737 TypeScript unit tests and 231 Playwright e2e tests, including over-capture, capture after expiry, replay, wrong merchant, a payer draining funds during a hold, and removing a hold rule or the guard. Details: `docs/threat-model.md`.
 
 Stellar features used: Soroban smart accounts, passkey (WebAuthn) signers, Stellar Asset Contract USDC, fee sponsorship, Soroban events for indexing, and the Reflector FX oracle (read only) for an indicative local-currency estimate under each USDC amount.
 
@@ -65,9 +65,20 @@ Contracts (testnet, `docs/testnet.md`):
 
 | Contract                                        | ID                                                         |
 | ----------------------------------------------- | ---------------------------------------------------------- |
-| arrha-policy                                    | `CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY` |
-| arrha-factory                                   | `CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B` |
+| arrha-policy                                    | `CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE644IMMKTPCO` |
+| arrha-factory                                   | `CAAXCL6R3ITX4MZ7DQAWI3PVWENQVUVROGBJ2OSXA2VJWAALHC7LAEA4` |
 | testnet USDC (Stellar Asset Contract, external) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
+
+Automated run of the web app on these contracts, 21 Dec 2026 (Chromium's virtual passkey, the relay paying fees):
+
+| Step                                           | Transaction                                                                                                                    |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Wallet created by the factory, guard installed | [`a0fe773e…c3a9`](https://stellar.expert/explorer/testnet/tx/a0fe773e17a1cf66b9c524193e70c562740052bb70d9dac23250b55e8d20c3a9) |
+| Guest approves a 20 USDC hold (passkey)        | [`73dc5e34…74fa`](https://stellar.expert/explorer/testnet/tx/73dc5e34ee988bcb3883dc7670c8f68af7a93e8cdbb00935a73533059d6e74fa) |
+| Merchant captures 5 USDC, 15 stay held         | [`c11ca04b…28d5`](https://stellar.expert/explorer/testnet/tx/c11ca04b9f3a936639c631abd01b4bc975a4271dfd5aa6eb652b587c445b28d5) |
+| Merchant releases the remaining 15 USDC        | [`940feed9…a684`](https://stellar.expert/explorer/testnet/tx/940feed95f0ca4d1c91ff8c2bd9c0df814008610c63ee5bc17a79c46409da684) |
+
+The contracts were redeployed on 21 Dec 2026 after an internal audit found a way to over-commit a wallet's balance (a capture and a new hold in one transaction); the fix and its tests are in `docs/threat-model.md` (M7b). The runs below used the earlier deployment (policy `CAU4OLZJ…II3FY`, factory `CCDOAQUI…RH5B`).
 
 Real passkey run on staging, 18 Dec 2026 (by our own account the guest used an iPhone passkey and the merchant a second device; the chain shows the signatures, not the devices):
 

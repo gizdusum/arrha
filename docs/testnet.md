@@ -4,15 +4,15 @@ Testnet only. No mainnet deployment, no real funds.
 
 ## arrha-policy (production contract)
 
-Deployed 17 Dec 2026 from the `arrha-policy` feature branch with the CLI identity `arrha-deployer` (`GACZXHZ7SC7KXBYWNATLW4BAWXF7WVWBZ3KTKCDAJT76AEKN3D4ZKZZM`).
+Deployed 21 Dec 2026 (Istanbul time) with the CLI identity `arrha-deployer` (`GACZXHZ7SC7KXBYWNATLW4BAWXF7WVWBZ3KTKCDAJT76AEKN3D4ZKZZM`), after the audit 3 fix: a merchant capture now counts as an approved outflow for its ledger, so a capture and a new hold (or a payer spend) in one auth entry cannot reserve the same tokens (F1, `docs/threat-model.md` M7b). The payer's rule 0 can also no longer get an expiry (F9).
 
 | Item               | Value                                                                                                                  |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| Contract ID        | `CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY`                                                             |
-| Wasm hash          | `48bd842781e83b6dc3432f0023dbbaf02b4b8ec8f0167de95c9aac441ad08cda`                                                     |
-| Release wasm size  | 27 254 bytes (optimized by `stellar contract build`; 30 593 before optimization)                                       |
-| Upload tx          | `21d335faa04c2e08acf0bbfca73cb322db6c82a133bcac7e6f104fd4eb9b6d94`                                                     |
-| Deploy tx          | `6b1c666139862371279f08e4afe0533efa3e728996749304fe725299a748ea86`                                                     |
+| Contract ID        | `CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE644IMMKTPCO`                                                             |
+| Wasm hash          | `e0005409cf59363c6811cd585ef5471b07ed4076a63d94213acacb3451c8db50`                                                     |
+| Release wasm size  | 27 249 bytes (optimized by `stellar contract build`)                                                                   |
+| Upload tx          | `6224e2e705bffc4eb1901108e09d6cf5fc87b0fc2ffa713695a93b4483325008`                                                     |
+| Deploy tx          | `064bf1384a74503a26bc49b746d8b5a684c4ab0b5f441292bb6a69667dcdcba9`                                                     |
 | Smart account wasm | Smart Account Kit 0.11.1, hash `c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1` (already on testnet) |
 | Toolchain          | Rust 1.100.1, `wasm32v1-none`, Stellar CLI 30.0.1, soroban-sdk 28.0.0, stellar-accounts 0.8.0                          |
 
@@ -26,22 +26,22 @@ The policy keeps every entry per account (keyed by account address), so one depl
 
 ## arrha-factory (wallet factory)
 
-Deployed 17 Dec 2026 from the `arrha-factory` feature branch with `arrha-deployer`. It deploys the kit account wasm with the guard as its only constructor policy and records every wallet; merchants trust a wallet only if `is_arrha_account(wallet)` is true (late-guard finding, `docs/threat-model.md`). Its wasm hash, policy and token are fixed at construction, so each token needs its own factory.
+Wasm uploaded 17 Dec 2026; this instance was deployed 21 Dec 2026 with `arrha-deployer` for the new policy. It deploys the kit account wasm with the guard as its only constructor policy and records every wallet; merchants trust a wallet only if `is_arrha_account(wallet)` is true (late-guard finding, `docs/threat-model.md`). Its wasm hash, policy and token are fixed at construction, so each token needs its own factory.
 
 | Item              | Value                                                                                                                                   |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Contract ID       | `CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B`                                                                              |
-| Config            | kit wasm `c514d35e…b9e1`, policy `CAU4OLZJ…II3FY`, token Circle testnet USDC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
+| Contract ID       | `CAAXCL6R3ITX4MZ7DQAWI3PVWENQVUVROGBJ2OSXA2VJWAALHC7LAEA4`                                                                              |
+| Config            | kit wasm `c514d35e…b9e1`, policy `CAZ3BY4S…KTPCO`, token Circle testnet USDC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
 | Wasm hash         | `1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8`                                                                      |
 | Release wasm size | 5 696 bytes (6 242 before optimization)                                                                                                 |
 | Upload tx         | `573637bd5b7b2df70c1aadc9f264afa29aaf732720923088c4979d8326118eef`                                                                      |
-| Deploy tx         | `34ede443ed6af602bc1f8123ed092b77bc35f161d90048e4e230393884e1e644`                                                                      |
+| Deploy tx         | `210126db8ffcc8da7cd943a9d537d3883d737a5b235935f38f3ab4b0396241cd` (21 Dec; read back with `config`: the three values above)            |
 
 ```bash
 cd contracts && stellar contract build --package arrha-factory
 ```
 
-The policy wasm did not change in this round (`48bd8427…8cda`), so the policy deployment above stays.
+The factory wasm did not change (`1179ee0f…4ca8`); only a new instance was needed, because the policy address is fixed at construction.
 
 ## Worst-case budget (14 holds)
 
@@ -58,12 +58,13 @@ The worst case uses about 4.4 % of the CPU limit. The guard's cost grows linearl
 
 ### Superseded deployments
 
+- Policy `CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY` (wasm `48bd8427…8cda`, upload tx `21d335fa…6d94`, deploy tx `6b1c6661…ea86`, 17 Dec) and its factory `CCDOAQUIJYZTAODTW3LU5ZKNOLPXPMQPMSFNJKKG5SGIZAWFZ5GVRH5B` (deploy tx `34ede443…e644`, 17 Dec) must not be used: a capture booked in `__check_auth` was not counted as an outflow, so a payer with an accomplice merchant could put a capture and a new hold in one auth entry and leave the new hold unfunded (audit 3, F1, Critical). Replaced 21 Dec 2026. Wallets from that factory keep the old policy on rule 0 and are not Arrha wallets for the new factory. The runs further down that name these IDs are kept as history.
 - `CAT7WEREWP7OL25FVLIK45AGGTQ4BAZ6PGDAXAQI5JQOVCP4KWDQBKHV` (wasm `811253f6…102b`, 17 Dec): same behaviour; replaced because the workspace lint fixes changed the wasm. Its e2e run passed as well.
 - `CBSNMFRG5GG7GSEWITY3FWRXXHTCZFZU5JP364QLEVWMVLIRFJAYOC3Z` (wasm `c1d2ac24…c411`, 17 Dec) must not be used: several spends under one auth entry (or a hold and a spend together) were each checked against the same balance, so they could dip into held funds (`docs/threat-model.md`, M6). Found in independent review.
 - `CDAH5MCI4JF4QAQT7VYX46DYXFZKZ7DQQKWKD2XSVJ3EPLPMVLUMROAN` (wasm `430330…ab3a`, 17 Dec): same behaviour, before the code-quality pass (checked arithmetic, no `get_unchecked`, doc comments). Its e2e run passed as well; replaced so the deployed wasm matches the branch.
 - Spike policies `CBDVO25CHL5RUQEBRYVBP27GIQBHDUACXDOW5CNODIU6G3ZRZ6TNULKZ` and `CAGMDNFE…6REW` must not be used: their guard does not check the payer's signature, so anyone can move an account's free balance through the payer's rule (`docs/threat-model.md`, P1).
 
-## End-to-end run (17 Dec 2026, current deployment, wallet from the factory)
+## End-to-end run (21 Dec 2026, current deployment, wallet from the factory)
 
 Script: `scripts/testnet-e2e/testnet-e2e.ts`.
 
@@ -75,41 +76,65 @@ Fresh friendbot keys every run. A throwaway test asset `ARRT` (7 decimals, issue
 
 | Contract                 | ID                                                         |
 | ------------------------ | ---------------------------------------------------------- |
-| Test token SAC (ARRT)    | `CAYTSJVOYYK5G3GDAJYMNOB4GNGXMKIDFGZHR7BO7IHJSZZ73ZHI5STV` |
-| ArrhaPolicy              | `CAU4OLZJSSMM2CQ55OTIOE5Z7NS2BEGOFGQUA3WKAD4Z6S4DKAQII3FY` |
-| ArrhaFactory (ARRT, run) | `CCLKDUCG52TDBPLL2WYJQNNL23JDYMZKY5R2ZRPGDTINCP4NFWPZGPCS` |
-| Payer smart account      | `CCQXULFIZUCAHVN6OEOHSSZTE6UUQU5GIXPT7LJW3DWXMFTOOOXNKHXR` |
-| Merchant                 | `GABYTWEWVTDHMWGX27OZQZMYP6SUXB2K5RPIPN2S3MDLUE723AWVVLZH` |
+| Test token SAC (ARRT)    | `CC2D6T4EXPQLDW264JYK2BGQEI3VDN3VHEYPFQKLZBWOEQQKLGI6ULKC` |
+| ArrhaPolicy              | `CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE644IMMKTPCO` |
+| ArrhaFactory (ARRT, run) | `CBNO2KTHKWTLOJK6L6OC2ODFSQIUH36P6V6JVK5P2GHG6PZFJ3KSBELB` |
+| Payer smart account      | `CAADBWXYVUCXJ7W4NQFFG7CSPHFIRRHGGKFZ7K7DFPAJAMSX4NNFTSP5` |
+| Merchant                 | `GDVY2TRVAF3F2QENU65VXSU3YYQJN33N3NIK4ZPBHEMUHQLOQJJF4MFO` |
 
-| Step                                                   | Result                         | Tx hash                                                            |
-| ------------------------------------------------------ | ------------------------------ | ------------------------------------------------------------------ |
-| Deploy `arrha-factory` for ARRT                        | ok                             | `2b6fe22fba04d49f4c426f9a3145d991d987497f6ede4dcb8b4d5d38bcccf823` |
-| `factory.deploy` smart account with guard              | ok, `is_arrha_account` true    | `6253a2e820cf67db6170f8d94a5f8782b2a62f812c415811d55929708c01f519` |
-| Mint 1000 ARRT to account                              | ok                             | `d186bad4f3e09e4fb7efa6809427f216eab690033ece4064d62dcb569f32d03d` |
-| Third party `execute` through payer rule, no signature | rejected                       | none                                                               |
-| Payer approves 200 ARRT hold (`add_context_rule`)      | ok, held 200                   | `d3baec86feae5fc24b63150b379e0f5bbcafe36e54275abbb0f480ef5102f3be` |
-| Merchant captures 140                                  | ok                             | `ddfd6b9001b34f27f5a6eb3a79e3fbb58459797964e81582d70c80ed3c095c9c` |
-| Merchant captures 61 more (60 left)                    | rejected                       | none                                                               |
-| Payer `execute` transfer 800 (free balance)            | ok                             | `680d841894d5771a64851b30d383463cd92ee856187645b2fe25072812ff02ad` |
-| Payer `execute` transfer 1 below held                  | rejected                       | none                                                               |
-| Payer direct `transfer` while held                     | rejected                       | none                                                               |
-| Payer removes active hold rule                         | rejected                       | none                                                               |
-| Payer opens a self-hold over held funds                | rejected (`InsufficientFunds`) | none                                                               |
-| Payer removes the guard rule                           | rejected                       | none                                                               |
-| Merchant releases remaining 60                         | ok, held 0                     | `07f401e7b5450425ee45e945a04b86c59c11a675a83952f7a02d17f6def48982` |
-| Payer `execute` transfer 60 after release              | ok                             | `e247a5453152e49f3cfc5952f0e890df2c0219d559b91a4b6268d4e69a291f62` |
-| Payer removes released hold rule                       | ok                             | `3599b6f19a1907bf41cb61ee058df1e1662f083a185117a073770926ac4858f8` |
-| Mint 100 ARRT to account                               | ok                             | `cc86c222802240b10026dcf349c4088f29ab8fbb6590624e7357a31d869e7eda` |
-| Payer approves 50 ARRT hold expiring at ledger 6299360 | ok, held 50                    | `81c9ef33360ef5cb8a04ad56eae030228d9f30f216f78cad2cf4927d5a0115c1` |
-| Payer `execute` transfer 51 while short hold active    | rejected                       | none                                                               |
-| (wait until the hold expires)                          | held 0                         | none                                                               |
-| Merchant captures after expiry                         | rejected                       | none                                                               |
-| Payer `execute` transfer 100 after expiry              | ok                             | `574f87e32de281b6456d108ed80d18453a7f8f9fdc33dcd5e1abe43ba992f972` |
-| Payer removes expired hold rule                        | ok, balance 0                  | `825fb04c1e6f148fa5011c12ca286e5a40e319601bc30669c68df329665bb0b1` |
+| Step                                                              | Result                         | Tx hash                                                            |
+| ----------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------ |
+| Deploy `arrha-factory` for ARRT                                   | ok                             | `3e66b42706bdb7dac388d7b0ac36293ba744e7bcda390d87d9d1790747a41cfb` |
+| `factory.deploy` smart account with guard                         | ok, `is_arrha_account` true    | `155baecbecabc024c5c396cc599a3defaeb081b40e50b42d2ed45911af5dae07` |
+| Mint 1000 ARRT to account                                         | ok                             | `b29ba14f65e44f1963cfa03c8eb625afaed6ab692859b7b01b66a430629d8cef` |
+| Third party `execute` through payer rule, no signature            | rejected                       | none                                                               |
+| Payer approves 200 ARRT hold (`add_context_rule`)                 | ok, held 200                   | `b512c22a574ac8d998c37f9d639d3b5f42b76fc5605622c83619f4559ac79a3d` |
+| Merchant captures 140                                             | ok                             | `067eefc9b5e4177cde2894bcfefc5bf4714a7abbfdd6e2f2d0380c55fd49eecb` |
+| Merchant captures 61 more (60 left)                               | rejected                       | none                                                               |
+| (wait one ledger: the capture counts as an outflow in its ledger) | none                           | none                                                               |
+| Payer `execute` transfer 800 (free balance)                       | ok                             | `8944b83073858baf784a3532902b398981fcb4376729ee22f9aaa27b1f39c561` |
+| Payer `execute` transfer 1 below held                             | rejected                       | none                                                               |
+| Payer direct `transfer` while held                                | rejected                       | none                                                               |
+| Payer removes active hold rule                                    | rejected                       | none                                                               |
+| Payer opens a self-hold over held funds                           | rejected (`InsufficientFunds`) | none                                                               |
+| Payer removes the guard rule                                      | rejected                       | none                                                               |
+| Merchant releases remaining 60                                    | ok, held 0                     | `6429ed9c188f75d857a8f0fcc46ec1f781d54fa9f97e402a7996e821db9b643a` |
+| Payer `execute` transfer 60 after release                         | ok                             | `992db04beceb6b59966f726bf2ac109731367d1406c371faaa5cdfbe7553d6b4` |
+| Payer removes released hold rule                                  | ok                             | `5fe127ea88b3c535a0fcd84478465773a6cbf9a0fe5bf9d62d9e36f797eecdb0` |
+| Mint 100 ARRT to account                                          | ok                             | `b4b0dc4ee4def4e4d17e0466d4e756d6312016a5178421b2d7d564dcb8f5e14d` |
+| Payer approves 50 ARRT hold expiring at ledger 6355663            | ok, held 50                    | `ce5fff643ed51a8fdeb06e1c34b1bdc3e56873676d8aa3daa96dc7bf3cbd9961` |
+| Payer `execute` transfer 51 while short hold active               | rejected                       | none                                                               |
+| (wait until the hold expires)                                     | held 0                         | none                                                               |
+| Merchant captures after expiry                                    | rejected                       | none                                                               |
+| Payer `execute` transfer 100 after expiry                         | ok                             | `f5828cab970ccf5a88fd5e2fd1580a25be156de75d29452e96d097a233f07dbf` |
+| Payer removes expired hold rule                                   | ok, balance 0                  | `a89792f83a87f964a6ce38b8091c8d0d74ee5697d904025cda2264f1f911b95b` |
 
-The previous run (same policy, wallet deployed directly with the guard, before the factory) passed the same steps; its hashes are in git history.
+A first run on the new policy the same night stopped at the 800 spend: the RPC simulated it in the ledger of the capture, which now counts as an outflow there (`docs/LIMITATIONS.md`, same-ledger rule). The script now waits one ledger after the capture, as clients are told to, and the run above passed every step.
+
+The 17 Dec run of the same script on the superseded policy (`CAU4OLZJ…II3FY`) passed the same steps; its hashes are in git history.
+Earlier runs (the superseded policy, and a wallet deployed directly with the guard before the factory existed) passed the same steps; their hashes are in git history.
 
 The script retries only transport errors of the public RPC (for example "preflight queue full; retry later"); a contract rejection is never retried.
+
+## Web app run (21 Dec 2026, current contracts)
+
+`pnpm --filter @arrha/web test:e2e:testnet` with `ARRHA_POLICY_ID` / `NEXT_PUBLIC_ARRHA_POLICY_ID` and `ARRHA_FACTORY_ID` / `NEXT_PUBLIC_ARRHA_FACTORY_ID` set to the new contracts: the web app on its smart-account backend, a passkey wallet from Chromium's virtual authenticator deployed through the new factory (`CAAXCL6R…AEA4`), the relay mounted in the app with its default fee ceilings, and Circle testnet USDC. Passed in 1.4 min. Each hash was read back on Horizon (all successful) and the policy events with `stellar events` on `CAZ3BY4S…KTPCO`.
+
+- Merchant (demo key in the browser): `GA4BDXLLIAN3LNMX4JKC635GATSYUC6NWXDPNPRVRENSQ6AUTYVTBRUW`
+- Guest passkey wallet: `CCZCVYWSXRSOIDA4LSUZBQHCTXDRFNKAMCZF5JKVPP4W6U6CPIYPVXNP`
+
+| Step                                                                 | Result                               | Fee (XLM) | Transaction                                                        |
+| -------------------------------------------------------------------- | ------------------------------------ | --------- | ------------------------------------------------------------------ |
+| Wallet deployed: `factory.deploy(salt, [passkey])` through the relay | ok, `guard_installed` (rule 0, USDC) | 0.448     | `a0fe773e17a1cf66b9c524193e70c562740052bb70d9dac23250b55e8d20c3a9` |
+| Faucet drips 50 USDC to the wallet                                   | ok                                   | 0.075     | `49c0c8afa341c3a8c761347fa17f0cf082c45d36099633f9d7a92ecbac8cfdf4` |
+| Guest approves a 20 USDC hold (passkey, `add_context_rule`)          | ok, `hold_created` rule 1, 20 USDC   | 0.499     | `73dc5e34ee988bcb3883dc7670c8f68af7a93e8cdbb00935a73533059d6e74fa` |
+| Guest sends 31 (more than the free 30)                               | refused in the app                   | none      | none                                                               |
+| Guest sends 1 USDC to the merchant via `execute` (passkey)           | ok                                   | 0.002     | `8d0a97e826206963987a12c4e14df93d3cc1311d22c808c565cf73548afe7e06` |
+| Merchant verifies the hold (`verifyHold`), captures 5                | ok, `hold_captured` 5, 15 left       | 0.148     | `c11ca04b9f3a936639c631abd01b4bc975a4271dfd5aa6eb652b587c445b28d5` |
+| Merchant captures 16 (over the 15 left)                              | refused in the relay's simulation    | none      | none                                                               |
+| Merchant releases the rest                                           | ok, `hold_released` 15               | 0.0009    | `940feed95f0ca4d1c91ff8c2bd9c0df814008610c63ee5bc17a79c46409da684` |
+
+The runs below used the superseded policy `CAU4OLZJ…II3FY` and factory `CCDOAQUI…RH5B`. They are kept as history; the flows are unchanged.
 
 ## Real passkey run (18 Dec 2026, staging.arrha.app)
 
@@ -149,7 +174,7 @@ passkey assertion for staging.arrha.app, and that capture and release were autho
 merchant's key. This run did not try a refused case (over-capture, send above the free
 balance); those are in the automated runs below and in the contract tests.
 
-## Web app run (17 Dec 2026, wallet from the factory)
+## Web app run (17 Dec 2026, superseded contracts, wallet from the factory)
 
 `pnpm --filter @arrha/web test:e2e:testnet`: the web app on its smart-account backend, a passkey wallet from Chromium's virtual authenticator deployed through the Arrha factory (`CCDOAQUI…RH5B`), the relay mounted in the app (`/api/relay`, `/api/faucet`, its default per-action fee ceilings, no override), the current policy (`CAU4OLZJ…II3FY`) and Circle testnet USDC. Calls are built with `@arrha/sdk` and holds are checked with its `verifyHold`. Passed in 1.7 min, on main 85df8de (relay with `IN_FLIGHT` answers) plus this branch.
 

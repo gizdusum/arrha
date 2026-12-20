@@ -255,8 +255,11 @@ fn self_call(
             // Without a signer, the guard would lock the account for good.
             panic_with_error!(e, ArrhaError::Forbidden);
         }
-        if is("update_context_rule_valid_until") && storage::held_total(e, account) > 0 {
-            panic_with_error!(e, ArrhaError::BlockedWhileHeld);
+        if is("update_context_rule_valid_until") {
+            // An expiry on the payer's rule would lock the account once it passes, and
+            // while anything is held it could block the payer's own release flows.
+            // The rule never needs one, so it can never get one.
+            panic_with_error!(e, ArrhaError::Forbidden);
         }
         // add_signer / batch_add_signer / add_policy on the payer's rule only make it
         // stricter.
