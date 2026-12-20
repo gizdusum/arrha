@@ -254,12 +254,17 @@ mode (`components/page-hero`; `PageHead scene="..."`).
   TESTNET pill, Safety, Known limits and the README.
 - **Backdrop** (`components/site/site-backdrop.tsx`, chrome.css): behind every page in the site
   frame, after the arrha.app holding page. A lighter grey-blue sky band over the top 31% of the
-  screen (26% on phones) with 78 tiny stars in six groups that twinkle at their own rhythms, a
-  defined horizon line with the far shore and nine small lights (reflections on wide screens
-  only), and the water below with 26 wave lines that drift slowly. Dawn has its own warm band
-  and teal water lines. Stars stay at most 1.5 px and 80% strength, so Arri is always the
-  brightest star. Twinkle and drift are opacity and transform only, and stop under reduced
-  motion and the pause. Paused works like reduced motion: Lenis
+  screen (26% on phones) with 78 tiny stars in six groups that twinkle at their own rhythms,
+  the far shore and nine small lights (five on phones) where the sky meets the water, with no
+  drawn horizon line, and the sea below. The sea is real water, not strokes: a small WebGL
+  surface (`components/site/sea`) with swell and ripples in perspective (large near the viewer,
+  fine toward the horizon), the sky's sheen on the slopes and each shore light's reflection
+  stretched toward the viewer and broken by the ripples. Dawn uses the same sea in its own
+  palette. Stars stay at most 1.5 px and 80% strength, so Arri is always the brightest star.
+  Twinkle is opacity only. The sea draws at most 30 frames a second at 1.5 device pixels per
+  CSS pixel at most, only while the tab is visible and the proof's flood is not over it.
+  Reduced motion, the pause, no WebGL, weak devices and no JS all get a still frame of the same
+  sea (`public/sea/*.jpg`, rendered from the same shader by `scripts/render-sea-stills.mjs`). Paused works like reduced motion: Lenis
   stops, heroes unpin and show their finished frame, and every animation and transition jumps
   to its end.
 - **Decorative**: the stage is `aria-hidden`; the page's words say the same. Live reads use the

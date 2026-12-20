@@ -658,7 +658,8 @@ body:has(.site-page) .page {
 
 /* ---------- backdrop (components/site/site-backdrop.tsx) ----------
    Behind every page in the site frame, after the arrha.app holding page: a lighter grey-blue
-   sky band, a defined horizon with the far shore and its lights, the water's wave lines below.
+   sky band, the far shore and its lights where it meets the sea (no drawn horizon line), and the
+   sea below (components/site/sea).
    The band stays dark enough for body text (--text over 12:1, --muted over 5.5:1 at its
    lightest, right on the horizon); cards sit on their own ghost fill. */
 .backdrop {
@@ -670,9 +671,6 @@ body:has(.site-page) .page {
   --water-low: #050b12;
   --star: #e8eef8;
   --shore: rgb(4 9 15 / 0.82);
-  --horizon: rgb(170 198 222 / 0.55);
-  --wave: 150 180 205;
-  --wave-a: 0.07;
   position: fixed;
   z-index: -2;
   inset: 0;
@@ -688,16 +686,12 @@ body:has(.site-page) .page {
   --water-low: #e7eff1;
   --star: #9b7a4f;
   --shore: rgb(40 62 74 / 0.32);
-  --horizon: rgb(128 70 0 / 0.5);
-  --wave: 21 60 72;
-  --wave-a: 0.09;
 }
 @media (max-width: 700px) {
   .backdrop {
     --hz: 26svh;
   }
-  /* A phone's text runs the full width: no reflections under it, and fewer lights. */
-  .bd-light::after,
+  /* A phone's text runs the full width: fewer lights (and so fewer reflections). */
   .bd-l2,
   .bd-l4,
   .bd-l6,
@@ -735,23 +729,6 @@ body:has(.backdrop)::before {
   height: 26px;
   fill: var(--shore);
 }
-.bd-horizon {
-  position: absolute;
-  top: var(--hz);
-  left: 0;
-  width: 100%;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    var(--horizon) 14%,
-    color-mix(in srgb, var(--amber) 70%, var(--horizon)) 50%,
-    var(--horizon) 86%,
-    transparent
-  );
-  box-shadow: 0 0 18px 1px color-mix(in srgb, var(--amber) 18%, transparent);
-}
-
 /* The shore's small lights, each with its broken reflection on the water. */
 .bd-lights {
   position: absolute;
@@ -766,17 +743,6 @@ body:has(.backdrop)::before {
   border-radius: 50%;
   background: rgb(var(--c));
   box-shadow: 0 0 6px 1px rgb(var(--c) / 0.55);
-}
-.bd-light::after {
-  position: absolute;
-  top: 12px;
-  left: -2px;
-  width: 7px;
-  height: 16svh;
-  background: repeating-linear-gradient(180deg, rgb(var(--c) / 0.4) 0 2px, transparent 2px 7px);
-  -webkit-mask-image: linear-gradient(180deg, #000, transparent);
-  mask-image: linear-gradient(180deg, #000, transparent);
-  content: "";
 }
 .bd-l2,
 .bd-l5,
@@ -822,38 +788,40 @@ body:has(.backdrop)::before {
   opacity: 0.7;
 }
 
-.bd-water {
+/* The sea (components/site/sea): a still frame of the water as the stylesheet's background, so
+   it shows without JS too, and the live WebGL canvas over it, faded in once it has drawn. */
+.bd-sea {
   position: absolute;
-  top: calc(var(--hz) + 2px);
-  left: -3%;
-  width: 106%;
+  top: var(--hz);
+  left: 0;
+  width: 100%;
   bottom: 0;
+  background: url("/sea/night-wide.jpg") center top / cover no-repeat var(--water-top);
 }
-.bd-water svg {
+:root[data-theme="dawn"] .bd-sea {
+  background-image: url("/sea/dawn-wide.jpg");
+}
+@media (max-width: 700px) {
+  .bd-sea {
+    background-image: url("/sea/night-narrow.jpg");
+  }
+  :root[data-theme="dawn"] .bd-sea {
+    background-image: url("/sea/dawn-narrow.jpg");
+  }
+}
+.bd-sea-live {
   display: block;
   width: 100%;
   height: 100%;
-  fill: none;
+  opacity: 0;
 }
-.bd-wave {
-  stroke: rgb(var(--wave) / var(--wave-a));
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
+.bd-sea-live[data-live] {
+  opacity: 1;
 }
-.bd-w1 {
-  stroke: rgb(var(--wave) / calc(var(--wave-a) * 1.4));
-}
-.bd-w2 {
-  stroke: rgb(var(--wave) / calc(var(--wave-a) * 1.8));
-}
-.bd-w3 {
-  stroke: rgb(var(--wave) / calc(var(--wave-a) * 2.2));
-  stroke-width: 1.2;
-}
-.bd-w4,
-.bd-w5 {
-  stroke: rgb(var(--wave) / calc(var(--wave-a) * 2.6));
-  stroke-width: 1.4;
+@media (prefers-reduced-motion: no-preference) {
+  .bd-sea-live {
+    transition: opacity 900ms ease-out;
+  }
 }
 
 /* Twinkling: six groups of stars, each at its own rhythm; and the water's slow drift. Opacity
@@ -882,9 +850,6 @@ body:has(.backdrop)::before {
     animation-duration: 7.7s;
     animation-delay: -5.2s;
   }
-  .bd-water {
-    animation: bd-drift 16s ease-in-out infinite alternate;
-  }
 }
 @keyframes bd-twinkle {
   0%,
@@ -905,11 +870,6 @@ body:has(.backdrop)::before {
   }
   100% {
     opacity: 0.12;
-  }
-}
-@keyframes bd-drift {
-  to {
-    transform: translateX(2.5%);
   }
 }
 :root[data-motion="paused"] .backdrop * {
