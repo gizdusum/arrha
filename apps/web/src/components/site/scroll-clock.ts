@@ -1,5 +1,5 @@
 /**
- * One scroll clock for the whole public site (docs/design-v4-plan.md, scroll system v2): a
+ * One scroll clock for the whole public site (scroll system v2): a
  * single requestAnimationFrame loop reads the scroll position once per frame and hands it to
  * every subscriber (the sky's dawn, the counter scene, the seal press, the close-up steps).
  *

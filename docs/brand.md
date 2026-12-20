@@ -179,7 +179,7 @@ and the 180 px touch icon (`apple-icon.png`). The arrha.app holding page
 
 ## Arri (character, v4)
 
-Arri, a small amber star with a gold seal ring (docs/design-v4-plan.md, "The character: Arri").
+Arri, a small amber star with a gold seal ring.
 One slot, `<Arri state size className />` in `components/arri/arri.tsx`, with seven states:
 peek, greeting, sealing, guarding, refusing, releasing, dozing. The drawn star is in progress;
 the slot shows a placeholder (amber disc, gold ring) with the same name, props and `data-arri`

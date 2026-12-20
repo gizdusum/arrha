@@ -1,7 +1,7 @@
 # Demo video
 
 Plan and tooling for the DoraHacks demo video: silent, English subtitles burned in, 2:46 long
-(3:00 with the optional Arri shot), 1920x1080. HANDOFF schedules the final cut for 28 Dec 2026.
+(3:00 with the optional Arri shot), 1920x1080. The final cut is planned for 28 Dec 2026.
 
 Everything shown is Stellar testnet with test USDC. Nothing in the video may suggest real funds, an
 audit, or more than the repository delivers (`docs/LIMITATIONS.md`).
@@ -87,8 +87,6 @@ Before you start:
 3. iPhone: open the staging site once in Safari and enter the HTTP login, so no login sheet
    appears during the take. The phone needs no beta code: the request link carries its own
    guest pass.
-
-The owner's step-by-step checklist, in Turkish: `docs/submissions/demo-shoot-checklist-tr.md`.
 
 The take:
 

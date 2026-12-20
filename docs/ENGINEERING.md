@@ -4,6 +4,25 @@ This is the bar every change must clear before it lands on `main`. It exists bec
 asks people to trust it with held money: a reviewer should be able to read any file and
 believe it.
 
+## Project rules
+
+These hold for every part of Arrha, and the merge gates below check them.
+
+- **Testnet only.** No mainnet deployment and no real funds until an independent audit.
+- **Human-signed money movement.** No automatic payments. Every hold is approved by the
+  payer's own signature (passkey). A capture can never exceed what the payer approved, and it
+  stops at the hold's expiry.
+- **Adversarial tests ship with the contracts**: over-capture, capture after expiry, replay,
+  wrong merchant, the payer draining funds during a hold, the payer removing a hold rule or the
+  guard, and many concurrent holds. `docs/test-coverage.md` maps each case to its tests.
+- **Fee sponsorship is fail-closed**: it signs only expected Arrha calls, has a fee ceiling
+  and is rate limited.
+- **Honest history.** Only work done from 14 Dec 2026 onward; no code from before the
+  hackathon, no backdated commits.
+- **No secrets in git**: no secret keys, seed phrases, tokens, personal emails or server IPs.
+- **Honest docs.** Every unfinished or mocked part is stated plainly in the README and in
+  `docs/LIMITATIONS.md`.
+
 ## Merge gates
 
 A branch is merged into `main` only when all of these hold:
@@ -64,8 +83,7 @@ A branch is merged into `main` only when all of these hold:
 - No em dash (U+2014) anywhere in tracked files: code, UI text, docs and commit messages.
   Use a comma, a colon, parentheses, a period or a new sentence instead, never "--" or an en
   dash. `pnpm lint:dashes` (part of `pnpm check` and CI) enforces it for files; only the
-  owner-written `the project rules` and `docs/HANDOFF.md` and the generated `apps/web/AGENTS.md`
-  are exempt.
+  generated `apps/web/AGENTS.md` (written by `next dev`) is exempt.
 
 ## What "done" looks like for a reviewer
 

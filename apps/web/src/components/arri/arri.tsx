@@ -67,7 +67,7 @@ export const ARRI_STORY_STATES = [
   "dozing",
 ] as const;
 
-/** One mode per page hero (docs/design-v4-plan.md, "Arri on every page"). */
+/** One mode per page hero: Arri appears on every page. */
 export const ARRI_PAGE_MODES = [
   "choosing",
   "explaining",

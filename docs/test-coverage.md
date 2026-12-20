@@ -1,6 +1,6 @@
 # Adversarial test coverage
 
-Audit of 18 Dec 2026 against the non-negotiable rules in `the project rules`, the product rules for captures, and the merchant checks of `docs/threat-model.md`. Each row names the exact tests. Test paths:
+Audit of 18 Dec 2026 against the project rules in `docs/ENGINEERING.md`, the product rules for captures, and the merchant checks of `docs/threat-model.md`. Each row names the exact tests. Test paths:
 
 - **unit**: `contracts/arrha-policy/src/test/unit.rs`. The policy is called directly with crafted contexts, so each rejection is pinned to its exact `ArrhaError`.
 - **integration**: `contracts/arrha-policy/src/test/integration.rs`. The real Smart Account Kit 0.11.1 account wasm, a real Stellar Asset Contract and real auth entries.
