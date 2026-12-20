@@ -2,9 +2,10 @@ import Link from "next/link";
 import { Arri } from "@/components/arri/arri";
 import { Mark, Wordmark } from "@/components/brand/mark";
 import { display } from "@/fonts/display";
-import { SLOGAN, SLOGAN_SUPPORT } from "@/lib/slogan";
+import { SLOGAN } from "@/lib/slogan";
 import { FOOTER_COLUMNS } from "./links";
-import { XLink } from "./x-link";
+import { SocialLinks } from "./x-link";
+import { SupportLine } from "./support-line";
 
 /**
  * The footer on every page: the sign-off, then Arri at the far left (where the site companion
@@ -40,8 +41,10 @@ export function SiteFooter() {
           <p className="footer-tag" data-testid="footer-tag">
             {SLOGAN}
           </p>
-          <p className="footer-sub">{SLOGAN_SUPPORT}</p>
-          <XLink className="footer-x" label />
+          <p className="footer-sub">
+            <SupportLine />
+          </p>
+          <SocialLinks className="footer-x" label email />
         </div>
         <nav className="footer-cols" aria-label="Footer">
           {FOOTER_COLUMNS.map((col) => (

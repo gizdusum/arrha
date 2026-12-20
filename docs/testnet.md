@@ -4,7 +4,7 @@ Testnet only. No mainnet deployment, no real funds.
 
 ## arrha-policy (production contract)
 
-Deployed 17 Dec 2026 from branch `feat/arrha-policy-ef17fc` with the CLI identity `arrha-deployer` (`GACZXHZ7SC7KXBYWNATLW4BAWXF7WVWBZ3KTKCDAJT76AEKN3D4ZKZZM`).
+Deployed 17 Dec 2026 from the `arrha-policy` feature branch with the CLI identity `arrha-deployer` (`GACZXHZ7SC7KXBYWNATLW4BAWXF7WVWBZ3KTKCDAJT76AEKN3D4ZKZZM`).
 
 | Item               | Value                                                                                                                  |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
@@ -26,7 +26,7 @@ The policy keeps every entry per account (keyed by account address), so one depl
 
 ## arrha-factory (wallet factory)
 
-Deployed 17 Dec 2026 from branch `feat/arrha-factory` with `arrha-deployer`. It deploys the kit account wasm with the guard as its only constructor policy and records every wallet; merchants trust a wallet only if `is_arrha_account(wallet)` is true (late-guard finding, `docs/threat-model.md`). Its wasm hash, policy and token are fixed at construction, so each token needs its own factory.
+Deployed 17 Dec 2026 from the `arrha-factory` feature branch with `arrha-deployer`. It deploys the kit account wasm with the guard as its only constructor policy and records every wallet; merchants trust a wallet only if `is_arrha_account(wallet)` is true (late-guard finding, `docs/threat-model.md`). Its wasm hash, policy and token are fixed at construction, so each token needs its own factory.
 
 | Item              | Value                                                                                                                                   |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |

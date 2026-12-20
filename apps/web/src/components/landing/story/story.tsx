@@ -16,6 +16,7 @@ import {
   wakeClock,
 } from "@/components/site/scroll-clock";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
+import { SupportLine } from "@/components/site/support-line";
 import { SLOGAN, SLOGAN_SUPPORT, sloganWords } from "@/lib/slogan";
 import {
   CHIPS,
@@ -213,7 +214,9 @@ function StoryFrame({
               </Fragment>
             ))}
           </p>
-          <p className="st-support">{SLOGAN_SUPPORT}</p>
+          <p className="st-support">
+            <SupportLine />
+          </p>
           <p className="st-passkey-line">
             <PasskeyGlyph />
             <span>{PASSKEY_LINE}</span>
@@ -506,7 +509,9 @@ export function Story({
               <StoryFrame p={s.p} beat={s.beat} entrance={i === 0 ? entrance : undefined} />
             </div>
             <p className="st-still-line">
-              {LINES[s.beat] ?? `${SLOGAN} ${SLOGAN_SUPPORT} ${PASSKEY_LINE}`}
+              {LINES[s.beat] ?? (
+                <SupportLine text={`${SLOGAN} ${SLOGAN_SUPPORT} ${PASSKEY_LINE}`} />
+              )}
             </p>
             {CHIPS.some((c) => c.beat === s.beat) ? (
               <p className="st-still-chips">

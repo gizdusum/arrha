@@ -12,18 +12,8 @@ test-results/
 contracts/target/
 contracts/**/test_snapshots/
 next-env.d.ts
-.local/
+# Local tool folders (dot folders), except the repository's own .github.
+.*/
+!.github/
 *.wasm
 
-# ---------------------------------------------------------------------------
-# Format baseline: files on main that predate the Prettier config. Each owner runs
-# `pnpm exec prettier --write <file>` on their own branch and deletes the line here, so
-# the format check stays green while nobody rewrites someone else's open work.
-# Listed with owners in docs/quality-report.md. Do not add new entries.
-# ---------------------------------------------------------------------------
-/docs/HANDOFF.md
-/docs/scf/competitive-landscape.md
-/docs/scf/integration-targets.md
-/docs/scf/milestones-budget-draft.md
-/docs/scf/traction-plan.md
-/docs/spike-results.md
