@@ -36,21 +36,22 @@ export const FACTORY_WASM_HASH = "1179ee0f17667be798cb00841c3a04a1e4ae9a647638ed
  */
 export const DEFAULT_FEE_CEILING_STROOPS = 2_500_000;
 /**
- * 0.8 XLM: `factory.deploy` (kit wallet + guard + the factory's record) offered 3.78 to 3.83M
- * stroops on 17 Dec 2026, simulated at 4,174,943 on 18 Dec, and cost 6,136,372 on 22 Dec with
- * the contracts of the 21 Dec redeploy (refused by the old 0.6 XLM cap). ~30 % margin over the
- * latest; testnet rent also rises with the network's state size (+9 % in a day). It does not cover the
- * factory's own once-a-day TTL extension (about 0.575 XLM a day of rent, paid by the first
- * call after it falls due): keep the factory's TTL up with `pnpm --filter @arrha/relay
- * ttl:extend` (scripts/ttl-extend.ts), or the first deploy each day is refused.
+ * 2 XLM: `factory.deploy` (kit wallet + guard + the factory's record) simulates at a steady
+ * 6,085,116 stroops on 22 Dec 2026 with the 21 Dec contracts (six runs within 1 stroop; 4.17M on
+ * 18 Dec). Once a day the factory tops its instance and code back up to the network's maximum
+ * TTL, and the deployment that finds them a day below it also pays a day of rent on the
+ * factory's code: 12,056,055 on 22 Dec. 2 XLM covers that with ~65 % margin, so a deployment is
+ * not refused on the day's catch-up; `pnpm --filter @arrha/relay ttl:extend` keeps it rare.
+ * The live server sets the same value by env.
  */
-export const DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS = 8_000_000;
+export const DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS = 20_000_000;
 /**
- * 0.85 XLM: hold approval (`add_context_rule` installing the Arrha policy) offered up to
+ * 1.5 XLM: hold approval (`add_context_rule` installing the Arrha policy) offered up to
  * 4,270,365 stroops on 17 Dec 2026, 4,662,762 on 18 Dec and 6,449,341 on 22 Dec with the
- * 21 Dec contracts; ~32 % margin. The live server sets the same values by env.
+ * 21 Dec contracts. Testnet resource fees swing (wallet deployment doubled on its TTL
+ * catch-up), so the cap leaves room for that. The live server sets the same value by env.
  */
-export const DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS = 8_500_000;
+export const DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS = 15_000_000;
 
 const feeCap = z.number().int().positive().max(100_000_000);
 /** The kit signs auth entries for latest + 720 ledgers (~1 h); allow a little slack, no more. */
@@ -279,7 +280,7 @@ function formatIssues(error: z.ZodError): string {
  *
  * @example
  * ```ts
- * feeCeilings({}).addHold; // 8_500_000
+ * feeCeilings({}).addHold; // 15_000_000
  * feeCeilings({ ARRHA_FEE_CEILING_STROOPS: 1_000_000 }).capture; // 1_000_000
  * ```
  */
@@ -305,7 +306,7 @@ export function feeCeilings(env: RelayEnv): RelayConfig["feeCeilings"] {
  * @example
  * ```ts
  * const config = loadConfig(readEnv());
- * config.feeCeilings.addHold; // 8_500_000 unless ARRHA_FEE_CEILING_ADD_HOLD_STROOPS is set
+ * config.feeCeilings.addHold; // 15_000_000 unless ARRHA_FEE_CEILING_ADD_HOLD_STROOPS is set
  * ```
  */
 export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {

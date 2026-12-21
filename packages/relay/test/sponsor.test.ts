@@ -360,8 +360,16 @@ describe("sponsorCall", () => {
     }
   });
 
-  it("default ceilings: hold approval at 18 Dec's 0.466 XLM passes, at 0.86 XLM is refused", async () => {
-    const defaults = testConfig({ ...cfg, feeCeilings: feeCeilings({}) });
+  /** The default ceilings, with a budget that covers them (the shared fixture's is 0.1 XLM). */
+  const withDefaults = () =>
+    testConfig({
+      ...cfg,
+      feeCeilings: feeCeilings({}),
+      relayLimits: { ...cfg.relayLimits, feeBudgetStroopsPerDay: 500_000_000 },
+    });
+
+  it("default ceilings: hold approval at 22 Dec's 0.645 XLM passes, at 1.51 XLM is refused", async () => {
+    const defaults = withDefaults();
     const run = async (fee: number): Promise<string> => {
       const n = new FakeNetwork(defaults);
       n.minResourceFee = String(fee - 100);
@@ -369,24 +377,27 @@ describe("sponsorCall", () => {
       const r = await sponsorCall(dec(addHoldRule(defaults, n.wallet())), meta, d);
       return r.ok ? "ALLOWED" : r.reason;
     };
-    assert.equal(await run(4_662_762), "ALLOWED");
-    assert.equal(await run(8_600_000), "FEE_OVER_CEILING");
+    assert.equal(await run(6_449_341), "ALLOWED");
+    assert.equal(await run(15_100_000), "FEE_OVER_CEILING");
   });
 
-  it("default ceilings: wallet creation at 22 Dec's 0.614 XLM passes; with the factory's TTL catch-up (0.90 XLM) it is refused with a plain message", async () => {
-    const defaults = testConfig({ ...cfg, feeCeilings: feeCeilings({}) });
+  it("default ceilings: wallet creation passes at 22 Dec's 0.614 XLM and with the factory's daily TTL catch-up (1.21 XLM); above 2 XLM it is refused with a plain message", async () => {
+    const defaults = withDefaults();
     const run = async (fee: number) => {
       const n = new FakeNetwork(defaults);
       n.minResourceFee = String(fee - 100);
       const d = { ...deps, config: defaults, network: n, queue: new SponsorLane() };
       return sponsorCall(dec(createWallet(defaults)), meta, d);
     };
-    const ok = await run(6_136_372);
-    assert.ok(ok.ok);
-    const over = await run(9_026_402);
+    assert.ok((await run(6_136_372)).ok);
+    assert.ok((await run(12_056_055)).ok);
+    const over = await run(20_100_000);
     assert.ok(!over.ok);
     assert.equal(over.reason, "FEE_OVER_CEILING");
-    assert.match(over.detail ?? "", /createWallet: fee 9026302 \(resource\) over ceiling 8000000/);
+    assert.match(
+      over.detail ?? "",
+      /createWallet: fee 20099900 \(resource\) over ceiling 20000000/,
+    );
     assert.equal(
       over.message,
       "This step costs more than the demo covers right now. Nothing was sent. Please try again in a minute; if it keeps happening, let us know.",
@@ -396,8 +407,8 @@ describe("sponsorCall", () => {
   it("default ceilings: wallet creation fits its measured cost, ordinary calls keep 0.25 XLM", () => {
     const c = feeCeilings({});
     assert.equal(c.createWallet, DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS);
-    assert.ok(c.createWallet >= 4_174_943 * 1.4, "40 % over the 4,174,943 stroops of 18 Dec");
-    assert.ok(c.addHold >= 4_662_762 * 1.35, "35 % over the 4,662,762 stroops of 18 Dec");
+    assert.ok(c.createWallet >= 12_056_055 * 1.5, "50 % over 22 Dec's 12,056,055 (TTL catch-up)");
+    assert.ok(c.addHold >= 6_449_341 * 2, "twice 22 Dec's 6,449,341 stroops");
     assert.equal(c.addHold, DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS);
     for (const k of ["capture", "execute", "release", "removeRule", "faucetTransfer"] as const) {
       assert.equal(c[k], DEFAULT_FEE_CEILING_STROOPS);
