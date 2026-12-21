@@ -539,6 +539,10 @@ test.describe("inside the beta (gate off here)", () => {
     const home = page.getByTestId("beta-home");
     await expect(home.getByRole("heading", { level: 1 })).toHaveText("Beta workspace");
     await expect(home.getByRole("heading", { name: "Check in at Hotel Galata" })).toBeVisible();
+    await expect(home.getByRole("link", { name: "Start the guided demo" })).toHaveAttribute(
+      "href",
+      "/app/demo",
+    );
     await expect(home.getByRole("link", { name: "Start at the front desk" })).toHaveAttribute(
       "href",
       "/merchant",

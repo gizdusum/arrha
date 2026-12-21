@@ -32,6 +32,7 @@ import { ApprovalSheet, RequestActions, RequestCard } from "./approval-sheet";
 import { ActiveHold, HoldResult, WalletBalance } from "./hold-story";
 import { CLOSED, ClosedHolds } from "./closed-holds";
 import { SendPanel } from "./send-panel";
+import { StoryGuestBar, StoryGuestFoot, useStoryHold } from "./story-guest";
 import { useChainAction } from "./use-chain-action";
 import { Freshness } from "./freshness";
 import { WalletHistory } from "./wallet-history";
@@ -185,8 +186,11 @@ function ClosedRequest({ hold }: { hold: HoldRecord }) {
 function SignedOut({ wallet, hold }: { wallet: Wallet; hold: HoldRecord | null }) {
   const backend = useHoldBackend();
   const open = hold?.status === "requested";
+  const storyId = useStoryHold();
+  const story = storyId !== null && hold?.id === storyId ? hold : null;
   return (
     <>
+      {story && <StoryGuestBar status={story.status} />}
       {hold && open && (
         <RequestCard hold={hold} onChain={backend?.isMock === false}>
           <p className="gw-next">
@@ -214,7 +218,7 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
     return (
       <Card title={title}>
         <p className="muted">
-          This offline demo uses a demo wallet with $500 of pretend money. Nothing is on chain.
+          This offline demo uses a demo wallet with $250 of pretend money. Nothing is on chain.
         </p>
         <div className="button-col">
           <button className="btn btn-primary" onClick={wallet.startDemo} disabled={!!wallet.busy}>
@@ -339,6 +343,12 @@ function SignedIn({
       ? linked
       : null;
   const slots = slotsNote(active.length + closed.length, MAX_HOLDS_PER_ACCOUNT);
+  // The guided demo follows one real hold; its status says whose turn it is.
+  const storyId = useStoryHold();
+  const storyHold =
+    storyId === null
+      ? null
+      : (mine.find((h) => h.id === storyId) ?? requests.find((h) => h.id === storyId) ?? null);
 
   // A2-20: after sign-in the page starts at the top with focus on the request (or the page
   // title), not at the scroll offset of the button that was tapped.
@@ -361,6 +371,7 @@ function SignedIn({
 
   return (
     <>
+      {storyHold && <StoryGuestBar status={storyHold.status} />}
       {outcome && (
         <div
           ref={receiptRef}
@@ -564,6 +575,7 @@ function SignedIn({
           </li>
         </ul>
       </section>
+      {storyHold && <StoryGuestFoot status={storyHold.status} />}
     </>
   );
 }

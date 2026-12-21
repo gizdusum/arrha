@@ -326,6 +326,7 @@ test("only the desk, the wallet and the APIs they call are gated", () => {
   // The beta home is inside, like the desk; the door stays outside.
   assert.deepEqual(pathRule("/app"), { kind: "page", needs: "full" });
   assert.deepEqual(pathRule("/app/"), { kind: "page", needs: "full" });
+  assert.deepEqual(pathRule("/app/demo"), { kind: "page", needs: "full" });
   assert.deepEqual(pathRule("/apps"), { kind: "public" });
   assert.deepEqual(pathRule("/beta"), { kind: "public" });
   assert.deepEqual(pathRule("/api/relay"), { kind: "api", needs: "guest" });
