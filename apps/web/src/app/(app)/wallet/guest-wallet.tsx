@@ -33,6 +33,7 @@ import { ActiveHold, HoldResult, WalletBalance } from "./hold-story";
 import { CLOSED, ClosedHolds } from "./closed-holds";
 import { SendPanel } from "./send-panel";
 import { StoryGuestBar, StoryGuestFoot, useStoryHold } from "./story-guest";
+import { FAUCET_ALREADY_HAD } from "@/lib/passkey/faucet";
 import { useChainAction } from "./use-chain-action";
 import { Freshness } from "./freshness";
 import { WalletHistory } from "./wallet-history";
@@ -40,6 +41,7 @@ import {
   cannotCreateText,
   closedRequestText,
   shortfallText,
+  hasShortfall,
   shortfallWay,
   slotsNote,
   when,
@@ -410,6 +412,7 @@ function SignedIn({
             wallet={wallet}
             chainSigner={chainSigner}
             free={balances?.available ?? null}
+            funded={balances !== null && balances.total > 0n}
             onDone={(r) => {
               setAnswered((prev) => new Set(prev).add(current.id));
               setOutcome(r);
@@ -497,7 +500,15 @@ function SignedIn({
           More
         </h2>
         <ul className="gw-more-list">
-          {session.mode === "passkey" && (
+          {session.mode === "passkey" && balances !== null && balances.total > 0n && (
+            <li className="gw-more-row" data-testid="faucet-had">
+              <div>
+                <b>Test USDC</b>
+                <small>{FAUCET_ALREADY_HAD} The faucet serves each wallet once.</small>
+              </div>
+            </li>
+          )}
+          {session.mode === "passkey" && balances?.total === 0n && (
             <li className="gw-more-row">
               <div>
                 <b>Get test USDC</b>
@@ -595,6 +606,7 @@ function Approval({
   wallet,
   chainSigner,
   free,
+  funded,
   onDone,
   titleRef,
 }: {
@@ -602,6 +614,8 @@ function Approval({
   wallet: Wallet;
   chainSigner: ChainSigner;
   free: bigint | null;
+  /** The wallet holds test USDC: the faucet served it already. */
+  funded: boolean;
   onDone: (r: ReceiptProps) => void;
   titleRef: Ref<HTMLHeadingElement>;
 }) {
@@ -678,9 +692,10 @@ function Approval({
     passkey: wallet.session?.mode === "passkey",
     dripped: wallet.dripped,
     faucetFailed,
+    funded,
   });
   const shortfall =
-    free !== null && free < hold.authorized
+    free !== null && hasShortfall(state.step, free, hold.authorized)
       ? shortfallText(free, hold.authorized, hold.merchantName, way)
       : null;
   const topUp =
