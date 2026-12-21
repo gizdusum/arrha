@@ -64,7 +64,7 @@ test("no screen text carries the raw code; the card says what to do in plain wor
   ];
   for (const t of shown) {
     assert.doesNotMatch(t, /NOT_ARRHA_WALLET|[A-Z]{3,}_[A-Z_]+/, t);
-    assert.doesNotMatch(t, /—/, t);
+    assert.ok(!t.includes(String.fromCharCode(0x2014)), t);
   }
   assert.equal(errorText(relayStale()), STALE_WALLET_LINE);
   assert.match(STALE_WALLET_COPY.body, /older version of Arrha/);
