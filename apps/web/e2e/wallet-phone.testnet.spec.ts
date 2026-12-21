@@ -83,6 +83,8 @@ for (const phone of PHONES) {
       await expect(ghost).toBeVisible();
       await expect(ghost.getByRole("status")).toHaveText(/wallet|Hang tight|Almost|Still working/);
       await expect(ghost.getByRole("status")).toBeFocused();
+      // Arri's entrance and the line's fade take 0.6 s (the shimmer loops, so no settled()).
+      await guest.waitForTimeout(800);
       await shot(guest, `${tag}-1b-creating`);
       // The wallet is deployed through the relay first; reloading before that would cut it off.
       await expect(guest.getByTestId("account-details")).toContainText(

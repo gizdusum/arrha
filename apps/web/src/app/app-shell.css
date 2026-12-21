@@ -203,8 +203,14 @@
   cursor: pointer;
 }
 
-.app-more-btn:hover {
+.app-more-btn svg {
+  color: var(--amber);
+}
+
+.app-more-btn:hover,
+.app-more-btn[aria-expanded="true"] {
   color: var(--text);
+  border-color: var(--amber-line);
 }
 
 .app-more-btn:focus-visible,

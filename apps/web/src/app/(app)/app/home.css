@@ -313,8 +313,9 @@
   font-size: 0.64rem;
 }
 
-.home-flow li:nth-child(3) strong {
-  color: var(--sea);
+.home-flow li:not(:nth-child(2)) strong {
+  /* The amounts of the story ($200, $140, $60) are its key numbers. */
+  color: var(--amber);
 }
 
 .home-flow-who {

@@ -93,6 +93,32 @@ ink `--amber` instead. Fills stay the true yellow with black text.
 - Held money: the hatched part of the balance bar, the "on hold" swatch.
 - Arri, the logo's full stop, the emblem.
 
+## Where yellow must appear (keep it vivid)
+
+The identity must read "yellow and black" at a glance on every phone screen. Black stays dominant,
+yet a screen with no yellow on it is a bug. Every screen type carries these, at least:
+
+| Screen | Yellow on it |
+| --- | --- |
+| Every app page (header) | The logo mark and its full stop; the dots of the More button; More's border when its sheet is open |
+| Guest wallet | The balance figure (`.gw-amount-xl`, large text); the held part of the balance bar and its swatch; the held amount of an active hold; done steps of the timeline (yellow dot, black check, yellow line); the primary button |
+| Approval sheet | The primary "Approve" button; the amount's accent |
+| Result of a hold (charged, released, ended) | The headline's yellow accent bar; the timeline's done steps |
+| Waiting (wallet ghost, setup, sending) | Arri, bright; the held part of the ghost bar |
+| Guided demo | The step progress bar's done and current segments; both role badges (desk filled, guest outlined); the step numbers; the primary button |
+| Beta home | The step numbers; the story's amounts ($200, $140, $60); the primary button; Arri |
+| Front desk | The primary button; the held amounts; the active hold's accent |
+| Beta door | The emblem, the eyebrow, the primary button, Arri |
+| Landing | Arri, the full stop, the yellow lights on the water, the call to action |
+
+Success green (`--sea`) is kept for "confirmed on chain" notes only; amounts and done steps are
+yellow, not green.
+
+Arri must always read as bright, warm, saturated yellow: body `#ffc629` with highlights to
+`#fff4c2` and shading no darker than `#c28a00` (hue 42 to 47). Never amber-orange, brown or dim.
+The friendly face (dark ink `#342019`) stays clearly visible. Raster art of Arri
+(`public/hero/*.webp`) is re-tinted the same way: hue 45, saturation up, shadows lifted.
+
 ## What yellow must never be
 
 - Small body text on black (it vibrates and tires the eye; use `--text` or `--muted`).
@@ -140,8 +166,9 @@ Don't:
 
 ## Arri
 
-- Arri's body is the yellow family: `#ffc629` and lighter highlights at hue 44 to 47, darker brown
-  outlines. Keep the drawings' own shading; shift hue, do not flatten.
+- Arri's body is the yellow family: `#ffc629`, highlights to `#fff4c2`, shading and outline in deep
+  gold (`#c28a00` at the darkest), never orange or brown. Keep the drawings' own shading; shift hue
+  and lift it, do not flatten. Props Arri holds (the phone) are neutral black and grey.
 - Arri never looks angry: no frowns, no red faces, no shaking in anger. Worried is fine, angry is not.
 - Arri respects `prefers-reduced-motion` and the site's motion toggle.
 

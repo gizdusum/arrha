@@ -30,6 +30,8 @@
 
 .gw-amount-xl {
   font-size: clamp(3rem, 14vw, 4rem);
+  /* The balance is the screen's key number: yellow (gold ink at dawn), large text only. */
+  color: var(--amber);
 }
 
 .gw-amount-lg {
@@ -202,7 +204,7 @@
 }
 
 .gw-step-done::before {
-  background: var(--sea);
+  background: var(--amber-fill);
 }
 
 .gw-dot {
@@ -219,9 +221,9 @@
 }
 
 .gw-step-done .gw-dot {
-  border-color: var(--sea);
-  background: var(--sea);
-  color: var(--bg);
+  border-color: var(--amber-fill);
+  background: var(--amber-fill);
+  color: var(--on-amber);
 }
 
 .gw-step-now .gw-dot {
@@ -841,4 +843,10 @@ html:has(dialog[open]) {
     opacity: 0;
     translate: 0 4px;
   }
+}
+
+/* A resolved hold's headline carries the yellow accent: the result is the one current state. */
+.gw-result .gw-headline {
+  padding-left: var(--sp-3);
+  border-left: 3px solid var(--amber-fill);
 }
