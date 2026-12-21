@@ -2,8 +2,9 @@
 
 import { useEffect, useRef } from "react";
 import { chainStages, chainStatus, type ChainSigner, type ChainStep } from "./chain-progress-model";
+import { useUnlockWords } from "@/lib/device/use-unlock-words";
 import { useAnnounce } from "./live-region";
-import { TxLink } from "./tx-link";
+import { ProofLink } from "./tx-link";
 
 export interface ChainProgressProps {
   step: ChainStep;
@@ -41,6 +42,7 @@ export function ChainProgress({
   mock = signer === "mock",
 }: ChainProgressProps) {
   const announce = useAnnounce();
+  const unlock = useUnlockWords().short;
   const statusRef = useRef<HTMLParagraphElement>(null);
   const status = chainStatus({ step, signer, outcome, error, moved, cancelled, mock });
 
@@ -57,7 +59,7 @@ export function ChainProgress({
   }, [announce, status, step, cancelled]);
 
   if (step === "idle") return null;
-  const stages = chainStages(step, signer, failedAt ?? (txHash ? 2 : 0), mock);
+  const stages = chainStages(step, signer, failedAt ?? (txHash ? 2 : 0), mock, unlock);
   const tone = step === "failed" ? (cancelled ? "cancelled" : "failed") : step;
 
   return (
@@ -87,7 +89,7 @@ export function ChainProgress({
         {mock ? (
           <span className="mock-note">Offline demo</span>
         ) : txHash ? (
-          <TxLink hash={txHash} pending={step !== "confirmed"} />
+          <ProofLink hash={txHash} pending={step !== "confirmed"} />
         ) : null}
       </div>
     </div>

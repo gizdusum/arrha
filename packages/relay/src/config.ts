@@ -334,12 +334,14 @@ export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
       feeBudgetStroopsPerDay: env.ARRHA_SPONSOR_FEE_BUDGET_STROOPS_PER_DAY ?? 500_000_000,
     },
     faucet: {
-      amount: env.ARRHA_FAUCET_AMOUNT ?? "50",
+      // 250 covers the demo deposit of 200 (docs/demo-video.md: 200 held, 140 charged, 60 back).
+      amount: env.ARRHA_FAUCET_AMOUNT ?? "250",
       perIpPerDay: env.ARRHA_FAUCET_PER_IP_PER_DAY ?? 5,
       totalPerDay: env.ARRHA_FAUCET_TOTAL_PER_DAY ?? 100,
       // Testnet book quoted ~0.44 XLM per USDC on 17 Dec 2026; 2 leaves room, not a blank cheque.
       maxXlmPerUsdc: env.ARRHA_FAUCET_MAX_XLM_PER_USDC ?? "2",
-      xlmBudgetPerDay: env.ARRHA_FAUCET_XLM_BUDGET_PER_DAY ?? "250",
+      // Must buy one drip at the cap: 250 USDC at 2 XLM is 500 XLM, so 1000 allows two.
+      xlmBudgetPerDay: env.ARRHA_FAUCET_XLM_BUDGET_PER_DAY ?? "1000",
       refillDrips: env.ARRHA_FAUCET_REFILL_DRIPS ?? 4,
     },
   });

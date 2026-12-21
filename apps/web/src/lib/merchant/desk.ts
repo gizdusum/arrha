@@ -2,7 +2,7 @@
  * Pure helpers for the merchant front desk (`/merchant`). No React, no chain, so they can be
  * unit tested with the node test runner.
  */
-import { formatUsdc } from "../arrha/amount.ts";
+import { formatMoney } from "../arrha/amount.ts";
 import type { Amount, HoldEvent, HoldRecord } from "../arrha/types.ts";
 
 /**
@@ -78,7 +78,8 @@ export function releasedOf(h: HoldRecord): Amount {
     : 0n;
 }
 
-const usdc = (a: Amount) => formatUsdc(a);
+/** "$140": the desk's money words (beta UX phase 1); the exact USDC stays in "Details". */
+const usdc = (a: Amount) => formatMoney(a);
 
 /** One line that says how a closed hold ended, money first (audit M-06). */
 export function outcomeLine(h: HoldRecord): string {
@@ -86,15 +87,15 @@ export function outcomeLine(h: HoldRecord): string {
   switch (h.status) {
     case "captured":
       return released > 0n
-        ? `Captured ${usdc(h.captured)} · released ${usdc(released)}`
-        : `Captured ${usdc(h.captured)}`;
+        ? `Charged ${usdc(h.captured)} · released ${usdc(released)}`
+        : `Charged ${usdc(h.captured)}`;
     case "released":
       return h.captured > 0n
-        ? `Captured ${usdc(h.captured)} · released ${usdc(released)}`
+        ? `Charged ${usdc(h.captured)} · released ${usdc(released)}`
         : `Released ${usdc(released)} to the guest`;
     case "expired":
       return h.captured > 0n
-        ? `Expired · captured ${usdc(h.captured)}, ${usdc(released)} back to the guest`
+        ? `Expired · charged ${usdc(h.captured)}, ${usdc(released)} back to the guest`
         : `Expired · ${usdc(released)} back to the guest`;
     case "declined":
       return "Declined by the guest · nothing was held";
@@ -104,7 +105,7 @@ export function outcomeLine(h: HoldRecord): string {
       return `Waiting for the guest to approve ${usdc(h.authorized)}`;
     case "active":
       return h.captured > 0n
-        ? `Captured ${usdc(h.captured)} · ${usdc(remainingOf(h))} still held`
+        ? `Charged ${usdc(h.captured)} · ${usdc(remainingOf(h))} still held`
         : `${usdc(h.authorized)} held`;
   }
 }
@@ -125,7 +126,7 @@ export type MoneyAction = { kind: "capture"; amount: Amount; final: boolean } | 
 export function overCaptureWarning(h: HoldRecord, amount: Amount): string | null {
   const left = remainingOf(h);
   return amount > left
-    ? `That is more than the ${usdc(left)} left. The hold contract will refuse it and nothing will move.`
+    ? `That is more than the ${usdc(left)} left. The network will refuse it and nothing will move.`
     : null;
 }
 
@@ -187,11 +188,11 @@ function eventText(e: HoldEvent): string | null {
   const amt = e.amount !== undefined ? usdc(e.amount) : null;
   switch (e.kind) {
     case "captured":
-      return amt ? `Captured ${amt} USDC` : "Captured";
+      return amt ? `Charged ${amt}` : "Charged";
     case "released":
-      return amt ? `Released ${amt} USDC to the guest` : "Released to the guest";
+      return amt ? `Released ${amt} to the guest` : "Released to the guest";
     case "approved":
-      return amt ? `Guest approved ${amt} USDC` : "Guest approved";
+      return amt ? `Guest approved ${amt}` : "Guest approved";
     case "requested":
     case "declined":
     case "cancelled":
@@ -222,7 +223,7 @@ export function failureCopy(
     moved === null
       ? "The desk could not check whether anything moved; this row updates within 15 s."
       : moved > 0n
-        ? `${usdc(moved)} USDC was captured before it stopped.`
+        ? `${usdc(moved)} was charged before it stopped.`
         : nothing;
 
   if (action.kind === "create") {
@@ -236,7 +237,7 @@ export function failureCopy(
     if (m.includes("already approved")) {
       return {
         title: "The guest approved this request on their device a moment ago.",
-        moved: "The hold is now live; nothing has been captured.",
+        moved: "The hold is now live; nothing has been charged.",
         next: "Find it in Open holds and release it if it is not needed.",
       };
     }
@@ -244,21 +245,21 @@ export function failureCopy(
   }
   if (m.includes("larger than") || m.includes("more than") || m.includes("over")) {
     return {
-      title: m.includes("refus") ? message : `The hold contract refused it: ${message}`,
+      title: m.includes("refus") ? message : `The network refused it: ${message}`,
       moved: movedText,
       next: "Enter an amount up to what is left on the hold.",
     };
   }
   if (m.includes("expired") || m.includes("valid_until")) {
     return {
-      title: "This hold has expired, so the contract refuses captures.",
+      title: "This hold has expired, so it can no longer be charged.",
       moved: movedText,
       next: "The guest's funds are free again. Ask for a new hold if you still need one.",
     };
   }
   if (m.includes("pending") || m.includes("not confirmed") || m.includes("may still land")) {
     return {
-      title: "Sent to Stellar testnet, but not confirmed yet.",
+      title: "Sent, but not confirmed yet.",
       moved: "It may still land within a minute.",
       next: "Wait for this row to update before you try again.",
     };
@@ -300,7 +301,7 @@ export function verificationNotice(h: HoldRecord): { key: string; text: string }
   if (h.status !== "active" || h.verification.state !== "verified") return null;
   return {
     key: [h.merchant, h.authorized, h.captured, h.validUntilLedger ?? "-", "verified"].join("|"),
-    text: `${h.reference || "The hold"} is verified on chain. Capture is open.`,
+    text: `${h.reference || "The hold"} is approved by the guest. You can charge it now.`,
   };
 }
 

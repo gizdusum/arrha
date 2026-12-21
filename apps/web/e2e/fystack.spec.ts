@@ -12,8 +12,19 @@ import {
   MOCK_WALLET_ID,
 } from "../src/lib/fystack/config";
 
-test("settle to the Fystack wallet, confirmed by a signed webhook", async ({ page, request }) => {
+test("the desk links to its own Settlement page, with the panel there only", async ({ page }) => {
   await page.goto("/merchant");
+  await expect(page.getByTestId("fystack-panel")).toHaveCount(0);
+  await page.getByTestId("settlement-link").click();
+  await expect(page).toHaveURL(/\/merchant\/settlement$/);
+  await expect(page.getByRole("heading", { name: "Settlement", exact: true })).toBeVisible();
+  await expect(page.getByTestId("fystack-panel")).toBeVisible();
+  await page.getByRole("link", { name: "← Front desk" }).click();
+  await expect(page.getByRole("heading", { name: "Front desk", exact: true })).toBeVisible();
+});
+
+test("settle to the Fystack wallet, confirmed by a signed webhook", async ({ page, request }) => {
+  await page.goto("/merchant/settlement");
   const panel = page.getByTestId("fystack-panel");
   await expect(panel.getByRole("heading", { name: "Settlement wallet (Fystack)" })).toBeVisible();
   await expect(panel.getByTestId("fystack-address")).toContainText(MOCK_DEPOSIT_ADDRESS.slice(-6));
@@ -58,7 +69,7 @@ test("settle to the Fystack wallet, confirmed by a signed webhook", async ({ pag
 });
 
 async function openDesk(page: Page) {
-  await page.goto("/merchant");
+  await page.goto("/merchant/settlement");
   const panel = page.getByTestId("fystack-panel");
   await expect(panel.getByTestId("fystack-address")).toBeVisible();
   return panel;
@@ -119,7 +130,7 @@ test("two desk tabs cannot both pay: one payment, the other tab waits", async ({
 
 /** Puts one mock settlement whose outcome is "unknown" in the desk's storage, then reloads. */
 async function seedUnknown(page: Page, txHash: string, sentAgoMs = 600_000) {
-  await page.goto("/merchant");
+  await page.goto("/merchant/settlement");
   await page.evaluate(
     ([hash, ago]) => {
       window.localStorage.setItem(
@@ -199,7 +210,7 @@ test("the risk tick belongs to one check: 'Check again' clears it", async ({ pag
 test("an unreadable record fails closed: kept aside, Send off until set aside", async ({
   page,
 }) => {
-  await page.goto("/merchant");
+  await page.goto("/merchant/settlement");
   await page.evaluate(() => {
     window.localStorage.setItem("arrha.fystack-settlements.v2", "[{broken");
   });

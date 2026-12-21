@@ -14,14 +14,22 @@ import {
   MockBanner,
   Receipt,
   StatusPill,
+  TestUsdcNote,
   errorText,
   type ChainSigner,
   type ReceiptProps,
 } from "@/components/ui";
 import { requireBackend } from "@/components/use-action";
-import { HOLD_TOKEN, MAX_HOLDS_PER_ACCOUNT, formatUsdc, type HoldRecord } from "@/lib/arrha";
+import {
+  HOLD_TOKEN,
+  MAX_HOLDS_PER_ACCOUNT,
+  formatMoney,
+  formatUsdc,
+  type HoldRecord,
+} from "@/lib/arrha";
 import { useHoldBackend, useWalletLive } from "@/lib/arrha/react";
 import { config } from "@/lib/arrha/config";
+import { useUnlockWords } from "@/lib/device/use-unlock-words";
 import { useWallet, type WalletSession } from "@/lib/passkey/use-wallet";
 import { RequestTerms, SheetActions } from "./approval-sheet";
 import { CLOSED, ClosedHolds } from "./closed-holds";
@@ -160,20 +168,22 @@ function SignedOut({ wallet, hold }: { wallet: Wallet; hold: HoldRecord | null }
  */
 function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boolean }) {
   const title = afterRequest ? "Open your wallet to answer" : "Open your wallet";
+  // iPhone: Face ID and iCloud Keychain. Android: fingerprint or screen lock and Google Password
+  // Manager. Anything else (and the server render): words that name both.
+  const unlock = useUnlockWords();
   if (config.backend === "mock") {
     return (
       <Card title={title}>
         <p className="muted">
-          This offline demo uses a demo wallet with 500.00 USDC of pretend money. Nothing is on
-          chain.
+          This offline demo uses a demo wallet with $500 of pretend money. Nothing is on chain.
         </p>
         <div className="button-col">
           <button className="btn btn-primary" onClick={wallet.startDemo} disabled={!!wallet.busy}>
             Try with a demo wallet <MockBadge title="Demo wallet: made-up address, cannot sign" />
           </button>
           <p className="fineprint">
-            Passkey wallets run on the testnet build: Face ID, Touch ID or your device PIN, no seed
-            phrase.
+            Passkey wallets run on the testnet build: Face ID on iPhone, fingerprint or screen lock
+            on Android. No password, no recovery words.
           </p>
         </div>
         <ActionError message={wallet.error} />
@@ -185,18 +195,23 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
   return (
     <Card title={title}>
       <p className="muted">
-        A wallet on Stellar testnet that opens with Face ID, Touch ID or your device PIN. No app to
-        install, no seed phrase, test money only.
+        A test wallet that opens with your phone&rsquo;s own lock: Face ID on iPhone, fingerprint or
+        screen lock on Android. No app to install. Test money only.
       </p>
       <div className="button-col">
         <button
           className="btn btn-primary"
           onClick={wallet.create}
           disabled={!!wallet.busy || !canCreate}
-          aria-describedby={canCreate ? undefined : "no-relayer"}
+          aria-describedby={canCreate ? "passkey-where" : "no-relayer"}
         >
-          {wallet.busy === "create" ? "Creating wallet…" : "Create wallet with passkey"}
+          {wallet.busy === "create"
+            ? "Creating wallet…"
+            : `Create wallet with ${unlock.platform === "other" ? "Face ID / fingerprint" : unlock.long}`}
         </button>
+        <p className="fineprint" id="passkey-where" data-testid="passkey-where">
+          {unlock.savedIn} No password, no recovery words.
+        </p>
         {!canCreate && (
           <p className="hint" id="no-relayer">
             {cannotCreateText(config.backend)}
@@ -211,9 +226,8 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
           {wallet.busy === "connect" ? "Looking for your wallet…" : "I already have a wallet"}
         </button>
         <p className="fineprint" id="open-anywhere">
-          Opens on any device that has your passkey, for example one synced through iCloud Keychain
-          or Google Password Manager. Arrha checks on chain that the wallet is yours before opening
-          it.
+          Opens on any device where your passkey is saved, through iCloud Keychain or Google
+          Password Manager. Arrha checks that the wallet is yours before opening it.
         </p>
       </div>
       <ActionError message={wallet.error} />
@@ -346,7 +360,6 @@ function SignedIn({
         }
       >
         <div className="account">
-          <Address value={session.address} />
           {session.mode === "passkey" ? (
             <span className="badge badge-net">Passkey · testnet</span>
           ) : (
@@ -360,14 +373,14 @@ function SignedIn({
             <span className="wallet-total-label">Total</span>
             <span className="wallet-total-value" data-testid="balance-total">
               {balances ? (
-                formatUsdc(balances.total)
+                formatMoney(balances.total)
               ) : (
                 <span className={styles.totalSkeleton}>
                   <span className="sr-only">Loading</span>
                 </span>
               )}
             </span>
-            <span className="wallet-unit">USDC</span>
+            <TestUsdcNote className="wallet-unit" />
           </p>
           {balances ? (
             <HoldBar
@@ -380,6 +393,19 @@ function SignedIn({
           )}
         </div>
         <Freshness updatedAt={snapshot.updatedAt} failed={snapshot.error !== null} />
+        {/* The wallet's address and exact balance, out of the main flow (beta UX phase 1). */}
+        <details className="proof" data-testid="account-details">
+          <summary>Details</summary>
+          <div className="account-detail">
+            <Address value={session.address} />
+            {balances && (
+              <p className="muted small">
+                Exact balance: {formatUsdc(balances.total)}{" "}
+                {session.mode === "passkey" ? "test USDC on Stellar testnet" : "USDC (demo)"}
+              </p>
+            )}
+          </div>
+        </details>
         {session.mode === "passkey" && (
           <div className="hold-actions">
             <button
@@ -407,7 +433,7 @@ function SignedIn({
                 <div>
                   <p className="hold-ref">{h.merchantName}</p>
                   <p className="muted small">
-                    {formatUsdc(h.authorized)} USDC until {when(h.expiresAt)}
+                    {formatMoney(h.authorized)} until {when(h.expiresAt)}
                   </p>
                 </div>
                 <button
@@ -453,7 +479,7 @@ function SignedIn({
                     </p>
                   </div>
                   <div className="hold-figs">
-                    <p className="amount">{formatUsdc(h.authorized - h.captured)} USDC</p>
+                    <p className="amount">{formatMoney(h.authorized - h.captured)}</p>
                     <StatusPill status={h.status} />
                   </div>
                 </div>

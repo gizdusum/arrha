@@ -36,7 +36,7 @@ const STATUS_LABEL: Record<HoldStatus, string> = {
   declined: "Declined",
   cancelled: "Cancelled",
   active: "Held",
-  captured: "Captured",
+  captured: "Charged",
   released: "Released",
   expired: "Expired",
 };

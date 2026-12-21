@@ -2,7 +2,7 @@
  * What an action did, in two sentences: what moved, then what did not. Pure TypeScript for unit
  * tests; `Receipt` (receipt.tsx) renders it. docs/brand.md, "Receipt", is the contract.
  */
-import { formatUsdc } from "../../lib/arrha/amount.ts";
+import { formatMoney } from "../../lib/arrha/amount.ts";
 import type { Amount } from "../../lib/arrha/types.ts";
 
 export type ReceiptKind =
@@ -33,7 +33,7 @@ export interface ReceiptText {
   detail: string;
 }
 
-const usdc = (a: Amount | undefined) => `${formatUsdc(a ?? 0n)} USDC`;
+const usdc = (a: Amount | undefined) => formatMoney(a ?? 0n);
 
 export function receiptText(r: ReceiptInput): ReceiptText {
   const guest = r.perspective === "guest";
@@ -47,7 +47,7 @@ export function receiptText(r: ReceiptInput): ReceiptText {
           }
         : {
             title: `The guest approved a hold of ${usdc(r.amount)}.`,
-            detail: "The money stays in the guest's wallet until you capture it.",
+            detail: "The money stays in the guest's wallet until you charge it.",
           };
     case "decline":
       return {
@@ -60,17 +60,17 @@ export function receiptText(r: ReceiptInput): ReceiptText {
         detail: "Nothing was held and nothing moved.",
       };
     case "capture": {
-      const title = guest ? `${other} captured ${usdc(r.amount)}.` : `Captured ${usdc(r.amount)}.`;
+      const title = guest ? `${other} charged ${usdc(r.amount)}.` : `Charged ${usdc(r.amount)}.`;
       if (r.released !== undefined && r.released > 0n) {
         return {
           title,
           detail: guest
-            ? `${formatUsdc(r.released)} is free again in your wallet. Nothing is held now.`
-            : `${formatUsdc(r.released)} released to ${other}. The hold is closed.`,
+            ? `${usdc(r.released)} is free again in your wallet. Nothing is held now.`
+            : `${usdc(r.released)} released to ${other}. The hold is closed.`,
         };
       }
       if (r.remaining !== undefined && r.remaining > 0n) {
-        return { title, detail: `${formatUsdc(r.remaining)} is still held.` };
+        return { title, detail: `${usdc(r.remaining)} is still held.` };
       }
       return { title, detail: "Nothing is held now." };
     }
@@ -82,12 +82,12 @@ export function receiptText(r: ReceiptInput): ReceiptText {
           }
         : {
             title: `Released ${usdc(r.amount)} to ${other}.`,
-            detail: "Nothing was captured in this step. The hold is closed.",
+            detail: "Nothing was charged in this step. The hold is closed.",
           };
     case "expire":
       return {
         title: `The hold expired. ${usdc(r.amount)} is free again.`,
-        detail: guest ? "Nobody can capture it any more." : "It can no longer be captured.",
+        detail: guest ? "Nobody can charge it any more." : "It can no longer be charged.",
       };
     case "send":
       return {

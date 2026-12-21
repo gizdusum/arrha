@@ -56,8 +56,8 @@ test("design system page renders every component", async ({ page }) => {
   ]) {
     await expect(page.getByTestId(`ds-${id}`)).toBeVisible();
   }
-  await expect(page.getByRole("img", { name: "300.00 free, 200.00 held (USDC)" })).toBeVisible();
-  await expect(page.getByText("Captured 140.00 USDC.").first()).toBeVisible();
+  await expect(page.getByRole("img", { name: "$300 free, $200 held (test USDC)" })).toBeVisible();
+  await expect(page.getByText("Charged $140.").first()).toBeVisible();
 });
 
 test("chain progress announces each state through the one live region", async ({ page }) => {
@@ -65,11 +65,11 @@ test("chain progress announces each state through the one live region", async ({
   await expect(page.getByRole("status")).toHaveCount(1);
   await page.getByTestId("ds-run").click();
   const live = page.getByTestId("live-region");
-  await expect(live).toHaveText("Sent to Stellar testnet. Waiting for the next ledger.");
-  await expect(live).toHaveText("Captured 140.00 USDC. 60.00 released to the guest.", {
+  await expect(live).toHaveText("Sending. This takes about 5 seconds.");
+  await expect(live).toHaveText("Charged $140. $60 released to the guest.", {
     timeout: 5_000,
   });
-  await expect(page.getByTestId("ds-run")).toHaveText("Capture 140.00");
+  await expect(page.getByTestId("ds-run")).toHaveText("Charge $140");
 });
 
 test("a failed action moves focus to the message and says nothing moved", async ({ page }) => {
@@ -85,14 +85,14 @@ test("a failed action moves focus to the message and says nothing moved", async 
 test("confirm action asks with the amounts and Escape goes back", async ({ page }) => {
   await openDesignSystem(page);
   const confirm = page.getByTestId("confirm-action");
-  const question = confirm.getByText("Capture 140.00 USDC and release 60.00 to the guest?");
-  await expect(confirm.getByRole("button", { name: "Capture 140.00" })).toBeEnabled();
+  const question = confirm.getByText("Charge $140 and release $60 to the guest?");
+  await expect(confirm.getByRole("button", { name: "Charge $140" })).toBeEnabled();
   // Escape is handled inside the panel, so wait until focus has really landed on the question.
   await expect(question).toBeFocused();
   await question.press("Escape");
   await expect(confirm).toHaveCount(0);
   await expect(
-    page.getByTestId("ds-confirm").getByRole("button", { name: "Capture 140.00" }),
+    page.getByTestId("ds-confirm").getByRole("button", { name: "Charge $140" }),
   ).toBeVisible();
 });
 
@@ -106,7 +106,7 @@ test("a progress rendered already failed does not take focus", async ({ page }) 
 
 test("buttons, inputs and nav links show the focus ring", async ({ page }) => {
   await page.goto("/merchant");
-  const input = page.getByLabel("Amount (USDC)", { exact: true });
+  const input = page.getByLabel("Amount ($, test USDC)", { exact: true });
   await input.focus();
   await expect(input).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("Tab");

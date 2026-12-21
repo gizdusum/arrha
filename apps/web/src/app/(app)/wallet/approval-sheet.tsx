@@ -7,14 +7,16 @@ import {
   Address,
   ChainProgress,
   HoldBar,
+  TestUsdcNote,
   chainBusy,
   chainButtonLabel,
   formatEnds,
   type ChainSigner,
 } from "@/components/ui";
 import { FxEstimate } from "@/components/fx-estimate";
-import { formatUsdc, type Amount, type HoldRecord } from "@/lib/arrha";
-import { holdLimits, requestSentence, shortAddress } from "./wallet-copy";
+import { formatMoney, formatUsdc, type Amount, type HoldRecord } from "@/lib/arrha";
+import { useUnlockWords } from "@/lib/device/use-unlock-words";
+import { holdLimits, requestSentence } from "./wallet-copy";
 import type { ChainState } from "./use-chain-action";
 import styles from "./wallet.module.css";
 
@@ -57,7 +59,7 @@ export function RequestTerms({
         <span aria-hidden="true">
           asks you to hold
           <span className="sheet-amount">
-            {formatUsdc(hold.authorized)} <span className="sheet-unit">USDC</span>
+            {formatMoney(hold.authorized)} <TestUsdcNote className="sheet-unit" />
           </span>
         </span>
       </h2>
@@ -91,25 +93,33 @@ export function RequestTerms({
             <dd>{hold.reference}</dd>
           </div>
         )}
-        {onChain && (
-          <div data-testid="pays-to">
-            <dt>Pays to</dt>
+      </dl>
+      {/* The exact USDC and the payee's address, folded so the sheet reads in plain words
+          (beta UX phase 1); the unverified-name warning goes with the address. */}
+      <details className="proof sheet-details" data-testid="request-details">
+        <summary>Details</summary>
+        <dl className="sheet-terms">
+          <div>
+            <dt>Exact amount</dt>
             <dd>
-              <details className="sheet-payee">
-                <summary>
-                  <code>{shortAddress(hold.merchant)}</code>
-                  <span className="sheet-payee-toggle">Show full address</span>
-                </summary>
-                <Address value={hold.merchant} full />
-              </details>
-              <p className="sheet-unverified">
-                The name comes from the link and is not verified. Check this address with the
-                merchant.
-              </p>
+              {formatUsdc(hold.authorized)}{" "}
+              {onChain ? "test USDC on Stellar testnet" : "USDC (offline demo)"}
             </dd>
           </div>
-        )}
-      </dl>
+          {onChain && (
+            <div data-testid="pays-to">
+              <dt>Pays to</dt>
+              <dd>
+                <Address value={hold.merchant} full />
+                <p className="sheet-unverified">
+                  The name comes from the link and is not verified. Check this address with the
+                  merchant.
+                </p>
+              </dd>
+            </div>
+          )}
+        </dl>
+      </details>
       {children}
       <p className="fineprint sheet-note">{limits.note}</p>
     </section>
@@ -145,6 +155,7 @@ export function SheetActions({
   topUp: { label: string; busy: boolean; done: boolean; run: () => void } | null;
 }) {
   const id = useId();
+  const unlock = useUnlockWords();
   const busy = chainBusy(chain.step) || declining;
   const [asking, setAsking] = useState(false);
   const declineRef = useRef<HTMLButtonElement>(null);
@@ -226,7 +237,7 @@ export function SheetActions({
                 disabled={busy || shortfall !== null}
                 aria-describedby={shortfall ? `${id}-short` : undefined}
               >
-                {chainButtonLabel(chain.step, "Approve hold", signer)}
+                {chainButtonLabel(chain.step, "Approve hold", signer, mock, unlock.short)}
               </button>
             )}
             <button
@@ -242,7 +253,11 @@ export function SheetActions({
         )}
       </div>
       {signer === "passkey" && chain.step === "idle" && !shortfall && (
-        <p className="sheet-hint">Face ID, Touch ID or your device PIN confirms it.</p>
+        <p className="sheet-hint" data-testid="sheet-hint">
+          {unlock.platform === "other"
+            ? "Face ID, your fingerprint or your screen lock confirms it."
+            : `Your ${unlock.long} confirms it.`}
+        </p>
       )}
       <ChainProgress
         step={

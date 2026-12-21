@@ -202,7 +202,25 @@
   color: var(--sea);
 }
 
+/* Phones: the QR would only point the phone at itself, so it goes and one direct button shows
+   instead (beta UX phase 1). Computers keep the QR and the "beside it" window. */
+.home-beside {
+  display: none;
+}
+
+@media (max-width: 679px) {
+  .home-qr {
+    display: none;
+  }
+}
+
 @media (min-width: 680px) {
+  .home-beside {
+    display: inline-flex;
+  }
+  .home-phone-only {
+    display: none;
+  }
   .home-scenario {
     grid-template-columns: minmax(0, 1fr) 15.5rem;
     align-items: center;
@@ -285,7 +303,8 @@
 
 .home-flow strong {
   font: 650 var(--fs-lg) / 1.2 var(--mono);
-  white-space: nowrap;
+  /* May wrap before its small note ("or fingerprint"), so a 375 px phone never scrolls sideways. */
+  white-space: normal;
   font-variant-numeric: tabular-nums;
 }
 

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useAnnounce } from "./live-region";
 import { receiptText, type ReceiptInput } from "./receipt-model";
 import { formatTime } from "./time";
-import { TxLink } from "./tx-link";
+import { ProofLink } from "./tx-link";
 
 export interface ReceiptProps extends ReceiptInput {
   /** The confirmed transaction. Left out in mock mode. */
@@ -48,7 +48,7 @@ export function Receipt({
           {mock ? (
             <span className="mock-note">Offline demo</span>
           ) : txHash ? (
-            <TxLink hash={txHash} />
+            <ProofLink hash={txHash} />
           ) : null}
           {at && (
             <time dateTime={at} className="receipt-time">

@@ -97,13 +97,13 @@ account (as for every other wallet call), and the hold is read only from the pin
 
 `POST {address: C…}`: checks the address is a wallet **this relay deployed** (a local lookup),
 then that it is an Arrha wallet on chain (kit wasm + `factory.is_arrha_account`), then gives it
-`ARRHA_FAUCET_AMOUNT` (default 50) testnet USDC once per wallet, within 5 a day per IP and a
+`ARRHA_FAUCET_AMOUNT` (default 250, enough for the 200 demo deposit) testnet USDC once per wallet, within 5 a day per IP and a
 daily total (100 drips). Refused addresses count only in the client's one-minute failure window
 (30), never in the daily limits.
 
 No browser needed: when the sponsor runs low it buys Circle testnet USDC with friendbot XLM on
 the testnet DEX in batches of up to `ARRHA_FAUCET_REFILL_DRIPS` (4) drips, shrunk so the batch
-fits what is left of the daily XLM budget (default 250 XLM) even at the price cap; the config is
+fits what is left of the daily XLM budget (default 1000 XLM) even at the price cap; the config is
 refused if the budget cannot buy one drip at the cap. It quotes the order book first (Horizon
 strict-receive paths, direct only), refuses above `ARRHA_FAUCET_MAX_XLM_PER_USDC` (default 2;
 the book quoted ~0.44 on 17 Dec), and sets `sendMax` to the quote + 1 % (never above the cap).

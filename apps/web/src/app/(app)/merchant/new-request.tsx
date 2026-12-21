@@ -114,7 +114,7 @@ export function NewRequest({
       >
         <div className={styles.amountField}>
           <label htmlFor="request-amount" className={styles.fieldLabel}>
-            Amount (USDC)
+            Amount ($, test USDC)
           </label>
           <input
             ref={amountRef}
@@ -137,7 +137,7 @@ export function NewRequest({
             </span>
           ) : (
             <span id="amount-help" className={styles.fieldHelp}>
-              The most you may charge. The guest keeps the money until you do.
+              The most you may charge at checkout.
             </span>
           )}
         </div>
@@ -192,7 +192,7 @@ export function NewRequest({
           {busy ? "Creating…" : "Create hold request"}
         </button>
         <p className={styles.formNote}>
-          Nothing is held until the guest approves with Face ID or their device PIN.
+          Nothing is held until the guest approves with Face ID, fingerprint or screen lock.
         </p>
       </form>
     </section>

@@ -85,9 +85,9 @@ test.describe("in a pinned zone", () => {
     await stage.getByRole("button", { name: /^Request/ }).click();
     await expect(stage).toHaveAttribute("data-step", "0");
     const sheet = stage.locator(".stage-phone .sheet");
-    await expect(sheet.locator(".sheet-amount")).toContainText("200.00");
+    await expect(sheet.locator(".sheet-amount")).toContainText("$200");
     // The deadline carries its offset (G-07), never an ambiguous name such as IST.
-    await expect(sheet.locator(".sheet-terms")).toContainText(/11:00 GMT\+5:30/);
+    await expect(sheet.locator(".sheet-terms").first()).toContainText(/11:00 GMT\+5:30/);
     await expect(stage.locator(".stage-devices")).toHaveAttribute("inert", "");
   });
 });

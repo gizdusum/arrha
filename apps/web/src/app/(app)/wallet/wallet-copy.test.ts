@@ -60,11 +60,11 @@ const notAllowed = () => {
 test("the request reads as one sentence with merchant, amount and end", () => {
   assert.equal(
     requestSentence(hold(), TIME),
-    "Hotel Galata asks to hold 200.00 USDC until 21 Dec, 13:00 GMT+3.",
+    "Hotel Galata asks to hold $200 until 21 Dec, 13:00 GMT+3.",
   );
   const l = holdLimits(hold(), true, TIME);
   assert.equal(l.until, "21 Dec, 13:00 GMT+3, or a little earlier");
-  assert.equal(l.cap, "Up to 200.00 USDC");
+  assert.equal(l.cap, "Up to $200");
   assert.match(l.until, /or a little earlier$/);
   assert.doesNotMatch(holdLimits(hold(), false).note, /ledger/);
 });
@@ -102,7 +102,7 @@ test("every failure says whether money moved", () => {
   );
   assert.equal(
     short.error,
-    "You have 500.00 USDC free, less than the 600.00 USDC needed. Add USDC and try again.",
+    "You have $500 free, less than the $600 needed. Add test USDC and try again.",
   );
   assert.equal(short.moved, "Nothing moved.");
   assert.match(actionFailure(new Error("fetch failed"), {}).error, /did not answer/);
@@ -112,8 +112,8 @@ test("every failure says whether money moved", () => {
 
 test("the refused over-held send names the limit, the holds and that nothing moved", () => {
   const r = heldRefusal(u("300"), [hold({ status: "active", authorized: u("200") })], TIME);
-  assert.equal(r.title, "You can send up to 300.00 USDC.");
-  assert.match(r.detail, /^The rest is held: 200\.00 USDC for Hotel Galata until 21 Dec, 13:00\.$/);
+  assert.equal(r.title, "You can send up to $300.");
+  assert.match(r.detail, /^The rest is held: \$200 for Hotel Galata until 21 Dec, 13:00\.$/);
   assert.match(r.moved, /^Nothing moved\./);
   const two = heldRefusal(u("1"), [
     hold({ authorized: u("20"), captured: u("5") }),
@@ -121,18 +121,18 @@ test("the refused over-held send names the limit, the holds and that nothing mov
   ]);
   assert.match(
     two.detail,
-    /15\.00 USDC for Hotel Galata until .*; |15\.00 USDC for Hotel Galata until .* and 10\.00 USDC for Café Kuzguncuk/,
+    /\$15 for Hotel Galata until .*; |\$15 for Hotel Galata until .* and \$10 for Café Kuzguncuk/,
   );
 });
 
 test("closed holds say what was taken and what came back", () => {
   assert.equal(
     closedOutcome(hold({ status: "captured", captured: u("200") })),
-    "Hotel Galata took 200.00 USDC.",
+    "Hotel Galata took $200.",
   );
   assert.equal(
     closedOutcome(hold({ status: "captured", captured: u("140") })),
-    "Hotel Galata took 140.00 USDC; 60.00 is free again in your wallet.",
+    "Hotel Galata took $140; $60 is free again in your wallet.",
   );
   assert.equal(closedOutcome(hold({ status: "released" })), "Released in full. Nothing was taken.");
   assert.match(closedOutcome(hold({ status: "expired" })), /^Expired\. Nothing was taken/);
@@ -153,13 +153,13 @@ test("history groups a hold's events under it, oldest first, and keeps tx hashes
   const [g] = groups;
   assert.ok(g);
   assert.equal(g.title, "Hotel Galata");
-  assert.equal(g.detail, "Room 204 · 200.00 USDC");
+  assert.equal(g.detail, "Room 204 · $200");
   assert.deepEqual(
     g.rows.map((r) => [r.text, r.amount, r.tone]),
     [
-      ["You approved", "200.00 held", "held"],
-      ["Merchant captured", "−140.00", "out"],
-      ["Merchant released the rest", "+60.00 free", "back"],
+      ["You approved", "$200 held", "held"],
+      ["Merchant charged", "−$140", "out"],
+      ["Merchant released the rest", "+$60 free", "back"],
     ],
   );
   assert.equal(g.rows[0]?.txHash, "a".repeat(64));
@@ -187,9 +187,9 @@ test("history puts the payer's own sends between the holds by time, with their t
   assert.deepEqual(
     groups.map((g) => [g.title, g.rows.map((r) => [r.text, r.amount, r.txHash])]),
     [
-      [null, [["You sent to GFRIEN…AAAAA", "−1.00", "b".repeat(64)]]],
-      ["Hotel Galata", [["You approved", "200.00 held", null]]],
-      [null, [["You sent to GFRIEND2", "−2.50", null]]],
+      [null, [["You sent to GFRIEN…AAAAA", "−$1", "b".repeat(64)]]],
+      ["Hotel Galata", [["You approved", "$200 held", null]]],
+      [null, [["You sent to GFRIEND2", "−$2.50", null]]],
     ],
   );
 });
@@ -197,11 +197,11 @@ test("history puts the payer's own sends between the holds by time, with their t
 test("a closed request link reads plainly and does not assume the reader approved it", () => {
   assert.equal(
     closedRequestText(hold({ merchantName: "Hotel Galata, front desk", status: "captured" })),
-    "The 200.00 USDC request from Hotel Galata, front desk (Room 204) is closed: the merchant captured it.",
+    "The $200 request from Hotel Galata, front desk (Room 204) is closed: the merchant charged it.",
   );
   assert.equal(
     closedRequestText(hold({ reference: "", status: "active" })),
-    "The 200.00 USDC request from Hotel Galata is closed: it was approved.",
+    "The $200 request from Hotel Galata is closed: it was approved.",
   );
 });
 
@@ -224,11 +224,11 @@ test("a known shortfall says the way out, and offers the faucet only while it ca
   assert.equal(way({ onChain: false }), "demo");
   assert.equal(
     shortfallText(u("310"), u("900"), "Hotel Galata", "faucet"),
-    "You have 310.00 USDC free; this hold needs 900.00. Get test USDC first, then approve.",
+    "You have $310 free; this hold needs $900. Get test USDC first, then approve.",
   );
   assert.equal(
     shortfallText(u("310"), u("900"), "Hotel Galata", "stuck"),
-    "You have 310.00 USDC free; this hold needs 900.00. This wallet cannot cover it now. Decline it, or ask Hotel Galata for a smaller amount.",
+    "You have $310 free; this hold needs $900. This wallet cannot cover it now. Decline it, or ask Hotel Galata for a smaller amount.",
   );
   assert.match(
     shortfallText(u("500"), u("600"), "Hotel Galata", "demo"),

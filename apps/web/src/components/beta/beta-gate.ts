@@ -15,11 +15,14 @@ import { useSyncExternalStore } from "react";
 export type BetaGate = "locked" | "open" | "unlocked";
 
 let gate: BetaGate = "locked";
+/** The gate is on and this browser holds only a guest pass (a request link). */
+let guestOnly = false;
 let started = false;
 const listeners = new Set<() => void>();
 
-function set(next: BetaGate) {
+function set(next: BetaGate, guest = false) {
   gate = next;
+  guestOnly = next === "locked" && guest;
   for (const l of listeners) l();
 }
 
@@ -33,11 +36,19 @@ export function gateFromStatus(status: number, body: unknown): BetaGate {
   return b.unlocked === true ? "unlocked" : "locked";
 }
 
+/** True only when the status says, in so many words, that this browser has a guest pass only. */
+export function guestOnlyFromStatus(status: number, body: unknown): boolean {
+  if (status < 200 || status >= 300 || gateFromStatus(status, body) !== "locked") return false;
+  return (
+    typeof body === "object" && body !== null && (body as Record<string, unknown>).guest === true
+  );
+}
+
 async function load() {
   try {
     const res = await fetch("/api/beta/status", { cache: "no-store" });
     const body: unknown = res.ok ? await res.json().catch(() => null) : null;
-    set(gateFromStatus(res.status, body));
+    set(gateFromStatus(res.status, body), guestOnlyFromStatus(res.status, body));
   } catch {
     set("locked");
   }
@@ -57,5 +68,18 @@ export function useBetaGate(): BetaGate {
     subscribe,
     () => gate,
     () => "locked",
+  );
+}
+
+/**
+ * True when this browser holds only a guest pass: the beta home and the desk would send it to
+ * the code door, so the nav leaves them out. False until the status says so (never hides the
+ * nav on a guess).
+ */
+export function useBetaGuestOnly(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => guestOnly,
+    () => false,
   );
 }

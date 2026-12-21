@@ -22,3 +22,28 @@ export function TxLink({ hash, pending = false }: { hash: string; pending?: bool
     </a>
   );
 }
+
+/**
+ * The transaction behind an outcome, folded under "Proof" so the main flow reads in plain words
+ * (beta UX phase 1). Opening it shows the stellar.expert link for anyone who wants to check.
+ */
+export function ProofLink({ hash, pending = false }: { hash: string; pending?: boolean }) {
+  return (
+    <details className="proof" data-testid="proof">
+      <summary>Proof</summary>
+      <TxLink hash={hash} pending={pending} />
+    </details>
+  );
+}
+
+/**
+ * The one quiet note beside an amount block: the "$" figures are test USDC on Stellar testnet,
+ * never real dollars. One per block, not on every number.
+ */
+export function TestUsdcNote({ className }: { className?: string }) {
+  return (
+    <span className={className ? `test-usdc ${className}` : "test-usdc"} data-testid="test-usdc">
+      test USDC
+    </span>
+  );
+}

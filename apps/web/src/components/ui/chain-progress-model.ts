@@ -4,6 +4,9 @@
  * that started the action. docs/brand.md, "ChainProgress", is the contract.
  */
 
+/** Neutral unlock words for a device we cannot tell: names both iPhone's and Android's way. */
+export const DEFAULT_UNLOCK = "Face ID or fingerprint";
+
 /** One action's lifecycle. `idle` renders nothing. */
 export type ChainStep = "idle" | "signing" | "submitted" | "confirming" | "confirmed" | "failed";
 
@@ -37,12 +40,17 @@ export function chainStages(
   signer: ChainSigner,
   failedAt?: 0 | 1 | 2,
   mock: boolean = signer === "mock",
+  /** How this device unlocks a passkey (lib/device/unlock-words.ts, `short`). */
+  unlock: string = DEFAULT_UNLOCK,
 ): Stage[] {
+  // Everyday words (beta UX phase 1): the guest approves with the device's own unlock (Face ID
+  // on an iPhone, fingerprint on Android), then it is sent and confirmed. "Stellar testnet" and
+  // the ledger stay behind the "Proof" fold.
   const first =
-    signer === "passkey" ? "Approve with passkey" : signer === "mock" ? "Prepare" : "Sign";
+    signer === "passkey" ? `Approve with ${unlock}` : signer === "mock" ? "Prepare" : "Sign";
   const labels = mock
     ? [first, "Save in this browser", "Update the demo"]
-    : [first, "Submit to Stellar testnet", "Confirm on chain"];
+    : [first, "Sending", "Confirmed"];
   if (step === "idle") return labels.map((label) => ({ label, state: "pending" }));
   if (step === "failed") {
     const at = failedAt ?? 0;
@@ -64,13 +72,15 @@ export function chainButtonLabel(
   idleLabel: string,
   signer: ChainSigner,
   mock: boolean = signer === "mock",
+  /** How this device unlocks a passkey (lib/device/unlock-words.ts, `short`). */
+  unlock: string = DEFAULT_UNLOCK,
 ): string {
   switch (step) {
     case "signing":
-      if (signer === "passkey") return "Confirm with passkey…";
+      if (signer === "passkey") return `Waiting for ${unlock}…`;
       return mock ? "Preparing…" : "Signing…";
     case "submitted":
-      return mock ? "Saving…" : "Submitting…";
+      return mock ? "Saving…" : "Sending…";
     case "confirming":
       return mock ? "Updating…" : "Confirming…";
     case "failed":
@@ -114,17 +124,19 @@ export function chainStatus({
     case "idle":
       return "";
     case "signing":
-      if (signer === "passkey") return "Approve on this device with Face ID, Touch ID or your PIN.";
+      if (signer === "passkey") {
+        return "Approve on this device with Face ID, your fingerprint or your screen lock.";
+      }
       if (signer === "mock") return "Preparing the mock action.";
-      return "Signing with the merchant key in this browser.";
+      return "Signing with this desk's demo key.";
     case "submitted":
       return mock
         ? "Saving in this browser (offline demo)."
-        : "Sent to Stellar testnet. Waiting for the next ledger.";
+        : "Sending. This takes about 5 seconds.";
     case "confirming":
-      return mock ? "Updating the demo." : "Confirming on chain (about 5 seconds).";
+      return mock ? "Updating the demo." : "Almost done, confirming (a few seconds).";
     case "confirmed":
-      return outcome ?? (mock ? "Done in the offline demo." : "Confirmed on chain.");
+      return outcome ?? (mock ? "Done in the offline demo." : "Confirmed.");
     case "failed":
       if (cancelled) return "Approval cancelled. Nothing was signed.";
       return `${error ?? "The action did not go through."} ${moved ?? "Nothing moved."}`;

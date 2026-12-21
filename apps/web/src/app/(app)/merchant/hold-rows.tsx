@@ -10,6 +10,7 @@ import {
   MockBadge,
   Receipt,
   StatusPill,
+  TestUsdcNote,
   TxLink,
   chainBusy,
   chainButtonLabel,
@@ -21,6 +22,7 @@ import {
 import { FxEstimate } from "@/components/fx-estimate";
 import { requireBackend } from "@/components/use-action";
 import {
+  formatMoney,
   formatUsdc,
   parseUsdc,
   type HoldBackend,
@@ -43,6 +45,7 @@ import {
   timeLeft,
   txEvents,
   verificationNotice,
+  type TxLine,
 } from "@/lib/merchant/desk";
 import styles from "./desk.module.css";
 
@@ -126,7 +129,7 @@ export function OpenRow({
         ? "Release all"
         : action.kind === "cancel"
           ? "Cancel request"
-          : "Capture";
+          : "Charge";
     window.requestAnimationFrame(() => {
       const buttons = rowRef.current?.querySelectorAll<HTMLButtonElement>("button");
       [...(buttons ?? [])].find((b) => b.textContent === label)?.focus();
@@ -201,8 +204,8 @@ export function OpenRow({
         </div>
         <div className={styles.rowFigures}>
           <p className={styles.rowAmount}>
-            {formatUsdc(hold.status === "active" ? remainingOf(hold) : hold.authorized)}
-            <span> USDC{hold.status === "active" ? " held" : ""}</span>
+            {formatMoney(hold.status === "active" ? remainingOf(hold) : hold.authorized)}
+            {hold.status === "active" && <span> held</span>} <TestUsdcNote />
           </p>
           <FxEstimate
             amount={hold.status === "active" ? remainingOf(hold) : hold.authorized}
@@ -225,7 +228,7 @@ export function OpenRow({
         {hold.status === "active" && hold.captured > 0n && (
           <span>
             {" "}
-            · captured {formatUsdc(hold.captured)} of {formatUsdc(hold.authorized)}
+            · charged {formatMoney(hold.captured)} of {formatMoney(hold.authorized)}
           </span>
         )}
       </p>
@@ -303,7 +306,7 @@ export function OpenRow({
         />
       )}
 
-      <ChainDetails hold={hold} />
+      <ChainDetails hold={hold} txs={[]} isMock={isMock} />
     </li>
   );
 }
@@ -333,11 +336,11 @@ function Refusal({ tried, limit }: { tried: bigint; limit: bigint }) {
           <rect x="0" y="0" width={pct} height="12" />
         </svg>
         <div className={styles.refusalScale}>
-          <span>Left to charge {formatUsdc(limit)}</span>
-          <span>Tried {formatUsdc(tried)}</span>
+          <span>Left to charge {formatMoney(limit)}</span>
+          <span>Tried {formatMoney(tried)}</span>
         </div>
         <p className={styles.meta}>
-          Only {formatUsdc(limit)} USDC of the approved hold is left to charge. Stellar itself
+          Only {formatMoney(limit)} of the approved hold is left to charge. The network itself
           refuses anything above it, not just this page.
         </p>
       </div>
@@ -403,7 +406,7 @@ function CaptureForm({
       <p className={styles.chargeHead}>Charge the final bill</p>
       <div className={styles.amountField}>
         <label htmlFor={id} className={styles.fieldLabel}>
-          Capture amount (USDC)
+          Amount to charge ($, test USDC)
         </label>
         <div className={styles.amountInput}>
           <input
@@ -435,8 +438,8 @@ function CaptureForm({
         >
           {error ??
             (over
-              ? `More than the ${formatUsdc(remaining)} left. The network will refuse it.`
-              : `${formatUsdc(remaining)} left to capture`)}
+              ? `More than the ${formatMoney(remaining)} left. The network will refuse it.`
+              : `${formatMoney(remaining)} left to charge`)}
         </span>
       </div>
       <label className="check">
@@ -455,7 +458,7 @@ function CaptureForm({
           disabled={!canCapture}
           aria-describedby={canCapture ? `${id}-help` : `${id}-locked`}
         >
-          {over ? "Try anyway (will be refused)" : "Capture"}
+          {over ? "Try anyway (will be refused)" : "Charge"}
         </button>
         <button className="btn btn-ghost" type="button" onClick={() => onAsk({ kind: "release" })}>
           Release all
@@ -463,7 +466,7 @@ function CaptureForm({
       </div>
       {!canCapture && (
         <p id={`${id}-locked`} className={styles.formNote}>
-          Capture unlocks once the hold is verified on chain.
+          You can charge once the guest&rsquo;s approval is checked.
         </p>
       )}
     </form>
@@ -495,8 +498,8 @@ export function ClosedRow({
           <StatusPill status={hold.status} />
         </div>
         <p className={styles.rowAmountMuted}>
-          {formatUsdc(hold.authorized)}
-          <span> USDC requested</span>
+          {formatMoney(hold.authorized)}
+          <span> requested</span> <TestUsdcNote />
         </p>
       </div>
       <p className={styles.outcome} data-testid="outcome">
@@ -512,27 +515,26 @@ export function ClosedRow({
           onDismiss={onDismiss}
         />
       )}
-      {txs.length > 0 && (
-        <ul className={styles.txList} aria-label="Transactions">
-          {txs.map((t) => (
-            <li key={t.txHash}>
-              <span>{t.text}</span>
-              {t.txHash && <TxLink hash={t.txHash} />}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ChainDetails hold={hold} txs={txs} isMock={isMock} />
     </li>
   );
 }
 
-/** Rule id, ledger and the full guest address, out of the way until asked for (M-09). */
-function ChainDetails({ hold }: { hold: HoldRecord }) {
-  if (!hold.payer && hold.ruleId === null) return null;
+/**
+ * The exact USDC figures, rule id, ledger, the full guest address and the transactions, out of the
+ * way until asked for (M-09, beta UX phase 1: the main flow says "$" and everyday words).
+ */
+function ChainDetails({ hold, txs, isMock }: { hold: HoldRecord; txs: TxLine[]; isMock: boolean }) {
   return (
-    <details className={styles.details}>
+    <details className={styles.details} data-testid="hold-details">
       <summary>Details</summary>
       <dl>
+        <dt>Exact amount</dt>
+        <dd>
+          {formatUsdc(hold.authorized)}{" "}
+          {isMock ? "USDC (offline demo)" : "test USDC on Stellar testnet"}
+          {hold.captured > 0n ? `, ${formatUsdc(hold.captured)} charged` : ""}
+        </dd>
         {hold.status === "active" && hold.verification.state === "verified" && (
           <>
             <dt>Checked on chain</dt>
@@ -562,6 +564,16 @@ function ChainDetails({ hold }: { hold: HoldRecord }) {
         <dt>Expires</dt>
         <dd>{formatDate(hold.expiresAt, { zone: true })}</dd>
       </dl>
+      {txs.length > 0 && (
+        <ul className={styles.txList} aria-label="Transactions">
+          {txs.map((t) => (
+            <li key={t.txHash}>
+              <span>{t.text}</span>
+              {t.txHash && <TxLink hash={t.txHash} />}
+            </li>
+          ))}
+        </ul>
+      )}
     </details>
   );
 }
@@ -597,7 +609,7 @@ function Verification({ hold, isMock }: { hold: HoldRecord; isMock: boolean }) {
     case "verified":
       return (
         <p className={styles.okLine} data-testid="verification">
-          Verified on chain: the guest&rsquo;s money is held for you.
+          Approved by the guest: the money is held for you.
         </p>
       );
     case "failed":
@@ -609,7 +621,7 @@ function Verification({ hold, isMock }: { hold: HoldRecord; isMock: boolean }) {
     case "unchecked":
       return (
         <p className={styles.waitLine} data-testid="verification">
-          Checking the hold on chain…
+          Checking the guest&rsquo;s approval…
         </p>
       );
   }
