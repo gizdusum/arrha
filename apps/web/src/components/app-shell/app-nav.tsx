@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useBetaGate } from "@/components/beta/beta-gate";
+import { browserStores, clearDeskKey } from "@/lib/merchant/desk-key-store";
 
 const LINKS = [
   { href: "/app", label: "Overview", short: "Home" },
@@ -41,7 +42,8 @@ export function AppNav() {
 
 /**
  * The way out. With beta access in this browser it ends the pass (`POST /api/beta/lock`, the
- * server clears the cookie) and goes back to the public site; a build without a gate just
+ * server clears the cookie), forgets this tab's demo desk key and goes back to the public site,
+ * so the next person at this browser starts a new demo desk. A build without a gate just
  * links back to the site.
  */
 export function LeaveBeta() {
@@ -64,6 +66,8 @@ export function LeaveBeta() {
       disabled={busy}
       onClick={() => {
         setBusy(true);
+        const { session, local } = browserStores();
+        clearDeskKey(session, local);
         void fetch("/api/beta/lock", { method: "POST" })
           .catch(() => undefined)
           .finally(() => window.location.assign(new URL("/", window.location.href).href));

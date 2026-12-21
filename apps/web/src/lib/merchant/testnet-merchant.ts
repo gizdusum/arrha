@@ -1,6 +1,7 @@
 /**
- * The testnet merchant: a G-address key made in this browser and kept in its localStorage
- * ("demo merchant key"). It signs captures and releases as the hold rule's `Delegated` signer.
+ * The testnet merchant: a G-address key made in this tab and kept in its sessionStorage
+ * ("demo merchant key", `desk-key-store.ts`). It lasts as long as the tab: closing the tab starts
+ * a new demo desk. It signs captures and releases as the hold rule's `Delegated` signer.
  * Testnet only; there is no merchant sign-in yet (docs/LIMITATIONS.md).
  *
  * This module pulls in the Stellar SDK, so `use-merchant.ts` loads it only through `import()`
@@ -21,8 +22,7 @@ import type { PreparedPayment } from "@/lib/arrha/chain/merchant";
 import type { TxLookup } from "@/lib/arrha/chain/payment";
 import { config } from "@/lib/arrha/config";
 import type { MerchantSigner } from "@/lib/arrha/types";
-
-const KEY = "arrha.demo-merchant-key.v1";
+import { browserStores, readDeskKey, saveDeskKey } from "./desk-key-store";
 
 export interface TestnetMerchant {
   address: string;
@@ -46,10 +46,13 @@ export interface TestnetMerchant {
 }
 
 function loadOrCreateKey(): Keypair {
-  const saved = window.localStorage.getItem(KEY);
+  const { session, local } = browserStores();
+  // Also moves a copy left in localStorage by an older build out of it (audit F5).
+  const saved = readDeskKey(session, local);
   if (saved && StrKey.isValidEd25519SecretSeed(saved)) return Keypair.fromSecret(saved);
   const kp = Keypair.random();
-  window.localStorage.setItem(KEY, kp.secret());
+  // If the tab cannot keep it, the key lasts until reload.
+  saveDeskKey(session, kp.secret());
   return kp;
 }
 
@@ -64,7 +67,7 @@ function countDeskSetUp(): void {
 
 let cached: TestnetMerchant | null = null;
 
-/** This browser's testnet merchant, created on first use. */
+/** This tab's testnet merchant, created on first use. */
 export function testnetMerchant(): TestnetMerchant {
   if (cached) return cached;
   const kp = loadOrCreateKey();

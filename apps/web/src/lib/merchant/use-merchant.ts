@@ -4,9 +4,10 @@
  * The merchant's identity in the console.
  *
  * - Mock backend: a fixed placeholder address and a signer that signs nothing.
- * - Smart-account backend: a testnet G-address key made in this browser and kept in its
- *   localStorage ("demo merchant key"). It signs captures and releases as the hold rule's
- *   `Delegated` signer. Testnet only; there is no merchant sign-in yet (docs/LIMITATIONS.md).
+ * - Smart-account backend: a testnet G-address key made in this tab and kept in its
+ *   sessionStorage ("demo merchant key"); closing the tab starts a new demo desk. It signs
+ *   captures and releases as the hold rule's `Delegated` signer. Testnet only; there is no
+ *   merchant sign-in yet (docs/LIMITATIONS.md).
  */
 import { useCallback, useEffect, useState } from "react";
 import { errorText } from "@/lib/arrha/action";

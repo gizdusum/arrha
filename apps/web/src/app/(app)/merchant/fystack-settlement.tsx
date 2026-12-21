@@ -253,7 +253,7 @@ export function FystackSettlement({
     try {
       const m = isMock ? null : await loadTestnetMerchant();
       const out = await sendSettlement(
-        { amount: a, to: info.address },
+        { amount: a, to: info.address, ...(m ? { from: m.address } : {}) },
         {
           load: () => readSettlements(window.localStorage),
           lock: sendLock(),
@@ -270,6 +270,7 @@ export function FystackSettlement({
               txHash: p.hash,
               amount: a.toString(),
               to: info.address,
+              ...(m ? { from: m.address } : {}),
               sentAt: new Date().toISOString(),
               mock: isMock,
               chain: "pending",
@@ -328,7 +329,9 @@ export function FystackSettlement({
       } else {
         const m = await loadTestnetMerchant();
         const [l, seq] = await Promise.all([m.lookupUsdc(s.txHash), m.sequence()]);
-        next = recheckPayment(l, s, seq);
+        // The sequence proves "can no longer land" only for this desk's own account: a payment
+        // sent from another tab's demo desk (or an older record) is checked by hash alone.
+        next = recheckPayment(l, s, s.from === m.address ? seq : null);
       }
       // Under the send lock: never interleaves with another tab's "check pending, send".
       await sendLock()(() => {

@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 /**
  * The Content-Security-Policy the app sends itself (src/proxy.ts, src/lib/csp.ts; audit 3, F5):
  * scripts only from the site or with this response's nonce, never 'unsafe-inline', so injected
- * HTML cannot run a script (the merchant desk keeps its testnet demo key in localStorage).
+ * HTML cannot run a script (the merchant desk keeps its testnet demo key in sessionStorage).
  * Every inline script Next renders carries the nonce, the nonce is new on every request, and the
  * pages hydrate and run with no policy violation. (The e2e servers run `next dev`, whose policy
  * also allows 'unsafe-eval' and inline styles; src/lib/csp.test.ts checks the production one.)

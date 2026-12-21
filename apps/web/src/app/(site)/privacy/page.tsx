@@ -31,9 +31,10 @@ export default function PrivacyPage() {
               Your passkey stays on your device. We never see it, and it never leaves the device.
             </li>
             <li>
-              This site keeps your wallet&apos;s address, the holds you have seen and, on the front
-              desk, a testnet merchant key in your browser&apos;s storage. Clearing the site&apos;s
-              data removes them.
+              This site keeps your wallet&apos;s address and the holds you have seen in your
+              browser&apos;s storage. Clearing the site&apos;s data removes them. The front
+              desk&apos;s testnet merchant key is kept for that tab only and is gone when you close
+              it.
             </li>
             <li>Your theme choice (night or dawn) is kept the same way.</li>
             <li>

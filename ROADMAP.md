@@ -38,7 +38,7 @@ promises. The same list is on the app's `/roadmap` page.
 - **Several devices per wallet.** Today every signer on the wallet's main rule must sign; a
   one-of-several design is not built.
 - **Merchant accounts.** Merchant sign-in and keys outside the browser (today the demo desk key
-  lives in the browser).
+  lives in the browser tab and is gone when the tab closes).
 - **Mainnet.** Only after the audit, with real USDC, and with the same rule: every hold approved
   by the payer's own passkey.
 

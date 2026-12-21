@@ -248,6 +248,9 @@ function DeskAccount({ merchant }: { merchant: MerchantState }) {
       <span className={styles.accountAddr} data-testid="desk-address">
         Captures are paid to <Address value={merchant.address} />
       </span>
+      <span className={styles.accountAddr} data-testid="desk-key-note">
+        Demo desk key: this tab only. Closing the tab starts a new demo desk.
+      </span>
     </div>
   );
 }
@@ -263,9 +266,12 @@ function FirstRun({ merchant }: { merchant: Extract<MerchantState, { kind: "test
       ) : (
         <>
           <p className={styles.firstRunText}>
-            The desk gets its own Stellar testnet account, kept in this browser. Setting it up funds
-            it with test XLM and lets it receive test USDC, so captures have somewhere to land. It
-            takes about 10 seconds and uses no real money.
+            The desk gets its own Stellar testnet account. Setting it up funds it with test XLM and
+            lets it receive test USDC, so captures have somewhere to land. It takes about 10 seconds
+            and uses no real money.
+          </p>
+          <p className={styles.formNote} data-testid="desk-key-note">
+            Its demo key lasts only for this tab. Closing the tab starts a new demo desk.
           </p>
           {merchant.address && (
             <p className={styles.firstRunAddr}>

@@ -3,7 +3,7 @@
  * nonce. Next.js reads the nonce from the request's policy while it renders and puts it on its
  * own inline scripts (the `self.__next_f.push` bootstrap), so `script-src` needs no
  * `'unsafe-inline'`: an injected inline script does not know the nonce and does not run. This
- * matters because the merchant desk keeps its testnet demo key in localStorage.
+ * matters because the merchant desk keeps its testnet demo key in the tab's sessionStorage.
  *
  * Production:
  *   script-src 'self' 'nonce-…': Next's chunks and /theme-init.js are files from the site; the

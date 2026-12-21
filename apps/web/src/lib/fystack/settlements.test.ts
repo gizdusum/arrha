@@ -148,6 +148,19 @@ function tab(store: ReturnType<typeof memoryStorage>, over: Partial<SendDeps> = 
   return { deps, calls, list: () => readSettlements(store) };
 }
 
+test("the sending desk account is recorded, and older records without it still read", async () => {
+  const store = memoryStorage();
+  const t = tab(store);
+  const from = "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+  await sendSettlement({ ...WHAT, from }, t.deps);
+  assert.equal(t.list()[0]?.from, from);
+  const older = t.list().map(({ from: _drop, ...rest }) => rest);
+  store.setItem(SETTLEMENTS_KEY, JSON.stringify(older));
+  assert.equal(readSettlements(store)[0]?.from, undefined);
+  store.setItem(SETTLEMENTS_KEY, JSON.stringify([{ ...older[0], from: 7 }]));
+  assert.throws(() => readSettlements(store), StorageCorrupt);
+});
+
 test("a confirmed send is recorded with its hash and bounds", async () => {
   const t = tab(memoryStorage());
   const out = await sendSettlement(WHAT, t.deps);
