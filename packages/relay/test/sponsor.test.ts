@@ -360,7 +360,7 @@ describe("sponsorCall", () => {
     }
   });
 
-  it("default ceilings: hold approval at 18 Dec's 0.466 XLM passes, at 0.66 XLM is refused", async () => {
+  it("default ceilings: hold approval at 18 Dec's 0.466 XLM passes, at 0.86 XLM is refused", async () => {
     const defaults = testConfig({ ...cfg, feeCeilings: feeCeilings({}) });
     const run = async (fee: number): Promise<string> => {
       const n = new FakeNetwork(defaults);
@@ -370,10 +370,10 @@ describe("sponsorCall", () => {
       return r.ok ? "ALLOWED" : r.reason;
     };
     assert.equal(await run(4_662_762), "ALLOWED");
-    assert.equal(await run(6_600_000), "FEE_OVER_CEILING");
+    assert.equal(await run(8_600_000), "FEE_OVER_CEILING");
   });
 
-  it("default ceilings: wallet creation at 18 Dec's 0.4175 XLM passes; with the factory's TTL catch-up (0.90 XLM) it is refused with a readable message", async () => {
+  it("default ceilings: wallet creation at 22 Dec's 0.614 XLM passes; with the factory's TTL catch-up (0.90 XLM) it is refused with a plain message", async () => {
     const defaults = testConfig({ ...cfg, feeCeilings: feeCeilings({}) });
     const run = async (fee: number) => {
       const n = new FakeNetwork(defaults);
@@ -381,13 +381,16 @@ describe("sponsorCall", () => {
       const d = { ...deps, config: defaults, network: n, queue: new SponsorLane() };
       return sponsorCall(dec(createWallet(defaults)), meta, d);
     };
-    const ok = await run(4_174_943);
+    const ok = await run(6_136_372);
     assert.ok(ok.ok);
     const over = await run(9_026_402);
     assert.ok(!over.ok);
     assert.equal(over.reason, "FEE_OVER_CEILING");
-    assert.match(over.detail ?? "", /createWallet: fee 9026302 \(resource\) over ceiling 6000000/);
-    assert.match(over.message, /^Network fees are high right now/);
+    assert.match(over.detail ?? "", /createWallet: fee 9026302 \(resource\) over ceiling 8000000/);
+    assert.equal(
+      over.message,
+      "This step costs more than the demo covers right now. Nothing was sent. Please try again in a minute; if it keeps happening, let us know.",
+    );
   });
 
   it("default ceilings: wallet creation fits its measured cost, ordinary calls keep 0.25 XLM", () => {
