@@ -1,0 +1,735 @@
+/* The guest wallet, beta UX phase 2 (design/ux-phase2 mockup): a big clean balance, the hold
+   story in plain words, the approval as a bottom sheet, and everything else under "More".
+   Tokens only, so the night and dawn themes both hold. No inline styles anywhere (nonce CSP). */
+
+.wallet.stack {
+  gap: var(--sp-6);
+}
+
+.wallet .page-head h1 {
+  font-size: var(--fs-lg);
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* ---------- money ---------- */
+
+.gw-amount {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2) var(--sp-3);
+  font-family: var(--display);
+  font-weight: 750;
+  letter-spacing: var(--tracking-display);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.gw-amount-xl {
+  font-size: clamp(3rem, 14vw, 4rem);
+}
+
+.gw-amount-lg {
+  font-size: clamp(2.5rem, 11vw, 3rem);
+}
+
+.gw-amount-sheet {
+  font-size: 2.75rem;
+}
+
+/* "TEST USDC": one quiet chip beside the big figure. */
+.gw-unit.test-usdc {
+  align-self: center;
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-chip);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  line-height: 1.6;
+}
+
+/* ---------- the balance ---------- */
+
+.gw-balance {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-6) var(--sp-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgb(var(--water) / 0.1), transparent 60%), var(--surface);
+  box-shadow: var(--elev-1);
+}
+
+.gw-balance-label {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.gw-balance .hold-bar {
+  margin: var(--sp-2) 0 0;
+}
+
+.gw-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.gw-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.gw-sw {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: none;
+}
+
+.gw-sw-held {
+  background: var(--amber-fill);
+}
+
+.gw-sw-free {
+  background: rgb(var(--water) / 0.5);
+}
+
+/* ---------- the reassurance line ---------- */
+
+.gw-promise {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid rgb(var(--water) / 0.18);
+  border-radius: var(--r-row);
+  background: rgb(var(--water) / 0.06);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-body);
+}
+
+.gw-promise svg {
+  flex: none;
+  color: var(--sea);
+}
+
+.gw-promise b {
+  font-weight: 650;
+}
+
+/* ---------- a hold ---------- */
+
+.gw-hold,
+.gw-result {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.gw-hold + .gw-hold {
+  padding-top: var(--sp-6);
+  border-top: 1px solid var(--line);
+}
+
+.gw-hold-for {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-md);
+}
+
+.gw-hold-ref {
+  color: var(--muted);
+}
+
+.gw-panel {
+  padding: var(--sp-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--elev-1);
+}
+
+/* Approved, Charged, Released */
+.gw-timeline {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gw-step {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding-top: 38px;
+  font-size: var(--fs-sm);
+}
+
+.gw-step::before {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: 30px;
+  right: -6px;
+  height: 2px;
+  background: var(--line-strong);
+}
+
+.gw-step:last-child::before {
+  display: none;
+}
+
+.gw-step-done::before {
+  background: var(--sea);
+}
+
+.gw-dot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.gw-step-done .gw-dot {
+  border-color: var(--sea);
+  background: var(--sea);
+  color: var(--bg);
+}
+
+.gw-step-now .gw-dot {
+  border-color: var(--amber-fill);
+  box-shadow: 0 0 0 4px var(--held-bg);
+}
+
+.gw-step-skip .gw-dot {
+  border-style: dashed;
+}
+
+.gw-step b {
+  font-weight: 700;
+}
+
+.gw-step-note {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+
+.gw-countdown {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-3);
+  border-top: 1px dashed var(--line-strong);
+}
+
+.gw-countdown-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-3);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.gw-countdown-row strong {
+  color: var(--text);
+  font-family: var(--mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gw-countdown-note {
+  margin: var(--sp-1) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+/* ---------- a result ---------- */
+
+.gw-result-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.gw-eyebrow {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.gw-result-head .gw-icon-btn {
+  margin-left: auto;
+}
+
+.gw-headline {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(1.75rem, 7.5vw, 2.25rem);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--lh-tight);
+}
+
+.gw-proof {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.gw-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.gw-icon-btn:hover {
+  color: var(--text);
+}
+
+.gw-icon-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---------- the request ---------- */
+
+.gw-request {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.gw-request-card {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-5);
+  border: 1px solid rgb(var(--water) / 0.3);
+  border-radius: var(--r-card);
+  background: linear-gradient(180deg, rgb(var(--water) / 0.08), transparent 70%), var(--surface);
+  box-shadow: var(--elev-1);
+}
+
+.gw-from,
+.gw-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.gw-chip {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--amber);
+  font-family: var(--display);
+  font-weight: 800;
+}
+
+.gw-from-name {
+  margin: 0;
+  font-weight: 700;
+  font-size: var(--fs-md);
+  line-height: var(--lh-snug);
+}
+
+.gw-from-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.gw-ask {
+  margin: var(--sp-1) 0 0;
+  font-family: var(--display);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--lh-snug);
+}
+
+.gw-ask-amount {
+  font-size: 1.15em;
+  font-variant-numeric: tabular-nums;
+}
+
+.gw-ask .gw-unit {
+  vertical-align: 0.2em;
+}
+
+.gw-request-lede,
+.gw-next {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.gw-action-bar {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.gw-big-btn {
+  min-height: 52px;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  gap: var(--sp-2);
+}
+
+@media (max-width: 560px) {
+  /* Sticky at the bottom of the phone screen, clear of the home indicator and gesture bar. */
+  .gw-request .gw-action-bar {
+    margin: 0 calc(-1 * (var(--pad-x) + var(--safe-r))) 0 calc(-1 * (var(--pad-x) + var(--safe-l)));
+    padding: var(--sp-3) calc(var(--pad-x) + var(--safe-r)) calc(var(--sp-3) + var(--safe-b))
+      calc(var(--pad-x) + var(--safe-l));
+    background: var(--bg);
+  }
+}
+
+/* ---------- the approval sheet ---------- */
+
+.gw-sheet {
+  width: min(100% - 2 * var(--sp-4), 460px);
+  max-width: 460px;
+  max-height: min(92dvh, 820px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 24px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--elev-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The decision stays in reach: the buttons stick to the bottom of the sheet as it scrolls. */
+.gw-sheet-foot {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0 calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5));
+  padding: var(--sp-3) var(--sp-5) var(--sp-5);
+  background: var(--surface);
+}
+
+.gw-sheet-foot .gw-saved {
+  margin: 0;
+}
+
+.gw-sheet[open] {
+  animation: gw-pop var(--dur-sheet) var(--ease-out) both;
+}
+
+.gw-sheet::backdrop {
+  background: rgb(5 11 18 / 0.72);
+}
+
+:root[data-theme="dawn"] .gw-sheet::backdrop {
+  background: rgb(231 239 241 / 0.72);
+}
+
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+.gw-sheet-body {
+  display: grid;
+  gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-5) var(--sp-5);
+}
+
+.gw-grabber {
+  display: none;
+  width: 40px;
+  height: 5px;
+  margin: 0 auto;
+  border-radius: 3px;
+  background: var(--line-strong);
+}
+
+.gw-sheet-close {
+  margin-left: auto;
+}
+
+.gw-upto {
+  margin: 0 0 calc(-1 * var(--sp-3));
+  color: var(--muted);
+}
+
+.gw-terms {
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+.gw-terms > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.gw-terms dt {
+  color: var(--muted);
+}
+
+.gw-terms dd {
+  margin: 0;
+  font-weight: 650;
+  text-align: right;
+}
+
+.gw-details {
+  margin: 0;
+}
+
+.gw-saved {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+
+@media (max-width: 560px) {
+  /* A bottom sheet on phones, its last button above the home indicator and gesture bar. */
+  .gw-sheet {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    margin: auto 0 0;
+    border-bottom: 0;
+    border-radius: 24px 24px 0 0;
+  }
+  .gw-sheet[open] {
+    animation-name: gw-sheet-in;
+  }
+  .gw-sheet-body {
+    padding: var(--sp-2) calc(var(--sp-5) + var(--safe-r)) var(--sp-4)
+      calc(var(--sp-5) + var(--safe-l));
+  }
+  .gw-sheet-foot {
+    margin: 0 calc(-1 * (var(--sp-5) + var(--safe-r))) calc(-1 * var(--sp-4))
+      calc(-1 * (var(--sp-5) + var(--safe-l)));
+    padding: var(--sp-3) calc(var(--sp-5) + var(--safe-r)) calc(var(--sp-4) + var(--safe-b))
+      calc(var(--sp-5) + var(--safe-l));
+  }
+  .gw-grabber {
+    display: block;
+  }
+}
+
+@keyframes gw-sheet-in {
+  from {
+    translate: 0 100%;
+  }
+}
+
+@keyframes gw-pop {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+
+/* ---------- after approving ---------- */
+
+.gw-outcome {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.gw-outcome .seal-press {
+  justify-self: start;
+}
+
+/* ---------- lists and More ---------- */
+
+.gw-card {
+  padding: var(--sp-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.gw-card-title,
+.gw-section-title {
+  margin: 0 0 var(--sp-3);
+  font-family: var(--sans);
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.gw-holds {
+  display: grid;
+}
+
+.gw-holds .gw-section-title {
+  margin-bottom: var(--sp-4);
+}
+
+.gw-empty {
+  margin: 0;
+  padding: var(--sp-4);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-row);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.gw-more-list {
+  margin: 0;
+  padding: 0 var(--sp-4);
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.gw-more-list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.gw-more-list b {
+  display: block;
+  font-weight: 650;
+}
+
+.gw-more-list small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+.gw-more-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-height: 64px;
+  padding: var(--sp-3) 0;
+}
+
+.gw-more-row .btn {
+  flex: none;
+}
+
+.gw-more-send {
+  padding: var(--sp-3) 0;
+}
+
+.gw-fold > summary {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 64px;
+  padding: var(--sp-3) var(--sp-8) var(--sp-3) 0;
+  position: relative;
+  cursor: pointer;
+  list-style: none;
+}
+
+.gw-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.gw-fold > summary::after {
+  content: "";
+  position: absolute;
+  right: var(--sp-2);
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-right: 1.6px solid var(--muted);
+  border-bottom: 1.6px solid var(--muted);
+  translate: 0 -70%;
+  rotate: 45deg;
+  transition: rotate var(--dur-state) var(--ease-out);
+}
+
+.gw-fold[open] > summary::after {
+  rotate: 225deg;
+  translate: 0 -20%;
+}
+
+.gw-fold > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--r-row);
+}
+
+.gw-fold[open] {
+  padding-bottom: var(--sp-4);
+}
+
+/* Cards inside a fold sit flat: the list is the frame. */
+.gw-more .card {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.gw-more .card-head h2 {
+  display: none;
+}
+
+.gw-kind {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gw-sheet[open] {
+    animation: none;
+  }
+  .gw-fold > summary::after {
+    transition: none;
+  }
+}

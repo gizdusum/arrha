@@ -16,6 +16,7 @@ import {
 import { FxEstimate } from "@/components/fx-estimate";
 import { formatMoney, formatUsdc, type Amount, type HoldRecord } from "@/lib/arrha";
 import { useUnlockWords } from "@/lib/device/use-unlock-words";
+import { Reassure } from "./hold-story";
 import { holdLimits, requestSentence } from "./wallet-copy";
 import type { ChainState } from "./use-chain-action";
 import styles from "./wallet.module.css";
@@ -126,37 +127,317 @@ export function RequestTerms({
   );
 }
 
+/** "HG" for Hotel Galata: the merchant's initials, a stand-in for a logo it never sent. */
+export function initials(name: string): string {
+  const words = name
+    .replace(/[^\p{L}\p{N} ]/gu, " ")
+    .split(/\s+/)
+    .filter((w) => w !== "");
+  return ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? "")).toUpperCase() || "?";
+}
+
+function MerchantChip({ name }: { name: string }) {
+  return (
+    <span className="gw-chip" aria-hidden="true">
+      {initials(name)}
+    </span>
+  );
+}
+
+/** The exact USDC and the payee's address, folded so the request reads in plain words. */
+function RequestDetails({ hold, onChain }: { hold: HoldRecord; onChain: boolean }) {
+  const limits = holdLimits(hold, onChain);
+  return (
+    <details className="proof gw-details" data-testid="request-details">
+      <summary>Details</summary>
+      <dl className="sheet-terms">
+        <div>
+          <dt>Exact amount</dt>
+          <dd>
+            {formatUsdc(hold.authorized)}{" "}
+            {onChain ? "test USDC on Stellar testnet" : "USDC (offline demo)"}
+          </dd>
+        </div>
+        {onChain && (
+          <div data-testid="pays-to">
+            <dt>Pays to</dt>
+            <dd>
+              <Address value={hold.merchant} full />
+              <p className="sheet-unverified">
+                The name comes from the link and is not verified. Check this address with the
+                merchant.
+              </p>
+            </dd>
+          </div>
+        )}
+      </dl>
+      <p className="fineprint">{limits.note}</p>
+    </details>
+  );
+}
+
 /**
- * Approve and decline, with the chain progress of the approval under them (W-08). On phones the
- * two buttons stick to the bottom of the screen (A2-22). A known shortfall disables Approve and
- * says the way out once (A2-23); Decline asks first (A2-29).
+ * The request a guest came for (beta UX phase 2): who asks, "up to" how much and until when, in
+ * one card, before and after sign-in. Signed in, its actions open the approval sheet.
  */
-export function SheetActions({
+export function RequestCard({
+  hold,
+  onChain,
+  titleRef,
+  children,
+}: {
+  hold: HoldRecord;
+  onChain: boolean;
+  /** Signed in: focus lands on the title after sign-in (audit A2-20). */
+  titleRef?: Ref<HTMLHeadingElement>;
+  children?: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section className="gw-request" aria-labelledby={`${id}-title`} data-testid="wallet-request">
+      <div className="gw-request-card">
+        <div className="gw-from">
+          <MerchantChip name={hold.merchantName} />
+          <div>
+            <p className="gw-from-name">{hold.merchantName}</p>
+            <p className="gw-from-sub">
+              {hold.reference && <>{hold.reference} · </>}
+              <span data-testid="request-ends">{formatEnds(hold.expiresAt)}</span>
+            </p>
+          </div>
+        </div>
+        <h2
+          className={titleRef ? `gw-ask ${styles.focusTarget}` : "gw-ask"}
+          id={`${id}-title`}
+          ref={titleRef}
+          tabIndex={titleRef ? -1 : undefined}
+        >
+          <span className="sr-only">{requestSentence(hold)} </span>
+          <span aria-hidden="true">
+            Asks you to hold up to{" "}
+            <span className="gw-ask-amount">{formatMoney(hold.authorized)}</span>{" "}
+            <TestUsdcNote className="gw-unit" />
+          </span>
+        </h2>
+        <FxEstimate amount={hold.authorized} className="sheet-fx" />
+        <p className="gw-request-lede">
+          Like a card hold. Nothing is taken now, and you only pay the final amount.
+        </p>
+        {/* Signed out, the details sit on the card; signed in, they are in the sheet. */}
+        {!titleRef && <RequestDetails hold={hold} onChain={onChain} />}
+      </div>
+      <Reassure>
+        The money stays in your wallet. {hold.merchantName} can take up to{" "}
+        {formatMoney(hold.authorized)}, never more.
+      </Reassure>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * The approval as a bottom sheet (a modal dialog; centred on wide screens): who asks, up to how
+ * much, until when, the one promise, and one passkey button with this device's words. Cancel
+ * and Escape close it unless the approval is under way. The decision is still the guest's
+ * passkey signature: nothing here approves on its own.
+ */
+export function ApprovalSheet({
+  hold,
+  onChain,
+  open,
+  onClose,
   chain,
   signer,
   mock,
-  declining,
-  merchantName,
   onApprove,
-  onDecline,
   shortfall,
   topUp,
 }: {
+  hold: HoldRecord;
+  onChain: boolean;
+  open: boolean;
+  onClose: () => void;
   chain: ChainState;
   signer: ChainSigner;
   mock: boolean;
-  declining: boolean;
-  merchantName: string;
   onApprove: () => void;
-  onDecline: () => void;
   /** Free funds are below the amount: said before the guest tries, and Approve is off. */
   shortfall: string | null;
   /** The testnet faucet, the primary action while there is a shortfall. */
   topUp: { label: string; busy: boolean; done: boolean; run: () => void } | null;
 }) {
   const id = useId();
+  const ref = useRef<HTMLDialogElement>(null);
   const unlock = useUnlockWords();
-  const busy = chainBusy(chain.step) || declining;
+  const limits = holdLimits(hold, onChain);
+  const busy = chainBusy(chain.step);
+
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+
+  // The refusal is already said in the shortfall line: the progress panel would say it twice.
+  const failure = shortfall !== null && chain.step === "failed" ? null : chain.failure;
+  const label = signer === "passkey" ? `Approve with ${unlock.short}` : "Approve hold";
+  const saved = unlock.savedIn.charAt(0).toLowerCase() + unlock.savedIn.slice(1);
+
+  return (
+    <dialog
+      ref={ref}
+      className="gw-sheet"
+      aria-labelledby={`${id}-t`}
+      data-testid="approval-sheet"
+      // Escape and the scrim close the sheet, except while the approval is on its way.
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) onClose();
+      }}
+      onClick={(e) => {
+        // A tap on the scrim (the dialog box itself, outside its content) closes it.
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+    >
+      <div className="gw-sheet-body">
+        <span className="gw-grabber" aria-hidden="true" />
+        <div className="gw-sheet-head">
+          <MerchantChip name={hold.merchantName} />
+          <div>
+            <p className="gw-from-name" id={`${id}-t`}>
+              {hold.merchantName}
+            </p>
+            <p className="gw-from-sub">
+              asks for a hold{hold.reference ? `, ${hold.reference}` : ""}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="gw-icon-btn gw-sheet-close"
+            onClick={onClose}
+            disabled={busy}
+            aria-label="Close"
+          >
+            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+              <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+          </button>
+        </div>
+        <p className="gw-upto">Up to</p>
+        <p className="gw-amount gw-amount-sheet">
+          {formatMoney(hold.authorized)} <TestUsdcNote className="gw-unit" />
+        </p>
+        <dl className="gw-terms">
+          <div>
+            <dt>They can take</dt>
+            <dd>{limits.cap}</dd>
+          </div>
+          <div>
+            <dt>Until</dt>
+            <dd>{limits.until}</dd>
+          </div>
+        </dl>
+        <RequestDetails hold={hold} onChain={onChain} />
+        <Reassure>
+          <b>You only pay the final amount. The rest stays yours.</b>
+        </Reassure>
+        {shortfall && (
+          <p className="sheet-shortfall" id={`${id}-short`} data-testid="sheet-shortfall">
+            {shortfall}
+          </p>
+        )}
+        <ChainProgress
+          step={
+            chain.step === "confirmed" || (chain.step === "failed" && !failure)
+              ? "idle"
+              : chain.step
+          }
+          signer={signer}
+          txHash={chain.txHash}
+          {...(chain.failedAt !== undefined ? { failedAt: chain.failedAt } : {})}
+          {...(failure
+            ? { error: failure.error, moved: failure.moved, cancelled: failure.cancelled }
+            : {})}
+          mock={mock}
+        />
+        <div className="gw-sheet-foot">
+          {topUp ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-block gw-big-btn"
+              onClick={topUp.run}
+              disabled={topUp.busy || topUp.done}
+            >
+              {topUp.label}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={
+                shortfall ? "btn btn-block gw-big-btn" : "btn btn-primary btn-block gw-big-btn"
+              }
+              onClick={onApprove}
+              disabled={busy || shortfall !== null}
+              aria-describedby={shortfall ? `${id}-short` : undefined}
+            >
+              {signer === "passkey" && chain.step === "idle" && <FaceIcon />}
+              {chainButtonLabel(chain.step, label, signer, mock, unlock.short)}
+            </button>
+          )}
+          {signer === "passkey" && !shortfall && (
+            <p className="gw-saved" data-testid="sheet-hint">
+              Your {unlock.long} confirms it. Your passkey is {saved}
+            </p>
+          )}
+          <button
+            type="button"
+            className="btn btn-ghost btn-block"
+            onClick={onClose}
+            disabled={busy}
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+/** A face-scan glyph for the passkey button (not Apple's Face ID mark). */
+function FaceIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path
+        d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 15.5c1.4 1 3.6 1 5 0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * The request's own actions, sticky at the bottom of a phone screen (A2-22): "Review and
+ * approve" opens the sheet; Decline asks first (A2-29).
+ */
+export function RequestActions({
+  merchantName,
+  declining,
+  busy,
+  onReview,
+  onDecline,
+}: {
+  merchantName: string;
+  declining: boolean;
+  busy: boolean;
+  onReview: () => void;
+  onDecline: () => void;
+}) {
+  const id = useId();
   const [asking, setAsking] = useState(false);
   const declineRef = useRef<HTMLButtonElement>(null);
   const questionRef = useRef<HTMLParagraphElement>(null);
@@ -172,109 +453,63 @@ export function SheetActions({
     returnFocus.current = true;
     setAsking(false);
   };
-  // The refusal is already said in the shortfall box: the progress panel would say it twice.
-  const failure = shortfall !== null && chain.step === "failed" ? null : chain.failure;
-
-  // A fragment, not a wrapper: the action bar must be a direct child of the sheet, or
-  // `position: sticky` could only move inside a wrapper as short as the bar itself.
   return (
-    <>
-      {shortfall && (
-        <p className="sheet-shortfall" id={`${id}-short`} data-testid="sheet-shortfall">
-          {shortfall}
-        </p>
-      )}
-      <div className={styles.actionBar} data-testid="sheet-action-bar">
-        {asking ? (
-          <div
-            className="confirm-action"
-            role="group"
-            aria-labelledby={`${id}-q`}
-            data-testid="decline-confirm"
-            onKeyDown={(e) => {
-              if (e.key === "Escape" && !declining) {
-                e.stopPropagation();
-                back();
-              }
-            }}
-          >
-            <p id={`${id}-q`} className="confirm-action-question" ref={questionRef} tabIndex={-1}>
-              Decline this request?
-            </p>
-            <p className="confirm-action-note">
-              {merchantName} will need to send a new one. Nothing is held.
-            </p>
-            <div className="confirm-action-buttons">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={onDecline}
-                disabled={declining}
-              >
-                {declining ? "Declining…" : "Decline request"}
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={back} disabled={declining}>
-                Back
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            {topUp ? (
-              <button
-                type="button"
-                className="btn btn-primary btn-block"
-                onClick={topUp.run}
-                disabled={topUp.busy || topUp.done}
-              >
-                {topUp.label}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className={shortfall ? "btn btn-block" : "btn btn-primary btn-block"}
-                onClick={onApprove}
-                disabled={busy || shortfall !== null}
-                aria-describedby={shortfall ? `${id}-short` : undefined}
-              >
-                {chainButtonLabel(chain.step, "Approve hold", signer, mock, unlock.short)}
-              </button>
-            )}
+    <div className={`${styles.actionBar} gw-action-bar`} data-testid="sheet-action-bar">
+      {asking ? (
+        <div
+          className="confirm-action"
+          role="group"
+          aria-labelledby={`${id}-q`}
+          data-testid="decline-confirm"
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !declining) {
+              e.stopPropagation();
+              back();
+            }
+          }}
+        >
+          <p id={`${id}-q`} className="confirm-action-question" ref={questionRef} tabIndex={-1}>
+            Decline this request?
+          </p>
+          <p className="confirm-action-note">
+            {merchantName} will need to send a new one. Nothing is held.
+          </p>
+          <div className="confirm-action-buttons">
             <button
               type="button"
-              ref={declineRef}
-              className="btn btn-ghost btn-block"
-              onClick={() => setAsking(true)}
-              disabled={busy}
+              className="btn btn-primary"
+              onClick={onDecline}
+              disabled={declining}
             >
-              Decline
+              {declining ? "Declining…" : "Decline request"}
             </button>
-          </>
-        )}
-      </div>
-      {signer === "passkey" && chain.step === "idle" && !shortfall && (
-        <p className="sheet-hint" data-testid="sheet-hint">
-          {unlock.platform === "other"
-            ? "Face ID, your fingerprint or your screen lock confirms it."
-            : `Your ${unlock.long} confirms it.`}
-        </p>
+            <button type="button" className="btn btn-ghost" onClick={back} disabled={declining}>
+              Back
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            className="btn btn-primary btn-block gw-big-btn"
+            onClick={onReview}
+            disabled={busy}
+            aria-haspopup="dialog"
+          >
+            Review and approve
+          </button>
+          <button
+            type="button"
+            ref={declineRef}
+            className="btn btn-ghost btn-block"
+            onClick={() => setAsking(true)}
+            disabled={busy}
+          >
+            Decline
+          </button>
+        </>
       )}
-      <ChainProgress
-        step={
-          chain.step === "confirmed" || (chain.step === "failed" && !failure) ? "idle" : chain.step
-        }
-        signer={signer}
-        txHash={chain.txHash}
-        {...(chain.failedAt !== undefined ? { failedAt: chain.failedAt } : {})}
-        {...(failure
-          ? {
-              error: failure.error,
-              moved: failure.moved,
-              cancelled: failure.cancelled,
-            }
-          : {})}
-        mock={mock}
-      />
-    </>
+    </div>
   );
 }

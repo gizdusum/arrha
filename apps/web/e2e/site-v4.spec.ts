@@ -601,7 +601,10 @@ test.describe("inside the beta (gate off here)", () => {
     const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(scroll).toBeLessThanOrEqual(PHONE.width);
     await expect(page.getByRole("link", { name: "Arrha" }).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Back to the site" })).toBeVisible();
+    // Beta UX phase 2: on a phone the way out sits in the More sheet, with the nav.
+    await page.getByTestId("app-more").click();
+    const more = page.getByRole("dialog", { name: "More" });
+    await expect(more.getByRole("link", { name: "Back to the site" })).toBeVisible();
   });
 
   test("the door without a gate says so and continues to the beta home", async ({ page }) => {
