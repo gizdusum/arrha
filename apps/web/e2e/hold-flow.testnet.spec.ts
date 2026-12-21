@@ -25,17 +25,18 @@ function note(label: string, value: string | null) {
 async function balances(page: Page) {
   const box = page.getByTestId("balances");
   await expect(box).not.toContainText("…", { timeout: 30_000 });
-  // The legend leaves Held out while nothing is held.
-  const read = async (name: string) => {
-    const value = box.locator(
-      `.hold-bar-legend li:has(.hold-bar-label:text-is("${name}")) .hold-bar-value`,
-    );
-    return (await value.count()) === 0 ? "$0" : ((await value.textContent()) ?? "").trim();
+  // Beta UX phase 2: the legend reads "$X on hold for ..." and "$Y free to use"; it leaves the
+  // held line out while nothing is held.
+  const read = async (swatch: string, pattern: RegExp) => {
+    const line = box.locator(`.gw-legend li:has(.${swatch})`);
+    if ((await line.count()) === 0) return "$0";
+    return pattern.exec((await line.textContent()) ?? "")?.[1] ?? "?";
   };
+  const total = (await box.getByTestId("balance-total").textContent()) ?? "";
   return {
-    available: await read("Free"),
-    held: await read("Held"),
-    total: ((await box.getByTestId("balance-total").textContent()) ?? "").trim(),
+    available: await read("gw-sw-free", /(\$[\d,.]+) free to use/),
+    held: await read("gw-sw-held", /(\$[\d,.]+) on hold/),
+    total: /\$[\d,.]+/.exec(total)?.[0] ?? "?",
   };
 }
 

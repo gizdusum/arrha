@@ -25,5 +25,5 @@ export async function approveHold(guest: Page, name: string | RegExp = "Approve 
 
 /** Waits for a sheet's slide-in to finish, so its box is where it rests. */
 export async function settled(l: Locator) {
-  await l.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await l.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
 }

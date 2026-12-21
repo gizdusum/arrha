@@ -103,7 +103,7 @@ test("capture after expiry is rejected", async () => {
 
 test("approval beyond available balance is rejected", async () => {
   const { backend } = setup();
-  await activeHold(backend, 400n * USDC);
+  await activeHold(backend, 150n * USDC);
   const req = await backend.createHoldRequest(request());
   await assert.rejects(backend.approveHold(req.id, payer), { code: "INSUFFICIENT_FUNDS" });
 });
@@ -111,10 +111,10 @@ test("approval beyond available balance is rejected", async () => {
 test("payer cannot spend held funds, can spend the rest", async () => {
   const { backend } = setup();
   await activeHold(backend);
-  await assert.rejects(backend.payerTransfer(payer, TOKEN, "GFRIEND", 301n * USDC), {
+  await assert.rejects(backend.payerTransfer(payer, TOKEN, "GFRIEND", 51n * USDC), {
     code: "INSUFFICIENT_FUNDS",
   });
-  await backend.payerTransfer(payer, TOKEN, "GFRIEND", 300n * USDC);
+  await backend.payerTransfer(payer, TOKEN, "GFRIEND", 50n * USDC);
   const bal = await backend.getBalances(payer.address, TOKEN);
   assert.equal(bal.available, 0n);
   assert.equal(bal.held, 200n * USDC);

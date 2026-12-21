@@ -15,7 +15,9 @@ const PHONES = [
 const SHOTS = process.env.ARRHA_SHOTS;
 
 async function shot(page: Page, name: string) {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  if (SHOTS) {
+    await page.screenshot({ path: `${SHOTS}/${name}.png`, style: "nextjs-portal{display:none}" });
+  }
 }
 
 async function box(l: Locator) {
@@ -84,7 +86,7 @@ for (const phone of PHONES) {
       const request = guest.getByTestId("wallet-request");
       await expect(request).toContainText("Asks you to hold up to $200");
       await guest.getByRole("button", { name: /demo wallet/ }).click();
-      await expect(guest.getByTestId("balances")).toContainText("$500");
+      await expect(guest.getByTestId("balances")).toContainText("$250");
       await noSideScroll(guest);
       await shot(guest, `${String(phone.width)}-${phone.name}-1-request`);
 
@@ -102,7 +104,8 @@ for (const phone of PHONES) {
       await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
 
       // Approved: the seal, the hold with its timeline and time left, the wallet bar.
-      await expect(guest.getByTestId("seal-press")).toBeVisible();
+      await expect(guest.getByTestId("wallet-receipt")).toContainText("Held $200");
+      await expect(guest.getByTestId("seal-press")).toHaveCount(0);
       const held = guest.getByTestId("active-hold");
       await expect(held).toContainText("$200");
       await expect(held.getByTestId("still-yours")).toBeVisible();
@@ -110,7 +113,7 @@ for (const phone of PHONES) {
       await expect(guest.getByTestId("balances")).toContainText(
         "$200 on hold for Hotel Galata, front desk",
       );
-      await expect(guest.getByTestId("balances")).toContainText("$300 free to use");
+      await expect(guest.getByTestId("balances")).toContainText("$50 free to use");
       // The noise left the main path: no passkey badge line, no "Updated just now".
       await expect(guest.getByText("Passkey · testnet")).toHaveCount(0);
       await expect(guest.getByTestId("balances-updated")).toBeHidden();
@@ -136,8 +139,8 @@ for (const phone of PHONES) {
       await expect(result.getByTestId("hold-timeline").locator('[data-state="done"]')).toHaveCount(
         3,
       );
-      await expect(guest.getByTestId("balances")).toContainText("$360");
-      await expect(guest.getByTestId("balances")).toContainText("$360 free to use");
+      await expect(guest.getByTestId("balances")).toContainText("$110");
+      await expect(guest.getByTestId("balances")).toContainText("$110 free to use");
       await noSideScroll(guest);
       await shot(guest, `${String(phone.width)}-${phone.name}-5-result`);
 
@@ -198,6 +201,7 @@ test.describe("desktop 1440", () => {
     await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
     await expect(guest.getByTestId("active-hold")).toBeVisible();
     await guest.evaluate(() => window.scrollTo(0, 0));
+    await settled(guest.getByTestId("wallet-receipt"));
     await shot(guest, "1440-3-approved");
   });
 });

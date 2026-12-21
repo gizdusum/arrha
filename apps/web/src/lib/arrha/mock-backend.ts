@@ -39,7 +39,7 @@ import {
 export { mockMerchantSigner } from "./mock-merchant.ts";
 
 /** MOCK: every payer starts with this much test USDC (7 decimals), per token. */
-export const MOCK_STARTING_BALANCE: Amount = 500n * 10_000_000n;
+export const MOCK_STARTING_BALANCE: Amount = 250n * 10_000_000n;
 
 const STORAGE_KEY = "arrha.mock-backend.v2";
 

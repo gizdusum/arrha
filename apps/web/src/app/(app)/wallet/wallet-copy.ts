@@ -366,7 +366,7 @@ export function shortfallText(
     case "stuck":
       return `${base} This wallet cannot cover it now. ${out}`;
     case "demo":
-      return `${base} The demo wallet starts with $500 and cannot be topped up. ${out}`;
+      return `${base} The demo wallet starts with $250 and cannot be topped up. ${out}`;
   }
 }
 

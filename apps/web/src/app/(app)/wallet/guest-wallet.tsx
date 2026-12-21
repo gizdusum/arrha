@@ -1,6 +1,5 @@
 "use client";
 
-import { SealPress } from "@/components/brand/seal-press";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
@@ -214,7 +213,7 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
     return (
       <Card title={title}>
         <p className="muted">
-          This offline demo uses a demo wallet with $500 of pretend money. Nothing is on chain.
+          This offline demo uses a demo wallet with $250 of pretend money. Nothing is on chain.
         </p>
         <div className="button-col">
           <button className="btn btn-primary" onClick={wallet.startDemo} disabled={!!wallet.busy}>
@@ -293,7 +292,6 @@ function SignedIn({
 }) {
   const backend = useHoldBackend();
   const mock = backend?.isMock ?? false;
-  const unlock = useUnlockWords();
   const chainSigner: ChainSigner = session.mode === "passkey" && !mock ? "passkey" : "mock";
   // One poll for holds, balances, open requests and sends (C-06, A2-45).
   const { snapshot, transfers } = useWalletLive(session.address, HOLD_TOKEN);
@@ -368,18 +366,6 @@ function SignedIn({
           className={`gw-outcome ${styles.focusTarget}`}
           data-testid="wallet-receipt"
         >
-          {outcome.kind === "approve" && (
-            // The seal presses once the approval is confirmed on chain (never before).
-            <SealPress
-              label={
-                chainSigner === "passkey"
-                  ? unlock.platform === "android"
-                    ? "Approved with your fingerprint"
-                    : `Approved with ${unlock.short}`
-                  : "Hold approved"
-              }
-            />
-          )}
           <Receipt {...outcome} onDismiss={() => setOutcome(null)} mock={mock} announce={false} />
         </div>
       )}
