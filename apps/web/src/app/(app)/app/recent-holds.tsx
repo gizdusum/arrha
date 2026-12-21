@@ -54,9 +54,7 @@ export function RecentHolds() {
       data-testid="recent-holds"
     >
       <div className="home-recent-head">
-        <h2 id="recent-title">
-          Recent holds <TestUsdcNote />
-        </h2>
+        <h2 id="recent-title">Recent holds {holds.length > 0 ? <TestUsdcNote /> : null}</h2>
         {holds.length > 0 ? <Link href="/merchant">All holds at the desk</Link> : null}
       </div>
       {!list.loaded ? (
