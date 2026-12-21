@@ -316,7 +316,8 @@ function SignedIn({
   // real backend shows only the request the guest's link points to.
   const requests = snapshot.value?.requests ?? [];
   const [picked, setPicked] = useState<string | null>(null);
-  const [outcome, setOutcome] = useState<ReceiptProps | null>(null);
+  // The approval's receipt, with the hold it belongs to.
+  const [approval, setApproval] = useState<{ hold: string; receipt: ReceiptProps } | null>(null);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const sheetRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -351,6 +352,9 @@ function SignedIn({
     !mine.some((h) => h.id === linked.id)
       ? linked
       : null;
+  // One current state: once the approved hold is charged, released or ended, its result card
+  // says what happened, so the approval's receipt goes away (owner's iPhone, 22 Dec).
+  const outcome = approval && !closed.some((h) => h.id === approval.hold) ? approval.receipt : null;
   const slots = slotsNote(active.length + closed.length, MAX_HOLDS_PER_ACCOUNT);
   // The guided demo follows one real hold; its status says whose turn it is.
   const storyId = useStoryHold();
@@ -388,7 +392,7 @@ function SignedIn({
           className={`gw-outcome ${styles.focusTarget}`}
           data-testid="wallet-receipt"
         >
-          <Receipt {...outcome} onDismiss={() => setOutcome(null)} mock={mock} announce={false} />
+          <Receipt {...outcome} onDismiss={() => setApproval(null)} mock={mock} announce={false} />
         </div>
       )}
       {current && (
@@ -401,7 +405,7 @@ function SignedIn({
             free={balances?.available ?? null}
             onDone={(r) => {
               setAnswered((prev) => new Set(prev).add(current.id));
-              setOutcome(r);
+              setApproval({ hold: current.id, receipt: r });
             }}
             titleRef={titleRef}
           />

@@ -131,8 +131,14 @@ for (const phone of PHONES) {
       await hold.getByRole("button", { name: "Charge $140", exact: true }).click();
       await expect(page.getByTestId("outcome").first()).toContainText("Charged $140");
 
-      await guest.reload();
+      // One current state, live, without a reload (owner's iPhone, 22 Dec): the charge's result
+      // replaces the approval's receipt; they are never on screen together.
       const result = guest.getByTestId("hold-result");
+      await expect(result).toBeVisible({ timeout: 30_000 });
+      await expect(guest.getByTestId("wallet-receipt")).toHaveCount(0);
+      await expect(guest.getByText("Nothing was sent", { exact: false })).toHaveCount(0);
+
+      await guest.reload();
       await expect(result.getByRole("heading", { level: 2 })).toHaveText(
         "$140 charged, $60 back in your balance",
       );
