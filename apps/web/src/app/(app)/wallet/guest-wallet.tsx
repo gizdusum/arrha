@@ -104,7 +104,12 @@ export function WalletShell({ children }: { children?: ReactNode }) {
   );
 }
 
-export function GuestWallet() {
+export function GuestWallet({
+  demoRecipient = null,
+}: {
+  /** Arrha's own test account for "Send to a demo hotel" (demo-recipient.server.ts). */
+  demoRecipient?: string | null;
+}) {
   const wallet = useWallet();
   const shared = useSharedRequest();
   // Signed out at some point on this page: the next session is a sign-in, not a reload.
@@ -125,6 +130,7 @@ export function GuestWallet() {
           wallet={wallet}
           linked={shared.hold}
           arrived={sawSignedOut}
+          demoRecipient={demoRecipient}
         />
       ) : (
         <SignedOut wallet={wallet} hold={shared.hold} />
@@ -287,6 +293,7 @@ function SignedIn({
   wallet,
   linked,
   arrived,
+  demoRecipient,
 }: {
   session: WalletSession;
   wallet: Wallet;
@@ -294,6 +301,7 @@ function SignedIn({
   linked: HoldRecord | null;
   /** The guest just signed in on this page (not a reload with a saved session). */
   arrived: boolean;
+  demoRecipient: string | null;
 }) {
   const backend = useHoldBackend();
   const mock = backend?.isMock ?? false;
@@ -514,6 +522,7 @@ function SignedIn({
               chainSigner={chainSigner}
               free={balances?.available ?? null}
               active={active}
+              demoRecipient={demoRecipient}
             />
           </li>
           <li>

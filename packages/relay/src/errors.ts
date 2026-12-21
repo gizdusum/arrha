@@ -182,7 +182,8 @@ export const DENY_REASONS = {
   },
   FEE_OVER_CEILING: {
     code: "FEE_LIMIT_EXCEEDED",
-    message: "Network fees are high right now, above what the fee sponsor pays. Try again later.",
+    message:
+      "This step costs more than the demo covers right now. Nothing was sent. Please try again in a minute; if it keeps happening, let us know.",
   },
   ASSEMBLY_MISMATCH: {
     code: "UNAUTHORIZED",

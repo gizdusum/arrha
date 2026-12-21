@@ -514,9 +514,9 @@ describe("config", () => {
       readEnv({ ARRHA_POLICY_ID: contract(), ARRHA_FEE_CEILING_STROOPS: "" }, "/nonexistent"),
     );
     assert.equal(c.feeCeilings.capture, DEFAULT_FEE_CEILING_STROOPS);
-    assert.equal(DEFAULT_FEE_CEILING_STROOPS, 2_500_000);
-    assert.equal(c.feeCeilings.addHold, 6_500_000);
-    assert.equal(c.feeCeilings.createWallet, 6_000_000);
+    assert.equal(DEFAULT_FEE_CEILING_STROOPS, 6_000_000);
+    assert.equal(c.feeCeilings.addHold, 15_000_000);
+    assert.equal(c.feeCeilings.createWallet, 20_000_000);
     assert.equal(c.maxAuthLedgers, 1_000);
     assert.equal(c.usdcSacId, "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA");
   });

@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { FxProvider } from "@/components/fx-estimate";
 import { fxQuote } from "@/lib/fx/reflector";
+import { demoRecipientAddress } from "./demo-recipient.server";
 import { GuestWallet, WalletShell } from "./guest-wallet";
 import "./wallet.css";
 
@@ -16,7 +17,7 @@ export default async function WalletPage() {
     <FxProvider quote={fxQuote()}>
       {/* The head, the mock banner and a card-sized space are in the server HTML (audit A2-30). */}
       <Suspense fallback={<WalletShell />}>
-        <GuestWallet />
+        <GuestWallet demoRecipient={demoRecipientAddress()} />
       </Suspense>
     </FxProvider>
   );

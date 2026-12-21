@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  Address,
   ChainProgress,
   Receipt,
   chainBusy,
@@ -11,14 +12,9 @@ import {
 import { requireBackend } from "@/components/use-action";
 import { HOLD_TOKEN, formatUsdc, parseUsdc, type HoldRecord, type PayerSigner } from "@/lib/arrha";
 import { useHoldBackend } from "@/lib/arrha/react";
+import { DEMO_RECIPIENT_COPY, recipientName } from "./demo-recipient";
 import { useChainAction } from "./use-chain-action";
-import {
-  addressProblem,
-  heldRefusal,
-  normalAddress,
-  isHeldRefusal,
-  shortAddress,
-} from "./wallet-copy";
+import { addressProblem, heldRefusal, normalAddress, isHeldRefusal } from "./wallet-copy";
 
 /**
  * Payer spend, collapsed behind "Send USDC" (audit W-06). Always routed through the account's
@@ -34,17 +30,22 @@ export function SendPanel({
   chainSigner,
   free,
   active,
+  demoRecipient = null,
 }: {
   signer: () => Promise<PayerSigner | null>;
   chainSigner: ChainSigner;
   free: bigint | null;
   active: HoldRecord[];
+  /** Arrha's own test account behind "Send to a demo hotel"; null hides the chip. */
+  demoRecipient?: string | null;
 }) {
   const backend = useHoldBackend();
   const id = useId();
   const [open, setOpen] = useState(false);
   const [to, setTo] = useState("");
   const [toError, setToError] = useState<string | null>(null);
+  /** The demo hotel is picked: its name replaces the address field (the address is in Details). */
+  const demoPicked = demoRecipient !== null && to === demoRecipient;
   const toRef = useRef<HTMLInputElement>(null);
   const opened = useRef(false);
   const [amount, setAmount] = useState("");
@@ -104,7 +105,7 @@ export function SendPanel({
       kind="send"
       perspective="guest"
       amount={sent.amount}
-      counterparty={shortAddress(sent.to)}
+      counterparty={recipientName(sent.to, demoRecipient)}
       txHash={sent.tx}
       mock={mock}
       onDismiss={() => setSent(null)}
@@ -144,35 +145,80 @@ export function SendPanel({
           submit();
         }}
       >
-        <div className="send-amount">
-          <label htmlFor={`${id}-to`}>Send to (Stellar address)</label>
-          <input
-            id={`${id}-to`}
-            ref={toRef}
-            value={to}
-            onChange={(e) => {
-              setTo(e.target.value);
-              setToError(null);
-            }}
-            onBlur={() => {
-              if (to.trim() !== "") setToError(addressProblem(to));
-            }}
-            required
-            spellCheck={false}
-            autoComplete="off"
-            autoCapitalize="characters"
-            aria-invalid={toError !== null}
-            aria-describedby={toError ? `${id}-to-hint ${id}-to-error` : `${id}-to-hint`}
-          />
-          <p className="fineprint" id={`${id}-to-hint`}>
-            Starts with G or C.
-          </p>
-          {toError && (
-            <p className="error" id={`${id}-to-error`} data-testid="send-to-error">
-              {toError}
+        {demoRecipient !== null && !demoPicked && (
+          <div className="send-amount">
+            <button
+              type="button"
+              className="btn"
+              data-testid="send-demo-chip"
+              disabled={busy}
+              onClick={() => {
+                setTo(demoRecipient);
+                setToError(null);
+                amountRef.current?.focus();
+              }}
+            >
+              {DEMO_RECIPIENT_COPY.chip}
+            </button>
+            <p className="fineprint">{DEMO_RECIPIENT_COPY.note}</p>
+          </div>
+        )}
+        {demoPicked ? (
+          <div className="send-amount" data-testid="send-demo-picked">
+            <p>
+              Send to <b>{DEMO_RECIPIENT_COPY.name}</b>
             </p>
-          )}
-        </div>
+            <p className="fineprint">{DEMO_RECIPIENT_COPY.note}</p>
+            <details className="proof">
+              <summary>Details</summary>
+              <p className="fineprint">
+                Arrha&rsquo;s test account on Stellar testnet:{" "}
+                <Address value={demoRecipient} label="demo hotel address" />
+              </p>
+            </details>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={busy}
+              onClick={() => {
+                setTo("");
+                setToError(null);
+              }}
+            >
+              Use another address
+            </button>
+          </div>
+        ) : (
+          <div className="send-amount">
+            <label htmlFor={`${id}-to`}>Send to (Stellar address)</label>
+            <input
+              id={`${id}-to`}
+              ref={toRef}
+              value={to}
+              onChange={(e) => {
+                setTo(e.target.value);
+                setToError(null);
+              }}
+              onBlur={() => {
+                if (to.trim() !== "") setToError(addressProblem(to));
+              }}
+              required
+              spellCheck={false}
+              autoComplete="off"
+              autoCapitalize="characters"
+              aria-invalid={toError !== null}
+              aria-describedby={toError ? `${id}-to-hint ${id}-to-error` : `${id}-to-hint`}
+            />
+            <p className="fineprint" id={`${id}-to-hint`}>
+              Starts with G or C.
+            </p>
+            {toError && (
+              <p className="error" id={`${id}-to-error`} data-testid="send-to-error">
+                {toError}
+              </p>
+            )}
+          </div>
+        )}
         <div className="send-amount">
           <label htmlFor={`${id}-amount`}>Amount (USDC)</label>
           <div className="send-amount-row">
