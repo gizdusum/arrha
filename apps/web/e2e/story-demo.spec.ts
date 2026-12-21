@@ -16,7 +16,9 @@ const PHONES = [
 const SHOTS = process.env.ARRHA_SHOTS;
 
 async function shot(page: Page, name: string) {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  if (SHOTS) {
+    await page.screenshot({ path: `${SHOTS}/${name}.png`, style: "nextjs-portal{display:none}" });
+  }
 }
 
 async function noSideScroll(page: Page) {

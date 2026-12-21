@@ -15,7 +15,9 @@ const PHONES = [
 const SHOTS = process.env.ARRHA_SHOTS;
 
 async function shot(page: Page, name: string) {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  if (SHOTS) {
+    await page.screenshot({ path: `${SHOTS}/${name}.png`, style: "nextjs-portal{display:none}" });
+  }
 }
 
 async function box(l: Locator) {
@@ -102,7 +104,8 @@ for (const phone of PHONES) {
       await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
 
       // Approved: the seal, the hold with its timeline and time left, the wallet bar.
-      await expect(guest.getByTestId("seal-press")).toBeVisible();
+      await expect(guest.getByTestId("wallet-receipt")).toContainText("Held $200");
+      await expect(guest.getByTestId("seal-press")).toHaveCount(0);
       const held = guest.getByTestId("active-hold");
       await expect(held).toContainText("$200");
       await expect(held.getByTestId("still-yours")).toBeVisible();
@@ -198,6 +201,7 @@ test.describe("desktop 1440", () => {
     await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
     await expect(guest.getByTestId("active-hold")).toBeVisible();
     await guest.evaluate(() => window.scrollTo(0, 0));
+    await settled(guest.getByTestId("wallet-receipt"));
     await shot(guest, "1440-3-approved");
   });
 });

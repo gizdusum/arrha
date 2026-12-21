@@ -581,10 +581,6 @@ html:has(dialog[open]) {
   gap: var(--sp-3);
 }
 
-.gw-outcome .seal-press {
-  justify-self: start;
-}
-
 /* ---------- lists and More ---------- */
 
 .gw-card {

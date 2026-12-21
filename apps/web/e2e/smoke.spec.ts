@@ -78,7 +78,8 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await approveHold(guest);
   await expect(guest.getByTestId("receipt").first()).toContainText("Held $200 for Hotel Galata");
   // The seal presses only after the approval is confirmed; the sheet has closed.
-  await expect(guest.getByTestId("seal-press")).toHaveText("Hold approved");
+  // One confirmation after approving: the receipt, no second "approved" chip (review of #10).
+  await expect(guest.getByTestId("seal-press")).toHaveCount(0);
   await expect(guest.getByTestId("approval-sheet")).toHaveCount(0);
   // The hold reads as a story: approved, waiting on the charge, and the time it ends by itself.
   const held = guest.getByTestId("active-hold");
