@@ -1,6 +1,6 @@
 import { devices, expect, test, type Page } from "@playwright/test";
 import { addVirtualAuthenticator } from "./helpers/webauthn";
-import { openApprovalSheet } from "./helpers/wallet";
+import { openApprovalSheet, pageSettled } from "./helpers/wallet";
 
 /**
  * Beta UX phase 2 with a real passkey wallet on Stellar TESTNET, on the two phones: the sheet's
@@ -37,6 +37,7 @@ const PHONES = [
 
 async function shot(page: Page, name: string) {
   if (SHOTS) {
+    await pageSettled(page);
     await page.screenshot({ path: `${SHOTS}/${name}.png`, style: "nextjs-portal{display:none}" });
   }
 }

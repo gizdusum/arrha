@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from "@playwright/test";
-import { openApprovalSheet, settled } from "./helpers/wallet";
+import { openApprovalSheet, pageSettled, settled } from "./helpers/wallet";
 
 /**
  * The guided demo (beta UX phase 2, PR B): one hotel story at /app/demo. On a phone both roles
@@ -17,6 +17,7 @@ const SHOTS = process.env.ARRHA_SHOTS;
 
 async function shot(page: Page, name: string) {
   if (SHOTS) {
+    await pageSettled(page);
     await page.screenshot({ path: `${SHOTS}/${name}.png`, style: "nextjs-portal{display:none}" });
   }
 }

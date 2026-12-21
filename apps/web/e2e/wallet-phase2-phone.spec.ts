@@ -1,5 +1,5 @@
 import { devices, expect, test, type Locator, type Page } from "@playwright/test";
-import { approveHold, openApprovalSheet, settled } from "./helpers/wallet";
+import { approveHold, openApprovalSheet, pageSettled, settled } from "./helpers/wallet";
 
 /**
  * Beta UX phase 2 on the two phones the judges hold: iPhone Safari at 390 x 844 and Android
@@ -16,6 +16,7 @@ const SHOTS = process.env.ARRHA_SHOTS;
 
 async function shot(page: Page, name: string) {
   if (SHOTS) {
+    await pageSettled(page);
     await page.screenshot({ path: `${SHOTS}/${name}.png`, style: "nextjs-portal{display:none}" });
   }
 }
