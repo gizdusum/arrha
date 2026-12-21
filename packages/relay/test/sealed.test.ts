@@ -14,6 +14,7 @@ import {
 } from "../src/config.ts";
 import { DENY_REASONS, deny } from "../src/errors.ts";
 import { HEADROOM_SHARE, headroom, headroomText } from "../src/fee-headroom.ts";
+import { LEDGERS_PER_DAY, TTL_WARN_DAYS, ttlText, ttlWatch } from "../src/ttl-watch.ts";
 
 const EM_DASH = String.fromCharCode(0x2014);
 
@@ -26,7 +27,7 @@ describe("sealed: fee ceilings (22 Dec, wallet creation refused at 0.6 XLM)", ()
   it("the code defaults are at least the documented values", () => {
     atLeast(DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS, 20_000_000);
     atLeast(DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS, 15_000_000);
-    atLeast(DEFAULT_FEE_CEILING_STROOPS, 2_500_000);
+    atLeast(DEFAULT_FEE_CEILING_STROOPS, 6_000_000);
     const c = feeCeilings({});
     assert.ok(c.createWallet >= 20_000_000 && c.addHold >= 15_000_000);
   });
@@ -34,7 +35,13 @@ describe("sealed: fee ceilings (22 Dec, wallet creation refused at 0.6 XLM)", ()
   it("the documented 22 Dec costs fit: steady ones within 60 %, the TTL catch-up under the cap", () => {
     const c = feeCeilings({});
     const lines = headroom(
-      { createWallet: 6_085_116, addHold: 6_449_341, release: 9_195 },
+      {
+        createWallet: 6_085_116,
+        addHold: 6_449_341,
+        capture: 2_000_412,
+        execute: 2_811_260,
+        release: 9_195,
+      },
       { ...c },
     );
     for (const l of lines) assert.ok(l.ok, headroomText(l));
@@ -88,7 +95,7 @@ describe("sealed: every refusal reaches people as plain words", () => {
 
 describe("fee headroom judgement", () => {
   it("flags a fee above 60 % of its ceiling and keeps one at or under it", () => {
-    const ceilings = { createWallet: 100, addHold: 100, capture: 100, release: 100 };
+    const ceilings = { createWallet: 100, addHold: 100, capture: 100, execute: 100, release: 100 };
     const one = (fee: number) => {
       const [line] = headroom({ capture: fee }, ceilings);
       assert.ok(line);
@@ -102,8 +109,48 @@ describe("fee headroom judgement", () => {
     assert.match(headroomText(over), /^capture: .* \(80 %\) OVER 60 %/);
   });
 
-  it("22 Dec's capture (2,000,412 of 2,500,000) is flagged: the reason this check exists", () => {
-    const [line] = headroom({ capture: 2_000_412 }, { ...feeCeilings({}) });
-    assert.equal(line?.ok, false);
+  it("22 Dec's capture and send were flagged at the old 0.25 XLM cap, and fit the new one", () => {
+    const old = feeCeilings({ ARRHA_FEE_CEILING_STROOPS: 2_500_000 });
+    const [capture, send] = headroom({ capture: 2_000_412, execute: 2_811_260 }, old);
+    assert.equal(capture?.ok, false);
+    assert.equal(send?.ok, false);
+    assert.ok(send.fee > old.execute, "the send was refused outright");
+    for (const l of headroom({ capture: 2_000_412, execute: 2_811_260 }, feeCeilings({})))
+      assert.ok(l.ok, headroomText(l));
+  });
+});
+
+describe("sealed: contract TTL (22 Dec, the policy had 6 days left)", () => {
+  const latest = 6_373_589;
+  const days = (d: number) => latest + Math.round(d * LEDGERS_PER_DAY);
+
+  it("warns under 14 days, passes at 14 or more, and flags a missing entry", () => {
+    assert.equal(TTL_WARN_DAYS, 14);
+    const [short, edge, long, gone] = ttlWatch(
+      [
+        { name: "policy code", liveUntil: 6_476_554 },
+        { name: "edge", liveUntil: days(14) },
+        { name: "factory code", liveUntil: days(180) },
+        { name: "lost", liveUntil: null },
+      ],
+      latest,
+    );
+    assert.ok(short && edge && long && gone);
+    assert.equal(short.ok, false);
+    assert.equal(short.daysLeft.toFixed(1), "6.0");
+    assert.equal(edge.ok, true);
+    assert.equal(ttlWatch([{ name: "x", liveUntil: days(13.9) }], latest)[0]?.ok, false);
+    assert.equal(long.ok, true);
+    assert.equal(gone.ok, false);
+    assert.match(ttlText(short), /^ttl: policy code: 6\.0 days left, UNDER 14 days: extend it now/);
+    assert.match(ttlText(long), /^ttl: factory code: 180\.0 days left ok$/);
+    assert.match(ttlText(gone), /MISSING/);
+  });
+
+  it("an entry already past its TTL reads as 0 days, not negative", () => {
+    const [past] = ttlWatch([{ name: "p", liveUntil: latest - 10 }], latest);
+    assert.ok(past);
+    assert.equal(past.daysLeft, 0);
+    assert.equal(past.ok, false);
   });
 });

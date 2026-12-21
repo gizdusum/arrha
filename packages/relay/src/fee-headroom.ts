@@ -8,7 +8,7 @@
  */
 
 /** The actions the check measures, by the relay's own action names. */
-export type MeasuredAction = "createWallet" | "addHold" | "capture" | "release";
+export type MeasuredAction = "createWallet" | "addHold" | "capture" | "execute" | "release";
 
 /** Warn once a fee uses more than this share of its ceiling. */
 export const HEADROOM_SHARE = 0.6;

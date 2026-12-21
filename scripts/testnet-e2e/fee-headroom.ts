@@ -1,5 +1,6 @@
-// Fee headroom check: simulate the four sponsored actions on testnet and fail if any fee uses
-// more than 60 % of its relay ceiling (packages/relay/src/fee-headroom.ts).
+// Fee headroom and TTL check: simulate the sponsored actions on testnet and fail if any fee uses
+// more than 60 % of its relay ceiling (packages/relay/src/fee-headroom.ts), or if a contract
+// entry the app needs has less than 14 days of TTL left (packages/relay/src/ttl-watch.ts).
 //
 // Why: on 22 Dec 2026 the 21 Dec contracts made wallet creation cost more than its 0.6 XLM
 // ceiling, and the live app refused every new wallet. Testnet fees drift (rent follows the
@@ -7,17 +8,22 @@
 // after each deploy (deploy/app/smoke.sh) and on demand (`pnpm check:fees`).
 //
 // What it does, in order:
+// 0. Reads the TTL of every global entry the live app needs: the instance and wasm code of the
+//    policy, factory, WebAuthn verifier and USDC contract, and the wallet (kit) code. On 22 Dec
+//    the policy had 6 days left and nothing warned. Read only; printed even if 1-3 fail.
 // 1. Simulates `factory.deploy` on the configured factory: the exact call the relay sponsors,
 //    first, so it sees today's factory TTL state (a catch-up due shows up here).
 // 2. Builds a probe hold with throwaway keys funded by friendbot, the way scripts/testnet-e2e
 //    does: a test asset ("ARRP"), a factory for it from the deployed factory wasm, the
 //    configured arrha-policy, a wallet with one Delegated test key. These setup transactions
 //    are paid by the throwaway keys; no Arrha key or fund is used.
+//    Simulates the wallet's first send through `execute` (a passkey send, Delegated here).
 // 3. Simulates the wallet's first hold approval (a guest's usual case), then submits it as the
 //    probe hold; simulates (never submits) a capture and a release on it. All with real
 //    signatures, so the wallet's auth and the policy run as they do for users.
 // The relay compares the simulated resource fee plus its 100-stroop bid to the ceiling; so
 // does this. A passkey wallet's approval costs a few percent more than the Delegated probe's.
+// Exit 1 also when an entry has less than 14 days of TTL left.
 //
 // Ceilings: the relay's code defaults, or ARRHA_FEE_CEILING_*_STROOPS when set (the same env
 // the relay reads). Exit 0: all within 60 %. Exit 1: one or more over (named). Exit 2: could
@@ -42,6 +48,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { randomBytes } from "node:crypto";
 import { feeCeilings } from "../../packages/relay/src/config.ts";
+import { ttlText, ttlWatch, type TtlLine } from "../../packages/relay/src/ttl-watch.ts";
 import {
   type MeasuredAction,
   headroom,
@@ -56,7 +63,13 @@ const FACTORY =
   process.env.ARRHA_FACTORY_ID ?? "CAAXCL6R3ITX4MZ7DQAWI3PVWENQVUVROGBJ2OSXA2VJWAALHC7LAEA4";
 const VERIFIER =
   process.env.ARRHA_WEBAUTHN_VERIFIER ?? "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F";
-const KIT_ACCOUNT_WASM_HASH = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
+const USDC =
+  process.env.NEXT_PUBLIC_USDC_SAC_ID ??
+  process.env.USDC_SAC_ID ??
+  "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+const KIT_ACCOUNT_WASM_HASH =
+  process.env.ARRHA_ACCOUNT_WASM_HASH ??
+  "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
 const FACTORY_WASM_HASH = "1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8";
 const BID = 100; // the relay's inclusion bid, added to the resource fee
 const U = 10_000_000n;
@@ -212,6 +225,47 @@ async function signedAsAccount(
   return invokeOp(contract, fn, args, out);
 }
 
+// 0. TTL of everything the live app needs.
+const instanceKey = (id: string) =>
+  xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({
+      contract: Address.fromString(id).toScAddress(),
+      key: xdr.ScVal.scvLedgerKeyContractInstance(),
+      durability: xdr.ContractDataDurability.persistent,
+    }),
+  );
+const codeKey = (wasm: string) =>
+  xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(wasm, "hex") }));
+let ttlLines: TtlLine[] = [];
+try {
+  const watched: { name: string; liveUntil: number | null }[] = [];
+  const live = async (key: xdr.LedgerKey) =>
+    (await server.getLedgerEntries(key)).entries[0] ?? null;
+  for (const [name, id] of [
+    ["policy", POLICY],
+    ["factory", FACTORY],
+    ["webauthn verifier", VERIFIER],
+    ["USDC contract", USDC],
+  ] as const) {
+    const inst = await live(instanceKey(id));
+    watched.push({ name: `${name} instance`, liveUntil: inst?.liveUntilLedgerSeq ?? null });
+    const val = inst?.val.type === "contractData" ? inst.val.contractData.val : null;
+    const exe = val?.type === "scvContractInstance" ? val.instance.executable : null;
+    if (exe?.type === "contractExecutableWasm") {
+      const wasm = Buffer.from(exe.wasmHash.toXdr()).toString("hex");
+      const code = await live(codeKey(wasm));
+      watched.push({ name: `${name} code`, liveUntil: code?.liveUntilLedgerSeq ?? null });
+    }
+  }
+  const kit = await live(codeKey(KIT_ACCOUNT_WASM_HASH));
+  watched.push({ name: "wallet code", liveUntil: kit?.liveUntilLedgerSeq ?? null });
+  ttlLines = ttlWatch(watched, (await server.getLatestLedger()).sequence);
+  for (const l of ttlLines) console.log(ttlText(l));
+} catch (e) {
+  cannot("contract TTL", e);
+}
+const ttlShort = ttlLines.filter((l) => !l.ok);
+
 const fees: Partial<Record<MeasuredAction, number>> = {};
 
 // 1. Wallet creation on the configured factory, before anything below touches its TTL.
@@ -280,6 +334,16 @@ try {
   if (!accountRet) throw new Error("probe wallet: no address");
   const account = Address.fromScVal(accountRet).toString();
   await submit(issuer, invokeOp(token, "mint", [addr(account), i128(1000n * U)]), "mint");
+  // A new wallet's first send: account.execute(token, "transfer", [account, to, amount]).
+  fees.execute = await measure(
+    "execute",
+    ops.publicKey(),
+    await signedAsAccount(ops, account, payer, 0, account, "execute", [
+      addr(token),
+      sym("transfer"),
+      xdr.ScVal.scvVec([addr(account), addr(merchant.publicKey()), i128(3n * U)]),
+    ]),
+  );
   const holdArgs = (m: string, amount: bigint, until: number) => [
     xdr.ScVal.scvVec([sym("CallContract"), addr(token)]),
     xdr.ScVal.scvString("hotel hold"),
@@ -351,6 +415,9 @@ for (const l of lines) console.log(headroomText(l));
 const over = lines.filter((l) => !l.ok);
 if (over.length > 0) {
   console.log(`check:fees: ${over.map((l) => l.action).join(", ")} over 60 % of the ceiling`);
-  process.exit(1);
 }
-console.log("check:fees: every action within 60 % of its ceiling");
+if (ttlShort.length > 0) {
+  console.log(`check:fees: ${ttlShort.map((l) => l.name).join(", ")} under 14 days of TTL`);
+}
+if (over.length > 0 || ttlShort.length > 0) process.exit(1);
+console.log("check:fees: every action within 60 % of its ceiling, every entry 14 days or more");

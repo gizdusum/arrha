@@ -24,9 +24,9 @@ fee_headroom() {
   fi
   local out
   if out="$(cd "$repo/scripts/testnet-e2e" && node --experimental-strip-types --no-warnings fee-headroom.ts 2>&1)"; then
-    echo "fee headroom: ok"
+    echo "fee headroom and contract TTL: ok"
   else
-    printf '%s\n' "$out" | grep -E 'XLM|check:fees' | sed 's/^/WARN: fee headroom: /'
+    printf '%s\n' "$out" | grep -E 'OVER|UNDER|MISSING|check:fees' | sed 's/^/WARN: fee headroom: /'
   fi
   return 0
 }

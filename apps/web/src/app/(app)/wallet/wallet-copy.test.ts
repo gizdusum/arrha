@@ -105,7 +105,8 @@ test("every failure says whether money moved", () => {
     "You have $500 free, less than the $600 needed. Add test USDC and try again.",
   );
   assert.equal(short.moved, "Nothing moved.");
-  assert.match(actionFailure(new Error("fetch failed"), {}).error, /did not answer/);
+  // fetch rejects with a TypeError when nothing answers.
+  assert.match(actionFailure(new TypeError("fetch failed"), {}).error, /did not answer/);
   assert.equal(actionFailure(new Error("Odd thing"), {}).error, "Odd thing.");
   assert.match(actionFailure(new HoldError("PENDING", "x"), {}).error, /may still land/);
 });
@@ -275,4 +276,51 @@ test("freshness and the sends note say what is known, never an empty list as if 
     /^Couldn't refresh/,
   );
   assert.equal(sendsNote({ value: [], error: null, loaded: true }, false), null);
+});
+
+test("a failure is judged by the relay's reason, never by a word in its message", () => {
+  class Refusal extends Error {
+    readonly reason: string;
+    readonly code: string;
+    constructor(message: string, reason: string, code: string) {
+      super(`${message} (${reason})`);
+      this.reason = reason;
+      this.code = code;
+    }
+  }
+  // 22 Dec: the fee refusal said "Network fees are high" and read as "did not answer".
+  const fee = new Refusal(
+    "Network fees are high right now, above what the fee sponsor pays. Try again later.",
+    "FEE_OVER_CEILING",
+    "FEE_LIMIT_EXCEEDED",
+  );
+  const shown = actionFailure(fee, {});
+  assert.doesNotMatch(shown.error, /did not answer/);
+  assert.equal(
+    shown.error,
+    "Network fees are high right now, above what the fee sponsor pays. Try again later.",
+  );
+  assert.equal(shown.moved, "Nothing moved.");
+  // A refusal wrapped by the chain layer is still read by its reason.
+  const wrapped = new Error("send failed", { cause: fee });
+  assert.doesNotMatch(actionFailure(wrapped, {}).error, /did not answer/);
+  // The words alone, without a relay reason, are not a network failure either.
+  assert.equal(actionFailure(new Error("The network is fine"), {}).error, "The network is fine.");
+  assert.equal(actionFailure(new Error("unavailable 503"), {}).error, "unavailable 503.");
+  // What does mean nothing answered: the relay's own reasons and codes, and transport errors.
+  for (const [reason, code] of [
+    ["NETWORK", "NETWORK"],
+    ["BAD_RESPONSE", "INTERNAL"],
+    ["CHAIN_STATE_UNAVAILABLE", "UNAVAILABLE"],
+    ["SOMETHING_NEW", "UNAVAILABLE"],
+  ] as const) {
+    assert.match(actionFailure(new Refusal("x", reason, code), {}).error, /did not answer/, reason);
+  }
+  const timeout = new Error("The network did not answer within 15 s.");
+  timeout.name = "RpcTimeout";
+  assert.match(actionFailure(timeout, {}).error, /did not answer/);
+  assert.match(
+    actionFailure(Object.assign(new Error("Service Unavailable"), { status: 503 }), {}).error,
+    /did not answer/,
+  );
 });

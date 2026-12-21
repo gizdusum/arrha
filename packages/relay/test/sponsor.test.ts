@@ -404,7 +404,7 @@ describe("sponsorCall", () => {
     );
   });
 
-  it("default ceilings: wallet creation fits its measured cost, ordinary calls keep 0.25 XLM", () => {
+  it("default ceilings: wallet creation fits its measured cost, ordinary calls get 0.6 XLM", () => {
     const c = feeCeilings({});
     assert.equal(c.createWallet, DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS);
     assert.ok(c.createWallet >= 12_056_055 * 1.5, "50 % over 22 Dec's 12,056,055 (TTL catch-up)");
@@ -413,6 +413,7 @@ describe("sponsorCall", () => {
     for (const k of ["capture", "execute", "release", "removeRule", "faucetTransfer"] as const) {
       assert.equal(c[k], DEFAULT_FEE_CEILING_STROOPS);
     }
+    assert.ok(c.execute >= 2_811_260 * 2, "twice 22 Dec's passkey send (2,811,260 stroops)");
     const tight = feeCeilings({ ARRHA_FEE_CEILING_STROOPS: 400_000 });
     assert.equal(tight.capture, 400_000);
     assert.equal(

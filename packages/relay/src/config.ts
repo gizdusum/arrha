@@ -30,11 +30,12 @@ export const TESTNET_POLICY_ID = "CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE6
 export const FACTORY_WASM_HASH = "1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8";
 
 /**
- * 0.25 XLM in stroops: the per-transaction fee cap for ordinary calls (capture, spend,
- * release, rule removal, the faucet's transfer). On 22 Dec 2026 a capture offered 2,000,412
- * stroops (1,691,633 a day earlier) and a release 9,195: capture is the one to watch.
+ * 0.6 XLM in stroops: the per-transaction fee cap for ordinary calls (capture, spend,
+ * release, rule removal, the faucet's transfer), the same as the live server's env. On 22 Dec
+ * 2026 a capture offered 2,000,412 stroops and a passkey send 2,811,260, over the 2,500,000
+ * cap of the day, which refused every send; a release 9,195.
  */
-export const DEFAULT_FEE_CEILING_STROOPS = 2_500_000;
+export const DEFAULT_FEE_CEILING_STROOPS = 6_000_000;
 /**
  * 2 XLM: `factory.deploy` (kit wallet + guard + the factory's record) simulates at a steady
  * 6,085,116 stroops on 22 Dec 2026 with the 21 Dec contracts (six runs within 1 stroop; 4.17M on
@@ -333,7 +334,7 @@ export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
       walletCreationsPerHour: env.ARRHA_RELAY_WALLETS_PER_HOUR ?? 20,
       failuresPerMinute: env.ARRHA_RELAY_FAILURES_PER_MINUTE ?? 30,
       // 50 XLM. At the ceilings (worst case) that is 33 hold approvals, 25 wallet
-      // deployments or 200 ordinary calls a day; at 22 Dec's fees (about 0.56 XLM charged per
+      // deployments or 83 ordinary calls a day; at 22 Dec's fees (about 0.56 XLM charged per
       // approval and 0.53 per deployment) about 90 approvals or 95 deployments.
       feeBudgetStroopsPerDay: env.ARRHA_SPONSOR_FEE_BUDGET_STROOPS_PER_DAY ?? 500_000_000,
     },

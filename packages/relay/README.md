@@ -179,16 +179,17 @@ the demo covers right now. Nothing was sent. Please try again in a minute; if it
 let us know."), and the server log names the
 action, the fee and the ceiling.
 
-| Action                                                 | Ceiling  | Measured (offered)                                                | Env                                       |
-| ------------------------------------------------------ | -------- | ----------------------------------------------------------------- | ----------------------------------------- |
-| Hold approval (`add_context_rule`)                     | 1.5 XLM  | 0.427 XLM on 17 Dec, 0.466 on 18 Dec, 0.645 on 22 Dec             | `ARRHA_FEE_CEILING_ADD_HOLD_STROOPS`      |
-| Wallet deployment (`factory.deploy`)                   | 2 XLM    | 0.417 XLM on 18 Dec; 0.609 on 22 Dec, 1.206 with the TTL catch-up | `ARRHA_FEE_CEILING_CREATE_WALLET_STROOPS` |
-| Capture, spend, release, rule removal, faucet transfer | 0.25 XLM | capture 0.127 XLM (17 Dec), 0.200 (22 Dec); release 0.001; less   | `ARRHA_FEE_CEILING_STROOPS`               |
+| Action                                                 | Ceiling | Measured (offered)                                                | Env                                       |
+| ------------------------------------------------------ | ------- | ----------------------------------------------------------------- | ----------------------------------------- |
+| Hold approval (`add_context_rule`)                     | 1.5 XLM | 0.427 XLM on 17 Dec, 0.466 on 18 Dec, 0.645 on 22 Dec             | `ARRHA_FEE_CEILING_ADD_HOLD_STROOPS`      |
+| Wallet deployment (`factory.deploy`)                   | 2 XLM   | 0.417 XLM on 18 Dec; 0.609 on 22 Dec, 1.206 with the TTL catch-up | `ARRHA_FEE_CEILING_CREATE_WALLET_STROOPS` |
+| Capture, spend, release, rule removal, faucet transfer | 0.6 XLM | send 0.281 XLM, capture 0.200 (22 Dec); release 0.001; less       | `ARRHA_FEE_CEILING_STROOPS`               |
 
 Testnet rent grows with the network's state size (+9 % between 17 and 18 Dec), so these ceilings
 need checking now and then: `pnpm check:fees` (`scripts/testnet-e2e/fee-headroom.ts`) simulates
-wallet creation, hold approval, capture and release on testnet and fails when one uses more than
-60 % of its ceiling. Its setup is paid by throwaway friendbot keys, not the sponsor.
+wallet creation, hold approval, a passkey send, capture and release on testnet and fails when one
+uses more than 60 % of its ceiling, or when a contract entry the app needs has less than 14 days
+of TTL left. Its setup is paid by throwaway friendbot keys, not the sponsor.
 `deploy/app/smoke.sh` runs it after each deploy and only warns. A bigger risk is shared TTL extensions. The factory extends its own
 instance and code to the maximum TTL once they are a day below it, and the deployment that finds
 them there pays about one day of rent on top (0.575 XLM on 18 Dec; 22 Dec: 1.206 XLM in all
