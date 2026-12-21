@@ -344,7 +344,7 @@ function DeskScreen({
   const amount = story?.ending === "expiry" ? STORY_AMOUNT / 2 : STORY_AMOUNT;
 
   // A fresh tab has a new desk key (sessionStorage) with no test account yet: the demo sets it up
-  // right here, in the same tap, instead of sending the judge to the desk page (sealed fix S-??).
+  // right here, in the same tap, instead of sending the judge to the desk page (docs/sealed-fixes.md).
   const deskKey = merchant.address;
   const ask = () => {
     if (!story || !deskKey) return;
