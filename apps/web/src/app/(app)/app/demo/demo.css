@@ -516,7 +516,7 @@
 .demo-wide .demo-panel-on {
   border-color: var(--amber-line);
   box-shadow:
-    0 0 0 4px rgb(242 165 65 / 0.06),
+    0 0 0 4px rgb(255 198 41 / 0.08),
     var(--elev-3);
   opacity: 1;
 }
@@ -541,18 +541,18 @@
   height: 860px;
   padding: 10px;
   border-radius: 48px;
-  background: #0d1217;
+  background: #111111;
   box-shadow:
-    0 0 0 1px #2a3440,
-    0 0 0 9px #05080b,
-    0 0 0 10px #2a3440,
+    0 0 0 1px #2e2e2e,
+    0 0 0 9px #050505,
+    0 0 0 10px #2e2e2e,
     var(--elev-3);
 }
 
 .demo-phone-on .demo-phone {
   box-shadow:
-    0 0 0 1px #2a3440,
-    0 0 0 9px #05080b,
+    0 0 0 1px #2e2e2e,
+    0 0 0 9px #050505,
     0 0 0 10px rgb(var(--water) / 0.55),
     0 0 60px -10px rgb(var(--water) / 0.35),
     var(--elev-3);

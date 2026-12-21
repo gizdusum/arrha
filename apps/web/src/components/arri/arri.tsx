@@ -166,9 +166,9 @@ function Tiny() {
   return (
     <g transform="translate(0 -12) rotate(-4)">
       {TINY_LIMBS.map(([a, d]) => (
-        <path key={a} d={d} transform={`rotate(${String(a)}) scale(1.08)`} fill="#f2a541" />
+        <path key={a} d={d} transform={`rotate(${String(a)}) scale(1.08)`} fill="#ffc629" />
       ))}
-      <circle r="38" fill="#f2a541" />
+      <circle r="38" fill="#ffc629" />
       <ellipse cx="-13" cy="-3" rx="8" ry="11" fill="#342019" />
       <ellipse cx="13" cy="-3" rx="8" ry="11" fill="#342019" />
     </g>
@@ -639,9 +639,9 @@ export function Arri({
             <>
               <defs>
                 <radialGradient id={`${uid}-glow`}>
-                  <stop offset="0" stopColor="#f2a541" stopOpacity=".34" />
-                  <stop offset=".55" stopColor="#f2a541" stopOpacity=".1" />
-                  <stop offset="1" stopColor="#f2a541" stopOpacity="0" />
+                  <stop offset="0" stopColor="#ffc629" stopOpacity=".34" />
+                  <stop offset=".55" stopColor="#ffc629" stopOpacity=".1" />
+                  <stop offset="1" stopColor="#ffc629" stopOpacity="0" />
                 </radialGradient>
               </defs>
               <circle className="arri-glow" cx="250" cy="226" r="226" fill={`url(#${uid}-glow)`} />

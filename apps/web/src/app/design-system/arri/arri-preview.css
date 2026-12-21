@@ -80,9 +80,9 @@
   gap: 0.5rem;
   padding: 1rem;
   border-radius: 1rem;
-  background: linear-gradient(180deg, #050b12, #0d1b28);
+  background: linear-gradient(180deg, #0a0a0a, #0d1b28);
   border: 1px solid var(--line);
-  color: #e6edf2;
+  color: #f5f5f5;
 }
 .ap-step > span {
   font-size: 0.8rem;

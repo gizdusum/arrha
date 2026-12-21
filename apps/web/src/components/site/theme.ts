@@ -10,7 +10,7 @@ export type Theme = "night" | "dawn";
 
 export const THEME_KEY = "arrha-theme";
 /** The browser chrome colour per theme: each theme's `--bg`. */
-export const THEME_COLOR: Record<Theme, string> = { night: "#050b12", dawn: "#e7eff1" };
+export const THEME_COLOR: Record<Theme, string> = { night: "#0a0a0a", dawn: "#fafaf7" };
 
 export function readTheme(): Theme {
   if (typeof document === "undefined") return "night";

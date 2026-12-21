@@ -15,6 +15,8 @@ import {
 } from "@/components/ui";
 import { parseUsdc } from "@/lib/arrha/amount";
 import { Tokens } from "./tokens";
+import { WalletGhost } from "../(app)/wallet/wallet-ghost";
+import "../(app)/wallet/wallet.css";
 
 const u = parseUsdc;
 const HASH = "84cc6590a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293affee";
@@ -299,6 +301,10 @@ export function DesignSystem() {
 
       <Section id="confirm" title="ConfirmAction">
         <ConfirmDemo />
+      </Section>
+
+      <Section id="wallet-ghost" title="WalletGhost (a wallet being made)">
+        <WalletGhost kind="create" specimen />
       </Section>
     </div>
   );

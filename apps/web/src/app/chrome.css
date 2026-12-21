@@ -535,10 +535,10 @@ body:has(.site-page) .page {
 :root {
   --dur-theme: 620ms;
   --ease-sweep: cubic-bezier(0.7, 0, 0.18, 1);
-  --scan: #ffd27a;
+  --scan: #ffd45c;
 }
 :root[data-theme="dawn"] {
-  --scan: #d9952b;
+  --scan: #c79600;
 }
 
 :root[data-theme-switch]::view-transition-group(root) {
@@ -696,13 +696,13 @@ body:has(.site-page) .page {
    lightest, right on the horizon); cards sit on their own ghost fill. */
 .backdrop {
   --hz: 31svh;
-  --sky-top: #0b1520;
-  --sky-mid: #132132;
-  --sky-low: #1b2a3c;
-  --water-top: #0b1520;
-  --water-low: #050b12;
-  --star: #e8eef8;
-  --shore: rgb(4 9 15 / 0.82);
+  --sky-top: #101010;
+  --sky-mid: #161616;
+  --sky-low: #1e1e1e;
+  --water-top: #101010;
+  --water-low: #0a0a0a;
+  --star: #f5f5f5;
+  --shore: rgb(0 0 0 / 0.82);
   position: fixed;
   z-index: -2;
   inset: 0;
@@ -711,13 +711,13 @@ body:has(.site-page) .page {
   background: linear-gradient(180deg, var(--water-top), var(--water-low) 70%);
 }
 :root[data-theme="dawn"] .backdrop {
-  --sky-top: #f4ead9;
-  --sky-mid: #f0e2cd;
-  --sky-low: #e8d3b8;
-  --water-top: #dce8ec;
-  --water-low: #e7eff1;
-  --star: #9b7a4f;
-  --shore: rgb(40 62 74 / 0.32);
+  --sky-top: #f7f6f1;
+  --sky-mid: #f1efe8;
+  --sky-low: #e8e5da;
+  --water-top: #f3f3ef;
+  --water-low: #fafaf7;
+  --star: #8a6d1f;
+  --shore: rgb(10 10 10 / 0.2);
 }
 @media (max-width: 700px) {
   .backdrop {
@@ -767,7 +767,7 @@ body:has(.backdrop)::before {
   inset: 0;
 }
 .bd-light {
-  --c: 242 165 65;
+  --c: 255 198 41;
   position: absolute;
   top: calc(var(--hz) - 9px);
   width: 3px;
@@ -779,12 +779,12 @@ body:has(.backdrop)::before {
 .bd-l2,
 .bd-l5,
 .bd-l8 {
-  --c: 255 214 150;
+  --c: 255 224 138;
 }
 .bd-l3,
 .bd-l6,
 .bd-l9 {
-  --c: 79 179 169;
+  --c: 229 229 229;
 }
 .bd-l1 {
   left: 5%;

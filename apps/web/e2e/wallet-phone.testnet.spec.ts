@@ -78,6 +78,12 @@ for (const phone of PHONES) {
       );
       await shot(guest, `${tag}-1-request`);
       await guest.getByRole("button", { name: /^Create wallet with / }).click();
+      // The wait is a ghost of the wallet with Arri, not a bare "Creating" label (PR C).
+      const ghost = guest.getByTestId("wallet-ghost");
+      await expect(ghost).toBeVisible();
+      await expect(ghost.getByRole("status")).toHaveText(/wallet|Hang tight|Almost|Still working/);
+      await expect(ghost.getByRole("status")).toBeFocused();
+      await shot(guest, `${tag}-1b-creating`);
       // The wallet is deployed through the relay first; reloading before that would cut it off.
       await expect(guest.getByTestId("account-details")).toContainText(
         "Passkey wallet on Stellar testnet",

@@ -77,7 +77,7 @@
 .home-scenario {
   gap: var(--sp-6);
   background:
-    radial-gradient(ellipse at 0% 0%, rgb(242 165 65 / 0.07), transparent 60%), var(--surface);
+    radial-gradient(ellipse at 0% 0%, rgb(255 198 41 / 0.08), transparent 60%), var(--surface);
   border-color: var(--line-strong);
 }
 

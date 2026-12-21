@@ -34,6 +34,7 @@ import { SendPanel } from "./send-panel";
 import { StoryGuestBar, StoryGuestFoot, useStoryHold } from "./story-guest";
 import { useChainAction } from "./use-chain-action";
 import { Freshness } from "./freshness";
+import { WalletGhost } from "./wallet-ghost";
 import { WalletHistory } from "./wallet-history";
 import {
   cannotCreateText,
@@ -240,6 +241,10 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
   }
   const canCreate =
     config.relayerUrl !== null && config.policyId !== null && config.usdcToken !== null;
+  // While a wallet is made or found: the wallet about to appear, as a ghost, with Arri.
+  if (wallet.busy === "create" || wallet.busy === "connect") {
+    return <WalletGhost kind={wallet.busy} />;
+  }
   return (
     <Card title={title}>
       <p className="muted">
@@ -253,9 +258,7 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
           disabled={!!wallet.busy || !canCreate}
           aria-describedby={canCreate ? "passkey-where" : "no-relayer"}
         >
-          {wallet.busy === "create"
-            ? "Creating wallet…"
-            : `Create wallet with ${unlock.platform === "other" ? "Face ID / fingerprint" : unlock.long}`}
+          {`Create wallet with ${unlock.platform === "other" ? "Face ID / fingerprint" : unlock.long}`}
         </button>
         <p className="fineprint" id="passkey-where" data-testid="passkey-where">
           {unlock.savedIn} No password, no recovery words.
@@ -271,7 +274,7 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
           disabled={!!wallet.busy}
           aria-describedby="open-anywhere"
         >
-          {wallet.busy === "connect" ? "Looking for your wallet…" : "I already have a wallet"}
+          I already have a wallet
         </button>
         <p className="fineprint" id="open-anywhere">
           Opens on any device where your passkey is saved, through iCloud Keychain or Google

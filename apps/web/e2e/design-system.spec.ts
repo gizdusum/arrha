@@ -146,8 +146,8 @@ test("on the mock backend chain progress never mentions Stellar", async ({ page 
 test("the tokens section reads the live palette with contrast ratios (A2-42)", async ({ page }) => {
   await openDesignSystem(page);
   const tokens = page.getByTestId("ds-tokens");
-  await expect(tokens).toContainText("--amber");
-  await expect(tokens).toContainText("#f2a541 8.9:1");
+  await expect(tokens).toContainText("--yellow");
+  await expect(tokens).toContainText("#ffc629 11.7:1");
   await expect(tokens).toContainText("--dur-sheet");
   await expect(tokens).toContainText("240ms");
 });
@@ -211,4 +211,21 @@ test("a short address opens in place to the full value (G-08)", async ({ page })
   await expect(reveal).toContainText("GAI2MVH2XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX5L34");
   const box = await reveal.boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+});
+
+test("the wallet ghost: Arri's line is the only thing read out, and it never looks angry (PR C)", async ({
+  page,
+}) => {
+  await openDesignSystem(page);
+  const ghost = page.getByTestId("ds-wallet-ghost").getByTestId("wallet-ghost");
+  await expect(ghost.getByTestId("wallet-ghost-line")).toHaveText(
+    /setting up your wallet|Hang tight|Almost/,
+  );
+  // The page keeps one live region: the specimen is silent (the real ghost's line is a status).
+  await expect(ghost.getByRole("status")).toHaveCount(0);
+  await expect(ghost.locator(".gw-ghost-wallet")).toHaveAttribute("aria-hidden", "true");
+  await expect(ghost.locator("[style]")).toHaveCount(0);
+  await expect(ghost.locator("[data-arri]")).toHaveAttribute("data-arri", "building");
+  // The specimen does not take focus from the page.
+  await expect(ghost.getByTestId("wallet-ghost-line")).not.toBeFocused();
 });

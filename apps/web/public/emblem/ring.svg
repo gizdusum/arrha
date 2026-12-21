@@ -1,23 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="460" height="380" viewBox="0 0 460 380">
  <defs>
-  <linearGradient id="shank" x1=".1" y1=".3" x2=".94" y2=".83"><stop stop-color="#493021"/><stop offset=".18" stop-color="#ad7440"/><stop offset=".29" stop-color="#f4c684"/><stop offset=".46" stop-color="#7d4b2f"/><stop offset=".7" stop-color="#db9e58"/><stop offset=".84" stop-color="#f4c483"/><stop offset="1" stop-color="#714733"/></linearGradient>
-  <linearGradient id="plane" x1=".16" y1=".04" x2=".78" y2="1"><stop stop-color="#fff0b9"/><stop offset=".27" stop-color="#d29a5b"/><stop offset=".48" stop-color="#7a4c2d"/><stop offset=".77" stop-color="#e4aa67"/><stop offset="1" stop-color="#884f2e"/></linearGradient>
-  <linearGradient id="face" x1=".1" y1=".1" x2=".9" y2="1"><stop stop-color="#af7040"/><stop offset=".39" stop-color="#e8b57b"/><stop offset=".68" stop-color="#c58a51"/><stop offset="1" stop-color="#9e633d"/></linearGradient>
+  <linearGradient id="shank" x1=".1" y1=".3" x2=".94" y2=".83"><stop stop-color="#493021"/><stop offset=".18" stop-color="#ad8340"/><stop offset=".29" stop-color="#f4d584"/><stop offset=".46" stop-color="#7d4b2f"/><stop offset=".7" stop-color="#dbaf58"/><stop offset=".84" stop-color="#f4d383"/><stop offset="1" stop-color="#714733"/></linearGradient>
+  <linearGradient id="plane" x1=".16" y1=".04" x2=".78" y2="1"><stop stop-color="#fff0b9"/><stop offset=".27" stop-color="#d2aa5b"/><stop offset=".48" stop-color="#7a4c2d"/><stop offset=".77" stop-color="#e4bb67"/><stop offset="1" stop-color="#884f2e"/></linearGradient>
+  <linearGradient id="face" x1=".1" y1=".1" x2=".9" y2="1"><stop stop-color="#af7040"/><stop offset=".39" stop-color="#e8c47b"/><stop offset=".68" stop-color="#c59951"/><stop offset="1" stop-color="#9e633d"/></linearGradient>
   <radialGradient id="floor"><stop stop-color="#020407" stop-opacity=".96"/><stop offset="1" stop-color="#020407" stop-opacity="0"/></radialGradient>
  </defs>
  <ellipse cx="231" cy="320" rx="165" ry="42" fill="url(#floor)"/>
  <g transform="rotate(-14 230 190)">
   <path d="M94 162C87 229 132 301 203 325C270 346 342 311 365 257C382 215 368 173 344 146L305 158C335 191 337 230 317 263C294 301 244 313 201 292C151 269 126 228 134 177Z" fill="#473126"/>
-  <path d="M95 146C82 215 126 287 197 314C263 340 338 308 361 254C382 206 369 166 341 142L304 152C334 181 337 221 319 253C295 294 247 304 203 282C154 258 130 219 137 168Z" fill="url(#shank)" stroke="#dea670" stroke-width="1"/>
-  <path d="M107 191C116 241 151 288 201 308C259 331 320 307 347 267" fill="none" stroke="#f0bc85" stroke-opacity=".64" stroke-width="2"/>
+  <path d="M95 146C82 215 126 287 197 314C263 340 338 308 361 254C382 206 369 166 341 142L304 152C334 181 337 221 319 253C295 294 247 304 203 282C154 258 130 219 137 168Z" fill="url(#shank)" stroke="#deb570" stroke-width="1"/>
+  <path d="M107 191C116 241 151 288 201 308C259 331 320 307 347 267" fill="none" stroke="#f0ca85" stroke-opacity=".64" stroke-width="2"/>
   <path d="M106 102L158 60L308 66L365 115L348 172L298 212L151 206L96 160Z" fill="#76503a" stroke="#6c4631" stroke-width="2"/>
-  <path d="M106 83L158 43L311 49L366 98L350 159L297 196L148 188L96 140Z" fill="url(#plane)" stroke="#f9d696" stroke-opacity=".85" stroke-width="1.3"/>
+  <path d="M106 83L158 43L311 49L366 98L350 159L297 196L148 188L96 140Z" fill="url(#plane)" stroke="#f9e396" stroke-opacity=".85" stroke-width="1.3"/>
   <path d="M117 88L162 55L306 60L352 102L338 150L291 183L153 176L110 135Z" fill="url(#face)" stroke="#6a3b23" stroke-width="2"/>
-  <path d="M126 92L165 63L302 68L343 104L329 145L288 175L156 168L120 132Z" fill="none" stroke="#f9d29a" stroke-opacity=".65"/>
+  <path d="M126 92L165 63L302 68L343 104L329 145L288 175L156 168L120 132Z" fill="none" stroke="#f9df9a" stroke-opacity=".65"/>
   <g transform="translate(158 66) scale(6.15 4.45)">
-   <path d="M3 20V9l7-5v4L6 11v9zm18 0V9l-7-5v4l4 3v9zM12 12l3 4-3 4-3-4z" fill="#ffd799" transform="translate(.14 .4)"/>
+   <path d="M3 20V9l7-5v4L6 11v9zm18 0V9l-7-5v4l4 3v9zM12 12l3 4-3 4-3-4z" fill="#ffe599" transform="translate(.14 .4)"/>
    <path d="M3 20V9l7-5v4L6 11v9zm18 0V9l-7-5v4l4 3v9zM12 12l3 4-3 4-3-4z" fill="#6d422b"/>
   </g>
-  <path d="M151 188l146 8 53-37m-201 34 148 8" stroke="#f3c185" opacity=".62" fill="none"/>
+  <path d="M151 188l146 8 53-37m-201 34 148 8" stroke="#f3d085" opacity=".62" fill="none"/>
  </g>
 </svg>

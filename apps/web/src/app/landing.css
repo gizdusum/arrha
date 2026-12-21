@@ -1155,22 +1155,22 @@
   );
 }
 :root {
-  --flood-ground: #f2a541;
+  --flood-ground: #ffc629;
 }
 
 html:root[data-flood] {
   color-scheme: light;
-  --bg: #f2a541;
+  --bg: #ffc629;
   --surface: #f5b45e;
   --raised: #f7c078;
   --line: rgb(26 17 5 / 0.22);
   --line-strong: rgb(26 17 5 / 0.38);
   --control: #4a2f08;
-  --text: #1a1105;
+  --text: #0a0a0a;
   --muted: #33220a;
   --amber: #3a2000;
-  --amber-fill: #1a1105;
-  --on-amber: #f2a541;
+  --amber-fill: #0a0a0a;
+  --on-amber: #ffc629;
   --amber-hover: #33220a;
   --sea: #072a24;
   --water: 26 17 5;
@@ -1184,7 +1184,7 @@ html:root[data-flood] {
   --info-bg: rgb(255 238 205 / 0.45);
   --mock: #3e0b4c;
   --mock-bg: rgb(255 238 205 / 0.45);
-  --focus: #1a1105;
+  --focus: #0a0a0a;
   --released: #33220a;
   --released-bg: rgb(255 238 205 / 0.45);
   --expired: #33220a;
@@ -1192,8 +1192,8 @@ html:root[data-flood] {
   --amber-line: rgb(26 17 5 / 0.35);
   --amber-wash: rgb(26 17 5 / 0.12);
   --free-fill: rgb(26 17 5 / 0.2);
-  --bar-scrim: rgb(242 165 65 / 0.9);
-  --scrim: rgb(242 165 65 / 0.72);
+  --bar-scrim: rgb(255 198 41 / 0.9);
+  --scrim: rgb(255 198 41 / 0.72);
 }
 html:root[data-flood] .site-page {
   --ghost-fill: linear-gradient(180deg, rgb(255 236 204 / 0.42), rgb(255 236 204 / 0.24));

@@ -13,8 +13,8 @@
   fill: #e6edf2;
 }
 .arri:not([data-arri]) .arri-btn-a rect {
-  fill: #f2a541;
-  stroke: #f2a541;
+  fill: #ffc629;
+  stroke: #ffc629;
 }
 .arri:not([data-arri]) .arri-btn-a text {
   fill: #2a1606;

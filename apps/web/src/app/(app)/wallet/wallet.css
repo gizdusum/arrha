@@ -463,11 +463,11 @@
 }
 
 .gw-sheet::backdrop {
-  background: rgb(5 11 18 / 0.72);
+  background: rgb(0 0 0 / 0.72);
 }
 
 :root[data-theme="dawn"] .gw-sheet::backdrop {
-  background: rgb(231 239 241 / 0.72);
+  background: rgb(10 10 10 / 0.4);
 }
 
 html:has(dialog[open]) {
@@ -727,5 +727,118 @@ html:has(dialog[open]) {
   }
   .gw-fold > summary::after {
     transition: none;
+  }
+}
+
+/* Held money is the one number in yellow (arrha-colors: key numbers). */
+.gw-hold .gw-amount {
+  color: var(--held);
+}
+
+/* ---------- the wallet before it exists (wallet-ghost.tsx) ---------- */
+
+.gw-ghost {
+  display: grid;
+  gap: var(--sp-5);
+}
+
+.gw-ghost-voice {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.gw-ghost-line {
+  margin: 0;
+  outline: none;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  line-height: var(--lh-snug);
+}
+
+.gw-ghost-wallet {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.gw-ghost-card {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+
+.gw-ghost-bone {
+  display: block;
+  height: 14px;
+  border-radius: var(--r-chip);
+  background:
+    linear-gradient(90deg, transparent 0%, rgb(var(--water) / 0.08) 50%, transparent 100%) 0 0 /
+      200% 100% no-repeat,
+    var(--raised);
+}
+
+.gw-ghost-label {
+  width: 30%;
+}
+
+.gw-ghost-amount {
+  width: 55%;
+  height: 44px;
+  border-radius: var(--r-row);
+}
+
+.gw-ghost-bar {
+  height: 10px;
+  border-radius: var(--r-pill);
+  background-color: var(--held-bg);
+}
+
+.gw-ghost-text {
+  width: 80%;
+}
+
+.gw-ghost-short {
+  width: 45%;
+}
+
+.gw-ghost-title {
+  width: 40%;
+  height: 18px;
+}
+
+.gw-ghost-steps {
+  height: 40px;
+  border-radius: var(--r-row);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gw-ghost-bone {
+    animation: gw-shimmer 1.6s var(--ease-in-out) infinite;
+  }
+  .gw-ghost-line {
+    animation: gw-line-in var(--dur-sheet) var(--ease-out);
+  }
+}
+
+@keyframes gw-shimmer {
+  from {
+    background-position:
+      100% 0,
+      0 0;
+  }
+  to {
+    background-position:
+      -100% 0,
+      0 0;
+  }
+}
+
+@keyframes gw-line-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
   }
 }

@@ -88,7 +88,7 @@
   background: radial-gradient(
     closest-side,
     rgb(255 226 160 / 0.75),
-    rgb(242 165 65 / 0.2) 45%,
+    rgb(255 198 41 / 0.2) 45%,
     transparent
   );
   opacity: calc(var(--stamp) * (1 - clamp(0, calc((var(--sp) - 0.6) / 0.14), 1)));
@@ -98,7 +98,7 @@
 .seal-reveal-word {
   position: relative;
   margin: 0;
-  color: var(--text, #e6edf2);
+  color: var(--text, #f5f5f5);
   font: 720 clamp(3.4rem, 12vw, 9rem) / 1 var(--display, inherit);
   letter-spacing: -0.045em;
   white-space: nowrap;
@@ -124,7 +124,7 @@
   pointer-events: none;
 }
 .seal-reveal-dot {
-  color: #f2a541;
+  color: #ffc629;
 }
 @media (max-width: 719px) {
   .seal-reveal-lockup {
@@ -164,7 +164,7 @@ html:not([data-js]) .close-step {
   padding-block: 1.5rem;
 }
 .close-step-n {
-  color: #f2a541;
+  color: #ffc629;
   font: 650 0.85rem / 1 var(--mono, ui-monospace, monospace);
   letter-spacing: 0.12em;
 }
@@ -194,7 +194,7 @@ html:not([data-js]) .close-step {
   position: absolute;
   inset: 8% 4%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(242 165 65 / 0.2), transparent);
+  background: radial-gradient(closest-side, rgb(255 198 41 / 0.2), transparent);
   transition: background 0.6s ease;
 }
 .close-steps-sticky[data-screen="held"] .close-steps-glow {
@@ -227,7 +227,7 @@ html:not([data-js]) .close-step {
     position: static;
     height: 40svh;
     border-radius: 1.5rem;
-    background: linear-gradient(180deg, var(--bg, #050b12) 86%, transparent);
+    background: linear-gradient(180deg, var(--bg, #0a0a0a) 86%, transparent);
   }
   .close-steps-arri {
     width: auto;
@@ -275,7 +275,7 @@ html:not([data-js]) .close-step {
   width: 90vmax;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(242 165 65 / 0.4), transparent);
+  background: radial-gradient(closest-side, rgb(255 198 41 / 0.4), transparent);
   translate: -50% calc((1 - var(--mp)) * 18svh);
   opacity: calc(0.25 + var(--mp) * 0.5);
 }
@@ -314,7 +314,7 @@ html:not([data-js]) .close-step {
   box-shadow:
     0 2rem 5rem rgb(0 0 0 / 0.35),
     inset 0 1px 0 rgb(255 255 255 / 0.12);
-  color: #e6edf2;
+  color: #f5f5f5;
 }
 .moment-card .land-h2 {
   color: #f4f7fa;

@@ -53,7 +53,7 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
       margin: 4,
       width: QR_SIZE,
       errorCorrectionLevel: "L",
-      color: { dark: "#0b1621", light: "#ffffff" },
+      color: { dark: "#0a0a0a", light: "#ffffff" },
     }).then(
       (dataUrl) => setQr({ dataUrl }),
       () => setQr("failed"),

@@ -1,63 +1,69 @@
 /*
- * Arrha "Bosphorus night" tokens. docs/brand.md is the source of truth for these values.
- * Contrast ratios are WCAG 2.1 against --surface unless noted. Every text colour passes AA
- * (4.5:1) on bg, surface and raised; every control border passes 3:1 (1.4.11).
+ * Arrha tokens: yellow and black (beta UX phase 2, PR C). The palette, its rules and its
+ * contrast table live in .claude/skills/arrha-colors/SKILL.md; that skill is the source of truth.
+ * Near-black greys with no blue in them, one accent: the Arrha yellow (#ffc629, Arri's highlight
+ * hue at full strength). Contrast ratios are WCAG 2.1 against --surface unless noted. Every text
+ * colour passes AA (4.5:1) on bg, surface and raised; every control border passes 3:1 (1.4.11).
+ * The `--amber*` names are kept so every page switches at once; they now hold the yellow.
  */
 :root {
   color-scheme: dark;
 
-  /* surfaces */
-  --bg: #050b12;
-  --surface: #0b1621;
-  --raised: #102030; /* inputs, hold rows, balance tiles */
-  --line: #1d2a38; /* card edges and dividers, decorative */
-  --line-strong: #2c3e52; /* secondary dividers, decorative */
-  --control: #56708a; /* input and button borders: 3.2:1 on --raised, 3.6:1 on --surface */
+  /* surfaces: true dark, neutral */
+  --bg: #0a0a0a;
+  --surface: #141414;
+  --raised: #1c1c1c; /* inputs, hold rows, balance tiles */
+  --line: #262626; /* card edges and dividers, decorative */
+  --line-strong: #333333; /* secondary dividers, decorative */
+  --control: #6b6b6b; /* input and button borders: 3.2:1 on --raised, 3.5:1 on --surface */
 
   /* text */
-  --text: #e6edf2; /* 15.4:1 */
-  --muted: #93a3b3; /* 7.1:1, 6.4:1 on --raised */
+  --text: #f5f5f5; /* 16.9:1 */
+  --muted: #a3a3a3; /* 7.3:1, 6.8:1 on --raised */
 
-  /* brand */
-  --amber: #f2a541; /* accent text 8.9:1; links, eyebrow, focus ring */
-  --amber-fill: var(--amber); /* solid amber: primary button, skip link, held hatch, active dot */
-  --on-amber: #1a1105; /* text on an amber fill, 9.1:1 */
-  --amber-hover: #f6b860;
-  --sea: #4fb3a9; /* success and "Verified on chain", 7.3:1 */
-  --water: 143 184 222; /* rgb triplet for the night-water haze and ripples */
+  /* brand: the Arrha yellow, the single accent */
+  --yellow: #ffc629; /* 11.7:1; primary buttons, key numbers, active states, Arri */
+  --yellow-hover: #ffd45c;
+  --on-yellow: #0a0a0a; /* text on a yellow fill, 12.6:1 */
+  --amber: var(--yellow); /* accent text: links, short labels, focus ring */
+  --amber-fill: var(--yellow); /* solid yellow: primary button, skip link, held hatch, active dot */
+  --on-amber: var(--on-yellow);
+  --amber-hover: var(--yellow-hover);
+  --sea: #3ddc84; /* success and "Verified on chain", 10.3:1 */
+  --water: 255 255 255; /* rgb triplet for the faint haze and ripples: neutral, no blue */
 
   /* states: text on --surface, and on its own 14% tint */
-  --held: var(--amber); /* 8.9:1, 7.0:1 on its tint */
-  --held-bg: rgb(242 165 65 / 0.14);
+  --held: var(--yellow); /* 11.7:1, 8.7:1 on its tint */
+  --held-bg: rgb(255 198 41 / 0.14);
   --ok: var(--sea);
-  --ok-bg: rgb(79 179 169 / 0.14); /* 5.8:1 */
-  --danger: #f3a39a; /* 9.1:1, 7.1:1 on its tint */
-  --danger-bg: rgb(243 163 154 / 0.14);
-  --info: #8fb8de; /* waiting for guest, 8.8:1, 6.8:1 on its tint */
-  --info-bg: rgb(143 184 222 / 0.14);
-  --mock: #e9a8f5; /* orchid, outside the brand palette on purpose, 9.9:1 */
+  --ok-bg: rgb(61 220 132 / 0.14); /* 7.9:1 */
+  --danger: #ff6b6b; /* 6.6:1, 5.5:1 on its tint */
+  --danger-bg: rgb(255 107 107 / 0.14);
+  --info: #e5e5e5; /* waiting, the guest's role: white, not a second hue. 14.6:1 */
+  --info-bg: rgb(229 229 229 / 0.1);
+  --mock: #e9a8f5; /* orchid, outside the brand palette on purpose: demo-only markers */
   --mock-bg: rgb(233 168 245 / 0.1);
-  --focus: var(--amber); /* 8.9:1 */
+  --focus: var(--yellow); /* 11.7:1 */
 
   /* terminal hold states: each has its own look, none of them is a call to act */
-  --released: var(--muted); /* 7.1:1, 5.9:1 on its tint */
-  --released-bg: rgb(147 163 179 / 0.12);
-  --expired: #c9b28a; /* sand, 8.9:1, 7.2:1 on its tint */
-  --expired-bg: rgb(201 178 138 / 0.12);
+  --released: var(--muted); /* 7.3:1, 5.8:1 on its tint */
+  --released-bg: rgb(163 163 163 / 0.12);
+  --expired: #bdbdbd; /* 9.8:1, 7.4:1 on its tint */
+  --expired-bg: rgb(189 189 189 / 0.12);
 
   /* brand details */
-  --amber-line: rgb(242 165 65 / 0.35); /* amber hairlines, selection */
-  --amber-wash: rgb(242 165 65 / 0.2); /* hover wash on amber-tinted rows */
-  --amber-hatch: rgb(242 165 65 / 0.7); /* second stripe of the held hatch */
+  --amber-line: rgb(255 198 41 / 0.35); /* yellow hairlines, selection */
+  --amber-wash: rgb(255 198 41 / 0.16); /* hover wash on yellow-tinted rows */
+  --amber-hatch: rgb(255 198 41 / 0.55); /* second stripe of the held hatch */
   --held-hatch: repeating-linear-gradient(
     135deg,
     var(--amber-fill) 0 6px,
     var(--amber-hatch) 6px 12px
   );
-  --free-fill: rgb(var(--water) / 0.32); /* free funds in a hold bar */
-  --scrim: rgb(5 11 18 / 0.72); /* behind sheets */
-  --bar-scrim: rgb(5 11 18 / 0.9); /* behind the sticky top bar: text under it blurs (A2-05) */
-  --qr-ink: #0b1621;
+  --free-fill: rgb(var(--water) / 0.24); /* free funds in a hold bar */
+  --scrim: rgb(0 0 0 / 0.72); /* behind sheets */
+  --bar-scrim: rgb(10 10 10 / 0.9); /* behind the sticky top bar: text under it blurs (A2-05) */
+  --qr-ink: #0a0a0a;
   --qr-paper: #ffffff;
 
   /* type: one 7-step scale (1.25 ratio near the body size), shared by sans and mono */
@@ -133,54 +139,55 @@
 }
 
 /*
- * Dawn: the light theme (v4, tokens from design/v4/tokens). Cold first light on the water: blue
- * grey paper and deep water ink. Amber splits in two: deep amber ink for text and links, the
- * bright brand amber for fills, with dark text on it. Every text colour passes AA on bg, surface
- * and raised and on its own tint; contrast in docs/brand.md ("Dawn").
+ * Dawn: the light theme, kept as black on paper. The yellow stays the fill (buttons, held bar,
+ * Arri) with black text on it; yellow is never text on paper (1.5:1), so accent text turns to a
+ * deep gold ink. Every text colour passes AA on bg, surface and raised.
  */
 :root[data-theme="dawn"] {
   color-scheme: light;
 
-  --bg: #e7eff1;
-  --surface: #f5f9fa;
-  --raised: #dce8eb;
-  --line: #b9cbd1;
-  --line-strong: #9fb5bc;
-  --control: #597680;
+  --bg: #fafaf7;
+  --surface: #ffffff;
+  --raised: #efefea;
+  --line: #e2e2dc;
+  --line-strong: #cfcfc8;
+  --control: #767670; /* 4.0:1 on --raised */
 
-  --text: #122b37;
-  --muted: #425e6a;
+  --text: #0a0a0a;
+  --muted: #525252; /* 6.8:1 on --raised */
 
-  --amber: #804600;
-  --amber-fill: #f2a541;
-  --on-amber: #1a1105;
-  --amber-hover: #f6b860;
-  --sea: #1c625c;
-  --water: 21 60 72;
+  --amber: #6b5000; /* gold ink for links and labels, 7.2:1 */
+  --amber-fill: var(--yellow);
+  --on-amber: var(--on-yellow);
+  --amber-hover: var(--yellow-hover);
+  --sea: #126b34; /* 5.6:1 on --raised */
+  --water: 10 10 10;
 
-  --held-bg: rgb(128 70 0 / 0.1);
-  --ok-bg: rgb(28 98 92 / 0.1);
-  --danger: #8c372e;
-  --danger-bg: rgb(140 55 46 / 0.1);
-  --info: #2c5a85;
-  --info-bg: rgb(44 90 133 / 0.1);
+  --held: var(--amber);
+  --held-bg: rgb(255 198 41 / 0.22);
+  --ok-bg: rgb(18 107 52 / 0.1);
+  --danger: #b42318;
+  --danger-bg: rgb(180 35 24 / 0.08);
+  --info: #262626;
+  --info-bg: rgb(10 10 10 / 0.06);
   --mock: #87289c;
   --mock-bg: rgb(135 40 156 / 0.08);
-  --expired: #695033;
-  --expired-bg: rgb(105 80 51 / 0.1);
-  --released-bg: rgb(66 94 106 / 0.1);
+  --focus: #0a0a0a;
+  --expired: #5e5e5e;
+  --expired-bg: rgb(10 10 10 / 0.06);
+  --released-bg: rgb(10 10 10 / 0.05);
 
-  --amber-line: rgb(128 70 0 / 0.35);
-  --amber-wash: rgb(128 70 0 / 0.12);
-  --amber-hatch: rgb(242 165 65 / 0.6);
-  --free-fill: rgb(var(--water) / 0.22);
-  --scrim: rgb(231 239 241 / 0.72);
-  --bar-scrim: rgb(231 239 241 / 0.88);
-  --qr-ink: #122b37;
+  --amber-line: rgb(107 80 0 / 0.35);
+  --amber-wash: rgb(255 198 41 / 0.2);
+  --amber-hatch: rgb(255 198 41 / 0.55);
+  --free-fill: rgb(var(--water) / 0.14);
+  --scrim: rgb(10 10 10 / 0.4);
+  --bar-scrim: rgb(250 250 247 / 0.9);
+  --qr-ink: #0a0a0a;
 
-  --elev-1: 0 2px 5px rgb(21 60 72 / 0.08);
-  --elev-2: 0 12px 30px rgb(21 60 72 / 0.13);
-  --elev-3: 0 24px 64px rgb(21 60 72 / 0.2);
+  --elev-1: 0 1px 2px rgb(0 0 0 / 0.06), 0 0 0 1px rgb(0 0 0 / 0.02);
+  --elev-2: 0 12px 30px rgb(0 0 0 / 0.1);
+  --elev-3: 0 24px 64px rgb(0 0 0 / 0.14);
 }
 
 * {

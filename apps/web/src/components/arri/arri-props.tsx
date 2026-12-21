@@ -9,13 +9,13 @@
 import "./arri-props-v1.css";
 
 export const P = {
-  base: "#f2a541",
-  dark: "#c8731f",
-  light: "#ffd690",
+  base: "#ffc629",
+  dark: "#c88a1f",
+  light: "#ffe590",
   boot: "#9c5214",
   ink: "#2a1606",
-  shine: "#fff8ea",
-  gold: "#ffd27a",
+  shine: "#fffaea",
+  gold: "#ffe27a",
   goldEdge: "#6b3c0e",
   night: "#0b1722",
   nightEdge: "#24384a",
@@ -49,7 +49,7 @@ function Thumb() {
     <g className="arri-thumb">
       <g className="arri-thumb-press">
         <ellipse cx="1" cy="1.6" rx="5.6" ry="7.4" fill={P.dark} />
-        <ellipse rx="5.4" ry="7.2" fill="#f2a541" />
+        <ellipse rx="5.4" ry="7.2" fill="#ffc629" />
         <ellipse cx="-1.6" cy="-3.4" rx="2" ry="1.3" fill={P.shine} opacity=".75" />
       </g>
     </g>
