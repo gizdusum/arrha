@@ -30,24 +30,29 @@ export const TESTNET_POLICY_ID = "CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE6
 export const FACTORY_WASM_HASH = "1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8";
 
 /**
- * 0.25 XLM in stroops: the per-transaction fee cap for ordinary calls (capture, spend,
- * release, rule removal, the faucet's transfer), which cost well under it.
+ * 0.6 XLM in stroops: the per-transaction fee cap for ordinary calls (capture, spend,
+ * release, rule removal, the faucet's transfer), the same as the live server's env. On 22 Dec
+ * 2026 a capture offered 2,000,412 stroops and a passkey send 2,811,260, over the 2,500,000
+ * cap of the day, which refused every send; a release 9,195.
  */
-export const DEFAULT_FEE_CEILING_STROOPS = 2_500_000;
+export const DEFAULT_FEE_CEILING_STROOPS = 6_000_000;
 /**
- * 0.6 XLM: `factory.deploy` (kit wallet + guard + the factory's record) offered 3.78 to 3.83M
- * stroops on 17 Dec 2026 and simulated at 4,174,943 on 18 Dec (testnet rent rises with the
- * network's state size: +9 % in a day); ~44 % margin over the latest. It does not cover the
- * factory's own once-a-day TTL extension (about 0.575 XLM a day of rent, paid by the first
- * call after it falls due): keep the factory's TTL up with `pnpm --filter @arrha/relay
- * ttl:extend` (scripts/ttl-extend.ts), or the first deploy each day is refused.
+ * 2 XLM: `factory.deploy` (kit wallet + guard + the factory's record) simulates at a steady
+ * 6,085,116 stroops on 22 Dec 2026 with the 21 Dec contracts (six runs within 1 stroop; 4.17M on
+ * 18 Dec). Once a day the factory tops its instance and code back up to the network's maximum
+ * TTL, and the deployment that finds them a day below it also pays a day of rent on the
+ * factory's code: 12,056,055 on 22 Dec. 2 XLM covers that with ~65 % margin, so a deployment is
+ * not refused on the day's catch-up; `pnpm --filter @arrha/relay ttl:extend` keeps it rare.
+ * The live server sets the same value by env.
  */
-export const DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS = 6_000_000;
+export const DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS = 20_000_000;
 /**
- * 0.65 XLM: hold approval (`add_context_rule` installing the Arrha policy) offered up to
- * 4,270,365 stroops on 17 Dec 2026 and 4,662,762 (4,053,213 charged) on 18 Dec; ~39 % margin.
+ * 1.5 XLM: hold approval (`add_context_rule` installing the Arrha policy) offered up to
+ * 4,270,365 stroops on 17 Dec 2026, 4,662,762 on 18 Dec and 6,449,341 on 22 Dec with the
+ * 21 Dec contracts. Testnet resource fees swing (wallet deployment doubled on its TTL
+ * catch-up), so the cap leaves room for that. The live server sets the same value by env.
  */
-export const DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS = 6_500_000;
+export const DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS = 15_000_000;
 
 const feeCap = z.number().int().positive().max(100_000_000);
 /** The kit signs auth entries for latest + 720 ledgers (~1 h); allow a little slack, no more. */
@@ -276,7 +281,7 @@ function formatIssues(error: z.ZodError): string {
  *
  * @example
  * ```ts
- * feeCeilings({}).addHold; // 6_500_000
+ * feeCeilings({}).addHold; // 15_000_000
  * feeCeilings({ ARRHA_FEE_CEILING_STROOPS: 1_000_000 }).capture; // 1_000_000
  * ```
  */
@@ -302,7 +307,7 @@ export function feeCeilings(env: RelayEnv): RelayConfig["feeCeilings"] {
  * @example
  * ```ts
  * const config = loadConfig(readEnv());
- * config.feeCeilings.addHold; // 6_500_000 unless ARRHA_FEE_CEILING_ADD_HOLD_STROOPS is set
+ * config.feeCeilings.addHold; // 15_000_000 unless ARRHA_FEE_CEILING_ADD_HOLD_STROOPS is set
  * ```
  */
 export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
@@ -328,9 +333,9 @@ export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
       globalPerHour: env.ARRHA_RELAY_GLOBAL_PER_HOUR ?? 120,
       walletCreationsPerHour: env.ARRHA_RELAY_WALLETS_PER_HOUR ?? 20,
       failuresPerMinute: env.ARRHA_RELAY_FAILURES_PER_MINUTE ?? 30,
-      // 50 XLM. At the ceilings (worst case) that is 76 hold approvals, 83 wallet
-      // deployments or 200 ordinary calls a day; at 18 Dec's fees (0.405 XLM charged per
-      // approval, about 0.36 per deployment) about 120 approvals or 135 deployments.
+      // 50 XLM. At the ceilings (worst case) that is 33 hold approvals, 25 wallet
+      // deployments or 83 ordinary calls a day; at 22 Dec's fees (about 0.56 XLM charged per
+      // approval and 0.53 per deployment) about 90 approvals or 95 deployments.
       feeBudgetStroopsPerDay: env.ARRHA_SPONSOR_FEE_BUDGET_STROOPS_PER_DAY ?? 500_000_000,
     },
     faucet: {
