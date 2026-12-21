@@ -388,6 +388,25 @@ export async function connectPasskeyWallet(): Promise<PasskeyWallet> {
   return wallet;
 }
 
+/**
+ * False when the current factory does not vouch for `address` (a wallet of the retired factory,
+ * which the relay refuses with `NOT_ARRHA_WALLET`), or the account runs another wasm. A read
+ * error is thrown: the caller then knows nothing and shows the wallet as usual.
+ */
+export async function isCurrentArrhaWallet(address: string): Promise<boolean> {
+  const reader = sdkReader();
+  const { value: wasm } = await reader.contractWasmHash(address);
+  // An old account may be archived on testnet (null): the factory's answer below decides.
+  if (wasm !== null && wasm !== config.smartAccountWasmHash) return false;
+  const res = await reader.call(config.factoryId, "is_arrha_account", [
+    Address.fromString(address).toScVal().toXdr("base64"),
+  ]);
+  const vouched = decodeReturn(z.boolean(), res.value);
+  if (vouched === null)
+    throw new PasskeyWalletError("NOT_CONFIGURED", "is_arrha_account: not a bool");
+  return vouched.value;
+}
+
 export async function disconnectPasskeyWallet(): Promise<void> {
   const kit = await getKit();
   await kit.disconnect();

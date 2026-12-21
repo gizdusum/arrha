@@ -12,6 +12,8 @@ import {
   type TimeOptions,
 } from "../../../components/ui/time.ts";
 import { formatMoney } from "../../../lib/arrha/amount.ts";
+import { errorText } from "../../../lib/arrha/action.ts";
+import { STALE_WALLET_LINE, isStaleWalletError } from "../../../lib/passkey/stale-wallet.ts";
 import {
   HoldError,
   type Amount,
@@ -89,7 +91,13 @@ export function walletErrorText(e: unknown, action: "connect" | "create"): strin
       ? "No passkey was used. If you have an Arrha wallet on this device, try again; otherwise create one."
       : "No passkey was made, so no wallet was created. Try again when you are ready.";
   }
-  const text = e instanceof Error ? e.message : typeof e === "string" ? e : "";
+  if (isStaleWalletError(e)) {
+    return action === "connect"
+      ? "The wallet of this passkey is from an older version of Arrha, so it can no longer be opened. Create a new wallet to keep testing. Test money only, nothing real is lost."
+      : STALE_WALLET_LINE;
+  }
+  const raw = e instanceof Error ? e.message : typeof e === "string" ? e : "";
+  const text = raw.trim() !== "" && e instanceof Error ? errorText(e) : raw;
   if (text.trim() === "" || RAW_BROWSER.test(text)) {
     return action === "connect"
       ? "Your passkey could not be used here. Nothing was opened. Try again, or create a wallet."
@@ -108,6 +116,8 @@ export interface Failure {
 /** C-04: an approve, send or removal that did not go through. */
 export function actionFailure(e: unknown, ctx: { free?: Amount | null; amount?: Amount }): Failure {
   if (isPasskeyCancel(e)) return { error: "", moved: "Nothing was signed.", cancelled: true };
+  if (isStaleWalletError(e))
+    return { error: STALE_WALLET_LINE, moved: "Nothing moved.", cancelled: false };
   if (e instanceof HoldError) {
     switch (e.code) {
       case "INSUFFICIENT_FUNDS":
@@ -147,9 +157,11 @@ export function actionFailure(e: unknown, ctx: { free?: Amount | null; amount?: 
       cancelled: false,
     };
   }
+  // The relay's bracketed reason stays out of the main text (`errorText`).
+  const shown = e instanceof Error ? errorText(e) : text;
   return {
     error:
-      text.trim() !== "" && !RAW_BROWSER.test(text) ? withStop(text) : "That did not go through.",
+      text.trim() !== "" && !RAW_BROWSER.test(text) ? withStop(shown) : "That did not go through.",
     moved: "Nothing moved.",
     cancelled: false,
   };

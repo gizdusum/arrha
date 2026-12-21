@@ -30,6 +30,7 @@ import {
 import { useHoldBackend, useWalletLive } from "@/lib/arrha/react";
 import { config } from "@/lib/arrha/config";
 import { useUnlockWords } from "@/lib/device/use-unlock-words";
+import { STALE_WALLET_CODE, STALE_WALLET_COPY } from "@/lib/passkey/stale-wallet";
 import { useWallet, type WalletSession } from "@/lib/passkey/use-wallet";
 import { RequestTerms, SheetActions } from "./approval-sheet";
 import { CLOSED, ClosedHolds } from "./closed-holds";
@@ -118,6 +119,8 @@ export function GuestWallet() {
       <ActionError message={shared.error} />
       {!wallet.ready ? (
         <section className={`card ${styles.connectSkeleton}`} aria-busy="true" />
+      ) : wallet.session && wallet.stale ? (
+        <StaleWallet wallet={wallet} address={wallet.session.address} />
       ) : wallet.session ? (
         <SignedIn
           key={wallet.session.address}
@@ -134,6 +137,43 @@ export function GuestWallet() {
 }
 
 type Wallet = ReturnType<typeof useWallet>;
+
+/**
+ * The saved wallet is from the factory the 21 Dec redeploy retired: the relay refuses it
+ * (`NOT_ARRHA_WALLET`), so the account would only fail. One calm card instead, with the code
+ * kept under Details.
+ */
+function StaleWallet({ wallet, address }: { wallet: Wallet; address: string }) {
+  const copy = STALE_WALLET_COPY;
+  return (
+    <Card title={copy.title}>
+      <div data-testid="stale-wallet" className="stack">
+        <p>{copy.body}</p>
+        <div className="button-col">
+          <button
+            className="btn btn-primary"
+            onClick={wallet.replaceStale}
+            disabled={wallet.busy !== null}
+          >
+            {wallet.busy === "create" ? copy.creating : copy.create}
+          </button>
+          <button className="btn" onClick={wallet.disconnect} disabled={wallet.busy !== null}>
+            {copy.signOut}
+          </button>
+        </div>
+        <ActionError message={wallet.error} />
+        <details className="proof" data-testid="stale-details">
+          <summary>Details</summary>
+          <p className="fineprint">
+            The test network service refuses this wallet ({STALE_WALLET_CODE}): the wallet factory
+            it came from was retired.
+          </p>
+          <Address value={address} />
+        </details>
+      </div>
+    </Card>
+  );
+}
 
 /** A link to a request that is no longer open says so, instead of an empty page. */
 function ClosedRequest({ hold }: { hold: HoldRecord }) {
@@ -546,7 +586,11 @@ function Approval({
         if (!s) throw new Error("Open your wallet first");
         return b.approveHold(hold.id, track(s));
       },
-      { hash: approvedTx, failure: { free, amount: hold.authorized } },
+      {
+        hash: approvedTx,
+        failure: { free, amount: hold.authorized },
+        intercept: wallet.reportStale,
+      },
     ).then((out) => {
       if (out.ok) {
         onDone({
@@ -581,7 +625,7 @@ function Approval({
       },
       (e: unknown) => {
         setDeclining(false);
-        setDeclineError(`${errorText(e)} Nothing was held.`);
+        if (!wallet.reportStale(e)) setDeclineError(`${errorText(e)} Nothing was held.`);
       },
     );
   };

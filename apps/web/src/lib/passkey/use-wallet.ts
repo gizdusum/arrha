@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { walletErrorText } from "@/app/(app)/wallet/wallet-copy";
 import { errorText } from "@/lib/arrha/action";
+import { config } from "@/lib/arrha/config";
+import { isStaleWalletError } from "./stale-wallet";
 import type { PayerSigner } from "@/lib/arrha/types";
 
 /**
@@ -21,6 +23,11 @@ export type WalletSession = z.infer<typeof WalletSessionSchema>;
 type BusyKind = "create" | "connect" | "demo" | "drip";
 
 const KEY = "arrha.wallet-session.v1";
+/**
+ * The address of a saved wallet the current factory does not vouch for (`stale-wallet.ts`).
+ * Kept so a reload shows the "new wallet" card at once instead of the old account.
+ */
+const STALE_KEY = "arrha.wallet-stale.v1";
 
 // The session lives in localStorage; React reads it as an external store. Snapshots are cached
 // by the raw string so React sees a stable value between changes.
@@ -51,10 +58,20 @@ function writeSession(s: WalletSession | null) {
   for (const l of listeners) l();
 }
 
+function readStale(): string | null {
+  return window.localStorage.getItem(STALE_KEY);
+}
+
+function writeStale(address: string | null) {
+  if (address) window.localStorage.setItem(STALE_KEY, address);
+  else window.localStorage.removeItem(STALE_KEY);
+  for (const l of listeners) l();
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) listener();
+    if (e.key === KEY || e.key === STALE_KEY) listener();
   };
   window.addEventListener("storage", onStorage);
   return () => {
@@ -71,6 +88,9 @@ function useSession(): WalletSession | null | undefined {
 export function useWallet() {
   const stored = useSession();
   const session = stored ?? null;
+  const staleAddress = useSyncExternalStore(subscribe, readStale, () => null);
+  /** The saved passkey wallet is from the retired factory: offer a new one, not the account. */
+  const stale = session?.mode === "passkey" && staleAddress === session.address;
   const [busy, setBusy] = useState<BusyKind | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -98,6 +118,38 @@ export function useWallet() {
       });
   }, []);
 
+  // On load: is the saved passkey wallet one the current factory vouches for? A read error
+  // leaves the wallet shown as usual; a refusal later still lands here through `reportStale`.
+  const passkeyAddress = session?.mode === "passkey" ? session.address : null;
+  useEffect(() => {
+    if (!passkeyAddress || config.backend === "mock" || readStale() === passkeyAddress) return;
+    let live = true;
+    import("./smart-account")
+      .then(({ isCurrentArrhaWallet }) => isCurrentArrhaWallet(passkeyAddress))
+      .then(
+        (current) => {
+          if (live && !current) writeStale(passkeyAddress);
+        },
+        () => undefined,
+      );
+    return () => {
+      live = false;
+    };
+  }, [passkeyAddress]);
+
+  /**
+   * Any failure of the signed-in wallet goes through here first: true when it says the wallet
+   * is from the retired factory, which then shows the "new wallet" card.
+   */
+  const reportStale = useCallback(
+    (e: unknown): boolean => {
+      if (session?.mode !== "passkey" || !isStaleWalletError(e)) return false;
+      writeStale(session.address);
+      return true;
+    },
+    [session],
+  );
+
   /** Test USDC from the faucet; only for wallets this app's relay deployed, once each. */
   const drip = useCallback(() => {
     const address = session?.mode === "passkey" ? session.address : null;
@@ -113,7 +165,8 @@ export function useWallet() {
           setNotice("Test USDC is on its way to your wallet.");
         },
         (e: unknown) => {
-          setError(`The test USDC faucet failed: ${errorText(e)}`);
+          if (isStaleWalletError(e)) writeStale(address);
+          else setError(`The test USDC faucet failed: ${errorText(e)}`);
         },
       )
       .finally(() => {
@@ -121,27 +174,53 @@ export function useWallet() {
       });
   }, [session]);
 
-  const create = useCallback(() => {
-    run("create", async () => {
-      const { createPasskeyWallet } = await import("./smart-account");
-      const w = await createPasskeyWallet(`guest-${new Date().toISOString().slice(0, 10)}`);
-      // Fund the new wallet with test USDC. A faucet failure must not lose the wallet.
-      if (!w.registered) {
-        // The relay did not record this deployment (sent elsewhere, or before a restart).
-        setNotice("Wallet created. This server's test USDC faucet cannot serve it.");
-      } else {
-        try {
-          const { getRelayClient } = await import("@/lib/arrha/chain/instances");
-          await getRelayClient().drip(w.contractId);
-          setDripped(true);
-          setNotice("Wallet created. Test USDC is on its way.");
-        } catch (e) {
-          setNotice(`Wallet created, but the test USDC faucet failed: ${errorText(e)}`);
+  /** `forget`: the stale wallet's kit session is cleared first, so the new one is not undone. */
+  const createWallet = useCallback(
+    (forget = false) => {
+      run("create", async () => {
+        const { createPasskeyWallet, disconnectPasskeyWallet } = await import("./smart-account");
+        if (forget) await disconnectPasskeyWallet().catch(() => undefined);
+        const w = await createPasskeyWallet(`guest-${new Date().toISOString().slice(0, 10)}`);
+        // Fund the new wallet with test USDC. A faucet failure must not lose the wallet.
+        if (!w.registered) {
+          // The relay did not record this deployment (sent elsewhere, or before a restart).
+          setNotice("Wallet created. This server's test USDC faucet cannot serve it.");
+        } else {
+          try {
+            const { getRelayClient } = await import("@/lib/arrha/chain/instances");
+            await getRelayClient().drip(w.contractId);
+            setDripped(true);
+            setNotice("Wallet created. Test USDC is on its way.");
+          } catch (e) {
+            setNotice(`Wallet created, but the test USDC faucet failed: ${errorText(e)}`);
+          }
         }
-      }
-      return { mode: "passkey", address: w.contractId, credentialId: w.credentialId };
-    });
-  }, [run]);
+        return { mode: "passkey", address: w.contractId, credentialId: w.credentialId };
+      });
+    },
+    [run],
+  );
+  const create = useCallback(() => createWallet(), [createWallet]);
+
+  /**
+   * The stale card's main button: forget the stored wallet, then the usual passkey create (with
+   * its test USDC). Where passkey wallets cannot be made (the offline demo), only forget it, so
+   * the sign-in card offers what works here.
+   */
+  const replaceStale = useCallback(() => {
+    writeSession(null);
+    writeStale(null);
+    setError(null);
+    setNotice(null);
+    setDripped(false);
+    if (config.backend === "mock") {
+      import("./smart-account")
+        .then(({ disconnectPasskeyWallet }) => disconnectPasskeyWallet())
+        .catch(() => undefined);
+      return;
+    }
+    createWallet(true);
+  }, [createWallet]);
 
   const connect = useCallback(() => {
     run("connect", async () => {
@@ -164,6 +243,7 @@ export function useWallet() {
   const disconnect = useCallback(() => {
     const wasPasskey = session?.mode === "passkey";
     writeSession(null);
+    writeStale(null);
     setError(null);
     setNotice(null);
     setDripped(false);
@@ -197,6 +277,9 @@ export function useWallet() {
     error,
     notice,
     dripped,
+    stale,
+    reportStale,
+    replaceStale,
     create,
     drip,
     connect,
