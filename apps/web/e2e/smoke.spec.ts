@@ -34,7 +34,7 @@ test("offline demo: the demo wallet is the first and primary way in, no passkey 
   await expect(demo).toBeEnabled();
   await expect(demo).toHaveClass(/btn-primary/);
   await expect(card.getByRole("button")).toHaveCount(1);
-  await expect(card).toContainText("Face ID wallets run on the testnet build");
+  await expect(card).toContainText("Passkey wallets run on the testnet build");
   await expect(page.getByRole("button", { name: "I already have a wallet" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Create wallet with passkey" })).toHaveCount(0);
 });

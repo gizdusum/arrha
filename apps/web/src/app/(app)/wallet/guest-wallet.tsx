@@ -29,6 +29,7 @@ import {
 } from "@/lib/arrha";
 import { useHoldBackend, useWalletLive } from "@/lib/arrha/react";
 import { config } from "@/lib/arrha/config";
+import { useUnlockWords } from "@/lib/device/use-unlock-words";
 import { useWallet, type WalletSession } from "@/lib/passkey/use-wallet";
 import { RequestTerms, SheetActions } from "./approval-sheet";
 import { CLOSED, ClosedHolds } from "./closed-holds";
@@ -167,6 +168,9 @@ function SignedOut({ wallet, hold }: { wallet: Wallet; hold: HoldRecord | null }
  */
 function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boolean }) {
   const title = afterRequest ? "Open your wallet to answer" : "Open your wallet";
+  // iPhone: Face ID and iCloud Keychain. Android: fingerprint or screen lock and Google Password
+  // Manager. Anything else (and the server render): words that name both.
+  const unlock = useUnlockWords();
   if (config.backend === "mock") {
     return (
       <Card title={title}>
@@ -178,8 +182,8 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
             Try with a demo wallet <MockBadge title="Demo wallet: made-up address, cannot sign" />
           </button>
           <p className="fineprint">
-            Face ID wallets run on the testnet build: Face ID, your fingerprint or your device PIN,
-            no password, no recovery words.
+            Passkey wallets run on the testnet build: Face ID on iPhone, fingerprint or screen lock
+            on Android. No password, no recovery words.
           </p>
         </div>
         <ActionError message={wallet.error} />
@@ -191,8 +195,8 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
   return (
     <Card title={title}>
       <p className="muted">
-        A test wallet that opens with Face ID, your fingerprint or your device PIN. No app to
-        install. Test money only.
+        A test wallet that opens with your phone&rsquo;s own lock: Face ID on iPhone, fingerprint or
+        screen lock on Android. No app to install. Test money only.
       </p>
       <div className="button-col">
         <button
@@ -203,10 +207,10 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
         >
           {wallet.busy === "create"
             ? "Creating wallet…"
-            : "Create wallet with Face ID / fingerprint"}
+            : `Create wallet with ${unlock.platform === "other" ? "Face ID / fingerprint" : unlock.long}`}
         </button>
         <p className="fineprint" id="passkey-where" data-testid="passkey-where">
-          Saved in your iCloud Keychain or Google Password Manager. No password, no recovery words.
+          {unlock.savedIn} No password, no recovery words.
         </p>
         {!canCreate && (
           <p className="hint" id="no-relayer">
@@ -222,8 +226,8 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
           {wallet.busy === "connect" ? "Looking for your wallet…" : "I already have a wallet"}
         </button>
         <p className="fineprint" id="open-anywhere">
-          Opens on any device that has your saved Face ID / fingerprint key (a passkey). Arrha
-          checks that the wallet is yours before opening it.
+          Opens on any device where your passkey is saved, through iCloud Keychain or Google
+          Password Manager. Arrha checks that the wallet is yours before opening it.
         </p>
       </div>
       <ActionError message={wallet.error} />

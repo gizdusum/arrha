@@ -303,7 +303,8 @@
 
 .home-flow strong {
   font: 650 var(--fs-lg) / 1.2 var(--mono);
-  white-space: nowrap;
+  /* May wrap before its small note ("or fingerprint"), so a 375 px phone never scrolls sideways. */
+  white-space: normal;
   font-variant-numeric: tabular-nums;
 }
 

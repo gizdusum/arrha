@@ -107,9 +107,7 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   await expect(preview.getByTestId("request-ends")).toHaveText(
     (await page.getByTestId("share-ends").textContent()) ?? "",
   );
-  await guest
-    .getByRole("button", { name: "Create wallet with Face ID / fingerprint", exact: true })
-    .click();
+  await guest.getByRole("button", { name: /^Create wallet with / }).click();
   await expect(guest.getByText("Passkey · testnet", { exact: true })).toBeVisible(CHAIN_STEP);
   expect(await auth.credentials()).toHaveLength(1);
   const wallet = await guest

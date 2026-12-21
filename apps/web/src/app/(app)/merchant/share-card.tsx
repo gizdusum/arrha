@@ -123,7 +123,7 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
           <p className={styles.scanHint}>
             {isMock
               ? "The QR works on the testnet build. Here it points at this computer, which a phone cannot open."
-              : "The guest points the phone camera at it and approves with Face ID."}
+              : "The guest points the phone camera at it and approves with Face ID or fingerprint."}
           </p>
           {!isMock && link && <OpenAsGuest link={link} primary={false} />}
         </>

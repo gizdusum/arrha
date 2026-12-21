@@ -4,6 +4,9 @@
  * that started the action. docs/brand.md, "ChainProgress", is the contract.
  */
 
+/** Neutral unlock words for a device we cannot tell: names both iPhone's and Android's way. */
+export const DEFAULT_UNLOCK = "Face ID or fingerprint";
+
 /** One action's lifecycle. `idle` renders nothing. */
 export type ChainStep = "idle" | "signing" | "submitted" | "confirming" | "confirmed" | "failed";
 
@@ -37,11 +40,14 @@ export function chainStages(
   signer: ChainSigner,
   failedAt?: 0 | 1 | 2,
   mock: boolean = signer === "mock",
+  /** How this device unlocks a passkey (lib/device/unlock-words.ts, `short`). */
+  unlock: string = DEFAULT_UNLOCK,
 ): Stage[] {
-  // Everyday words (beta UX phase 1): the guest approves with Face ID, then it is sent and
-  // confirmed. "Stellar testnet" and the ledger stay behind the "Proof" fold.
+  // Everyday words (beta UX phase 1): the guest approves with the device's own unlock (Face ID
+  // on an iPhone, fingerprint on Android), then it is sent and confirmed. "Stellar testnet" and
+  // the ledger stay behind the "Proof" fold.
   const first =
-    signer === "passkey" ? "Approve with Face ID" : signer === "mock" ? "Prepare" : "Sign";
+    signer === "passkey" ? `Approve with ${unlock}` : signer === "mock" ? "Prepare" : "Sign";
   const labels = mock
     ? [first, "Save in this browser", "Update the demo"]
     : [first, "Sending", "Confirmed"];
@@ -66,10 +72,12 @@ export function chainButtonLabel(
   idleLabel: string,
   signer: ChainSigner,
   mock: boolean = signer === "mock",
+  /** How this device unlocks a passkey (lib/device/unlock-words.ts, `short`). */
+  unlock: string = DEFAULT_UNLOCK,
 ): string {
   switch (step) {
     case "signing":
-      if (signer === "passkey") return "Waiting for Face ID…";
+      if (signer === "passkey") return `Waiting for ${unlock}…`;
       return mock ? "Preparing…" : "Signing…";
     case "submitted":
       return mock ? "Saving…" : "Sending…";
@@ -116,7 +124,9 @@ export function chainStatus({
     case "idle":
       return "";
     case "signing":
-      if (signer === "passkey") return "Approve on this device with Face ID, Touch ID or your PIN.";
+      if (signer === "passkey") {
+        return "Approve on this device with Face ID, your fingerprint or your screen lock.";
+      }
       if (signer === "mock") return "Preparing the mock action.";
       return "Signing with this desk's demo key.";
     case "submitted":

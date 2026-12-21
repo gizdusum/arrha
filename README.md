@@ -68,8 +68,9 @@ Where this fits (only the hotel stay is built; the rest are examples):
 
 1. **Request.** The front desk asks for a hold: 200 USDC for Room 204, until check-out. It shows
    a QR code and a link.
-2. **Approve once.** The guest opens it on a phone, creates a wallet with a passkey (Face ID,
-   Touch ID or a device PIN; no wallet app, no seed phrase) and approves. The approval adds a rule
+2. **Approve once.** The guest opens it on a phone, creates a wallet with a passkey (Face ID
+   on iPhone, fingerprint or screen lock on Android, Touch ID or a PIN elsewhere; no wallet app, no
+   seed phrase) and approves. The approval adds a rule
    to the guest's own smart wallet: this merchant, this token, at most this amount, until this
    ledger. No money moves.
 3. **Capture the real amount.** At check-out the desk captures what the stay cost, for example
@@ -245,7 +246,7 @@ Testnet only, no real funds, not audited.
   this repository.
 - **The hotel stay in about three minutes:** on `/merchant` press **Set up the front desk**,
   then **Create hold request** (it starts at the demo's $200). Scan the QR with a phone (or press
-  **Open as guest on this device**), press **Create wallet with Face ID / fingerprint** and
+  **Open as guest on this device**), press **Create wallet with Face ID** (on Android: **with fingerprint or screen lock**) and
   **Approve hold**. Back on the desk the hold shows **Approved by the guest**: charge part of it
   ($140), then the rest ($60) goes back. The app shows amounts as "$" with a "test USDC" note;
   the exact USDC, addresses and the stellar.expert link of every step are under **Details** and

@@ -198,7 +198,8 @@ export function MerchantConsole() {
         <div>
           <h1>Front desk</h1>
           <p className={styles.lede}>
-            Ask for a hold, the guest approves with Face ID, then charge the real amount.
+            Ask for a hold, the guest approves with Face ID or fingerprint, then charge the real
+            amount.
           </p>
         </div>
         <div className={styles.deskLinks}>
@@ -322,7 +323,10 @@ function HowItWorks() {
       <p className={styles.howLead}>No holds yet. Your first request will appear here.</p>
       <ol className={styles.howSteps}>
         <li>Enter the deposit and how long to hold it.</li>
-        <li>The guest scans the QR and approves with Face ID. The money stays in their wallet.</li>
+        <li>
+          The guest scans the QR and approves with Face ID or fingerprint. The money stays in their
+          wallet.
+        </li>
         <li>At checkout, charge what was used, for example $140 of $200.</li>
         <li>The rest is free again for the guest when you close the hold, or when it ends.</li>
       </ol>

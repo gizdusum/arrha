@@ -459,14 +459,14 @@ The five states of an on-chain action. Put it directly under the button that sta
 | `cancelled` | `boolean`                                                                       | false               | Passkey prompt dismissed: muted, not red             |
 | `mock`      | `boolean`                                                                       | `signer === "mock"` | Mock copy (below), a Mock chip, never a tx link      |
 
-| State      | Button label (`chainButtonLabel`)            | Status line                                                  |
-| ---------- | -------------------------------------------- | ------------------------------------------------------------ |
-| signing    | "Waiting for Face ID…" (passkey), "Signing…" | "Approve on this device with Face ID, Touch ID or your PIN." |
-| submitted  | "Sending…"                                   | "Sending. This takes about 5 seconds." + tx under "Proof"    |
-| confirming | "Confirming…"                                | "Almost done, confirming (a few seconds)." Sweep after 800ms |
-| confirmed  | the idle label                               | `outcome`, then show a `Receipt` in its place                |
-| failed     | "Try again"                                  | `error` + `moved`; focus moves to this line                  |
-| cancelled  | "Try again"                                  | "Approval cancelled. Nothing was signed." (muted)            |
+| State      | Button label (`chainButtonLabel`)                | Status line                                                                  |
+| ---------- | ------------------------------------------------ | ---------------------------------------------------------------------------- |
+| signing    | "Waiting for Face ID…" (device word), "Signing…" | "Approve on this device with Face ID, your fingerprint or your screen lock." |
+| submitted  | "Sending…"                                       | "Sending. This takes about 5 seconds." + tx under "Proof"                    |
+| confirming | "Confirming…"                                    | "Almost done, confirming (a few seconds)." Sweep after 800ms                 |
+| confirmed  | the idle label                                   | `outcome`, then show a `Receipt` in its place                                |
+| failed     | "Try again"                                      | `error` + `moved`; focus moves to this line                                  |
+| cancelled  | "Try again"                                      | "Approval cancelled. Nothing was signed." (muted)                            |
 
 Every state change is announced once through the live region. Disable the button and any
 conflicting action while `chainBusy(step)` is true. No percentages: the rails show stages only.
@@ -482,8 +482,17 @@ already failed (a page load, the examples on `/design-system`) never takes focus
 figure, addresses, rule ids and ledgers live under "Details". The desk says "Charge", not
 "Capture". Never claim real dollars: it is test money.
 
+**Device words (iPhone and Android alike).** The unlock word follows the device
+(`lib/device/unlock-words.ts`, `useUnlockWords()`): "Face ID" and iCloud Keychain on iPhone and
+iPad, "Touch ID" on a Mac, "fingerprint or screen lock" and Google Password Manager on Android,
+and the neutral "Face ID or fingerprint" (both managers named) elsewhere and on the server render,
+so hydration never mismatches. Pass the word to `chainStages(..., unlock)` and
+`chainButtonLabel(..., unlock)`; without one they use `DEFAULT_UNLOCK`. Copy that every visitor
+reads the same (the home steps, the desk) stays neutral. Phone layouts are chosen by width, never
+by user agent, so an Android phone gets the same phone layout as an iPhone.
+
 **Mock backend.** With `mock` (or the signer `"mock"`) nothing may claim Stellar, a ledger or the
-chain. The stages read "Prepare" (or "Approve with Face ID" for a demo passkey wallet), "Save in
+chain. The stages read "Prepare" (or "Approve with" the device word for a demo passkey wallet), "Save in
 this browser" and "Update the demo". The button reads "Preparing…", "Saving…" and "Updating…".
 The status lines read "Saving in this browser (offline demo).", "Updating the demo." and, without
 an `outcome`, "Done in the offline demo." Pass the same `mock` to `chainButtonLabel(step, label,

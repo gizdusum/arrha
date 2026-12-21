@@ -48,7 +48,9 @@ export default function BetaHome() {
                 2
               </span>
               <span className="home-flow-name">Guest approves</span>
-              <strong>Face ID</strong>
+              <strong>
+                Face ID <small>or fingerprint</small>
+              </strong>
               <span className="home-flow-who">The money stays in the guest&apos;s wallet.</span>
             </li>
             <li>

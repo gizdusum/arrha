@@ -15,6 +15,7 @@ import {
 } from "@/components/ui";
 import { FxEstimate } from "@/components/fx-estimate";
 import { formatMoney, formatUsdc, type Amount, type HoldRecord } from "@/lib/arrha";
+import { useUnlockWords } from "@/lib/device/use-unlock-words";
 import { holdLimits, requestSentence } from "./wallet-copy";
 import type { ChainState } from "./use-chain-action";
 import styles from "./wallet.module.css";
@@ -154,6 +155,7 @@ export function SheetActions({
   topUp: { label: string; busy: boolean; done: boolean; run: () => void } | null;
 }) {
   const id = useId();
+  const unlock = useUnlockWords();
   const busy = chainBusy(chain.step) || declining;
   const [asking, setAsking] = useState(false);
   const declineRef = useRef<HTMLButtonElement>(null);
@@ -235,7 +237,7 @@ export function SheetActions({
                 disabled={busy || shortfall !== null}
                 aria-describedby={shortfall ? `${id}-short` : undefined}
               >
-                {chainButtonLabel(chain.step, "Approve hold", signer)}
+                {chainButtonLabel(chain.step, "Approve hold", signer, mock, unlock.short)}
               </button>
             )}
             <button
@@ -251,7 +253,11 @@ export function SheetActions({
         )}
       </div>
       {signer === "passkey" && chain.step === "idle" && !shortfall && (
-        <p className="sheet-hint">Face ID, your fingerprint or your device PIN confirms it.</p>
+        <p className="sheet-hint" data-testid="sheet-hint">
+          {unlock.platform === "other"
+            ? "Face ID, your fingerprint or your screen lock confirms it."
+            : `Your ${unlock.long} confirms it.`}
+        </p>
       )}
       <ChainProgress
         step={

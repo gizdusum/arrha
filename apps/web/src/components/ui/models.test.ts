@@ -38,13 +38,28 @@ describe("chain progress", () => {
   });
 
   it("names the signer in the first stage", () => {
-    assert.equal(chainStages("signing", "passkey")[0]?.label, "Approve with Face ID");
+    assert.equal(
+      chainStages("signing", "passkey")[0]?.label,
+      "Approve with Face ID or fingerprint",
+    );
     assert.equal(chainStages("signing", "merchant-key")[0]?.label, "Sign");
     assert.equal(chainStages("signing", "mock")[0]?.label, "Prepare");
   });
 
   it("labels the button for every step", () => {
-    assert.equal(chainButtonLabel("signing", "Approve hold", "passkey"), "Waiting for Face ID…");
+    assert.equal(
+      chainButtonLabel("signing", "Approve hold", "passkey"),
+      "Waiting for Face ID or fingerprint…",
+    );
+    // The device's own words: Face ID on an iPhone, fingerprint on Android.
+    assert.equal(
+      chainButtonLabel("signing", "Approve hold", "passkey", false, "fingerprint"),
+      "Waiting for fingerprint…",
+    );
+    assert.equal(
+      chainStages("signing", "passkey", undefined, false, "Face ID")[0]?.label,
+      "Approve with Face ID",
+    );
     assert.equal(chainButtonLabel("signing", "Charge", "merchant-key"), "Signing…");
     assert.equal(chainButtonLabel("submitted", "Charge", "merchant-key"), "Sending…");
     assert.equal(chainButtonLabel("confirming", "Charge", "merchant-key"), "Confirming…");
@@ -69,7 +84,7 @@ describe("chain progress", () => {
     // A demo passkey wallet on the mock backend still approves with its passkey.
     assert.equal(
       chainStages("signing", "passkey", undefined, true)[0]?.label,
-      "Approve with Face ID",
+      "Approve with Face ID or fingerprint",
     );
     // The real backend says it in everyday words too (beta UX phase 1): the chain and the
     // ledger live behind the "Proof" fold, never in the stage names.
