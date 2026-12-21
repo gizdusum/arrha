@@ -11,6 +11,26 @@ fail() {
   exit 1
 }
 
+# Fee headroom (docs/sealed-fixes.md): simulates wallet creation, hold approval, capture and
+# release on testnet and warns when one uses more than 60 % of its relay ceiling. Never fails
+# the smoke test, takes about a minute, spends no Arrha funds. ARRHA_SMOKE_FEES=0 skips it.
+fee_headroom() {
+  [ "${ARRHA_SMOKE_FEES:-1}" = 0 ] && return 0
+  local repo
+  repo="$(cd "$(dirname "$0")/../.." && pwd)"
+  if [ ! -d "$repo/scripts/testnet-e2e/node_modules" ] || ! command -v node >/dev/null; then
+    echo "WARN: fee headroom not checked (run pnpm install in $repo, or pnpm check:fees elsewhere)"
+    return 0
+  fi
+  local out
+  if out="$(cd "$repo/scripts/testnet-e2e" && node --experimental-strip-types --no-warnings fee-headroom.ts 2>&1)"; then
+    echo "fee headroom: ok"
+  else
+    printf '%s\n' "$out" | grep -E 'XLM|check:fees' | sed 's/^/WARN: fee headroom: /'
+  fi
+  return 0
+}
+
 # The files under public/ are served (standalone builds do not carry them by themselves).
 code="$(curl -s -o /dev/null -w '%{http_code}' "$base/theme-init.js")"
 [ "$code" = 200 ] || fail "GET /theme-init.js answered $code: copy apps/web/public into the release (build.sh)"
@@ -46,6 +66,7 @@ if printf %s "$status" | grep -q '"gate":true'; then
     esac
   done
   echo "OK: beta gate on and holding; pages and APIs behind it were not checked ($base)"
+  fee_headroom
   exit 0
 fi
 
@@ -65,3 +86,4 @@ for endpoint in faucet relay; do
   esac
 done
 echo "OK: pages load, relay and faucet are configured ($base)"
+fee_headroom

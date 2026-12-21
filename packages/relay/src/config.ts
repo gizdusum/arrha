@@ -332,9 +332,9 @@ export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
       globalPerHour: env.ARRHA_RELAY_GLOBAL_PER_HOUR ?? 120,
       walletCreationsPerHour: env.ARRHA_RELAY_WALLETS_PER_HOUR ?? 20,
       failuresPerMinute: env.ARRHA_RELAY_FAILURES_PER_MINUTE ?? 30,
-      // 50 XLM. At the ceilings (worst case) that is 76 hold approvals, 83 wallet
-      // deployments or 200 ordinary calls a day; at 18 Dec's fees (0.405 XLM charged per
-      // approval, about 0.36 per deployment) about 120 approvals or 135 deployments.
+      // 50 XLM. At the ceilings (worst case) that is 33 hold approvals, 25 wallet
+      // deployments or 200 ordinary calls a day; at 22 Dec's fees (about 0.56 XLM charged per
+      // approval and 0.53 per deployment) about 90 approvals or 95 deployments.
       feeBudgetStroopsPerDay: env.ARRHA_SPONSOR_FEE_BUDGET_STROOPS_PER_DAY ?? 500_000_000,
     },
     faucet: {
