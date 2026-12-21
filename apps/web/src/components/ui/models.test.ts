@@ -38,19 +38,19 @@ describe("chain progress", () => {
   });
 
   it("names the signer in the first stage", () => {
-    assert.equal(chainStages("signing", "passkey")[0]?.label, "Approve with passkey");
+    assert.equal(chainStages("signing", "passkey")[0]?.label, "Approve with Face ID");
     assert.equal(chainStages("signing", "merchant-key")[0]?.label, "Sign");
     assert.equal(chainStages("signing", "mock")[0]?.label, "Prepare");
   });
 
   it("labels the button for every step", () => {
-    assert.equal(chainButtonLabel("signing", "Approve hold", "passkey"), "Confirm with passkey…");
-    assert.equal(chainButtonLabel("signing", "Capture", "merchant-key"), "Signing…");
-    assert.equal(chainButtonLabel("submitted", "Capture", "merchant-key"), "Submitting…");
-    assert.equal(chainButtonLabel("confirming", "Capture", "merchant-key"), "Confirming…");
-    assert.equal(chainButtonLabel("failed", "Capture", "merchant-key"), "Try again");
-    assert.equal(chainButtonLabel("idle", "Capture", "merchant-key"), "Capture");
-    assert.equal(chainButtonLabel("confirmed", "Capture", "merchant-key"), "Capture");
+    assert.equal(chainButtonLabel("signing", "Approve hold", "passkey"), "Waiting for Face ID…");
+    assert.equal(chainButtonLabel("signing", "Charge", "merchant-key"), "Signing…");
+    assert.equal(chainButtonLabel("submitted", "Charge", "merchant-key"), "Sending…");
+    assert.equal(chainButtonLabel("confirming", "Charge", "merchant-key"), "Confirming…");
+    assert.equal(chainButtonLabel("failed", "Charge", "merchant-key"), "Try again");
+    assert.equal(chainButtonLabel("idle", "Charge", "merchant-key"), "Charge");
+    assert.equal(chainButtonLabel("confirmed", "Charge", "merchant-key"), "Charge");
   });
 
   it("never claims Stellar or the chain on the mock backend", () => {
@@ -69,10 +69,12 @@ describe("chain progress", () => {
     // A demo passkey wallet on the mock backend still approves with its passkey.
     assert.equal(
       chainStages("signing", "passkey", undefined, true)[0]?.label,
-      "Approve with passkey",
+      "Approve with Face ID",
     );
-    // The real backend keeps its chain words.
-    assert.match(words("passkey", false), /Submit to Stellar testnet/);
+    // The real backend says it in everyday words too (beta UX phase 1): the chain and the
+    // ledger live behind the "Proof" fold, never in the stage names.
+    assert.match(words("passkey", false), /Sending/);
+    assert.doesNotMatch(words("passkey", false), /Stellar|testnet|on chain|ledger|Submit/i);
   });
 
   it("is busy only while the action runs", () => {
@@ -116,8 +118,8 @@ describe("receipt", () => {
       amount: u("140"),
       released: u("60"),
     });
-    assert.equal(r.title, "Captured 140.00 USDC.");
-    assert.equal(r.detail, "60.00 released to the guest. The hold is closed.");
+    assert.equal(r.title, "Charged $140.");
+    assert.equal(r.detail, "$60 released to the guest. The hold is closed.");
   });
 
   it("keeps the rest held on a partial capture", () => {
@@ -127,7 +129,7 @@ describe("receipt", () => {
       amount: u("5"),
       remaining: u("15"),
     });
-    assert.equal(r.detail, "15.00 is still held.");
+    assert.equal(r.detail, "$15 is still held.");
   });
 
   it("speaks to the guest from the guest's side", () => {
@@ -138,15 +140,15 @@ describe("receipt", () => {
       released: u("60"),
       counterparty: "Hotel Galata",
     });
-    assert.equal(r.title, "Hotel Galata captured 140.00 USDC.");
-    assert.equal(r.detail, "60.00 is free again in your wallet. Nothing is held now.");
+    assert.equal(r.title, "Hotel Galata charged $140.");
+    assert.equal(r.detail, "$60 is free again in your wallet. Nothing is held now.");
     const a = receiptText({
       kind: "approve",
       perspective: "guest",
       amount: u("20"),
       counterparty: "Hotel Galata",
     });
-    assert.equal(a.title, "Held 20.00 USDC for Hotel Galata.");
+    assert.equal(a.title, "Held $20 for Hotel Galata.");
     assert.match(a.detail, /still in your wallet/);
   });
 
@@ -210,25 +212,25 @@ describe("hold bar", () => {
   it("has a legend and an accessible summary", () => {
     const input = { free: u("300"), held: u("200") };
     assert.deepEqual(holdBarLegend(input), [
-      { kind: "free", label: "Free", value: "300.00" },
-      { kind: "held", label: "Held", value: "200.00" },
+      { kind: "free", label: "Free", value: "$300" },
+      { kind: "held", label: "Held", value: "$200" },
     ]);
-    assert.equal(holdBarSummary(input), "300.00 free, 200.00 held (USDC)");
-    assert.equal(holdBarSummary({}), "No USDC");
+    assert.equal(holdBarSummary(input), "$300 free, $200 held (test USDC)");
+    assert.equal(holdBarSummary({}), "No test USDC");
   });
 });
 
 describe("confirm", () => {
   it("states the outcome of a capture before it runs", () => {
     const c = confirmText({ kind: "capture", amount: u("140"), releaseRest: u("60") });
-    assert.equal(c.question, "Capture 140.00 USDC and release 60.00 to the guest?");
-    assert.equal(c.confirm, "Capture 140.00");
+    assert.equal(c.question, "Charge $140 and release $60 to the guest?");
+    assert.equal(c.confirm, "Charge $140");
     assert.equal(c.back, "Back");
   });
 
   it("says what stays held on a partial capture", () => {
     const c = confirmText({ kind: "capture", amount: u("5"), keepHeld: u("15") });
-    assert.equal(c.question, "Capture 5.00 USDC from the guest? 15.00 stays held.");
+    assert.equal(c.question, "Charge $5 to the guest? $15 stays held.");
   });
 
   it("never offers a bare Cancel or OK", () => {

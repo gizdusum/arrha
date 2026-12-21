@@ -77,8 +77,8 @@ Where this fits (only the hotel stay is built; the rest are examples):
 4. **Release the rest.** The desk releases the remaining 60 USDC, or the hold simply ends at its
    expiry. Until then the guest can spend everything that is not held, and nothing that is.
 
-The guest needs no XLM: a fee sponsor pays network fees, and on testnet a faucet sends 50 test
-USDC to each new wallet.
+The guest needs no XLM: a fee sponsor pays network fees, and on testnet a faucet sends test USDC
+to each new wallet (`ARRHA_FAUCET_AMOUNT`, default 250, enough for the 200 demo deposit).
 
 ## The rules the contract enforces
 
@@ -244,12 +244,15 @@ Testnet only, no real funds, not audited.
   code is in the description of the submission you are reviewing; no code is ever written in
   this repository.
 - **The hotel stay in about three minutes:** on `/merchant` press **Set up the front desk**,
-  then **Create hold request**. Scan the QR with a phone (or open the link in a second tab),
-  press **Create wallet with passkey** and **Approve hold**. Back on the desk the hold shows
-  **Verified on chain**: capture part of it, then **Release all**. Every step links to
-  stellar.expert.
-- **Fystack (Build Your Bridge sponsored track):** after a capture, **Send to Fystack wallet**
-  on the desk pays the captured USDC on to a Fystack sandbox wallet
+  then **Create hold request** (it starts at the demo's $200). Scan the QR with a phone (or press
+  **Open as guest on this device**), press **Create wallet with Face ID / fingerprint** and
+  **Approve hold**. Back on the desk the hold shows **Approved by the guest**: charge part of it
+  ($140), then the rest ($60) goes back. The app shows amounts as "$" with a "test USDC" note;
+  the exact USDC, addresses and the stellar.expert link of every step are under **Details** and
+  **Proof**.
+- **Fystack (Build Your Bridge sponsored track):** after a capture, the desk's
+  **Settlement (Fystack)** link opens `/merchant/settlement`, where **Send to Fystack wallet**
+  pays the captured USDC on to a Fystack sandbox wallet
   ([`docs/fystack.md`](docs/fystack.md)).
 - **Run it yourself:** `pnpm demo` from a clean clone ([How to run](#how-to-run)); no beta code
   locally.

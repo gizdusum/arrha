@@ -3,24 +3,28 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { useBetaGate } from "@/components/beta/beta-gate";
+import { useBetaGate, useBetaGuestOnly } from "@/components/beta/beta-gate";
 import { browserStores, clearDeskKey } from "@/lib/merchant/desk-key-store";
 
 const LINKS = [
-  { href: "/app", label: "Overview", short: "Home" },
-  { href: "/merchant", label: "Front desk", short: "Desk" },
-  { href: "/wallet", label: "Guest wallet", short: "Guest" },
+  { href: "/app", label: "Overview", short: "Home", guest: false },
+  { href: "/merchant", label: "Front desk", short: "Desk", guest: false },
+  { href: "/wallet", label: "Guest wallet", short: "Guest", guest: true },
 ] as const;
 
 /**
  * The app's sections. Marks the current one with `aria-current`. Short labels on phones keep
- * the bar on one row; the accessible name is always the full label (audit A2-01).
+ * the bar on one row; the accessible name is always the full label (audit A2-01). A guest who
+ * came by a request link holds only a guest pass: Home and Desk would send them to the code
+ * door, so they see the wallet only (beta UX phase 1).
  */
 export function AppNav() {
   const path = usePathname();
+  const guestOnly = useBetaGuestOnly();
+  const links = guestOnly ? LINKS.filter((l) => l.guest) : LINKS;
   return (
     <nav aria-label="Beta app" className="site-nav app-nav">
-      {LINKS.map((l) => {
+      {links.map((l) => {
         const current = path === l.href || path.startsWith(`${l.href}/`);
         return (
           <Link

@@ -127,20 +127,20 @@ test("closed rows lead with the outcome (M-06)", () => {
   const base = { id: "a", authorized: 200n * U };
   assert.equal(
     outcomeLine(hold({ ...base, status: "captured", captured: 140n * U })),
-    "Captured 140.00 · released 60.00",
+    "Charged $140 · released $60",
   );
   assert.equal(
     outcomeLine(hold({ ...base, status: "captured", captured: 200n * U })),
-    "Captured 200.00",
+    "Charged $200",
   );
-  assert.equal(outcomeLine(hold({ ...base, status: "released" })), "Released 200.00 to the guest");
+  assert.equal(outcomeLine(hold({ ...base, status: "released" })), "Released $200 to the guest");
   assert.equal(
     outcomeLine(hold({ ...base, status: "released", captured: 5n * U })),
-    "Captured 5.00 · released 195.00",
+    "Charged $5 · released $195",
   );
   assert.equal(
     outcomeLine(hold({ ...base, status: "expired" })),
-    "Expired · 200.00 back to the guest",
+    "Expired · $200 back to the guest",
   );
   assert.match(outcomeLine(hold({ ...base, status: "declined" })), /nothing was held/);
   assert.match(outcomeLine(hold({ ...base, status: "cancelled" })), /nothing was held/);
@@ -181,7 +181,7 @@ test("the confirmation is asked with the outcome of the capture (M-04)", () => {
 
 test("over-capture stays possible but is called out: the chain refuses it", () => {
   const h = hold({ id: "a", status: "active", authorized: 20n * U, captured: 5n * U });
-  assert.match(overCaptureWarning(h, 16n * U) ?? "", /more than the 15.00 left/);
+  assert.match(overCaptureWarning(h, 16n * U) ?? "", /more than the \$15 left/);
   assert.equal(overCaptureWarning(h, 15n * U), null);
 });
 
@@ -240,7 +240,7 @@ test("errors say what happened, whether money moved and what to do (C-04)", () =
     "fetch failed",
     5n * U,
   );
-  assert.equal(half.moved, "5.00 USDC was captured before it stopped.");
+  assert.equal(half.moved, "$5 was charged before it stopped.");
   assert.match(failureCopy({ kind: "release" }, "fetch failed", null).moved, /could not check/);
   const pending = failureCopy({ kind: "release" }, "Sent, but not confirmed yet", 0n);
   assert.match(pending.moved, /may still land/);
@@ -262,7 +262,7 @@ test("a verified hold is announced once per state; failed and unchecked are not"
   });
   const notice = verificationNotice(verified);
   assert.ok(notice);
-  assert.equal(notice.text, "Room 204 is verified on chain. Capture is open.");
+  assert.equal(notice.text, "Room 204 is approved by the guest. You can charge it now.");
   const once = new AnnouncedOnce();
   assert.equal(once.first("r1", notice.key), true);
   // A poll that returns the same hold, or the row mounting again, stays quiet.

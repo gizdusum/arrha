@@ -1,11 +1,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PhoneQrDetails } from "@/components/beta/phone-qr";
 import { FlowSteps, type FlowStep } from "@/components/flow-steps/flow-steps";
 import { ActionError, Address, MockBanner, useAnnounce } from "@/components/ui";
-import { formatUsdc, type HoldRecord } from "@/lib/arrha";
+import { formatMoney, type HoldRecord } from "@/lib/arrha";
 import { config } from "@/lib/arrha/config";
 import { useHoldList } from "@/lib/arrha/react";
 import { FYSTACK_ON } from "@/lib/fystack/settlements";
@@ -13,7 +14,6 @@ import { isOpen, mergeDeskHolds } from "@/lib/merchant/desk";
 import { type MerchantState, useMerchant } from "@/lib/merchant/use-merchant";
 import { useHoldBackend } from "@/lib/arrha/react";
 import styles from "./desk.module.css";
-import { FystackSettlement } from "./fystack-settlement";
 import { ClosedRow, type DeskReceipt, OpenRow } from "./hold-rows";
 import { NewRequest } from "./new-request";
 import { ShareCard } from "./share-card";
@@ -87,9 +87,7 @@ export function MerchantConsole() {
     for (const h of holds) {
       next.set(h.id, h.status);
       if (prev.get(h.id) === "requested" && h.status === "active") {
-        announce(
-          `${h.reference || "A request"}: the guest approved ${formatUsdc(h.authorized)} USDC.`,
-        );
+        announce(`${h.reference || "A request"}: the guest approved ${formatMoney(h.authorized)}.`);
       }
     }
     seen.current = next;
@@ -111,8 +109,6 @@ export function MerchantConsole() {
       {address && merchant.signer && (
         <NewRequest merchant={address} onCreated={setShared} hidden={sharedLive !== null} />
       )}
-      {/* Off unless NEXT_PUBLIC_ARRHA_FYSTACK=on (Build Your Bridge, docs/fystack.md). */}
-      {FYSTACK_ON && address && <FystackSettlement merchant={merchant} isMock={isMock} />}
     </div>
   );
   const rightColumn = (
@@ -128,12 +124,11 @@ export function MerchantConsole() {
         </header>
         {listError && (
           <p className={styles.stale}>
-            Could not refresh from Stellar testnet: {listError} The list may be out of date; it
-            retries every 15 s.
+            Could not refresh the list: {listError} It may be out of date; it retries every 15 s.
           </p>
         )}
         {listLoading ? (
-          <p className={styles.loading}>Reading this desk&rsquo;s holds from Stellar testnet…</p>
+          <p className={styles.loading}>Loading this desk&rsquo;s holds…</p>
         ) : open.length === 0 ? (
           holds.length === 0 ? (
             <HowItWorks />
@@ -206,7 +201,14 @@ export function MerchantConsole() {
             Ask for a hold, the guest approves with Face ID, then charge the real amount.
           </p>
         </div>
-        <DeskAccount merchant={merchant} />
+        <div className={styles.deskLinks}>
+          {/* Off unless NEXT_PUBLIC_ARRHA_FYSTACK=on (Build Your Bridge, docs/fystack.md). */}
+          {FYSTACK_ON && (
+            <Link className="btn" href="/merchant/settlement" data-testid="settlement-link">
+              Settlement (Fystack)
+            </Link>
+          )}
+        </div>
       </header>
 
       {/* From the build's config, so the server renders it too and nothing shifts on load (A2-34). */}
@@ -232,6 +234,7 @@ export function MerchantConsole() {
             {leftColumn}
             {rightColumn}
           </div>
+          <DeskAccount merchant={merchant} />
           {/* The visitor's own phone hand-off, folded so it never competes with the guest's QR. */}
           <PhoneQrDetails />
         </>
@@ -240,18 +243,25 @@ export function MerchantConsole() {
   );
 }
 
-/** Where captures are paid. The top bar already says Testnet (M-07: no second badge). */
+/**
+ * Where charges are paid and how long the demo key lasts, folded under "Desk details" so the
+ * desk reads in plain words (beta UX phase 1). The top bar already says Testnet (M-07).
+ */
 function DeskAccount({ merchant }: { merchant: MerchantState }) {
   if (merchant.kind !== "testnet" || merchant.ready !== true || !merchant.address) return null;
   return (
-    <div className={styles.account}>
-      <span className={styles.accountAddr} data-testid="desk-address">
-        Captures are paid to <Address value={merchant.address} />
-      </span>
-      <span className={styles.accountAddr} data-testid="desk-key-note">
-        Demo desk key: this tab only. Closing the tab starts a new demo desk.
-      </span>
-    </div>
+    <details className={`${styles.details} ${styles.accountDetails}`}>
+      <summary>Desk details</summary>
+      <div className={styles.account}>
+        <span className={styles.accountAddr} data-testid="desk-address">
+          Charges are paid to the desk&rsquo;s Stellar testnet account{" "}
+          <Address value={merchant.address} />
+        </span>
+        <span className={styles.accountAddr} data-testid="desk-key-note">
+          Demo desk key: this tab only. Closing the tab starts a new demo desk.
+        </span>
+      </div>
+    </details>
   );
 }
 
@@ -266,18 +276,9 @@ function FirstRun({ merchant }: { merchant: Extract<MerchantState, { kind: "test
       ) : (
         <>
           <p className={styles.firstRunText}>
-            The desk gets its own Stellar testnet account. Setting it up funds it with test XLM and
-            lets it receive test USDC, so captures have somewhere to land. It takes about 10 seconds
-            and uses no real money.
+            The desk needs its own test account, so the money it charges has somewhere to land.
+            Setting it up takes about 10 seconds. Test money only, no real money.
           </p>
-          <p className={styles.formNote} data-testid="desk-key-note">
-            Its demo key lasts only for this tab. Closing the tab starts a new demo desk.
-          </p>
-          {merchant.address && (
-            <p className={styles.firstRunAddr}>
-              Desk account <Address value={merchant.address} />
-            </p>
-          )}
           <button
             className="btn btn-primary"
             onClick={merchant.setup}
@@ -285,18 +286,29 @@ function FirstRun({ merchant }: { merchant: Extract<MerchantState, { kind: "test
           >
             {merchant.settingUp ? "Setting up on testnet…" : "Set up the front desk"}
           </button>
-          {merchant.settingUp && (
-            <p className={styles.formNote}>
-              Funding the account and adding USDC on Stellar testnet…
-            </p>
-          )}
+          {merchant.settingUp && <p className={styles.formNote}>Setting up the test account…</p>}
           <ActionError
             message={
               merchant.error
-                ? `${merchant.error} No real money is involved. Try again in a few seconds; the testnet faucet is sometimes slow.`
+                ? `${merchant.error} No real money is involved. Try again in a few seconds; the test network is sometimes slow.`
                 : null
             }
           />
+          <details className={styles.details}>
+            <summary>Details</summary>
+            <p className={styles.formNote}>
+              The desk gets a Stellar testnet account, funded with test XLM, that can receive test
+              USDC.
+            </p>
+            <p className={styles.formNote} data-testid="desk-key-note">
+              Its demo key lasts only for this tab. Closing the tab starts a new demo desk.
+            </p>
+            {merchant.address && (
+              <p className={styles.firstRunAddr}>
+                Desk account <Address value={merchant.address} />
+              </p>
+            )}
+          </details>
         </>
       )}
     </section>
@@ -311,7 +323,7 @@ function HowItWorks() {
       <ol className={styles.howSteps}>
         <li>Enter the deposit and how long to hold it.</li>
         <li>The guest scans the QR and approves with Face ID. The money stays in their wallet.</li>
-        <li>At checkout, charge what was used.</li>
+        <li>At checkout, charge what was used, for example $140 of $200.</li>
         <li>The rest is free again for the guest when you close the hold, or when it ends.</li>
       </ol>
     </div>

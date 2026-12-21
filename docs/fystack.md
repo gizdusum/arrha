@@ -124,7 +124,9 @@ unset the routes answer 404 even if the settings file cannot be read.
 time the app makes two calls, both reads: `GET /wallets/:id/deposit-address?asset_id=` and
 `GET /workspaces/:id/webhook-verification-key`. Both were checked with a Viewer key on 18 Dec 2026. Only `fystack:setup --create` (making a wallet) needs write access; the desk never calls it.
 
-The desk panel is a build-time switch: `NEXT_PUBLIC_ARRHA_FYSTACK=on`. The relay's
+The settlement panel lives on the desk's own **Settlement** page, `/merchant/settlement`, linked
+from the desk header as **Settlement (Fystack)**. It is a build-time switch:
+`NEXT_PUBLIC_ARRHA_FYSTACK=on` (off: no link, and the page says so). The relay's
 `ARRHA_TRUSTED_PROXY_HOPS` also sets how the webhook rate limit finds the client IP.
 
 ## Sandbox run, step by step

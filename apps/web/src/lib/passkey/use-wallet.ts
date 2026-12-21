@@ -134,7 +134,7 @@ export function useWallet() {
           const { getRelayClient } = await import("@/lib/arrha/chain/instances");
           await getRelayClient().drip(w.contractId);
           setDripped(true);
-          setNotice("Wallet created. 50 test USDC are on the way.");
+          setNotice("Wallet created. Test USDC is on its way.");
         } catch (e) {
           setNotice(`Wallet created, but the test USDC faucet failed: ${errorText(e)}`);
         }

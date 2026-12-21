@@ -1,6 +1,6 @@
 "use client";
 
-import { TxLink } from "@/components/ui";
+import { ProofLink } from "@/components/ui";
 import type { HoldRecord, TransferRecord } from "@/lib/arrha";
 import type { Live } from "@/lib/arrha/react";
 import { historyGroups, sendsNote, when, type HistoryRow } from "./wallet-copy";
@@ -76,7 +76,7 @@ function Row({ row, mock, testId }: { row: HistoryRow; mock: boolean; testId?: s
       </time>
       <span className="history-text">
         {row.text}
-        {!mock && row.txHash && <TxLink hash={row.txHash} />}
+        {!mock && row.txHash && <ProofLink hash={row.txHash} />}
       </span>
       <span className={`amount history-${row.tone}`}>{row.amount}</span>
     </li>

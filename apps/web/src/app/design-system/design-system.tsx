@@ -69,7 +69,7 @@ function ChainDemo() {
           }}
           data-testid="ds-run"
         >
-          {chainButtonLabel(step, "Capture 140.00", "merchant-key")}
+          {chainButtonLabel(step, "Charge $140", "merchant-key")}
         </button>
         <button type="button" className="btn btn-ghost" onClick={() => setStep("failed")}>
           Fail it
@@ -82,7 +82,7 @@ function ChainDemo() {
         step={step}
         signer="merchant-key"
         txHash={step === "signing" || step === "idle" ? null : HASH}
-        outcome="Captured 140.00 USDC. 60.00 released to the guest."
+        outcome="Charged $140. $60 released to the guest."
         error="The network refused the capture: the hold expired."
       />
     </div>
@@ -95,7 +95,7 @@ function ConfirmDemo() {
   if (!open) {
     return (
       <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
-        Capture 140.00
+        Charge $140
       </button>
     );
   }
@@ -237,13 +237,13 @@ export function DesignSystem() {
               step={step}
               signer="passkey"
               txHash={step === "signing" ? null : HASH}
-              outcome="Held 200.00 USDC for Hotel Galata."
+              outcome="Held $200 for Hotel Galata."
               error="The network refused the approval."
             />
           ))}
           <ChainProgress step="failed" signer="passkey" cancelled />
           <ChainProgress step="submitted" signer="mock" mock />
-          <ChainProgress step="confirmed" signer="mock" mock outcome="Held 200.00 USDC (mock)." />
+          <ChainProgress step="confirmed" signer="mock" mock outcome="Held $200 (mock)." />
         </div>
       </Section>
 

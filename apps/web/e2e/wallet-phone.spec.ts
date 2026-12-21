@@ -14,7 +14,7 @@ const SAFARI_VISIBLE = 660;
 
 async function createRequest(page: Page, amount: string): Promise<string> {
   await page.goto("/merchant");
-  await page.getByLabel("Amount (USDC)", { exact: true }).fill(amount);
+  await page.getByLabel("Amount ($, test USDC)", { exact: true }).fill(amount);
   await page.getByRole("button", { name: "Create hold request", exact: true }).click();
   await expect(page.getByTestId("share-link")).toHaveValue(/\/wallet\?/);
   return page.getByTestId("share-link").inputValue();
@@ -93,7 +93,7 @@ test("after Approve the receipt is on screen and focused, below the bar (A2-21, 
 
   const receipt = guest.getByTestId("wallet-receipt");
   await expect(receipt).toBeFocused();
-  await expect(receipt).toContainText("Held 200.00 USDC for Hotel Galata");
+  await expect(receipt).toContainText("Held $200 for Hotel Galata");
   await expect(guest.getByTestId("wallet-request")).toHaveCount(0);
   const r = await box(receipt);
   expect(r.top).toBeGreaterThanOrEqual(await barBottom(guest));
@@ -145,4 +145,29 @@ test("Send opens and closes without losing focus (A2-24)", async ({ page }) => {
   await close.click();
   await expect(page.getByRole("button", { name: "Send USDC", exact: true })).toBeFocused();
   await expect(to).toBeHidden();
+});
+
+test("the beta home on a phone: no QR of the phone itself, one direct button to the wallet", async ({
+  page,
+}) => {
+  await page.goto("/app");
+  await expect(page.getByTestId("guest-qr")).toBeHidden();
+  await expect(page.getByRole("link", { name: /beside it/ })).toBeHidden();
+  const direct = page.getByTestId("guest-direct");
+  await expect(direct).toBeVisible();
+  await expect(direct).toHaveAttribute("href", "/wallet");
+  await expect(direct).not.toHaveAttribute("target", "_blank");
+});
+
+test("the share card: open as guest on this device, and Done says how to get the QR back", async ({
+  page,
+}) => {
+  await createRequest(page, "200");
+  const card = page.getByTestId("share-card");
+  await expect(card.getByTestId("open-as-guest")).toHaveText(/Open as guest on this device/);
+  await expect(card.getByTestId("share-done-note")).toContainText("Show QR");
+  await card.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(
+    page.getByTestId("merchant-hold").getByRole("button", { name: "Show QR" }),
+  ).toBeVisible();
 });

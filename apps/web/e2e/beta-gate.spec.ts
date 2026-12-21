@@ -72,6 +72,7 @@ test("locked: the landing is open, the desk and wallet redirect to /beta, APIs a
   expect(await (await request.get("/api/beta/status")).json()).toEqual({
     gate: true,
     unlocked: false,
+    guest: false,
   });
   // Static files and the not-found page are not gated.
   expect((await request.get("/icon.svg")).status()).toBe(200);
@@ -169,7 +170,7 @@ test("a guest link from an unlocked desk opens on another device without a code"
   await page.getByLabel("Beta code", { exact: true }).fill(BETA_TEST_CODE);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(page).toHaveURL(/\/merchant$/);
-  await page.getByLabel("Amount (USDC)", { exact: true }).fill("120");
+  await page.getByLabel("Amount ($, test USDC)", { exact: true }).fill("120");
   await page.getByRole("button", { name: "Create hold request", exact: true }).click();
   await expect(page.getByTestId("share-link")).toHaveValue(/\/wallet\?hold=[^&]+&p=g1\./);
   const link = await page.getByTestId("share-link").inputValue();
@@ -185,6 +186,15 @@ test("a guest link from an unlocked desk opens on another device without a code"
   await expect(guest.getByRole("heading", { name: "Your wallet", exact: true })).toBeVisible();
   const pass = (await phone.cookies()).find((c) => c.name === "arrha_beta");
   expect(pass?.value).toMatch(/^v1\.g\./);
+  // A guest pass only: the nav shows the wallet, not Home or Desk, which would bounce to the
+  // code door (beta UX phase 1).
+  const nav = guest.getByRole("navigation", { name: "Beta app" });
+  await expect(nav.getByRole("link", { name: "Guest wallet" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Overview" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Front desk" })).toHaveCount(0);
+  // The unlocked desk still sees all three.
+  const deskNav = page.getByRole("navigation", { name: "Beta app" });
+  await expect(deskNav.getByRole("link", { name: "Front desk" })).toBeVisible();
   // The guest cookie opens the wallet's APIs, not the desk.
   expect((await guest.request.post("/api/relay", { data: {} })).status()).not.toBe(401);
   await guest.goto("/merchant");

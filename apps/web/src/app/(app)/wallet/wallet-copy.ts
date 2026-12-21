@@ -11,7 +11,7 @@ import {
   formatTime,
   type TimeOptions,
 } from "../../../components/ui/time.ts";
-import { formatUsdc } from "../../../lib/arrha/amount.ts";
+import { formatMoney } from "../../../lib/arrha/amount.ts";
 import {
   HoldError,
   type Amount,
@@ -29,7 +29,8 @@ export function until(iso: string, opts?: Omit<TimeOptions, "zone">): string {
   return formatDeadline(iso, opts);
 }
 
-const usdc = (a: Amount) => `${formatUsdc(a)} USDC`;
+/** "$200": the main flow's money words (beta UX phase 1); exact USDC stays in "Details". */
+const usdc = (a: Amount) => formatMoney(a);
 
 /** "GDHRT6…EE3I4". */
 export function shortAddress(a: string): string {
@@ -113,8 +114,8 @@ export function actionFailure(e: unknown, ctx: { free?: Amount | null; amount?: 
         return {
           error:
             ctx.free !== undefined && ctx.free !== null && ctx.amount !== undefined
-              ? `You have ${usdc(ctx.free)} free, less than the ${usdc(ctx.amount)} needed. Add USDC and try again.`
-              : `${e.message}. Add USDC and try again.`,
+              ? `You have ${usdc(ctx.free)} free, less than the ${usdc(ctx.amount)} needed. Add test USDC and try again.`
+              : `${e.message}. Add test USDC and try again.`,
           moved: "Nothing moved.",
           cancelled: false,
         };
@@ -178,7 +179,7 @@ export function heldRefusal(
         ? "The rest is held for a merchant."
         : `The rest is held: ${joinAnd(parts)}.`,
     moved:
-      "Nothing moved. Your wallet keeps held USDC in place until the merchant captures or releases it, or the hold ends.",
+      "Nothing moved. Your wallet keeps held money in place until the merchant charges or releases it, or the hold ends.",
   };
 }
 
@@ -198,7 +199,7 @@ export function closedOutcome(
       : `Released in full. Nothing was taken.`;
   }
   if (back <= 0n) return `${h.merchantName} took ${usdc(h.captured)}.`;
-  return `${h.merchantName} took ${usdc(h.captured)}; ${formatUsdc(back)} is free again in your wallet.`;
+  return `${h.merchantName} took ${usdc(h.captured)}; ${usdc(back)} is free again in your wallet.`;
 }
 
 /** One history row: what happened and the signed amount (W-10). */
@@ -206,7 +207,7 @@ export interface HistoryRow {
   id: string;
   at: string;
   text: string;
-  /** "−140.00", "+60.00 free", or "" when nothing moved. */
+  /** "−$140", "+$60 free", or "" when nothing moved. */
   amount: string;
   tone: "out" | "held" | "back" | "none";
   txHash: string | null;
@@ -221,7 +222,7 @@ export interface HistoryGroup {
   id: string;
   /** The merchant, for a hold; null for a send. */
   title: string | null;
-  /** "Room 204 · 200.00 USDC", for a hold. */
+  /** "Room 204 · $200", for a hold. */
   detail: string | null;
   /** The newest event in the group, for ordering. */
   at: string;
@@ -229,7 +230,7 @@ export interface HistoryGroup {
 }
 
 function holdEventRow(h: HoldRecord, e: HoldRecord["events"][number], i: number): HistoryRow {
-  const amt = e.amount !== undefined ? formatUsdc(e.amount) : "";
+  const amt = e.amount !== undefined ? usdc(e.amount) : "";
   const base = { id: `${h.id}-${String(i)}`, at: e.at, txHash: e.txHash ?? null };
   switch (e.kind) {
     case "approved":
@@ -239,7 +240,7 @@ function holdEventRow(h: HoldRecord, e: HoldRecord["events"][number], i: number)
     case "cancelled":
       return { ...base, text: "Merchant withdrew the request", amount: "", tone: "none" };
     case "captured":
-      return { ...base, text: "Merchant captured", amount: amt ? `−${amt}` : "", tone: "out" };
+      return { ...base, text: "Merchant charged", amount: amt ? `−${amt}` : "", tone: "out" };
     case "released":
       return {
         ...base,
@@ -269,7 +270,7 @@ export function historyGroups(
         id: `send-${t.txHash}-${t.to}`,
         at: t.at,
         text: `You sent to ${shortAddress(t.to)}`,
-        amount: `−${formatUsdc(t.amount)}`,
+        amount: `−${usdc(t.amount)}`,
         tone: "out",
         txHash: t.txHash.startsWith("mock-") ? null : t.txHash,
       },
@@ -302,7 +303,7 @@ const CLOSED_WORDS: Record<HoldRecord["status"], string> = {
   declined: "it was declined",
   cancelled: "the merchant withdrew it",
   active: "it was approved",
-  captured: "the merchant captured it",
+  captured: "the merchant charged it",
   released: "the merchant released it",
   expired: "it expired",
 };
@@ -345,7 +346,7 @@ export function shortfallText(
   merchantName: string,
   way: ShortfallWay,
 ): string {
-  const base = `You have ${usdc(free)} free; this hold needs ${formatUsdc(amount)}.`;
+  const base = `You have ${usdc(free)} free; this hold needs ${usdc(amount)}.`;
   const out = `Decline it, or ask ${merchantName} for a smaller amount.`;
   switch (way) {
     case "faucet":
@@ -353,7 +354,7 @@ export function shortfallText(
     case "stuck":
       return `${base} This wallet cannot cover it now. ${out}`;
     case "demo":
-      return `${base} The demo wallet starts with 500.00 USDC and cannot be topped up. ${out}`;
+      return `${base} The demo wallet starts with $500 and cannot be topped up. ${out}`;
   }
 }
 

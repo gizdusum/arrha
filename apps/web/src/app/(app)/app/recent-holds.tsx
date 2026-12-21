@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { Arri } from "@/components/arri/arri";
-import { formatUsdc } from "@/lib/arrha/amount";
+import { TestUsdcNote } from "@/components/ui/tx-link";
+import { formatMoney } from "@/lib/arrha/amount";
 import { useHoldList } from "@/lib/arrha/react";
 import type { HoldRecord, HoldStatus } from "@/lib/arrha/types";
 
@@ -11,7 +12,7 @@ const LABEL: Record<HoldStatus, string> = {
   declined: "Declined",
   cancelled: "Withdrawn",
   active: "Held",
-  captured: "Captured",
+  captured: "Charged",
   released: "Released",
   expired: "Expired",
 };
@@ -33,7 +34,7 @@ function when(iso: string): string {
 /** The amount that tells the hold's story: what was charged once closed, else what is held. */
 function amountOf(h: HoldRecord): string {
   const value = h.captured > 0n ? h.captured : h.authorized;
-  return `${formatUsdc(value)} USDC`;
+  return formatMoney(value);
 }
 
 /**
@@ -53,7 +54,9 @@ export function RecentHolds() {
       data-testid="recent-holds"
     >
       <div className="home-recent-head">
-        <h2 id="recent-title">Recent holds</h2>
+        <h2 id="recent-title">
+          Recent holds <TestUsdcNote />
+        </h2>
         {holds.length > 0 ? <Link href="/merchant">All holds at the desk</Link> : null}
       </div>
       {!list.loaded ? (

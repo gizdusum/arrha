@@ -6,7 +6,7 @@
  * - wallet balances: `free` and `held` (captured and released are 0 or left out);
  * - a single hold: `held`, `captured` and `released` out of the authorized amount.
  */
-import { formatUsdc } from "../../lib/arrha/amount.ts";
+import { formatMoney } from "../../lib/arrha/amount.ts";
 import type { Amount } from "../../lib/arrha/types.ts";
 
 export type SegmentKind = "free" | "held" | "captured" | "released";
@@ -34,7 +34,7 @@ const ORDER: SegmentKind[] = ["free", "held", "captured", "released"];
 export const SEGMENT_LABEL: Record<SegmentKind, string> = {
   free: "Free",
   held: "Held",
-  captured: "Captured",
+  captured: "Charged",
   released: "Released",
 };
 
@@ -80,14 +80,14 @@ export function holdBarLegend(
   return kinds.map((kind) => ({
     kind,
     label: SEGMENT_LABEL[kind],
-    value: formatUsdc(input[kind] ?? 0n),
+    value: formatMoney(input[kind] ?? 0n),
   }));
 }
 
 /** One sentence for screen readers, the bar's accessible name. */
-export function holdBarSummary(input: HoldBarInput, unit = "USDC"): string {
+export function holdBarSummary(input: HoldBarInput, unit = "test USDC"): string {
   const parts = ORDER.filter((k) => input[k] !== undefined).map(
-    (k) => `${formatUsdc(input[k] ?? 0n)} ${SEGMENT_LABEL[k].toLowerCase()}`,
+    (k) => `${formatMoney(input[k] ?? 0n)} ${SEGMENT_LABEL[k].toLowerCase()}`,
   );
   return parts.length === 0 ? `No ${unit}` : `${parts.join(", ")} (${unit})`;
 }

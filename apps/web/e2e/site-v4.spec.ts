@@ -556,7 +556,7 @@ test.describe("inside the beta (gate off here)", () => {
 
   test("a hold made at the desk shows on the beta home", async ({ page }) => {
     await page.goto("/merchant");
-    await page.getByLabel("Amount (USDC)", { exact: true }).fill("120");
+    await page.getByLabel("Amount ($, test USDC)", { exact: true }).fill("120");
     await page.getByRole("button", { name: "Create hold request", exact: true }).click();
     await expect(page.getByTestId("share-link")).toBeVisible();
     await page
@@ -565,7 +565,7 @@ test.describe("inside the beta (gate off here)", () => {
       .click();
     const rows = page.getByTestId("recent-holds").locator("[data-state=ready] li");
     await expect(rows).toHaveCount(1);
-    await expect(rows.first()).toContainText("120.00 USDC");
+    await expect(rows.first()).toContainText("$120");
     await expect(rows.first()).toContainText("Waiting for the guest");
   });
 

@@ -19,7 +19,7 @@ export default function BetaHome() {
     <div className="home" data-testid="beta-home">
       <header className="home-intro">
         <div>
-          <p className="home-kicker">Stellar testnet · test money only</p>
+          <p className="home-kicker">Test money only, no real dollars</p>
           <h1>Beta workspace</h1>
           <p className="home-lede">
             A hotel deposit from both sides, in about two minutes. You play the desk and the guest.
@@ -39,7 +39,7 @@ export default function BetaHome() {
               </span>
               <span className="home-flow-name">Request</span>
               <strong>
-                200 <small>USDC</small>
+                $200 <small>test USDC</small>
               </strong>
               <span className="home-flow-who">The desk asks to hold the deposit.</span>
             </li>
@@ -56,9 +56,7 @@ export default function BetaHome() {
                 3
               </span>
               <span className="home-flow-name">Charge</span>
-              <strong>
-                140 <small>USDC</small>
-              </strong>
+              <strong>$140</strong>
               <span className="home-flow-who">At checkout, only what was used.</span>
             </li>
             <li>
@@ -66,9 +64,7 @@ export default function BetaHome() {
                 4
               </span>
               <span className="home-flow-name">Done</span>
-              <strong>
-                60 <small>USDC</small>
-              </strong>
+              <strong>$60</strong>
               <span className="home-flow-who">The rest is free again for the guest.</span>
             </li>
           </ol>
@@ -76,9 +72,14 @@ export default function BetaHome() {
             <Link className="btn btn-primary" href="/merchant">
               Start at the front desk
             </Link>
-            <a className="btn btn-ghost" href="/wallet" target="_blank" rel="noopener">
+            {/* A computer: the guest wallet in a second window, or the QR for a phone. A phone
+                is already the guest's device: one direct button, no QR to scan with itself. */}
+            <a className="btn btn-ghost home-beside" href="/wallet" target="_blank" rel="noopener">
               Open the guest wallet beside it
               <span className="sr-only"> (opens in a new window)</span>
+            </a>
+            <a className="btn btn-ghost home-phone-only" href="/wallet" data-testid="guest-direct">
+              Open the guest wallet
             </a>
           </div>
         </div>
@@ -88,7 +89,7 @@ export default function BetaHome() {
       <section className="home-panel home-limit" aria-labelledby="limit-title">
         <Arri state="refusing" size={72} />
         <div>
-          <h2 id="limit-title">Try to charge 201 of the 200</h2>
+          <h2 id="limit-title">Try to charge $201 of the $200</h2>
           <svg
             className="home-limit-bar"
             viewBox="0 0 204 12"
@@ -101,8 +102,8 @@ export default function BetaHome() {
             <rect className="home-limit-no" x="200" y="0" width="4" height="12" />
           </svg>
           <p>
-            The guest approved 200, so the network refuses 201 and nothing moves. The limit is kept
-            by Stellar itself, not by this page.
+            The guest approved $200, so the network refuses $201 and nothing moves. The limit is
+            kept by the network itself, not by this page.
           </p>
         </div>
       </section>

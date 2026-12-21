@@ -24,3 +24,15 @@ export function formatUsdc(amount: Amount): string {
   if (frac.length < 2) frac = frac.padEnd(2, "0");
   return `${neg ? "-" : ""}${whole.toLocaleString("en-US")}.${frac}`;
 }
+
+/**
+ * The main flow's money words: 200000000n -> "$200", 125000000n -> "$12.50". Plain dollars for
+ * people who have never held crypto; each amount block carries one quiet "test USDC" note
+ * (`TestUsdcNote`), and the exact USDC figure stays in the "Details" fold. Never a claim of real
+ * dollars: this is testnet money. Digits beyond the cents are kept as in `formatUsdc`.
+ */
+export function formatMoney(amount: Amount): string {
+  const neg = amount < 0n;
+  const text = formatUsdc(neg ? -amount : amount).replace(/\.00$/, "");
+  return `${neg ? "-" : ""}$${text}`;
+}

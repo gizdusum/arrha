@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { chainStages, chainStatus, type ChainSigner, type ChainStep } from "./chain-progress-model";
 import { useAnnounce } from "./live-region";
-import { TxLink } from "./tx-link";
+import { ProofLink } from "./tx-link";
 
 export interface ChainProgressProps {
   step: ChainStep;
@@ -87,7 +87,7 @@ export function ChainProgress({
         {mock ? (
           <span className="mock-note">Offline demo</span>
         ) : txHash ? (
-          <TxLink hash={txHash} pending={step !== "confirmed"} />
+          <ProofLink hash={txHash} pending={step !== "confirmed"} />
         ) : null}
       </div>
     </div>

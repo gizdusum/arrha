@@ -29,7 +29,7 @@ async function balances(page: Page) {
     const value = box.locator(
       `.hold-bar-legend li:has(.hold-bar-label:text-is("${name}")) .hold-bar-value`,
     );
-    return (await value.count()) === 0 ? "0.00" : ((await value.textContent()) ?? "").trim();
+    return (await value.count()) === 0 ? "$0" : ((await value.textContent()) ?? "").trim();
   };
   return {
     available: await read("Free"),
@@ -56,7 +56,14 @@ async function openOnSecondDevice(
   await page.goto("/wallet");
   await page.getByRole("button", { name: "I already have a wallet", exact: true }).click();
   await expect(page.getByText("Passkey · testnet", { exact: true })).toBeVisible(CHAIN_STEP);
-  expect(await page.locator(".account .address code").first().getAttribute("title")).toBe(wallet);
+  // The address is folded under "Details" (beta UX phase 1); the attribute is read all the same.
+  expect(
+    await page
+      .getByTestId("account-details")
+      .locator(".address code")
+      .first()
+      .getAttribute("title"),
+  ).toBe(wallet);
   note("opened on a second device", wallet);
   return page;
 }
@@ -70,11 +77,13 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   await page.goto("/merchant");
   await page.getByRole("button", { name: "Set up the front desk", exact: true }).click(CHAIN_STEP);
   const deskAddress = page.getByTestId("desk-address").locator(".address code");
+  // The desk's address is folded under "Desk details" (beta UX phase 1).
+  await page.getByText("Desk details", { exact: true }).click(CHAIN_STEP);
   await expect(deskAddress).toBeVisible(CHAIN_STEP);
   note("merchant", await deskAddress.getAttribute("title"));
 
   await page.getByLabel("Reference", { exact: true }).fill("Room 204");
-  await page.getByLabel("Amount (USDC)", { exact: true }).fill("20");
+  await page.getByLabel("Amount ($, test USDC)", { exact: true }).fill("20");
   await page.getByRole("radio", { name: "1 hour (demo)" }).check();
   await page.getByRole("button", { name: "Create hold request", exact: true }).click();
   // The chosen hour reaches the request (the iPhone bug of 20 Dec sent "1 night").
@@ -86,37 +95,44 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
 
   // --- Guest: opens the link, creates a passkey wallet (factory.deploy through the relay; the
   // factory installs the guard on rule 0),
-  // and gets 50 test USDC from the faucet.
+  // and gets test USDC from the faucet (ARRHA_FAUCET_AMOUNT, default 250).
   const guest = await context.newPage();
   const auth = await addVirtualAuthenticator(guest);
   await guest.goto(link);
   // The request is shown before sign-in, with the address it pays to (audit W-01, W-13).
   const preview = guest.getByTestId("wallet-request");
-  await expect(preview).toContainText("20.00 USDC");
+  await expect(preview).toContainText("$20");
+  await preview.getByTestId("request-details").getByText("Details", { exact: true }).click();
   await expect(preview.getByTestId("pays-to")).toBeVisible();
   await expect(preview.getByTestId("request-ends")).toHaveText(
     (await page.getByTestId("share-ends").textContent()) ?? "",
   );
-  await guest.getByRole("button", { name: "Create wallet with passkey", exact: true }).click();
+  await guest
+    .getByRole("button", { name: "Create wallet with Face ID / fingerprint", exact: true })
+    .click();
   await expect(guest.getByText("Passkey · testnet", { exact: true })).toBeVisible(CHAIN_STEP);
   expect(await auth.credentials()).toHaveLength(1);
-  const wallet = await guest.locator(".account .address code").first().getAttribute("title");
+  const wallet = await guest
+    .getByTestId("account-details")
+    .locator(".address code")
+    .first()
+    .getAttribute("title");
   expect(wallet).toMatch(/^C[A-Z2-7]{55}$/);
   note("guest wallet", wallet);
-  await expect(guest.getByText(/50 test USDC are on the way/)).toBeVisible(CHAIN_STEP);
+  await expect(guest.getByText(/Test USDC is on its way/)).toBeVisible(CHAIN_STEP);
   await expect
     .poll(async () => (await guest.reload(), (await balances(guest)).total), {
       timeout: 90_000,
       intervals: [3_000],
     })
-    .toBe("50.00");
+    .toBe("$250");
 
   // --- Guest approves the hold with the passkey: a context rule with the Hold policy.
   const request = guest.getByTestId("wallet-request").first();
-  await expect(request).toContainText("20.00 USDC");
+  await expect(request).toContainText("$20");
   await request.getByRole("button", { name: "Approve hold", exact: true }).click();
   // The passkey step, then the network, then a receipt with the transaction (audit W-08, C-02).
-  await expect(guest.getByTestId("receipt").first()).toContainText("Held 20.00 USDC", CHAIN_STEP);
+  await expect(guest.getByTestId("receipt").first()).toContainText("Held $20", CHAIN_STEP);
   note(
     "approve tx",
     await guest.getByTestId("receipt").first().getByTestId("tx-link").getAttribute("href"),
@@ -124,24 +140,25 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   await expect(guest.getByRole("heading", { name: "Active holds (1)", exact: true })).toBeVisible(
     CHAIN_STEP,
   );
-  expect(await balances(guest)).toEqual({ available: "30.00", held: "20.00", total: "50.00" });
+  expect(await balances(guest)).toEqual({ available: "$230", held: "$20", total: "$250" });
 
   // --- Guest spends free funds through account.execute; held funds stay put.
   const merchantAddress = await deskAddress.getAttribute("title");
   await guest.getByRole("button", { name: "Send USDC", exact: true }).click();
   await guest.getByLabel("Send to (Stellar address)", { exact: true }).fill(merchantAddress ?? "");
-  await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("31");
+  await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("231");
   await guest.getByRole("button", { name: "Send", exact: true }).click();
   const refused = guest.getByTestId("send-refused");
-  await expect(refused).toContainText("You can send up to 30.00 USDC.", CHAIN_STEP);
+  await expect(refused).toContainText("You can send up to $230.", CHAIN_STEP);
   await expect(refused).toContainText("Nothing moved.");
   await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("1");
   await guest.getByRole("button", { name: "Send", exact: true }).click();
-  const sent = guest.getByTestId("receipt").filter({ hasText: "Sent 1.00 USDC" });
+  const sent = guest.getByTestId("receipt").filter({ hasText: "Sent $1" });
   await expect(sent).toBeVisible(CHAIN_STEP);
   // The send is read back from the chain's transfer events into the history (W-10).
   const sendRow = guest.getByTestId("history-send");
-  await expect(sendRow).toContainText("−1.00", CHAIN_STEP);
+  await expect(sendRow).toContainText("−$1", CHAIN_STEP);
+  await sendRow.getByText("Proof", { exact: true }).click();
   await expect(sendRow.getByTestId("tx-link")).toBeVisible();
   note("send tx", await sent.getByTestId("tx-link").getAttribute("href"));
 
@@ -149,33 +166,35 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   await page.reload();
   const hold = page.getByTestId("merchant-hold").filter({ hasText: "Room 204" }).first();
   await expect(hold).toContainText("Held", CHAIN_STEP);
-  await expect(hold.getByTestId("verification")).toContainText("Verified on chain", CHAIN_STEP);
+  await expect(hold.getByTestId("verification")).toContainText("Approved by the guest", CHAIN_STEP);
   // The settled check is read out through the page's one polite live region (audit C-05).
   const live = page.getByRole("status").and(page.getByTestId("live-region"));
   await expect(live).toHaveAttribute("aria-live", "polite");
-  await expect(live).toContainText("Room 204 is verified on chain. Capture is open.");
+  await expect(live).toContainText("Room 204 is approved by the guest. You can charge it now.");
 
   // Partial capture: 5 of 20, keep the rest held.
-  await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("5");
+  await hold.getByLabel("Amount to charge ($, test USDC)", { exact: true }).fill("5");
   await hold.getByRole("checkbox", { name: "Release the rest" }).uncheck();
-  await hold.getByRole("button", { name: "Capture", exact: true }).click();
+  await hold.getByRole("button", { name: "Charge", exact: true }).click();
   await expect(hold.getByTestId("confirm-action")).toContainText(
-    "Capture 5.00 USDC from the guest? 15.00 stays held.",
+    "Charge $5 to the guest? $15 stays held.",
   );
-  await hold.getByRole("button", { name: "Capture 5.00", exact: true }).click();
+  await hold.getByRole("button", { name: "Charge $5", exact: true }).click();
   await expect(hold.getByTestId("chain-progress")).toBeVisible();
-  await expect(hold).toContainText("captured 5.00 of 20.00", CHAIN_STEP);
+  await expect(hold).toContainText("charged $5 of $20", CHAIN_STEP);
   await expect(hold).toContainText("Held");
+  // The transaction is folded under "Proof" (beta UX phase 1).
+  await hold.getByTestId("receipt").getByText("Proof", { exact: true }).click(CHAIN_STEP);
   const captureTx = hold.getByTestId("receipt").getByRole("link", { name: /^Transaction / });
   await expect(captureTx).toHaveCount(1, CHAIN_STEP);
   note("capture tx", await captureTx.getAttribute("href"));
 
   // Over-capture: 16 > 15 left. The network refuses it, nothing moves.
-  await expect(hold.getByTestId("verification")).toContainText("Verified on chain", CHAIN_STEP);
-  await hold.getByLabel("Capture amount (USDC)", { exact: true }).fill("16");
+  await expect(hold.getByTestId("verification")).toContainText("Approved by the guest", CHAIN_STEP);
+  await hold.getByLabel("Amount to charge ($, test USDC)", { exact: true }).fill("16");
   await hold.getByRole("button", { name: "Try anyway (will be refused)", exact: true }).click();
-  await expect(hold.getByTestId("confirm-action")).toContainText("more than the 15.00 left");
-  await hold.getByRole("button", { name: "Capture 16.00", exact: true }).click();
+  await expect(hold.getByTestId("confirm-action")).toContainText("more than the $15 left");
+  await hold.getByRole("button", { name: "Charge $16", exact: true }).click();
   const overCapture = hold.getByTestId("chain-progress");
   await expect(overCapture).toContainText(
     "larger than what is left of the hold (15.00 USDC)",
@@ -183,36 +202,35 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   );
   await expect(overCapture).toContainText("Nothing moved.");
   await hold.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(hold).toContainText("captured 5.00 of 20.00");
+  await expect(hold).toContainText("charged $5 of $20");
 
   // Release the remaining 15.
   await hold.getByRole("button", { name: "Release all", exact: true }).click();
-  await hold.getByRole("button", { name: "Release 15.00", exact: true }).click();
-  const closed = page
-    .getByTestId("merchant-hold")
-    .filter({ hasText: "Captured 5.00 · released 15.00" });
+  await hold.getByRole("button", { name: "Release $15", exact: true }).click();
+  const closed = page.getByTestId("merchant-hold").filter({ hasText: "Charged $5 · released $15" });
   await expect(closed.getByTestId("outcome")).toBeVisible(CHAIN_STEP);
+  await closed.getByTestId("receipt").getByText("Proof", { exact: true }).click(CHAIN_STEP);
   const releaseTx = closed.getByTestId("receipt").getByRole("link", { name: /^Transaction / });
   await expect(releaseTx).toHaveCount(1, CHAIN_STEP);
   note("release tx", await releaseTx.getAttribute("href"));
 
-  // --- Guest: 50 - 1 sent - 5 captured = 44, nothing held.
+  // --- Guest: 250 - 1 sent - 5 charged = 244, nothing held.
   await expect
     .poll(async () => (await guest.reload(), await balances(guest)), {
       timeout: 60_000,
       intervals: [3_000],
     })
-    .toEqual({ available: "44.00", held: "0.00", total: "44.00" });
+    .toEqual({ available: "$244", held: "$0", total: "$244" });
 
   // --- The same passkey on a second device opens the same wallet and sees the same funds.
   const other = await browser.newContext();
   try {
     const second = await openOnSecondDevice(other, auth, wallet ?? "");
-    expect(await balances(second)).toEqual({ available: "44.00", held: "0.00", total: "44.00" });
+    expect(await balances(second)).toEqual({ available: "$244", held: "$0", total: "$244" });
     // Its sends come from the chain, not this browser's storage: the second device lists the
     // 1.00 send and not the merchant's capture.
     await expect(second.getByTestId("history-send")).toHaveCount(1, CHAIN_STEP);
-    await expect(second.getByTestId("history-send")).toContainText("−1.00");
+    await expect(second.getByTestId("history-send")).toContainText("−$1");
   } finally {
     await other.close();
   }

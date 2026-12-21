@@ -5,8 +5,8 @@ import {
   ChainProgress,
   ConfirmAction,
   Receipt,
+  ProofLink,
   StatusPill,
-  TxLink,
   type ChainSigner,
 } from "@/components/ui";
 import { requireBackend } from "@/components/use-action";
@@ -128,7 +128,7 @@ export function ClosedHolds({
                   </div>
                 </div>
                 <p className="small">{closedOutcome(h)}</p>
-                {tx && <TxLink hash={tx} />}
+                {tx && <ProofLink hash={tx} />}
               </li>
             );
           })}

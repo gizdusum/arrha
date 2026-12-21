@@ -1,6 +1,7 @@
 /**
  * The beta gate's own API (never gated itself; src/proxy.ts):
- * - `GET  /api/beta/status`      → `{gate, unlocked}`
+ * - `GET  /api/beta/status`      → `{gate, unlocked, guest}`; `guest`: this browser holds only a
+ *   guest pass (a request link), so the app's nav hides what it cannot open.
  * - `POST /api/beta/unlock`      `{code}` → sets the pass cookie (30 days). Rate limited per IP.
  * - `POST /api/beta/lock`        → clears it.
  * - `POST /api/beta/guest-pass`  `{requestId, expiresAt}` → `{pass}` for a request link's `&p=`;
@@ -52,7 +53,11 @@ export async function GET(req: Request, ctx: Ctx): Promise<Response> {
   if (!gate.on) return json(200, { gate: false, unlocked: true });
   if (gate.config === null) return json(200, { gate: true, unlocked: false, configured: false });
   const pass = await passOf(req, gate);
-  return json(200, { gate: true, unlocked: pass?.scope === "full" });
+  return json(200, {
+    gate: true,
+    unlocked: pass?.scope === "full",
+    guest: pass?.scope === "guest",
+  });
 }
 
 export async function POST(req: Request, ctx: Ctx): Promise<Response> {

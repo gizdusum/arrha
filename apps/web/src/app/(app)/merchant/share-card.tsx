@@ -4,8 +4,8 @@ import Image from "next/image";
 import QRCode from "qrcode";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Arri } from "@/components/arri/arri";
-import { CopyButton, formatEnds } from "@/components/ui";
-import { formatUsdc, type HoldRecord } from "@/lib/arrha";
+import { CopyButton, TestUsdcNote, formatEnds } from "@/components/ui";
+import { formatMoney, formatUsdc, type HoldRecord } from "@/lib/arrha";
 import { useHoldBackend } from "@/lib/arrha/react";
 import { useGuestLinkPass, withGuestPass } from "@/lib/beta/use-guest-link-pass";
 import { isOpen, outcomeLine } from "@/lib/merchant/desk";
@@ -76,26 +76,27 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
         <h2 id="share-title" ref={headRef} tabIndex={-1} className={styles.focusTarget}>
           {approved ? "The guest approved" : closed ? "Request closed" : "Guest scans this"}
         </h2>
-        <button className="btn btn-ghost" onClick={onDone}>
+        <button
+          className="btn btn-ghost"
+          onClick={onDone}
+          aria-describedby={approved || closed ? undefined : "share-done-note"}
+        >
           {approved || closed ? "New request" : "Done"}
         </button>
       </header>
+      {!approved && !closed && (
+        <p id="share-done-note" className={styles.formNote} data-testid="share-done-note">
+          After Done, this QR stays under Open holds: tap &ldquo;Show QR&rdquo; to bring it back.
+        </p>
+      )}
 
       {!approved && !closed && (
         <>
           {/* In the offline demo a phone cannot open this browser's localhost link, and another
-              browser does not have the request: lead with this tab's guest (A2-41). */}
-          {isMock && link && (
-            <a
-              className={`btn btn-primary ${styles.guestLink}`}
-              href={link}
-              target="_blank"
-              rel="noopener"
-              data-testid="open-as-guest"
-            >
-              Open as guest in a new tab
-            </a>
-          )}
+              browser does not have the request: lead with this tab's guest (A2-41). On testnet
+              the same button lets one person play both sides on one device; the QR stays first
+              for the guest's phone. */}
+          {isMock && link && <OpenAsGuest link={link} primary />}
           {qr === "failed" ? (
             <p className={`${styles.qr} ${styles.qrFailed}`} role="alert">
               Could not draw the QR code. Share the link instead.
@@ -124,12 +125,13 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
               ? "The QR works on the testnet build. Here it points at this computer, which a phone cannot open."
               : "The guest points the phone camera at it and approves with Face ID."}
           </p>
+          {!isMock && link && <OpenAsGuest link={link} primary={false} />}
         </>
       )}
 
       <div className={styles.shareSummary}>
         <p className={styles.shareAmount}>
-          {formatUsdc(hold.authorized)} <span>USDC</span>
+          {formatMoney(hold.authorized)} <TestUsdcNote />
         </p>
         <p className={styles.shareEnds} data-testid="share-ends">
           {formatEnds(hold.expiresAt)}
@@ -185,7 +187,11 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
             <p className={styles.formNote}>
               {isMock
                 ? "Offline demo: the link opens only in this browser, where the request is kept."
-                : "The link carries the request itself (amount, desk address, end time). The guest opens it on any phone and approves with a passkey on Stellar testnet. Nothing is held until then, and the network never lets the desk take more than the guest approved."}
+                : "The link carries the request itself (amount, desk address, end time). The guest opens it on any phone and approves with a passkey on Stellar testnet. The network never lets the desk take more than the guest approved."}
+            </p>
+            <p className={styles.formNote}>
+              Exact amount: {formatUsdc(hold.authorized)}{" "}
+              {isMock ? "USDC (offline demo)" : "test USDC"}
             </p>
           </details>
         </>
@@ -210,7 +216,7 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
             />
           )}
           <p className={styles.shareAmount}>
-            {formatUsdc(hold.authorized)} <span>USDC</span>
+            {formatMoney(hold.authorized)} <TestUsdcNote />
           </p>
           <p className={styles.meta}>
             {hold.merchantName} · {hold.reference || "No reference"}. Scan with the phone camera.
@@ -223,5 +229,21 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
         </div>
       </dialog>
     </section>
+  );
+}
+
+/** The guest link in a new tab of this browser: one person can play the desk and the guest. */
+function OpenAsGuest({ link, primary }: { link: string; primary: boolean }) {
+  return (
+    <a
+      className={`btn ${primary ? "btn-primary" : ""} ${styles.guestLink}`}
+      href={link}
+      target="_blank"
+      rel="noopener"
+      data-testid="open-as-guest"
+    >
+      Open as guest on this device
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
   );
 }

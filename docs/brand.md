@@ -459,14 +459,14 @@ The five states of an on-chain action. Put it directly under the button that sta
 | `cancelled` | `boolean`                                                                       | false               | Passkey prompt dismissed: muted, not red             |
 | `mock`      | `boolean`                                                                       | `signer === "mock"` | Mock copy (below), a Mock chip, never a tx link      |
 
-| State      | Button label (`chainButtonLabel`)             | Status line                                                  |
-| ---------- | --------------------------------------------- | ------------------------------------------------------------ |
-| signing    | "Confirm with passkey…" (passkey), "Signing…" | "Approve on this device with Face ID, Touch ID or your PIN." |
-| submitted  | "Submitting…"                                 | "Sent to Stellar testnet. Waiting for the next ledger." + tx |
-| confirming | "Confirming…"                                 | "Confirming on chain (about 5 seconds)." Sweep after 800ms   |
-| confirmed  | the idle label                                | `outcome`, then show a `Receipt` in its place                |
-| failed     | "Try again"                                   | `error` + `moved`; focus moves to this line                  |
-| cancelled  | "Try again"                                   | "Approval cancelled. Nothing was signed." (muted)            |
+| State      | Button label (`chainButtonLabel`)            | Status line                                                  |
+| ---------- | -------------------------------------------- | ------------------------------------------------------------ |
+| signing    | "Waiting for Face ID…" (passkey), "Signing…" | "Approve on this device with Face ID, Touch ID or your PIN." |
+| submitted  | "Sending…"                                   | "Sending. This takes about 5 seconds." + tx under "Proof"    |
+| confirming | "Confirming…"                                | "Almost done, confirming (a few seconds)." Sweep after 800ms |
+| confirmed  | the idle label                               | `outcome`, then show a `Receipt` in its place                |
+| failed     | "Try again"                                  | `error` + `moved`; focus moves to this line                  |
+| cancelled  | "Try again"                                  | "Approval cancelled. Nothing was signed." (muted)            |
 
 Every state change is announced once through the live region. Disable the button and any
 conflicting action while `chainBusy(step)` is true. No percentages: the rails show stages only.
@@ -475,8 +475,15 @@ conflicting action while `chainBusy(step)` is true. No percentages: the rails sh
 already failed (a page load, the examples on `/design-system`) never takes focus, so render
 `ChainProgress` from `idle` and let it change.
 
+**Everyday words (beta UX, 21 Dec).** On testnet the three stages read "Approve with Face ID"
+(or "Sign" for the desk key), "Sending" and "Confirmed"; the transaction link sits under a
+"Proof" fold (`ProofLink`), not in the main line. Amounts in the main flow read "$200"
+(`formatMoney`) with one quiet "test USDC" note per amount block (`TestUsdcNote`); the exact USDC
+figure, addresses, rule ids and ledgers live under "Details". The desk says "Charge", not
+"Capture". Never claim real dollars: it is test money.
+
 **Mock backend.** With `mock` (or the signer `"mock"`) nothing may claim Stellar, a ledger or the
-chain. The stages read "Prepare" (or "Approve with passkey" for a demo passkey wallet), "Save in
+chain. The stages read "Prepare" (or "Approve with Face ID" for a demo passkey wallet), "Save in
 this browser" and "Update the demo". The button reads "Preparing…", "Saving…" and "Updating…".
 The status lines read "Saving in this browser (offline demo).", "Updating the demo." and, without
 an `outcome`, "Done in the offline demo." Pass the same `mock` to `chainButtonLabel(step, label,

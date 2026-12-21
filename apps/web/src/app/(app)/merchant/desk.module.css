@@ -921,3 +921,26 @@
 .rowHead {
   flex-wrap: wrap;
 }
+
+/* Beta UX phase 1: the desk's own links (Settlement) and the settlement page. */
+.deskLinks {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3, 12px);
+  flex-wrap: wrap;
+}
+
+.backLink {
+  margin: 0 0 var(--sp-2, 8px);
+  font-size: var(--fs-sm, 0.875rem);
+}
+
+.settlementColumn {
+  display: grid;
+  gap: var(--sp-6, 24px);
+  max-width: 640px;
+}
+
+.accountDetails {
+  max-width: 420px;
+}
