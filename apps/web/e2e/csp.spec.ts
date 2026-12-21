@@ -9,7 +9,16 @@ import { expect, test, type Page } from "@playwright/test";
  * also allows 'unsafe-eval' and inline styles; src/lib/csp.test.ts checks the production one.)
  */
 
-const PAGES = ["/", "/app", "/merchant", "/wallet", "/how-it-works", "/ledger", "/beta"];
+const PAGES = [
+  "/",
+  "/app",
+  "/app/demo",
+  "/merchant",
+  "/wallet",
+  "/how-it-works",
+  "/ledger",
+  "/beta",
+];
 
 const scriptSrc = (policy: string) =>
   policy

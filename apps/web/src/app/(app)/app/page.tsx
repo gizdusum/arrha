@@ -71,7 +71,10 @@ export default function BetaHome() {
             </li>
           </ol>
           <div className="home-actions">
-            <Link className="btn btn-primary" href="/merchant">
+            <Link className="btn btn-primary" href="/app/demo" data-testid="start-demo">
+              Start the guided demo
+            </Link>
+            <Link className="btn btn-ghost" href="/merchant">
               Start at the front desk
             </Link>
             {/* A computer: the guest wallet in a second window, or the QR for a phone. A phone

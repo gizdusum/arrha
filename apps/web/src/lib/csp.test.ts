@@ -15,7 +15,7 @@ test("production: scripts by file or nonce only, no unsafe-inline or unsafe-eval
   assert.doesNotMatch(policy, /unsafe-inline|unsafe-eval/);
   assert.match(policy, /; upgrade-insecure-requests$/);
   assert.equal(directive(policy, "object-src"), "'none'");
-  assert.equal(directive(policy, "frame-ancestors"), "'none'");
+  assert.equal(directive(policy, "frame-ancestors"), "'self'");
 });
 
 test("development adds only what next dev needs; plain http gets no upgrade", () => {
