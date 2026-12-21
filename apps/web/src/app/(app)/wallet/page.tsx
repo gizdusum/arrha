@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { FxProvider } from "@/components/fx-estimate";
 import { fxQuote } from "@/lib/fx/reflector";
 import { GuestWallet, WalletShell } from "./guest-wallet";
+import "./wallet.css";
 
 export const metadata: Metadata = { title: "Arrha: guest wallet" };
 

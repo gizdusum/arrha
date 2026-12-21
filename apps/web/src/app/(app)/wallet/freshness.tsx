@@ -8,7 +8,16 @@ import { updatedAgo } from "./wallet-copy";
  * re-render every second. A failed read is said once in an alert that does not change while the
  * time ticks, so a screen reader hears it once.
  */
-export function Freshness({ updatedAt, failed }: { updatedAt: number | null; failed: boolean }) {
+export function Freshness({
+  updatedAt,
+  failed,
+  part = "both",
+}: {
+  updatedAt: number | null;
+  failed: boolean;
+  /** Phase 2: the time lives in Wallet details, a failure stays on the main path. */
+  part?: "both" | "time" | "error";
+}) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     // A clock behind a newer `updatedAt` reads as "just now" until the next tick. It does not
@@ -42,12 +51,12 @@ export function Freshness({ updatedAt, failed }: { updatedAt: number | null; fai
   }, [updatedAt]);
   return (
     <>
-      {updatedAt !== null && (
+      {updatedAt !== null && part !== "error" && (
         <p className="wallet-updated muted small" data-testid="balances-updated">
           <time dateTime={new Date(updatedAt).toISOString()}>{updatedAgo(updatedAt, now)}</time>
         </p>
       )}
-      {failed && (
+      {failed && part !== "time" && (
         <p className="error" role="alert">
           {updatedAt === null
             ? "Couldn't load your balances from the test network. Arrha tries again every 15 s."

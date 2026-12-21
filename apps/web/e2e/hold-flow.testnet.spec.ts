@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import type { VirtualAuthenticator } from "./helpers/webauthn";
 import { addVirtualAuthenticator } from "./helpers/webauthn";
+import { approveHold } from "./helpers/wallet";
 
 /**
  * The whole hold flow on Stellar TESTNET, through the real relay:
@@ -55,7 +56,10 @@ async function openOnSecondDevice(
   await otherAuth.importCredential(credential);
   await page.goto("/wallet");
   await page.getByRole("button", { name: "I already have a wallet", exact: true }).click();
-  await expect(page.getByText("Passkey · testnet", { exact: true })).toBeVisible(CHAIN_STEP);
+  await expect(page.getByTestId("account-details")).toContainText(
+    "Passkey wallet on Stellar testnet",
+    CHAIN_STEP,
+  );
   // The address is folded under "Details" (beta UX phase 1); the attribute is read all the same.
   expect(
     await page
@@ -108,7 +112,10 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
     (await page.getByTestId("share-ends").textContent()) ?? "",
   );
   await guest.getByRole("button", { name: /^Create wallet with / }).click();
-  await expect(guest.getByText("Passkey · testnet", { exact: true })).toBeVisible(CHAIN_STEP);
+  await expect(guest.getByTestId("account-details")).toContainText(
+    "Passkey wallet on Stellar testnet",
+    CHAIN_STEP,
+  );
   expect(await auth.credentials()).toHaveLength(1);
   const wallet = await guest
     .getByTestId("account-details")
@@ -128,7 +135,8 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   // --- Guest approves the hold with the passkey: a context rule with the Hold policy.
   const request = guest.getByTestId("wallet-request").first();
   await expect(request).toContainText("$20");
-  await request.getByRole("button", { name: "Approve hold", exact: true }).click();
+  // Phase 2: Review and approve opens the sheet; its one button names this device's unlock.
+  await approveHold(guest, /^Approve with /);
   // The passkey step, then the network, then a receipt with the transaction (audit W-08, C-02).
   await expect(guest.getByTestId("receipt").first()).toContainText("Held $20", CHAIN_STEP);
   note(
@@ -154,6 +162,7 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   const sent = guest.getByTestId("receipt").filter({ hasText: "Sent $1" });
   await expect(sent).toBeVisible(CHAIN_STEP);
   // The send is read back from the chain's transfer events into the history (W-10).
+  await guest.getByTestId("history-fold").locator("summary").click();
   const sendRow = guest.getByTestId("history-send");
   await expect(sendRow).toContainText("−$1", CHAIN_STEP);
   await sendRow.getByText("Proof", { exact: true }).click();

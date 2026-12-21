@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openApprovalSheet } from "./helpers/wallet";
 
 /**
  * The guest wallet on a 375x812 phone (design audit 2, P1s): after every tap the guest sees
@@ -53,31 +54,51 @@ test("after sign-in the request starts at the top, with focus on it (A2-20, A2-2
   await expect.poll(() => guest.evaluate(() => window.scrollY)).toBe(0);
 
   const top = await barBottom(guest);
-  const from = await box(sheet.locator(".sheet-from"));
-  const amount = await box(sheet.locator(".sheet-amount"));
-  const approve = await box(sheet.getByRole("button", { name: "Approve hold", exact: true }));
+  const from = await box(sheet.locator(".gw-from-name"));
+  const amount = await box(sheet.locator(".gw-ask-amount"));
+  const review = await box(sheet.getByRole("button", { name: "Review and approve", exact: true }));
   expect(from.top).toBeGreaterThanOrEqual(top);
   expect(amount.bottom).toBeLessThanOrEqual(812);
-  expect(approve.bottom).toBeLessThanOrEqual(812);
+  expect(review.bottom).toBeLessThanOrEqual(812);
 });
 
 test.describe("with Safari's toolbars shown", () => {
   // The same phone with less visible: the action bar sticks to the bottom of what is visible.
   test.use({ viewport: { width: 375, height: SAFARI_VISIBLE } });
 
-  test("merchant, amount and Approve are all on screen after sign-in (A2-22)", async ({
+  test("merchant, amount and Review are all on screen after sign-in (A2-22)", async ({
     page,
     context,
   }) => {
     const guest = await context.newPage();
     const sheet = await signInFromLink(page, guest, "200");
     await expect(sheet.getByRole("heading", { level: 2 })).toBeFocused();
-    const approve = await box(sheet.getByRole("button", { name: "Approve hold", exact: true }));
-    expect(approve.bottom).toBeLessThanOrEqual(SAFARI_VISIBLE);
-    expect((await box(sheet.locator(".sheet-amount"))).bottom).toBeLessThan(approve.top);
-    expect((await box(sheet.locator(".sheet-from"))).top).toBeGreaterThanOrEqual(
+    const review = await box(
+      sheet.getByRole("button", { name: "Review and approve", exact: true }),
+    );
+    expect(review.bottom).toBeLessThanOrEqual(SAFARI_VISIBLE);
+    expect((await box(sheet.locator(".gw-ask-amount"))).bottom).toBeLessThan(review.top);
+    expect((await box(sheet.locator(".gw-from-name"))).top).toBeGreaterThanOrEqual(
       await barBottom(guest),
     );
+  });
+
+  test("the approval sheet fits: Approve and Cancel on screen, Escape closes it", async ({
+    page,
+    context,
+  }) => {
+    const guest = await context.newPage();
+    await signInFromLink(page, guest, "200");
+    const dialog = await openApprovalSheet(guest);
+    const approve = await box(dialog.getByRole("button", { name: "Approve hold", exact: true }));
+    const cancel = await box(dialog.getByRole("button", { name: "Cancel", exact: true }));
+    expect(approve.bottom).toBeLessThanOrEqual(SAFARI_VISIBLE);
+    expect(cancel.bottom).toBeLessThanOrEqual(SAFARI_VISIBLE);
+    await guest.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(
+      guest.getByRole("button", { name: "Review and approve", exact: true }),
+    ).toBeVisible();
   });
 });
 
@@ -86,10 +107,11 @@ test("after Approve the receipt is on screen and focused, below the bar (A2-21, 
   context,
 }) => {
   const guest = await context.newPage();
-  const sheet = await signInFromLink(page, guest, "200");
+  await signInFromLink(page, guest, "200");
   // The guest has scrolled down to read the terms before approving.
   await guest.evaluate(() => window.scrollTo(0, 400));
-  await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
+  const dialog = await openApprovalSheet(guest);
+  await dialog.getByRole("button", { name: "Approve hold", exact: true }).click();
 
   const receipt = guest.getByTestId("wallet-receipt");
   await expect(receipt).toBeFocused();

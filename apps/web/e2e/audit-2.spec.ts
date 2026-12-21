@@ -13,8 +13,11 @@ for (const path of ["/", "/app", "/merchant", "/wallet"]) {
       const nav = page.getByRole("navigation", { name: "Beta" });
       await expect(nav.getByRole("link", { name: "Open the app", exact: true })).toBeVisible();
     } else {
-      // Inside: the app's own sections, short on a phone but fully named.
-      const nav = page.getByRole("navigation", { name: "Beta app" });
+      // Inside: on a phone the app's sections sit in the "More" menu (beta UX phase 2).
+      await page.getByTestId("app-more").click();
+      const nav = page.getByRole("dialog", { name: "More" }).getByRole("navigation", {
+        name: "Beta app",
+      });
       await expect(nav.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
       await expect(nav.getByRole("link", { name: "Front desk", exact: true })).toBeVisible();
       await expect(nav.getByRole("link", { name: "Guest wallet", exact: true })).toBeVisible();

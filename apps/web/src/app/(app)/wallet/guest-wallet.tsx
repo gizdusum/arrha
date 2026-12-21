@@ -1,20 +1,16 @@
 "use client";
 
 import { SealPress } from "@/components/brand/seal-press";
-import { Arri } from "@/components/arri/arri";
-import { FlowSteps } from "@/components/flow-steps/flow-steps";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   ActionError,
   Address,
   Card,
-  HoldBar,
   MockBadge,
   MockBanner,
   Receipt,
-  StatusPill,
-  TestUsdcNote,
+  chainBusy,
   errorText,
   type ChainSigner,
   type ReceiptProps,
@@ -32,7 +28,8 @@ import { config } from "@/lib/arrha/config";
 import { useUnlockWords } from "@/lib/device/use-unlock-words";
 import { STALE_WALLET_CODE, STALE_WALLET_COPY } from "@/lib/passkey/stale-wallet";
 import { useWallet, type WalletSession } from "@/lib/passkey/use-wallet";
-import { RequestTerms, SheetActions } from "./approval-sheet";
+import { ApprovalSheet, RequestActions, RequestCard } from "./approval-sheet";
+import { ActiveHold, HoldResult, WalletBalance } from "./hold-story";
 import { CLOSED, ClosedHolds } from "./closed-holds";
 import { SendPanel } from "./send-panel";
 import { useChainAction } from "./use-chain-action";
@@ -94,7 +91,6 @@ export function WalletShell({ children }: { children?: ReactNode }) {
     <div className="stack narrow wallet">
       <div className="page-head">
         <div>
-          <p className="page-kicker">Guest</p>
           <h1 id="wallet-title" tabIndex={-1} className={styles.focusTarget}>
             Your wallet
           </h1>
@@ -192,9 +188,12 @@ function SignedOut({ wallet, hold }: { wallet: Wallet; hold: HoldRecord | null }
   return (
     <>
       {hold && open && (
-        <RequestTerms hold={hold} onChain={backend?.isMock === false}>
-          <p className="sheet-next">Open your wallet below to approve or decline it.</p>
-        </RequestTerms>
+        <RequestCard hold={hold} onChain={backend?.isMock === false}>
+          <p className="gw-next">
+            Open your wallet below to approve or decline it. No app to install, nothing to write
+            down.
+          </p>
+        </RequestCard>
       )}
       {hold && !open && <ClosedRequest hold={hold} />}
       <Connect wallet={wallet} afterRequest={open} />
@@ -275,6 +274,10 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
   );
 }
 
+/** A closed hold is shown as a result card for this long after it closed. */
+const RESULT_WINDOW_MS = 12 * 60 * 60 * 1000;
+const closedAt = (h: HoldRecord) => h.events.at(-1)?.at ?? h.updatedAt;
+
 function SignedIn({
   session,
   wallet,
@@ -290,6 +293,7 @@ function SignedIn({
 }) {
   const backend = useHoldBackend();
   const mock = backend?.isMock ?? false;
+  const unlock = useUnlockWords();
   const chainSigner: ChainSigner = session.mode === "passkey" && !mock ? "passkey" : "mock";
   // One poll for holds, balances, open requests and sends (C-06, A2-45).
   const { snapshot, transfers } = useWalletLive(session.address, HOLD_TOKEN);
@@ -300,6 +304,7 @@ function SignedIn({
   const requests = snapshot.value?.requests ?? [];
   const [picked, setPicked] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ReceiptProps | null>(null);
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const sheetRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
@@ -314,6 +319,15 @@ function SignedIn({
   const others = open.filter((h) => h.id !== current?.id);
   const active = mine.filter((h) => h.status === "active");
   const closed = mine.filter((h) => h.ruleId !== null && CLOSED.has(h.status));
+  // The fold stays once shown, so a removal's receipt inside it is still seen.
+  const [closedSeen, setClosedSeen] = useState(false);
+  if (closed.length > 0 && !closedSeen) setClosedSeen(true);
+  // The plain result of a hold that closed lately (charged, released or ended), until dismissed.
+  const [now] = useState(() => Date.now());
+  const results = closed
+    .filter((h) => !dismissed.has(h.id) && now - new Date(closedAt(h)).getTime() < RESULT_WINDOW_MS)
+    .sort((a, b) => closedAt(b).localeCompare(closedAt(a)))
+    .slice(0, 2);
   // A2-25: a closed request this wallet answered is already under its holds and history; the
   // card is only for a link this wallet has no part in.
   const linkClosed =
@@ -337,7 +351,7 @@ function SignedIn({
     target?.focus({ preventScroll: true });
   }, [snapshot.loaded]);
 
-  // A2-21: the receipt replaces the sheet on screen and takes focus, so the success is seen.
+  // A2-21: the receipt replaces the request on screen and takes focus, so the success is seen.
   useEffect(() => {
     if (!outcome) return;
     const el = receiptRef.current;
@@ -351,23 +365,20 @@ function SignedIn({
         <div
           ref={receiptRef}
           tabIndex={-1}
-          className={styles.focusTarget}
+          className={`gw-outcome ${styles.focusTarget}`}
           data-testid="wallet-receipt"
         >
           {outcome.kind === "approve" && (
-            // The seal presses once the approval is confirmed on chain (never before); Arri
-            // nods beside it, small and above the receipt's amounts.
-            <>
-              <FlowSteps current={2} className="wallet-steps" />
-              <div className="sealed-row">
-                <Arri state="sealing" size={40} />
-                <SealPress label="Hold approved and sealed" />
-              </div>
-              <p className="wallet-next">
-                Done on your side. The desk now charges only what you used, and the rest is free
-                again.
-              </p>
-            </>
+            // The seal presses once the approval is confirmed on chain (never before).
+            <SealPress
+              label={
+                chainSigner === "passkey"
+                  ? unlock.platform === "android"
+                    ? "Approved with your fingerprint"
+                    : `Approved with ${unlock.short}`
+                  : "Hold approved"
+              }
+            />
           )}
           <Receipt {...outcome} onDismiss={() => setOutcome(null)} mock={mock} announce={false} />
         </div>
@@ -380,7 +391,6 @@ function SignedIn({
             wallet={wallet}
             chainSigner={chainSigner}
             free={balances?.available ?? null}
-            held={balances?.held ?? null}
             onDone={(r) => {
               setAnswered((prev) => new Set(prev).add(current.id));
               setOutcome(r);
@@ -391,82 +401,11 @@ function SignedIn({
       )}
       {!current && !outcome && linkClosed && <ClosedRequest hold={linkClosed} />}
 
-      <Card
-        title="Account"
-        aside={
-          <button className="btn btn-ghost" onClick={wallet.disconnect}>
-            Sign out
-          </button>
-        }
-      >
-        <div className="account">
-          {session.mode === "passkey" ? (
-            <span className="badge badge-net">Passkey · testnet</span>
-          ) : (
-            <span className="account-demo">
-              <MockBadge title="Demo wallet: made-up address, cannot sign" /> Demo wallet
-            </span>
-          )}
-        </div>
-        <div className="wallet-balance" data-testid="balances" aria-busy={balances === null}>
-          <p className="wallet-total">
-            <span className="wallet-total-label">Total</span>
-            <span className="wallet-total-value" data-testid="balance-total">
-              {balances ? (
-                formatMoney(balances.total)
-              ) : (
-                <span className={styles.totalSkeleton}>
-                  <span className="sr-only">Loading</span>
-                </span>
-              )}
-            </span>
-            <TestUsdcNote className="wallet-unit" />
-          </p>
-          {balances ? (
-            <HoldBar
-              free={balances.available}
-              held={balances.held}
-              legend={balances.held > 0n ? ["free", "held"] : ["free"]}
-            />
-          ) : (
-            <p className="muted small">Loading balances…</p>
-          )}
-        </div>
-        <Freshness updatedAt={snapshot.updatedAt} failed={snapshot.error !== null} />
-        {/* The wallet's address and exact balance, out of the main flow (beta UX phase 1). */}
-        <details className="proof" data-testid="account-details">
-          <summary>Details</summary>
-          <div className="account-detail">
-            <Address value={session.address} />
-            {balances && (
-              <p className="muted small">
-                Exact balance: {formatUsdc(balances.total)}{" "}
-                {session.mode === "passkey" ? "test USDC on Stellar testnet" : "USDC (demo)"}
-              </p>
-            )}
-          </div>
-        </details>
-        {session.mode === "passkey" && (
-          <div className="hold-actions">
-            <button
-              className="btn"
-              onClick={wallet.drip}
-              disabled={wallet.busy !== null || wallet.dripped}
-            >
-              {wallet.busy === "drip"
-                ? "Asking the faucet…"
-                : wallet.dripped
-                  ? "Test USDC sent"
-                  : "Get test USDC"}
-            </button>
-          </div>
-        )}
-        {wallet.notice && <p className="success">{wallet.notice}</p>}
-        <ActionError message={wallet.error} />
-      </Card>
-
       {others.length > 0 && (
-        <Card title={`Also waiting for you (${String(others.length)})`}>
+        <section className="gw-card" aria-labelledby="others-title">
+          <h2 id="others-title" className="gw-card-title">
+            Also waiting for you ({others.length})
+          </h2>
           <ul className="hold-list">
             {others.map((h) => (
               <li key={h.id} className="hold hold-compact">
@@ -491,72 +430,150 @@ function SignedIn({
               </li>
             ))}
           </ul>
-        </Card>
+        </section>
       )}
 
-      <section className="card" aria-labelledby="active-title">
-        <header className="card-head">
-          <h2 id="active-title">Active holds ({active.length})</h2>
-        </header>
+      {results.map((h) => (
+        <HoldResult
+          key={h.id}
+          hold={h}
+          mock={mock}
+          onDismiss={() => setDismissed((prev) => new Set(prev).add(h.id))}
+        />
+      ))}
+
+      <WalletBalance
+        balances={balances}
+        active={active}
+        loading={
+          <span className={styles.totalSkeleton}>
+            <span className="sr-only">Loading</span>
+          </span>
+        }
+      />
+      {snapshot.error !== null && <Freshness updatedAt={snapshot.updatedAt} failed part="error" />}
+      {wallet.notice && <p className="success">{wallet.notice}</p>}
+      <ActionError message={wallet.error} />
+
+      <section className="gw-holds" aria-labelledby="active-title">
+        <h2 id="active-title" className="gw-section-title">
+          Active holds ({active.length})
+        </h2>
         {slots && (
           <p className="hint" data-testid="hold-slots">
             {slots}
           </p>
         )}
         {active.length === 0 ? (
-          <p className="empty">
+          <p className="gw-empty">
             Nothing is held right now. A merchant shares a link or QR code when they need a hold.
           </p>
         ) : (
-          <ul className="hold-list">
-            {active.map((h) => (
-              <li key={h.id} className="hold">
-                <div className="hold-main">
-                  <div>
-                    <p className="hold-ref">{h.merchantName}</p>
-                    <p className="muted small">
-                      {h.reference} · ends by {when(h.expiresAt)}
-                    </p>
-                  </div>
-                  <div className="hold-figs">
-                    <p className="amount">{formatMoney(h.authorized - h.captured)}</p>
-                    <StatusPill status={h.status} />
-                  </div>
-                </div>
-                {h.captured > 0n && (
-                  <HoldBar
-                    held={h.authorized - h.captured}
-                    captured={h.captured}
-                    legend={["held", "captured"]}
-                  />
-                )}
-              </li>
-            ))}
-          </ul>
+          active.map((h) => <ActiveHold key={h.id} hold={h} />)
         )}
       </section>
 
-      <ClosedHolds closed={closed} signer={wallet.signer} chainSigner={chainSigner} />
-
-      <SendPanel
-        signer={wallet.signer}
-        chainSigner={chainSigner}
-        free={balances?.available ?? null}
-        active={active}
-      />
-
-      <WalletHistory holds={mine} transfers={transfers} mock={mock} />
+      <section className="gw-more" aria-labelledby="more-title" data-testid="wallet-more">
+        <h2 id="more-title" className="gw-section-title">
+          More
+        </h2>
+        <ul className="gw-more-list">
+          {session.mode === "passkey" && (
+            <li className="gw-more-row">
+              <div>
+                <b>Get test USDC</b>
+                <small>Free test money from the testnet faucet, once per wallet.</small>
+              </div>
+              <button
+                className="btn"
+                onClick={wallet.drip}
+                disabled={wallet.busy !== null || wallet.dripped}
+              >
+                {wallet.busy === "drip"
+                  ? "Asking the faucet…"
+                  : wallet.dripped
+                    ? "Test USDC sent"
+                    : "Get test USDC"}
+              </button>
+            </li>
+          )}
+          <li className="gw-more-send">
+            <SendPanel
+              signer={wallet.signer}
+              chainSigner={chainSigner}
+              free={balances?.available ?? null}
+              active={active}
+            />
+          </li>
+          <li>
+            <details className="gw-fold" data-testid="history-fold">
+              <summary>
+                <b>History</b>
+                <small>Every hold, charge, release and send.</small>
+              </summary>
+              <WalletHistory holds={mine} transfers={transfers} mock={mock} />
+            </details>
+          </li>
+          {closedSeen && (
+            <li>
+              <details className="gw-fold" data-testid="closed-fold">
+                <summary>
+                  <b>Closed holds ({closed.length})</b>
+                  <small>Holds that were charged or ended. Remove them to make room.</small>
+                </summary>
+                <ClosedHolds closed={closed} signer={wallet.signer} chainSigner={chainSigner} />
+              </details>
+            </li>
+          )}
+          <li>
+            {/* The wallet's address and exact balance, out of the main flow. */}
+            <details className="gw-fold" data-testid="account-details">
+              <summary>
+                <b>Wallet details</b>
+                <small>Address, exact balance and how fresh it is.</small>
+              </summary>
+              <div className="account-detail">
+                <p className="gw-kind">
+                  {session.mode === "passkey" ? (
+                    <>Passkey wallet on Stellar testnet</>
+                  ) : (
+                    <>
+                      <MockBadge title="Demo wallet: made-up address, cannot sign" /> Demo wallet
+                    </>
+                  )}
+                </p>
+                <Address value={session.address} />
+                {balances && (
+                  <p className="muted small">
+                    Exact balance: {formatUsdc(balances.total)}{" "}
+                    {session.mode === "passkey" ? "test USDC on Stellar testnet" : "USDC (demo)"}
+                  </p>
+                )}
+                <Freshness updatedAt={snapshot.updatedAt} failed={false} part="time" />
+              </div>
+            </details>
+          </li>
+          <li className="gw-more-row">
+            <div>
+              <b>Sign out</b>
+              <small>Your passkey stays on this device. Open the wallet again any time.</small>
+            </div>
+            <button className="btn btn-ghost" onClick={wallet.disconnect}>
+              Sign out
+            </button>
+          </li>
+        </ul>
+      </section>
     </>
   );
 }
 
-/** The approval sheet for one request: the first thing on the page (audit W-02). */
+/** One request: the card, its sticky actions, and the approval sheet (audit W-02, phase 2). */
 function Approval({
   hold,
   wallet,
   chainSigner,
   free,
-  held,
   onDone,
   titleRef,
 }: {
@@ -564,13 +581,13 @@ function Approval({
   wallet: Wallet;
   chainSigner: ChainSigner;
   free: bigint | null;
-  held: bigint | null;
   onDone: (r: ReceiptProps) => void;
   titleRef: Ref<HTMLHeadingElement>;
 }) {
   const backend = useHoldBackend();
   const mock = backend?.isMock ?? false;
   const { state, run } = useChainAction();
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [declining, setDeclining] = useState(false);
   const [declineError, setDeclineError] = useState<string | null>(null);
   const [askedFaucet, setAskedFaucet] = useState(false);
@@ -593,6 +610,7 @@ function Approval({
       },
     ).then((out) => {
       if (out.ok) {
+        setSheetOpen(false);
         onDone({
           kind: "approve",
           perspective: "guest",
@@ -656,25 +674,32 @@ function Approval({
           },
         }
       : null;
-  const after =
-    free !== null && held !== null && free >= hold.authorized
-      ? { free: free - hold.authorized, held: held + hold.authorized }
-      : null;
+  const closeSheet = useCallback(() => setSheetOpen(false), []);
 
   return (
-    <RequestTerms hold={hold} onChain={!mock} after={after} titleRef={titleRef}>
-      <SheetActions
+    <>
+      <RequestCard hold={hold} onChain={!mock} titleRef={titleRef}>
+        <RequestActions
+          merchantName={hold.merchantName}
+          declining={declining}
+          busy={chainBusy(state.step) || declining}
+          onReview={() => setSheetOpen(true)}
+          onDecline={decline}
+        />
+        <ActionError message={declineError} />
+      </RequestCard>
+      <ApprovalSheet
+        hold={hold}
+        onChain={!mock}
+        open={sheetOpen}
+        onClose={closeSheet}
         chain={state}
         signer={chainSigner}
         mock={mock}
-        declining={declining}
-        merchantName={hold.merchantName}
         onApprove={approve}
-        onDecline={decline}
         shortfall={shortfall}
         topUp={topUp}
       />
-      <ActionError message={declineError} />
-    </RequestTerms>
+    </>
   );
 }
