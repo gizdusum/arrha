@@ -539,6 +539,10 @@ test.describe("inside the beta (gate off here)", () => {
     const home = page.getByTestId("beta-home");
     await expect(home.getByRole("heading", { level: 1 })).toHaveText("Beta workspace");
     await expect(home.getByRole("heading", { name: "Check in at Hotel Galata" })).toBeVisible();
+    await expect(home.getByRole("link", { name: "Start the guided demo" })).toHaveAttribute(
+      "href",
+      "/app/demo",
+    );
     await expect(home.getByRole("link", { name: "Start at the front desk" })).toHaveAttribute(
       "href",
       "/merchant",
@@ -601,7 +605,10 @@ test.describe("inside the beta (gate off here)", () => {
     const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(scroll).toBeLessThanOrEqual(PHONE.width);
     await expect(page.getByRole("link", { name: "Arrha" }).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Back to the site" })).toBeVisible();
+    // Beta UX phase 2: on a phone the way out sits in the More sheet, with the nav.
+    await page.getByTestId("app-more").click();
+    const more = page.getByRole("dialog", { name: "More" });
+    await expect(more.getByRole("link", { name: "Back to the site" })).toBeVisible();
   });
 
   test("the door without a gate says so and continues to the beta home", async ({ page }) => {

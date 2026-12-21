@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { approveHold, openApprovalSheet } from "./helpers/wallet";
 import { addVirtualAuthenticator } from "./helpers/webauthn";
 
 test("landing links to both personas", async ({ page }) => {
@@ -59,7 +60,10 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await guest.goto(link);
   // The request is shown before sign-in (audit W-01).
   await expect(guest.getByTestId("wallet-request")).toContainText("$200");
-  await expect(guest.getByTestId("wallet-request")).toContainText("Up to $200");
+  await expect(guest.getByTestId("wallet-request")).toContainText("Asks you to hold up to $200");
+  await expect(guest.getByTestId("wallet-request")).toContainText(
+    "can take up to $200, never more",
+  );
   // A quiet local-currency estimate under the amount: the mock's fixed, labelled demo rate
   // (1 EUR = 1.08 USD). Display only; the USDC figure is the one that is signed.
   await expect(guest.getByTestId("wallet-request").getByTestId("fx-estimate")).toHaveText(
@@ -71,13 +75,21 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await guest.getByRole("button", { name: /demo wallet/ }).click();
   const request = guest.getByTestId("wallet-request").first();
   await expect(request).toContainText("$200");
-  await request.getByRole("button", { name: "Approve hold", exact: true }).click();
+  await approveHold(guest);
   await expect(guest.getByTestId("receipt").first()).toContainText("Held $200 for Hotel Galata");
-  // The seal presses only after the approval is confirmed, with Arri beside it.
-  await expect(guest.getByTestId("seal-press")).toHaveText("Hold approved and sealed");
-  await expect(guest.locator('.sealed-row [data-arri="sealing"]')).toBeVisible();
+  // The seal presses only after the approval is confirmed; the sheet has closed.
+  await expect(guest.getByTestId("seal-press")).toHaveText("Hold approved");
+  await expect(guest.getByTestId("approval-sheet")).toHaveCount(0);
+  // The hold reads as a story: approved, waiting on the charge, and the time it ends by itself.
+  const held = guest.getByTestId("active-hold");
+  await expect(held).toContainText("On hold for Hotel Galata, front desk");
+  await expect(held.getByTestId("still-yours")).toContainText("It never left your wallet");
+  await expect(held.getByTestId("hold-timeline").locator('[data-state="now"]')).toContainText(
+    "Charged",
+  );
+  await expect(held.getByTestId("hold-countdown")).toContainText("Hold ends by itself in");
   await expect(guest.getByTestId("wallet-request")).toHaveCount(0);
-  await expect(guest.getByTestId("balances")).toContainText("$300"); // free
+  await expect(guest.getByTestId("balances")).toContainText("$50"); // free
   await expect(guest.getByTestId("balances")).toContainText("$200"); // held
 
   // Guest cannot send held funds, can send the free part (through execute in the real wallet).
@@ -93,21 +105,21 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await expect(to).toHaveAttribute("aria-invalid", "true");
   // A2-32: pasted in lower case, it is the same address, sent upper-case.
   await to.fill(FRIEND.toLowerCase());
-  await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("301");
+  await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("51");
   await guest.getByRole("button", { name: "Send", exact: true }).click();
   const refused = guest.getByTestId("send-refused");
-  await expect(refused).toContainText("You can send up to $300.");
+  await expect(refused).toContainText("You can send up to $50.");
   await expect(refused).toContainText("$200 for Hotel Galata");
   await expect(refused).toContainText("Nothing moved.");
-  await refused.getByRole("button", { name: "Send 300.00 instead" }).click();
-  await expect(guest.getByLabel("Send amount (USDC)", { exact: true })).toHaveValue("300.00");
-  await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("100");
+  await refused.getByRole("button", { name: "Send 50.00 instead" }).click();
+  await expect(guest.getByLabel("Send amount (USDC)", { exact: true })).toHaveValue("50.00");
+  await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("20");
   await guest.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(guest.getByTestId("receipt").filter({ hasText: "Sent $100" })).toBeVisible();
-  await expect(guest.getByTestId("balances")).toContainText("$400"); // total
+  await expect(guest.getByTestId("receipt").filter({ hasText: "Sent $20" })).toBeVisible();
+  await expect(guest.getByTestId("balances")).toContainText("$230"); // total
   // The send is in the history as a signed row (W-10), and the figures say how fresh they are.
   await expect(guest.getByTestId("history-send")).toHaveCount(1);
-  await expect(guest.getByTestId("history-send")).toContainText("−$100");
+  await expect(guest.getByTestId("history-send")).toContainText("−$20");
   await expect(guest.getByTestId("history-send")).toContainText("You sent to GB6JZE…HZLCH");
   await expect(guest.getByTestId("balances-updated")).toHaveText(/^Updated (just now|\d+ s ago)$/);
 
@@ -134,11 +146,13 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   await expect(closed.getByTestId("receipt")).toContainText("$50 released to the guest.");
 
   await guest.waitForTimeout(1_000);
-  await expect(guest.getByTestId("balances")).toContainText("$400"); // not read while hidden
+  await expect(guest.getByTestId("balances")).toContainText("$230"); // not read while hidden
   await setHidden(guest, false);
-  await expect(guest.getByTestId("balances")).toContainText("$250"); // read on return
+  await expect(guest.getByTestId("balances")).toContainText("$80"); // read on return
   await guest.reload();
-  await expect(guest.getByTestId("balances")).toContainText("$250"); // total and available
+  await expect(guest.getByTestId("balances")).toContainText("$80"); // total and available
+  // The history lives under More, folded (beta UX phase 2).
+  await guest.getByTestId("history-fold").locator("summary").click();
   await expect(guest.getByText(/released the rest/)).toBeVisible();
   // W-10: the hold's events sit together under the merchant, oldest first.
   const story = guest.getByTestId("history-hold");
@@ -165,24 +179,27 @@ async function requestAndOpen(page: Page, context: BrowserContext, amount: strin
   const guest = await context.newPage();
   await guest.goto(link);
   await guest.getByRole("button", { name: /demo wallet/ }).click();
-  await expect(guest.getByTestId("balances")).toContainText("$500");
+  await expect(guest.getByTestId("balances")).toContainText("$250");
   return guest;
 }
 
 test("a known shortfall turns Approve off and says it once (A2-23)", async ({ page, context }) => {
-  // 600 USDC is more than the demo wallet's 500.
-  const guest = await requestAndOpen(page, context, "600");
+  // 300 USDC is more than the demo wallet's 250.
+  const guest = await requestAndOpen(page, context, "300");
   const request = guest.getByTestId("wallet-request").first();
-  await expect(request.getByTestId("sheet-shortfall")).toHaveText(
-    "You have $500 free; this hold needs $600. The demo wallet starts with $500 and cannot be topped up. Decline it, or ask Hotel Galata, front desk for a smaller amount.",
+  const sheet = await openApprovalSheet(guest);
+  await expect(sheet.getByTestId("sheet-shortfall")).toHaveText(
+    "You have $250 free; this hold needs $300. The demo wallet starts with $250 and cannot be topped up. Decline it, or ask Hotel Galata, front desk for a smaller amount.",
   );
   // No top-up button that can only fail: the way out is Decline.
-  await expect(request.getByRole("button", { name: /test USDC/ })).toHaveCount(0);
-  const approve = request.getByRole("button", { name: "Approve hold", exact: true });
+  await expect(sheet.getByRole("button", { name: /test USDC/ })).toHaveCount(0);
+  const approve = sheet.getByRole("button", { name: "Approve hold", exact: true });
   await expect(approve).toBeDisabled();
   await expect(approve).not.toHaveClass(/btn-primary/);
-  await expect(request.getByText(/this hold needs \$600/)).toHaveCount(1);
-  // Decline still works.
+  await expect(sheet.getByText(/this hold needs \$300/)).toHaveCount(1);
+  // Cancel closes the sheet; Decline still works.
+  await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(sheet).toBeHidden();
   await expect(request.getByRole("button", { name: "Decline", exact: true })).toBeEnabled();
   await expect(guest.getByRole("heading", { name: "Active holds (0)", exact: true })).toBeVisible();
 });
@@ -203,10 +220,7 @@ test("an answered request leaves at once, before the next read (no second Declin
   // The next open request takes its place; the declined one cannot be answered again.
   await expect(guest.getByTestId("wallet-request")).toHaveCount(1);
   await expect(guest.getByTestId("wallet-request")).toContainText("$40");
-  await guest
-    .getByTestId("wallet-request")
-    .getByRole("button", { name: "Approve hold", exact: true })
-    .click();
+  await approveHold(guest);
   await expect(guest.getByTestId("wallet-receipt")).toContainText("Held $40");
   await expect(guest.getByTestId("wallet-request")).toHaveCount(0);
   await expect(guest.locator("main [role=alert]")).toHaveCount(0);
@@ -224,11 +238,7 @@ async function requestAndOpenSecond(page: Page, guest: Page, amount: string) {
 
 test("a failed capture shows an error and moves no funds", async ({ page, context }) => {
   const guest = await requestAndOpen(page, context, "200");
-  await guest
-    .getByTestId("wallet-request")
-    .first()
-    .getByRole("button", { name: "Approve hold", exact: true })
-    .click();
+  await approveHold(guest);
   await expect(guest.getByRole("heading", { name: "Active holds (1)", exact: true })).toBeVisible();
 
   await page.reload();
@@ -256,7 +266,10 @@ test("a failed capture shows an error and moves no funds", async ({ page, contex
 
   await guest.reload();
   await expect(guest.getByRole("heading", { name: "Active holds (1)", exact: true })).toBeVisible();
-  await expect(guest.getByText("Charged", { exact: true })).toHaveCount(0);
+  // Nothing was charged: the timeline still waits on the charge.
+  await expect(guest.getByTestId("hold-timeline").locator('[data-state="now"]')).toContainText(
+    "Charged",
+  );
 });
 
 test("virtual WebAuthn authenticator is available for passkey tests", async ({ page }) => {
@@ -277,11 +290,7 @@ test("closed holds can be removed after a confirmation; active ones cannot", asy
   context,
 }) => {
   const guest = await requestAndOpen(page, context, "50");
-  await guest
-    .getByTestId("wallet-request")
-    .first()
-    .getByRole("button", { name: "Approve hold", exact: true })
-    .click();
+  await approveHold(guest);
   // A2-27: the 14-hold limit is not shown far from it.
   await expect(guest.getByTestId("hold-slots")).toHaveCount(0);
   // Active: nothing to remove, and no empty Closed holds card (audit W-06).
@@ -298,6 +307,8 @@ test("closed holds can be removed after a confirmation; active ones cannot", asy
 
   await guest.reload();
   await expect(guest.getByTestId("closed-hold")).toHaveCount(1);
+  // Closed holds live under More, folded.
+  await guest.getByTestId("closed-fold").locator("summary").click();
   await guest.getByRole("button", { name: "Remove 1 closed hold", exact: true }).click();
   // A confirmation step comes first, and can be backed out of.
   await guest.getByRole("button", { name: "Keep them", exact: true }).click();
@@ -362,11 +373,7 @@ test("merchant desk: a request is listed at once and its QR stays reachable afte
 
 test("merchant desk: release asks first, Back moves nothing", async ({ page, context }) => {
   const guest = await requestAndOpen(page, context, "120");
-  await guest
-    .getByTestId("wallet-request")
-    .first()
-    .getByRole("button", { name: "Approve hold", exact: true })
-    .click();
+  await approveHold(guest);
   await expect(guest.getByRole("heading", { name: "Active holds (1)", exact: true })).toBeVisible();
 
   await page.reload();
@@ -401,11 +408,7 @@ test("merchant desk: a hidden desk reads nothing, then shows the approval on ret
   const row = page.getByTestId("merchant-hold").first();
   await expect(row).toContainText("Waiting for guest");
   await setHidden(page, true);
-  await guest
-    .getByTestId("wallet-request")
-    .first()
-    .getByRole("button", { name: "Approve hold", exact: true })
-    .click();
+  await approveHold(guest);
   await expect(guest.getByRole("heading", { name: "Active holds (1)", exact: true })).toBeVisible();
   await page.waitForTimeout(1_000);
   await expect(row).toContainText("Waiting for guest"); // not read while hidden
@@ -501,7 +504,6 @@ test("the chosen expiry reaches the request: desk card and guest both say when i
   await guest.getByRole("button", { name: /demo wallet/ }).click();
   const sheet = guest.getByTestId("wallet-request").first();
   await expect(sheet.getByTestId("request-ends")).toHaveText(endsAt);
-  await expect(sheet.getByTestId("flow-steps")).toHaveAttribute("data-step", "1");
 });
 
 test("an over-capture is refused and drawn: the bar stops at what is left, nothing moved", async ({
@@ -509,15 +511,8 @@ test("an over-capture is refused and drawn: the bar stops at what is left, nothi
   context,
 }) => {
   const guest = await requestAndOpen(page, context, "200");
-  await guest
-    .getByTestId("wallet-request")
-    .first()
-    .getByRole("button", { name: "Approve hold", exact: true })
-    .click();
-  await expect(guest.getByTestId("wallet-receipt").getByTestId("flow-steps")).toHaveAttribute(
-    "data-step",
-    "2",
-  );
+  await approveHold(guest);
+  await expect(guest.getByTestId("wallet-receipt")).toContainText("Held $200");
   await page.reload();
   await expect(page.getByTestId("flow-steps")).toHaveAttribute("data-step", "2");
   const hold = page.getByTestId("merchant-hold").first();

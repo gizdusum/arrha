@@ -47,7 +47,7 @@ test("the share card on Android offers the guest on this device", async ({ page 
 test.describe("with Chrome's address bar and the gesture bar shown", () => {
   test.use({ viewport: { width: 412, height: CHROME_VISIBLE } });
 
-  test("Approve sticks to the bottom of what is visible, above the gesture bar", async ({
+  test("Review sticks to the bottom of what is visible, above the gesture bar", async ({
     page,
     context,
   }) => {
@@ -58,9 +58,11 @@ test.describe("with Chrome's address bar and the gesture bar shown", () => {
     const sheet = guest.getByTestId("wallet-request").first();
     const bar = sheet.getByTestId("sheet-action-bar");
     await expect(bar).toHaveCSS("position", "sticky");
-    const approve = await box(sheet.getByRole("button", { name: "Approve hold", exact: true }));
-    expect(approve.bottom).toBeLessThanOrEqual(CHROME_VISIBLE);
-    expect((await box(sheet.locator(".sheet-amount"))).bottom).toBeLessThan(approve.top);
+    const review = await box(
+      sheet.getByRole("button", { name: "Review and approve", exact: true }),
+    );
+    expect(review.bottom).toBeLessThanOrEqual(CHROME_VISIBLE);
+    expect((await box(sheet.locator(".gw-ask-amount"))).bottom).toBeLessThan(review.top);
   });
 });
 

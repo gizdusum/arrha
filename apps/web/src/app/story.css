@@ -1,0 +1,99 @@
+/* The guided demo (beta UX phase 2): the step bar and role badges, shared by the story page
+   (/app/demo) and the guest wallet while a story runs. The desk is warm (amber), the guest
+   cool (water blue). */
+
+.story-bar {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.story-ticks {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.story-ticks i {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+.story-ticks i.on {
+  background: var(--muted);
+}
+
+.story-ticks i.cur.desk {
+  background: var(--amber-fill);
+}
+
+.story-ticks i.cur.guest {
+  background: var(--info);
+}
+
+.story-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.story-step {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+
+.story-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.story-role-desk {
+  background: var(--held-bg);
+  color: var(--amber);
+  box-shadow: inset 0 0 0 1px var(--amber-line);
+}
+
+.story-role-guest {
+  background: var(--info-bg);
+  color: var(--info);
+  box-shadow: inset 0 0 0 1px rgb(var(--water) / 0.35);
+}
+
+/* The handoff button at the foot of the guest's screen, clear of the home indicator. */
+.story-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0 calc(-1 * (var(--pad-x) + var(--safe-r))) 0 calc(-1 * (var(--pad-x) + var(--safe-l)));
+  padding: var(--sp-3) calc(var(--pad-x) + var(--safe-r)) calc(var(--sp-3) + var(--safe-b))
+    calc(var(--pad-x) + var(--safe-l));
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.btn-to-guest {
+  background: var(--info);
+  border-color: var(--info);
+  color: var(--bg);
+}
+
+.btn-to-desk {
+  background: var(--amber-fill);
+  border-color: var(--amber-fill);
+  color: var(--on-amber);
+}
+
+.btn-to-guest:hover,
+.btn-to-desk:hover {
+  filter: brightness(1.06);
+}

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Wordmark } from "@/components/brand/mark";
 import { MotionToggle } from "@/components/motion-toggle";
 import { ThemeToggle } from "@/components/site/theme-toggle";
+import { AppMore } from "./app-more";
 import { AppNav, LeaveBeta } from "./app-nav";
 
 /**
@@ -25,7 +26,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="badge-net-text">Testnet</span>
           </span>
           <ThemeToggle className="app-theme" />
-          <LeaveBeta />
+          <span className="app-leave-wide">
+            <LeaveBeta />
+          </span>
+          {/* Phones (beta UX phase 2): the mark, a small testnet chip and one "More" menu. */}
+          <span className="app-more-wrap">
+            <AppMore />
+          </span>
         </div>
       </header>
       <main className="page app-page" id="main" tabIndex={-1}>

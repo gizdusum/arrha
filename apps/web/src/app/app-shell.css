@@ -176,3 +176,221 @@
     grid-column: 2;
   }
 }
+
+/* ---------- Beta UX phase 2: the phone header (mark, testnet chip, "More") ---------- */
+
+.app-more-wrap {
+  display: none;
+}
+
+.app-leave-wide {
+  display: contents;
+}
+
+.app-more-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--tap);
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.app-more-btn:hover {
+  color: var(--text);
+}
+
+.app-more-btn:focus-visible,
+.app-more-close:focus-visible,
+.app-more-list a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .app-bar-inner {
+    gap: var(--sp-2);
+  }
+  /* The word "Arrha" shows again beside the mark: the bar has room now. */
+  .app-bar .wordmark > span {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+  .app-bar .app-nav,
+  .app-bar .app-chip,
+  .app-bar .app-theme,
+  .app-leave-wide {
+    display: none;
+  }
+  /* One compact testnet marker, small and quiet. */
+  .app-bar .badge-net {
+    margin-left: auto;
+    padding: 1px 6px;
+    font-size: 10px;
+    border-color: var(--line-strong);
+    color: var(--muted);
+  }
+  .app-more-wrap {
+    display: inline-flex;
+  }
+}
+
+/* The menu: a bottom sheet on phones, clear of the home indicator and the gesture bar. */
+.app-more-sheet {
+  width: 100%;
+  max-width: 100%;
+  max-height: 92dvh;
+  margin: auto 0 0;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-bottom: 0;
+  border-radius: 24px 24px 0 0;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--elev-3);
+}
+
+.app-more-sheet[open] {
+  animation: app-sheet-in var(--dur-sheet) var(--ease-out) both;
+}
+
+.app-more-sheet::backdrop {
+  background: rgb(5 11 18 / 0.72);
+}
+
+:root[data-theme="dawn"] .app-more-sheet::backdrop {
+  background: rgb(231 239 241 / 0.72);
+}
+
+@keyframes app-sheet-in {
+  from {
+    translate: 0 100%;
+  }
+}
+
+.app-more-body {
+  padding: var(--sp-2) calc(var(--sp-5) + var(--safe-r)) calc(var(--sp-5) + var(--safe-b))
+    calc(var(--sp-5) + var(--safe-l));
+}
+
+.app-more-grabber {
+  display: block;
+  width: 40px;
+  height: 5px;
+  margin: 0 auto var(--sp-3);
+  border-radius: 3px;
+  background: var(--line-strong);
+}
+
+.app-more-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--sp-2);
+}
+
+.app-more-head h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: var(--fs-xl);
+  letter-spacing: var(--tracking-tight);
+}
+
+.app-more-close {
+  display: inline-grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.app-more-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.app-more-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.app-more-list a {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 60px;
+  padding: var(--sp-2) var(--sp-1);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.app-more-list b {
+  display: block;
+  font-weight: 650;
+}
+
+.app-more-list small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.app-more-list a[aria-current="page"] b {
+  color: var(--amber);
+}
+
+.app-more-chev {
+  margin-left: auto;
+  flex: none;
+  color: var(--muted);
+}
+
+.app-more-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+}
+
+.app-more-tools .app-leave .nav-long {
+  display: inline;
+}
+
+.app-more-note {
+  margin: var(--sp-3) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+@media (min-width: 761px) {
+  /* Wide screens never show the phone menu; this only guards a resize while it is open. */
+  .app-more-sheet {
+    max-width: 440px;
+    margin: auto;
+    border-radius: 24px;
+    border-bottom: 1px solid var(--line-strong);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-more-sheet[open] {
+    animation: none;
+  }
+}

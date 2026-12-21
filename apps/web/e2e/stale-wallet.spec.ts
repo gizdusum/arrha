@@ -82,5 +82,5 @@ test("a wallet with no stale mark still opens as usual", async ({ page }) => {
   await page.goto("/wallet");
   await page.getByRole("button", { name: /Try with a demo wallet/ }).click();
   await expect(page.getByTestId("stale-wallet")).toHaveCount(0);
-  await expect(page.locator("main")).toContainText("$500");
+  await expect(page.locator("main")).toContainText("$250");
 });

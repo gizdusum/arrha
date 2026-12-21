@@ -402,7 +402,7 @@ export function shortfallText(
     case "stuck":
       return `${base} This wallet cannot cover it now. ${out}`;
     case "demo":
-      return `${base} The demo wallet starts with $500 and cannot be topped up. ${out}`;
+      return `${base} The demo wallet starts with $250 and cannot be topped up. ${out}`;
   }
 }
 
@@ -486,4 +486,140 @@ export function sendsNote(
   return onChain
     ? { text: "Sends from the last 7 days, read from the test network.", problem: false }
     : null;
+}
+
+/* ---------- Beta UX phase 2: the guest's hold story in plain words ---------- */
+
+/**
+ * The time left on a hold, for "Hold ends by itself in 2d 23h 59m". Minutes are the finest
+ * step a guest needs; under a minute it says "less than a minute". Null once it has passed.
+ */
+export function countdownText(ms: number): string | null {
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  const min = Math.floor(ms / 60_000);
+  if (min < 1) return "less than a minute";
+  const d = Math.floor(min / 1440);
+  const h = Math.floor((min % 1440) / 60);
+  const m = min % 60;
+  if (d > 0) return `${String(d)}d ${String(h)}h ${String(m)}m`;
+  if (h > 0) return `${String(h)}h ${String(m)}m`;
+  return `${String(m)}m`;
+}
+
+export type StepState = "done" | "now" | "todo" | "skip";
+
+export interface TimelineStep {
+  key: "approved" | "charged" | "released";
+  title: string;
+  state: StepState;
+  /** One short line under the title: "$200 set aside", "$140 paid". */
+  note: string;
+}
+
+/** The released amount a hold's events record, or what the end state implies. */
+function releasedOf(h: Pick<HoldRecord, "authorized" | "captured" | "status">): Amount {
+  return h.status === "active" ? 0n : h.authorized - h.captured;
+}
+
+/**
+ * Approved, Charged, Released: where a hold is, for the 3-step timeline. A hold that ends with
+ * nothing charged skips "Charged"; an active hold is waiting on the charge.
+ */
+export function holdTimeline(
+  h: Pick<HoldRecord, "authorized" | "captured" | "status">,
+): TimelineStep[] {
+  const approved: TimelineStep = {
+    key: "approved",
+    title: "Approved",
+    state: "done",
+    note: `${usdc(h.authorized)} set aside`,
+  };
+  if (h.status === "active") {
+    return [
+      approved,
+      h.captured > 0n
+        ? {
+            key: "charged",
+            title: "Charged",
+            state: "done",
+            note: `${usdc(h.captured)} paid so far`,
+          }
+        : { key: "charged", title: "Charged", state: "now", note: "Only the final amount" },
+      { key: "released", title: "Released", state: "todo", note: "The rest comes back" },
+    ];
+  }
+  const back = releasedOf(h);
+  const charged: TimelineStep =
+    h.captured > 0n
+      ? { key: "charged", title: "Charged", state: "done", note: `${usdc(h.captured)} paid` }
+      : { key: "charged", title: "Charged", state: "skip", note: "Nothing charged" };
+  const released: TimelineStep = {
+    key: "released",
+    title: h.status === "expired" ? "Ended" : "Released",
+    state: "done",
+    note:
+      back > 0n
+        ? h.status === "expired"
+          ? `${usdc(back)} back on its own`
+          : `${usdc(back)} back, instantly`
+        : "Nothing left to return",
+  };
+  return [approved, charged, released];
+}
+
+/** The plain result of a closed hold, as the guest's headline and the line under it. */
+export function holdResult(
+  h: Pick<HoldRecord, "merchantName" | "authorized" | "captured" | "status">,
+): { title: string; detail: string } {
+  const back = releasedOf(h);
+  if (h.status === "expired") {
+    return {
+      title: `The hold ended. All ${usdc(h.authorized - h.captured)} is back in your balance`,
+      detail: "Nobody had to press anything. Once the time was up, nobody could charge it.",
+    };
+  }
+  if (h.captured === 0n) {
+    return {
+      title: `Nothing charged, ${usdc(back)} back in your balance`,
+      detail: `${h.merchantName} released the whole hold. It never left your wallet.`,
+    };
+  }
+  if (back <= 0n) {
+    return {
+      title: `${usdc(h.captured)} charged`,
+      detail: `${h.merchantName} charged the full hold. Nothing else moved.`,
+    };
+  }
+  return {
+    title: `${usdc(h.captured)} charged, ${usdc(back)} back in your balance`,
+    detail: `Released the moment ${h.merchantName} charged. No waiting days for a refund.`,
+  };
+}
+
+/** "If nothing is charged by 24 Dec, 12:00, all $200 comes back on its own." */
+export function expiryLine(
+  h: Pick<HoldRecord, "authorized" | "captured" | "expiresAt">,
+  time?: Omit<TimeOptions, "zone">,
+): string {
+  const left = h.authorized - h.captured;
+  return h.captured > 0n
+    ? `If nothing more is charged by ${when(h.expiresAt, time)}, the ${usdc(left)} left comes back on its own.`
+    : `If nothing is charged by ${when(h.expiresAt, time)}, all ${usdc(left)} comes back on its own.`;
+}
+
+/** The legend under the wallet bar: who holds what, and what is free to use. */
+export function walletLegend(
+  free: Amount,
+  active: readonly Pick<HoldRecord, "merchantName" | "authorized" | "captured">[],
+): { held: string | null; free: string } {
+  const left = active.map((h) => h.authorized - h.captured).filter((a) => a > 0n);
+  const total = left.reduce((a, b) => a + b, 0n);
+  const names = [...new Set(active.map((h) => h.merchantName))];
+  const held =
+    total === 0n
+      ? null
+      : names.length === 1
+        ? `${usdc(total)} on hold for ${names[0] ?? ""}`
+        : `${usdc(total)} on hold for ${String(names.length)} merchants`;
+  return { held, free: `${usdc(free)} free to use` };
 }

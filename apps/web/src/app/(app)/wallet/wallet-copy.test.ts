@@ -20,6 +20,11 @@ import {
   updatedAgo,
   requestSentence,
   walletErrorText,
+  countdownText,
+  expiryLine,
+  holdResult,
+  holdTimeline,
+  walletLegend,
 } from "./wallet-copy.ts";
 
 const u = parseUsdc;
@@ -276,6 +281,78 @@ test("freshness and the sends note say what is known, never an empty list as if 
     /^Couldn't refresh/,
   );
   assert.equal(sendsNote({ value: [], error: null, loaded: true }, false), null);
+});
+
+test("countdown: days, hours and minutes, then less than a minute, then nothing", () => {
+  const MIN = 60_000;
+  assert.equal(countdownText((2 * 1440 + 23 * 60 + 59) * MIN + 30_000), "2d 23h 59m");
+  assert.equal(countdownText(61 * MIN), "1h 1m");
+  assert.equal(countdownText(5 * MIN), "5m");
+  assert.equal(countdownText(20_000), "less than a minute");
+  assert.equal(countdownText(0), null);
+  assert.equal(countdownText(-5), null);
+});
+
+test("timeline: an active hold waits on the charge; a charged one is done", () => {
+  const active = holdTimeline(hold({ status: "active" }));
+  assert.deepEqual(
+    active.map((s) => [s.title, s.state, s.note]),
+    [
+      ["Approved", "done", "$200 set aside"],
+      ["Charged", "now", "Only the final amount"],
+      ["Released", "todo", "The rest comes back"],
+    ],
+  );
+  const done = holdTimeline(hold({ status: "captured", captured: u("140") }));
+  assert.deepEqual(
+    done.map((s) => [s.state, s.note]),
+    [
+      ["done", "$200 set aside"],
+      ["done", "$140 paid"],
+      ["done", "$60 back, instantly"],
+    ],
+  );
+  const expired = holdTimeline(hold({ status: "expired" }));
+  assert.deepEqual(
+    expired.map((s) => [s.title, s.state, s.note]),
+    [
+      ["Approved", "done", "$200 set aside"],
+      ["Charged", "skip", "Nothing charged"],
+      ["Ended", "done", "$200 back on its own"],
+    ],
+  );
+});
+
+test("result lines: charged and back, expired, released in full", () => {
+  assert.deepEqual(holdResult(hold({ status: "captured", captured: u("140") })), {
+    title: "$140 charged, $60 back in your balance",
+    detail: "Released the moment Hotel Galata charged. No waiting days for a refund.",
+  });
+  assert.equal(
+    holdResult(hold({ status: "expired" })).title,
+    "The hold ended. All $200 is back in your balance",
+  );
+  assert.equal(
+    holdResult(hold({ status: "released" })).title,
+    "Nothing charged, $200 back in your balance",
+  );
+  assert.equal(holdResult(hold({ status: "captured", captured: u("200") })).title, "$200 charged");
+});
+
+test("expiry line and wallet legend", () => {
+  assert.equal(
+    expiryLine(hold(), TIME),
+    "If nothing is charged by 21 Dec, 13:00, all $200 comes back on its own.",
+  );
+  assert.deepEqual(walletLegend(u("50"), [hold()]), {
+    held: "$200 on hold for Hotel Galata",
+    free: "$50 free to use",
+  });
+  assert.equal(
+    walletLegend(u("0"), [hold(), hold({ merchantName: "Cafe", authorized: u("10") })]).held,
+    "$210 on hold for 2 merchants",
+  );
+  assert.equal(walletLegend(u("250"), []).held, null);
 });
 
 test("a failure is judged by the relay's reason, never by a word in its message", () => {
