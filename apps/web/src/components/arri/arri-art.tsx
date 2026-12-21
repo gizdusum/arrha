@@ -24,12 +24,12 @@ export const FRAME = { x: 0, y: 0, w: 500, h: 470 } as const;
 export const CLOSE = { x: 41, y: 41, w: 418, h: 452 } as const;
 
 export const INK = "#342019";
-const EDGE = "#b95816";
-const HONEY = "#f2a541";
-const RIM = "#ffe19c";
+const EDGE = "#c28a00";
+const HONEY = "#ffc629";
+const RIM = "#ffea9c";
 const TEAL = "#57c6b3";
-const NAVY = "#102b3b";
-const PAPER = "#fff1cf";
+const NAVY = "#262626";
+const PAPER = "#fff5cf";
 const MARK = "M3 20V9l7-5v4L6 11v9zm18 0V9l-7-5v4l4 3v9zM12 12l3 4-3 4-3-4z";
 
 type Url = (name: Grad) => string;
@@ -45,27 +45,27 @@ export function ArtDefs({ prefix, children }: { prefix: string; children: ReactN
     <UrlContext.Provider value={url}>
       <defs>
         <radialGradient id={id("amber")} gradientUnits="userSpaceOnUse" cx="202" cy="154" r="270">
-          <stop stopColor="#ffbe60" />
-          <stop offset=".53" stopColor="#f2a541" />
-          <stop offset=".87" stopColor="#ec892b" />
-          <stop offset="1" stopColor="#cf6419" />
+          <stop stopColor="#ffe27a" />
+          <stop offset=".53" stopColor="#ffc629" />
+          <stop offset=".87" stopColor="#f7b500" />
+          <stop offset="1" stopColor="#dc9c00" />
         </radialGradient>
         <linearGradient id={id("edge")} x1=".19" y1="0" x2=".66" y2="1">
-          <stop stopColor="#ffe09a" />
-          <stop offset=".52" stopColor="#eca042" />
-          <stop offset="1" stopColor="#b65217" />
+          <stop stopColor="#fff0b3" />
+          <stop offset=".52" stopColor="#ffd23f" />
+          <stop offset="1" stopColor="#cc9200" />
         </linearGradient>
         <radialGradient id={id("tip")} cx=".38" cy=".3" r=".85">
-          <stop stopColor="#ffc865" />
-          <stop offset=".6" stopColor="#f2a541" />
-          <stop offset="1" stopColor="#e2852b" />
+          <stop stopColor="#ffe680" />
+          <stop offset=".6" stopColor="#ffc629" />
+          <stop offset="1" stopColor="#f2b000" />
         </radialGradient>
         <linearGradient id={id("gold")} x2=".94" y2=".38">
-          <stop stopColor="#ba651c" />
-          <stop offset=".26" stopColor="#ffe17a" />
-          <stop offset=".52" stopColor="#fff1b9" />
-          <stop offset=".7" stopColor="#f5b335" />
-          <stop offset="1" stopColor="#bb6113" />
+          <stop stopColor="#cc9600" />
+          <stop offset=".26" stopColor="#ffe680" />
+          <stop offset=".52" stopColor="#fff4c2" />
+          <stop offset=".7" stopColor="#ffd23f" />
+          <stop offset="1" stopColor="#cc9600" />
         </linearGradient>
         <radialGradient id={id("iris")} cx=".3" cy=".23" r=".83">
           <stop stopColor="#442717" />
@@ -160,7 +160,7 @@ export function Spark({ x, y, s }: { x: number; y: number; s: number }) {
   return (
     <g transform={at(x, y, 0, s)}>
       <g className="arri-spark">
-        <path d="M0-17Q2-2 13 0Q2 2 0 17Q-2 2-13 0Q-2-2 0-17" fill="#ffe2a0" />
+        <path d="M0-17Q2-2 13 0Q2 2 0 17Q-2 2-13 0Q-2-2 0-17" fill="#ffeaa0" />
       </g>
     </g>
   );
@@ -182,10 +182,10 @@ export function Body() {
       />
       <path
         d="M275 30Q289 37 295 76L311 136Q314 147 325 154Q310 153 304 135L287 68Q284 45 275 30Z"
-        fill="#df7926"
+        fill="#f0b000"
       />
-      <Line d="M231 76L239 60Q249 40 261 42" c="#ffdf96" w={5} o={0.7} />
-      <path d="M211 352Q231 342 246 338Q265 338 292 353L268 341Q247 330 211 352Z" fill="#eb8c2b" />
+      <Line d="M231 76L239 60Q249 40 261 42" c="#ffe896" w={5} o={0.7} />
+      <path d="M211 352Q231 342 246 338Q265 338 292 353L268 341Q247 330 211 352Z" fill="#f5b800" />
     </g>
   );
 }
@@ -206,7 +206,7 @@ export function Leg({ side, raised = false }: { side: "l" | "r"; raised?: boolea
   return (
     <g className={`arri-leg-${side}`}>
       <path d={geom} fill={url("amber")} />
-      <path d={shade} fill={left ? "#ffc165" : EDGE} />
+      <path d={shade} fill={left ? "#ffd665" : EDGE} />
     </g>
   );
 }
@@ -259,7 +259,7 @@ export function Arm({ side, pose }: { side: "l" | "r"; pose: ArmKey }) {
       <path d={d} fill={url("amber")} />
       {/* The underside is the arm's inner contour against the body: kept light, so at small
           sizes it reads as shade, not a seam. */}
-      <path className="arri-arm-under" d={under} fill="#d46b1b" />
+      <path className="arri-arm-under" d={under} fill="#e6a800" />
       <Line d={rim} c={RIM} w={4} o={0.74} />
     </g>
   );
@@ -362,7 +362,7 @@ function Eye({ side, mood }: { side: "l" | "r"; mood: Mood }) {
             ) : (
               <>
                 <ellipse rx={big ? 19 : 16} ry={big ? 26 : 23} fill={url("iris")} />
-                <ellipse cx="-4" cy="-9" rx="5.6" ry="6.4" fill="#fff9e9" />
+                <ellipse cx="-4" cy="-9" rx="5.6" ry="6.4" fill="#fffae9" />
               </>
             )}
           </g>
@@ -539,7 +539,7 @@ function PhoneDisplay({ screen }: { screen: ArtScreen }) {
           Choose a role
         </Label>
         <g className="arri-option-desk">
-          <rect x="182" y="327" width="136" height="40" rx="12" fill="#f8b651" />
+          <rect x="182" y="327" width="136" height="40" rx="12" fill="#f8cc51" />
           <Label x={239} y={353} size={16} color={INK}>
             Front desk
           </Label>
@@ -551,8 +551,8 @@ function PhoneDisplay({ screen }: { screen: ArtScreen }) {
             width="136"
             height="40"
             rx="12"
-            fill="#214151"
-            stroke="#547180"
+            fill="#393939"
+            stroke="#6a6a6a"
             strokeWidth="1.5"
           />
           <Label x={239} y={400} size={16} color={PAPER}>
@@ -583,9 +583,9 @@ function PhoneDisplay({ screen }: { screen: ArtScreen }) {
             stroke="#c9ffec"
             strokeWidth="2"
           />
-          <ellipse cx="201" cy="385" rx="5" ry="5" fill="none" stroke="#0c3742" strokeWidth="3" />
-          <Line d="M201 391V397" c="#0c3742" w={3} />
-          <Label x={253} y={393} size={16} color="#0c2938">
+          <ellipse cx="201" cy="385" rx="5" ry="5" fill="none" stroke="#272727" strokeWidth="3" />
+          <Line d="M201 391V397" c="#272727" w={3} />
+          <Label x={253} y={393} size={16} color="#222222">
             Approve
           </Label>
         </g>
@@ -595,7 +595,7 @@ function PhoneDisplay({ screen }: { screen: ArtScreen }) {
     );
   }
   const held = screen === "surprised";
-  const tone = held ? "#ffc05c" : TEAL;
+  const tone = held ? "#ffd65c" : TEAL;
   return (
     <>
       <Seal x={250} y={319} scale={1.4} color={tone} />
@@ -605,7 +605,7 @@ function PhoneDisplay({ screen }: { screen: ArtScreen }) {
       <Label x={250} y={386} size={16} color={tone}>
         {held ? "On hold" : "Released"}
       </Label>
-      <Line d="M205 403H295" c="#375567" w={4} />
+      <Line d="M205 403H295" c="#4f4f4f" w={4} />
       <Line d={held ? "M205 403H246" : "M205 403H295"} c={tone} w={4} />
     </>
   );
@@ -620,12 +620,12 @@ export function PhoneArt({ screen, data }: { screen: ArtScreen; data: string }) 
         width="172"
         height="208"
         rx="28"
-        fill="#061525"
-        stroke="#476175"
+        fill="#161616"
+        stroke="#5e5e5e"
         strokeWidth="4"
       />
-      <rect x="172" y="278" width="156" height="191" rx="21" fill="#102738" />
-      <rect x="224" y="285" width="52" height="7" rx="4" fill="#051420" />
+      <rect x="172" y="278" width="156" height="191" rx="21" fill="#242424" />
+      <rect x="224" y="285" width="52" height="7" rx="4" fill="#121212" />
       <Line d="M163 311V329" c="#9aafbf" w={3} />
       <g className="arri-screen" data-screen={data} key={screen}>
         <PhoneDisplay screen={screen} />
@@ -672,7 +672,7 @@ function Insignia({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
 export function Flight() {
   return (
     <g className="arri-flight">
-      <Line d="M421 54Q443 44 441 34M445 75L466 63" c="#ffde93" w={6} />
+      <Line d="M421 54Q443 44 441 34M445 75L466 63" c="#ffe893" w={6} />
     </g>
   );
 }
@@ -688,8 +688,8 @@ export function Shield() {
             cy="350"
             rx="88"
             ry="84"
-            fill="#0a3241"
-            stroke="#a25a1c"
+            fill="#252525"
+            stroke="#a26c1c"
             strokeWidth="15"
           />
           <ellipse
@@ -697,7 +697,7 @@ export function Shield() {
             cy="346"
             rx="88"
             ry="84"
-            fill="#135364"
+            fill="#3c3c3c"
             stroke={url("gold")}
             strokeWidth="12"
           />
@@ -705,7 +705,7 @@ export function Shield() {
           <Insignia x={258} y={272} s={0.94} />
         </g>
         <Line d="M223 345H293" c="#ffb694" w={8} />
-        <Label x={258} y={386} size={25} color="#fff4db">
+        <Label x={258} y={386} size={25} color="#fff7db">
           +61
         </Label>
         <g className="arri-shield-hit">
@@ -726,10 +726,10 @@ export function Ledger() {
         height="102"
         rx="12"
         fill={NAVY}
-        stroke="#487287"
+        stroke="#686868"
         strokeWidth="3"
       />
-      <Line d="M174 311H208M226 311H339M174 368H251" c="#6e98aa" w={7} />
+      <Line d="M174 311H208M226 311H339M174 368H251" c="#8c8c8c" w={7} />
       <Label x={252} y={349} size={24} color={PAPER}>
         140 USDC
       </Label>
@@ -779,30 +779,30 @@ export function Magnifier() {
 export function Laptop() {
   return (
     <g className="arri-laptop">
-      <path d="M104 398H402L443 428Q444 439 427 441H92Q73 441 75 429Z" fill="#57879a" />
+      <path d="M104 398H402L443 428Q444 439 427 441H92Q73 441 75 429Z" fill="#787878" />
       <path d="M107 398H399L440 426H76Z" fill="#9dc6cc" />
-      <rect x="118" y="410" width="259" height="9" rx="4" fill="#335361" />
-      <rect x="219" y="426" width="79" height="7" rx="3" fill="#355064" />
+      <rect x="118" y="410" width="259" height="9" rx="4" fill="#4a4a4a" />
+      <rect x="219" y="426" width="79" height="7" rx="3" fill="#4c4c4c" />
       <rect
         x="130"
         y="278"
         width="248"
         height="133"
         rx="13"
-        fill="#173c50"
-        stroke="#709ca7"
+        fill="#343434"
+        stroke="#8c8c8c"
         strokeWidth="4"
       />
-      <rect x="141" y="289" width="226" height="109" rx="8" fill="#0b2131" />
+      <rect x="141" y="289" width="226" height="109" rx="8" fill="#1e1e1e" />
       <ellipse cx="156" cy="303" rx="3.5" ry="3.5" fill={HONEY} />
       <ellipse cx="169" cy="303" rx="3.5" ry="3.5" fill={TEAL} />
-      <Line d="M156 321H245M160 376H209M223 376H293" c="#356071" w={6} />
+      <Line d="M156 321H245M160 376H209M223 376H293" c="#535353" w={6} />
       <g className="arri-code">
         <Label x={245} y={358} size={24} color={TEAL}>
           hold(200)
         </Label>
         <g className="arri-caret">
-          <Line d="M310 337V361" c="#ffbb55" w={4} />
+          <Line d="M310 337V361" c="#ffd255" w={4} />
         </g>
       </g>
     </g>
@@ -814,24 +814,24 @@ export function Telescope() {
   return (
     <>
       <g className="arri-roof">
-        <path d="M49 417H449V447H49Z" fill="#16414b" />
-        <Line d="M44 418H455" c="#5f999f" w={9} />
-        <Line d="M87 433H143M244 433H331" c="#346778" w={4} />
+        <path d="M49 417H449V447H49Z" fill="#303030" />
+        <Line d="M44 418H455" c="#7f7f7f" w={9} />
+        <Line d="M87 433H143M244 433H331" c="#565656" w={4} />
       </g>
       <g className="arri-telescope">
         <Line d="M319 207L254 417M319 207L397 417M319 207L322 417" c="#764322" w={11} />
-        <Line d="M318 212L253 414M321 210L399 414M321 211L322 414" c="#e79e45" w={5} />
+        <Line d="M318 212L253 414M321 210L399 414M321 211L322 414" c="#e7b445" w={5} />
         <g transform="rotate(-31 281 201)">
-          <rect x="265" y="187" width="86" height="31" rx="6" fill="#24485c" />
-          <rect x="299" y="181" width="119" height="45" rx="5" fill="#2f7582" />
-          <rect x="380" y="173" width="97" height="60" rx="6" fill="#184253" />
+          <rect x="265" y="187" width="86" height="31" rx="6" fill="#404040" />
+          <rect x="299" y="181" width="119" height="45" rx="5" fill="#585858" />
+          <rect x="380" y="173" width="97" height="60" rx="6" fill="#363636" />
           <rect x="456" y="166" width="24" height="75" rx="7" fill={url("gold")} />
           <rect x="286" y="184" width="15" height="40" rx="6" fill={url("gold")} />
           <rect x="372" y="174" width="18" height="59" rx="5" fill={url("gold")} />
           <Line d="M321 189H365M399 183H447" c="#70b6b5" w={5} />
         </g>
         <ellipse cx="325" cy="211" rx="16" ry="16" fill={url("gold")} />
-        <ellipse cx="325" cy="211" rx="7" ry="7" fill="#245c6b" />
+        <ellipse cx="325" cy="211" rx="7" ry="7" fill="#484848" />
       </g>
     </>
   );
@@ -842,23 +842,23 @@ export function Parchment({ signed }: { signed: boolean }) {
     <g className="arri-scroll" transform="rotate(-5 247 352)">
       <path
         d="M133 284H341Q363 284 363 301V400Q363 424 337 424H129Q144 412 144 386V303Z"
-        fill="#ffdf9e"
+        fill="#ffea9e"
       />
-      <rect x="130" y="278" width="246" height="25" rx="12" fill="#bb7135" />
-      <rect x="128" y="274" width="241" height="21" rx="10" fill="#ffedbd" />
-      <ellipse cx="136" cy="285" rx="9" ry="10" fill="#cf884a" />
+      <rect x="130" y="278" width="246" height="25" rx="12" fill="#bb8335" />
+      <rect x="128" y="274" width="241" height="21" rx="10" fill="#fff1bd" />
+      <ellipse cx="136" cy="285" rx="9" ry="10" fill="#cf9a4a" />
       <g className="arri-scroll-lines">
-        <Line d="M185 319H264M185 337H312M185 354H293M185 371H275" c="#b97740" w={6} />
+        <Line d="M185 319H264M185 337H312M185 354H293M185 371H275" c="#b98740" w={6} />
       </g>
-      <path d="M124 395H324Q315 415 335 424H132Q112 422 124 395Z" fill="#f4c577" />
-      <Line d="M145 401H304" c="#ffe9b7" w={4} />
+      <path d="M124 395H324Q315 415 335 424H132Q112 422 124 395Z" fill="#f4d677" />
+      <Line d="M145 401H304" c="#ffefb7" w={4} />
       {signed ? (
         <g className="arri-signature">
           <ellipse cx="309" cy="385" rx="29" ry="29" fill="#974321" />
           <Insignia x={309} y={385} s={0.91} />
         </g>
       ) : (
-        <path d="M300 391L345 346V391Z" fill="#deb064" />
+        <path d="M300 391L345 346V391Z" fill="#dec064" />
       )}
     </g>
   );
@@ -870,11 +870,11 @@ export function MapArt() {
       <g className="arri-map">
         <path
           d="M141 286L221 307L291 278L366 295V420L291 404L219 430L141 411Z"
-          fill="#ffe3a7"
-          stroke="#ad692f"
+          fill="#ffeca7"
+          stroke="#ad7a2f"
           strokeWidth="3"
         />
-        <path d="M221 307L291 278V404L219 430Z" fill="#edba73" />
+        <path d="M221 307L291 278V404L219 430Z" fill="#edca73" />
         <path
           d="M143 379Q191 346 213 369Q249 404 284 364Q318 327 365 344V372Q313 366 289 386Q249 422 208 393Q180 367 143 408Z"
           fill="#64afa8"
@@ -889,7 +889,7 @@ export function MapArt() {
           strokeDasharray="3 9"
         />
         <path d="M283 318L306 296L329 318H323V334H292V318Z" fill="#a74720" />
-        <ellipse cx="180" cy="335" rx="8" ry="8" fill="#305865" />
+        <ellipse cx="180" cy="335" rx="8" ry="8" fill="#4a4a4a" />
       </g>
     </g>
   );
@@ -934,7 +934,7 @@ export function Ground() {
       cy="431"
       rx="122"
       ry="11"
-      fill="#041018"
+      fill="#0e0e0e"
       opacity=".28"
     />
   );

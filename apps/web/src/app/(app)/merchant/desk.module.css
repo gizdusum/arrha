@@ -332,7 +332,7 @@
 }
 
 .qrDialog::backdrop {
-  background: var(--scrim, rgb(5 11 18 / 0.82));
+  background: var(--scrim, rgb(0 0 0 / 0.82));
 }
 
 .qrDialogBody {
@@ -375,7 +375,7 @@
 }
 
 .rowBusy {
-  border-color: var(--amber-line, rgb(242 165 65 / 0.35));
+  border-color: var(--amber-line, rgb(255 198 41 / 0.35));
 }
 
 .rowFailed {

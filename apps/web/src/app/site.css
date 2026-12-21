@@ -789,7 +789,7 @@
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(120% 60% at 50% 115%, rgb(242 165 65 / 0.18), transparent 70%),
+    radial-gradient(120% 60% at 50% 115%, rgb(255 198 41 / 0.18), transparent 70%),
     linear-gradient(180deg, rgb(13 31 52 / 0.55), rgb(36 30 44 / 0.5));
   opacity: var(--dawn, 0);
 }
@@ -840,7 +840,7 @@
    low down (the dawn sky of SiteMotion still rises over it). */
 .site-page .site-sky {
   background:
-    radial-gradient(120% 60% at 50% 115%, rgb(242 165 65 / 0.04), transparent 70%),
+    radial-gradient(120% 60% at 50% 115%, rgb(255 198 41 / 0.04), transparent 70%),
     radial-gradient(90% 50% at 50% -10%, rgb(var(--water) / 0.07), transparent 70%);
 }
 
@@ -906,7 +906,7 @@
     90deg,
     transparent,
     rgb(var(--water) / 0.16) 25%,
-    rgb(242 165 65 / 0.55) 50%,
+    rgb(255 198 41 / 0.55) 50%,
     rgb(var(--water) / 0.16) 75%,
     transparent
   );
@@ -921,7 +921,7 @@
   left: 50%;
   width: min(80vw, 40rem);
   height: 10rem;
-  background: radial-gradient(closest-side, rgb(242 165 65 / 0.07), transparent);
+  background: radial-gradient(closest-side, rgb(255 198 41 / 0.07), transparent);
   transform: translate(-50%, -50%);
   pointer-events: none;
   content: "";

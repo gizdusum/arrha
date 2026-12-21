@@ -6,10 +6,10 @@
  */
 .cs {
   position: relative;
-  --cs-night: #050b12;
-  --cs-ink: #e6edf2;
-  --cs-muted: #93a3b3;
-  --cs-amber: #f2a541;
+  --cs-night: #0a0a0a;
+  --cs-ink: #f5f5f5;
+  --cs-muted: #a3a3a3;
+  --cs-amber: #ffc629;
 }
 .cs-sr {
   position: absolute;
@@ -63,7 +63,7 @@ html[data-js] .cs-track {
   z-index: -1;
   background: linear-gradient(
     180deg,
-    color-mix(in oklab, #050b12, #6f93ad calc(var(--p) * 100%)) 0%,
+    color-mix(in oklab, #0a0a0a, #6f93ad calc(var(--p) * 100%)) 0%,
     color-mix(in oklab, #08131d, #b9c9cf calc(var(--p) * 100%)) 58%,
     color-mix(in oklab, #0d1b28, #f3c48c calc(var(--p) * 100%)) 100%
   );
@@ -94,8 +94,8 @@ html[data-js] .cs-track {
   background: radial-gradient(
     circle,
     #ffe2a8 0 12%,
-    rgb(242 165 65 / 0.55) 30%,
-    rgb(242 165 65 / 0) 68%
+    rgb(255 198 41 / 0.55) 30%,
+    rgb(255 198 41 / 0) 68%
   );
   transform: translate(-50%, calc(90% - var(--p) * 45%));
   opacity: calc(var(--p) * 1.1);
@@ -115,7 +115,7 @@ html[data-js] .cs-track {
   fill: color-mix(in oklab, #07111a, #5f7f8e calc(var(--p) * 100%));
 }
 .cs-water {
-  fill: color-mix(in oklab, #0b1621, #e8b77f calc(var(--p) * 100%));
+  fill: color-mix(in oklab, #141414, #e8b77f calc(var(--p) * 100%));
 }
 
 /* ---------------- canvas ---------------- */
@@ -213,7 +213,7 @@ html[data-js] .cs-track {
   width: 5.5em;
   height: 1.5em;
   border-radius: 1em;
-  background: #050b12;
+  background: #0a0a0a;
 }
 .cs-phone-screen {
   flex: 1;
@@ -222,7 +222,7 @@ html[data-js] .cs-track {
   gap: 0.7em;
   padding: 1.2em 1.1em;
   border-radius: 2.1em;
-  background: linear-gradient(180deg, #0f1f2e, #0b1621 60%);
+  background: linear-gradient(180deg, #0f1f2e, #141414 60%);
 }
 .cs-balance {
   margin: 0;
@@ -234,19 +234,19 @@ html[data-js] .cs-track {
   height: 0.7em;
   border-radius: 1em;
   overflow: hidden;
-  background: rgb(143 184 222 / 0.2);
+  background: rgb(229 229 229 / 0.2);
 }
 .cs-bar-free {
   flex: 1 1 0;
-  background: rgb(143 184 222 / 0.45);
+  background: rgb(229 229 229 / 0.45);
   transition: flex-grow 0.7s ease;
 }
 .cs-bar-held {
   flex: 0 1 0;
   background: repeating-linear-gradient(
     135deg,
-    #f2a541 0 0.35em,
-    rgb(242 165 65 / 0.7) 0.35em 0.7em
+    #ffc629 0 0.35em,
+    rgb(255 198 41 / 0.7) 0.35em 0.7em
   );
   transition: flex-grow 0.7s ease;
 }
@@ -276,7 +276,7 @@ html[data-js] .cs-track {
   gap: 0.5em;
   padding: 0.75em 0.85em;
   border-radius: 0.9em;
-  background: #102030;
+  background: #1c1c1c;
   font-size: 0.92em;
 }
 .cs-rows li > span:first-child {
@@ -291,7 +291,7 @@ html[data-js] .cs-track {
 }
 .cs-row-held[data-on] {
   opacity: 1;
-  background: rgb(242 165 65 / 0.14);
+  background: rgb(255 198 41 / 0.14);
 }
 .cs-row-held[data-on] > span:first-child {
   color: var(--cs-amber);
@@ -352,10 +352,10 @@ html[data-js] .cs-track {
   display: block;
 }
 .cs-activity li[data-tone="held"]::before {
-  background: #f2a541;
+  background: #ffc629;
 }
 .cs-activity li[data-tone="ok"]::before {
-  background: #4fb3a9;
+  background: #3ddc84;
 }
 .cs-activity li[data-tone="no"]::before {
   background: #f3a39a;
@@ -420,7 +420,7 @@ html[data-js] .cs-track {
   gap: 0.45em;
   padding: 0.9em 1em;
   border-radius: 0.9em;
-  background: rgb(5 11 18 / 0.45);
+  background: rgb(10 10 10 / 0.45);
 }
 .cs-desk-line {
   margin: 0;
@@ -452,15 +452,15 @@ html[data-js] .cs-track {
   border-radius: 1em;
   font-size: 0.78em;
   font-weight: 700;
-  background: rgb(143 184 222 / 0.16);
+  background: rgb(229 229 229 / 0.16);
   color: #8fb8de;
 }
 .cs-pill[data-tone="held"] {
-  background: rgb(242 165 65 / 0.16);
+  background: rgb(255 198 41 / 0.16);
   color: var(--cs-amber);
 }
 .cs-pill[data-tone="ok"] {
-  background: rgb(79 179 169 / 0.18);
+  background: rgb(61 220 132 / 0.18);
   color: #6fd0c5;
 }
 .cs-pill[data-tone="no"] {
@@ -491,7 +491,7 @@ html[data-js] .cs-track {
   justify-items: end;
   padding: 0.45em 0.8em;
   border-radius: 0.6em;
-  background: rgb(5 11 18 / 0.5);
+  background: rgb(10 10 10 / 0.5);
   color: var(--cs-ink);
 }
 .cs-till .cs-num {
@@ -650,8 +650,8 @@ html[data-js] .cs-track {
   translate: -50% -50%;
   padding: 0.35em 0.75em;
   border-radius: 1em;
-  background: #f2a541;
-  color: #1a1105;
+  background: #ffc629;
+  color: #0a0a0a;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   box-shadow: 0 0.5em 1.2em rgb(0 0 0 / 0.35);
@@ -674,7 +674,7 @@ html[data-js] .cs-track {
   border: 0.14em solid #f3a39a;
   border-radius: 0.3em;
   color: #f3a39a;
-  background: rgb(5 11 18 / 0.85);
+  background: rgb(10 10 10 / 0.85);
   font-size: 0.7em;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -685,8 +685,8 @@ html[data-js] .cs-track {
   translate: -50% 0;
   padding: 0.35em 0.8em;
   border-radius: 1em;
-  background: rgb(5 11 18 / 0.82);
-  border: 1px solid rgb(242 165 65 / 0.5);
+  background: rgb(10 10 10 / 0.82);
+  border: 1px solid rgb(255 198 41 / 0.5);
   color: var(--cs-amber);
   font-size: 0.85em;
   font-weight: 700;
@@ -973,8 +973,8 @@ html[data-js] .cs-track {
   max-width: min(36rem, 100%);
   padding: 0.9rem 1.25rem 1rem;
   border-radius: 1rem;
-  background: rgb(5 11 18 / 0.78);
-  border: 1px solid rgb(242 165 65 / 0.28);
+  background: rgb(10 10 10 / 0.78);
+  border: 1px solid rgb(255 198 41 / 0.28);
   text-align: center;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -1253,7 +1253,7 @@ html[data-js] .cs-track {
   color: var(--cs-ink);
   background: linear-gradient(
     180deg,
-    color-mix(in oklab, #050b12, #6f93ad calc(var(--p) * 100%)),
+    color-mix(in oklab, #0a0a0a, #6f93ad calc(var(--p) * 100%)),
     color-mix(in oklab, #0d1b28, #f3c48c calc(var(--p) * 100%))
   );
 }
@@ -1298,7 +1298,7 @@ html[data-js] .cs-track {
   text-wrap: balance;
 }
 .cs-after-body {
-  color: var(--muted, #93a3b3);
+  color: var(--muted, #a3a3a3);
   font-size: 1.05rem;
   line-height: 1.6;
   text-wrap: pretty;
@@ -1314,7 +1314,7 @@ html[data-js] .cs-track {
   margin-top: 0.5rem;
 }
 .cs-after-note {
-  color: var(--muted, #93a3b3);
+  color: var(--muted, #a3a3a3);
   font-size: 0.8rem;
 }
 .cs-expiry-toggle {
@@ -1331,7 +1331,7 @@ html[data-js] .cs-track {
   cursor: pointer;
 }
 .cs-expiry-toggle:focus-visible {
-  outline: 2px solid var(--focus, #f2a541);
+  outline: 2px solid var(--focus, #ffc629);
   outline-offset: 2px;
   border-radius: 0.25rem;
 }
@@ -1347,7 +1347,7 @@ html[data-js] .cs-track {
   gap: 1.25rem;
   padding: 1.25rem 1.5rem;
   border-radius: 1.25rem;
-  background: linear-gradient(135deg, #102030, #2a3340 60%, #4a3c2c);
+  background: linear-gradient(135deg, #1c1c1c, #2a3340 60%, #4a3c2c);
   border: 1px solid #1d2a38;
   text-align: left;
 }
@@ -1363,7 +1363,7 @@ html[data-js] .cs-track {
   margin-bottom: 0.35rem !important;
 }
 .cs-expiry p:not(.cs-expiry-title) {
-  color: var(--muted, #93a3b3);
+  color: var(--muted, #a3a3a3);
   line-height: 1.55;
 }
 @media (max-width: 520px) {
@@ -1478,7 +1478,7 @@ html:not([data-js]) .cs-progress {
   vector-effect: non-scaling-stroke;
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
-  filter: drop-shadow(0 0 10px rgb(242 165 65 / 0.55));
+  filter: drop-shadow(0 0 10px rgb(255 198 41 / 0.55));
 }
 .cs-word[data-word="held"] .cs-word-ring,
 .cs-word[data-word="yours"] .cs-word-ring {
@@ -1498,7 +1498,7 @@ html:not([data-js]) .cs-progress {
   padding: 0.2em 0.7em;
   border-radius: 999px;
   background: #f08a7e;
-  color: #0b1722;
+  color: #0a0a0a;
   font: 700 clamp(1rem, 2.2vw, 1.6rem) / 1.2 inherit;
   opacity: 0;
 }

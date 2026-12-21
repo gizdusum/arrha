@@ -1,5 +1,5 @@
 import { devices, expect, test, type Locator, type Page } from "@playwright/test";
-import { approveHold, openApprovalSheet, settled } from "./helpers/wallet";
+import { approveHold, openApprovalSheet, pageSettled, settled } from "./helpers/wallet";
 
 /**
  * Beta UX phase 2 on the two phones the judges hold: iPhone Safari at 390 x 844 and Android
@@ -15,7 +15,10 @@ const PHONES = [
 const SHOTS = process.env.ARRHA_SHOTS;
 
 async function shot(page: Page, name: string) {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
+  if (SHOTS) {
+    await pageSettled(page);
+    await page.screenshot({ path: `${SHOTS}/${name}.png`, style: "nextjs-portal{display:none}" });
+  }
 }
 
 async function box(l: Locator) {
@@ -102,7 +105,8 @@ for (const phone of PHONES) {
       await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
 
       // Approved: the seal, the hold with its timeline and time left, the wallet bar.
-      await expect(guest.getByTestId("seal-press")).toBeVisible();
+      await expect(guest.getByTestId("wallet-receipt")).toContainText("Held $200");
+      await expect(guest.getByTestId("seal-press")).toHaveCount(0);
       const held = guest.getByTestId("active-hold");
       await expect(held).toContainText("$200");
       await expect(held.getByTestId("still-yours")).toBeVisible();
@@ -128,8 +132,14 @@ for (const phone of PHONES) {
       await hold.getByRole("button", { name: "Charge $140", exact: true }).click();
       await expect(page.getByTestId("outcome").first()).toContainText("Charged $140");
 
-      await guest.reload();
+      // One current state, live, without a reload (owner's iPhone, 22 Dec): the charge's result
+      // replaces the approval's receipt; they are never on screen together.
       const result = guest.getByTestId("hold-result");
+      await expect(result).toBeVisible({ timeout: 30_000 });
+      await expect(guest.getByTestId("wallet-receipt")).toHaveCount(0);
+      await expect(guest.getByText("Nothing was sent", { exact: false })).toHaveCount(0);
+
+      await guest.reload();
       await expect(result.getByRole("heading", { level: 2 })).toHaveText(
         "$140 charged, $60 back in your balance",
       );
@@ -198,6 +208,7 @@ test.describe("desktop 1440", () => {
     await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
     await expect(guest.getByTestId("active-hold")).toBeVisible();
     await guest.evaluate(() => window.scrollTo(0, 0));
+    await settled(guest.getByTestId("wallet-receipt"));
     await shot(guest, "1440-3-approved");
   });
 });

@@ -44,8 +44,8 @@ test("A2-03: an unknown path gets the branded 404 on the dark page", async ({ pa
   expect(res?.status()).toBe(404);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("This page does not exist.");
   await expect(page.getByTestId("not-found")).toBeVisible();
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(5, 11, 18)");
-  await expect(page.locator(".footer")).toHaveCSS("color", "rgb(147, 163, 179)");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(10, 10, 10)");
+  await expect(page.locator(".footer")).toHaveCSS("color", "rgb(163, 163, 163)");
   await expect(page.getByRole("link", { name: "Open the app" }).last()).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the guest wallet" })).toBeVisible();
   await page.getByRole("link", { name: "Back to the home page" }).click();

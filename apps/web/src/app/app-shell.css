@@ -203,8 +203,14 @@
   cursor: pointer;
 }
 
-.app-more-btn:hover {
+.app-more-btn svg {
+  color: var(--amber);
+}
+
+.app-more-btn:hover,
+.app-more-btn[aria-expanded="true"] {
   color: var(--text);
+  border-color: var(--amber-line);
 }
 
 .app-more-btn:focus-visible,
@@ -265,11 +271,11 @@
 }
 
 .app-more-sheet::backdrop {
-  background: rgb(5 11 18 / 0.72);
+  background: rgb(0 0 0 / 0.72);
 }
 
 :root[data-theme="dawn"] .app-more-sheet::backdrop {
-  background: rgb(231 239 241 / 0.72);
+  background: rgb(10 10 10 / 0.4);
 }
 
 @keyframes app-sheet-in {

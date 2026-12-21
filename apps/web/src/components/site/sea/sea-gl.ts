@@ -59,15 +59,15 @@ export const SEA_PALETTES: Record<SeaTheme, SeaPalette> = {
  * and the colour. Phones show only the odd ones (the even ones are hidden under 700px).
  */
 export const SHORE_LIGHTS: readonly { x: number; c: readonly [number, number, number] }[] = [
-  { x: 0.05, c: hex("#f2a541") },
-  { x: 0.13, c: hex("#ffd696") },
-  { x: 0.24, c: hex("#4fb3a9") },
-  { x: 0.33, c: hex("#f2a541") },
-  { x: 0.46, c: hex("#ffd696") },
-  { x: 0.57, c: hex("#4fb3a9") },
-  { x: 0.66, c: hex("#f2a541") },
-  { x: 0.79, c: hex("#ffd696") },
-  { x: 0.91, c: hex("#4fb3a9") },
+  { x: 0.05, c: hex("#ffc629") },
+  { x: 0.13, c: hex("#ffe08a") },
+  { x: 0.24, c: hex("#e5e5e5") },
+  { x: 0.33, c: hex("#ffc629") },
+  { x: 0.46, c: hex("#ffe08a") },
+  { x: 0.57, c: hex("#e5e5e5") },
+  { x: 0.66, c: hex("#ffc629") },
+  { x: 0.79, c: hex("#ffe08a") },
+  { x: 0.91, c: hex("#e5e5e5") },
 ];
 
 export function lightsFor(narrow: boolean) {

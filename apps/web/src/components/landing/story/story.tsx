@@ -75,7 +75,7 @@ function StarGlyph() {
       <defs>
         <radialGradient id={id} cx="0.4" cy="0.35" r="0.75">
           <stop offset="0" stopColor="#ffd38a" />
-          <stop offset="0.55" stopColor="#f2a541" />
+          <stop offset="0.55" stopColor="#ffc629" />
           <stop offset="1" stopColor="#c8731f" />
         </radialGradient>
       </defs>

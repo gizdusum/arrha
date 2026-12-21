@@ -63,7 +63,7 @@
   min-height: 560px;
   margin-inline: auto;
   overflow: clip;
-  border: 1px solid #293845;
+  border: 1px solid #2e2e2e;
   border-radius: 20px;
   background: var(--surface);
   box-shadow: var(--elev-3, 0 24px 60px rgb(0 0 0 / 0.4));
@@ -75,7 +75,7 @@
   isolation: isolate;
   min-height: 260px;
   overflow: hidden;
-  background: #08131d;
+  background: #0e0e0e;
 }
 
 .door-stone,
@@ -89,6 +89,8 @@
 .door-stone img {
   object-fit: cover;
   object-position: 50% 75%;
+  /* The photo's blue night, calmed toward the black and yellow palette. */
+  filter: saturate(0.45) brightness(0.92);
 }
 
 .door-arch::after {
@@ -96,7 +98,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(180deg, #050b1255, transparent 24% 64%, #050b1288);
+  background: linear-gradient(180deg, #0a0a0a55, transparent 24% 64%, #0a0a0a88);
 }
 
 .door-opening {
@@ -111,8 +113,8 @@
 .door-leaf {
   width: 50%;
   height: 100%;
-  background: repeating-linear-gradient(90deg, #091d2bf6 0 12px, #365569e0 13px 14px);
-  border-inline: 1px solid #b9844f75;
+  background: repeating-linear-gradient(90deg, #141414f6 0 12px, #3a3a3ae0 13px 14px);
+  border-inline: 1px solid #b8932f75;
 }
 
 .door-threshold {
@@ -120,7 +122,7 @@
   inset: 0;
   opacity: 0.44;
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 78%, #f5a7498a, #ed9a3633 21%, transparent 52%);
+  background: radial-gradient(ellipse at 50% 78%, #ffc6298a, #ffc62933 21%, transparent 52%);
   mix-blend-mode: screen;
 }
 
@@ -135,16 +137,16 @@
   width: 45px;
   height: 45px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #32271d, #15191a);
-  border: 1px solid #a37b4b;
+  background: linear-gradient(135deg, #2a2410, #121212);
+  border: 1px solid #8a6d1f;
   box-shadow:
-    0 0 0 3px #0b131ad0,
-    inset 0 0 12px #ed9a3633;
+    0 0 0 3px #0a0a0ad0,
+    inset 0 0 12px #ffc62933;
   opacity: 0.84;
 }
 
 .door-seal .mark {
-  fill: #f2a541;
+  fill: #ffc629;
 }
 
 .door-arri {
@@ -381,14 +383,14 @@
   to {
     color: var(--amber);
     border-color: var(--amber-fill);
-    text-shadow: 0 0 10px #f2a54180;
+    text-shadow: 0 0 10px #ffc62980;
   }
 }
 
 @keyframes door-greet {
   45% {
     translate: -50% -7px;
-    filter: drop-shadow(0 0 18px #f5a74988);
+    filter: drop-shadow(0 0 18px #ffc62988);
   }
 }
 
@@ -419,8 +421,8 @@
     scale: 0.92;
     opacity: 1;
     box-shadow:
-      0 0 30px #f2a541cf,
-      inset 0 0 10px #ffd09b78;
+      0 0 30px #ffc629cf,
+      inset 0 0 10px #ffe08a78;
   }
   58% {
     scale: 1;

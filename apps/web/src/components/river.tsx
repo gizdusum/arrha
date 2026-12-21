@@ -15,13 +15,13 @@ import { getMotion, subscribeMotion } from "./landing-motion";
  * element matching `avoid`, as laid out at the top of the page, is not drawn.
  */
 
-const BG = "#050b12";
+const BG = "#0a0a0a";
 // The sky ends on BG with 3.5% water mixed in. An opaque stop, because canvas gradients do not
 // premultiply alpha: fading to a translucent light colour would brighten the middle of the sky.
-const SKY_HORIZON = "rgb(10,17,25)";
-const WATER = "150,180,205";
-const AMBER = "242,165,65";
-const LIGHTS = [AMBER, "255,214,150", "79,179,169"];
+const SKY_HORIZON = "rgb(17,17,17)";
+const WATER = "200,200,200";
+const AMBER = "255,198,41";
+const LIGHTS = [AMBER, "255,224,138", "229,229,229"];
 const RIPPLE_ROWS = 70;
 const REFLECTION_ROWS = 26;
 

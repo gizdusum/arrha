@@ -66,7 +66,7 @@ export function usePhoneLink(): PhoneLink | null {
         margin: 4,
         width: 320,
         errorCorrectionLevel: "M",
-        color: { dark: "#0b1621", light: "#ffffff" },
+        color: { dark: "#0a0a0a", light: "#ffffff" },
       }).catch(() => null);
       if (!live) return;
       endsMs = handoff?.endsMs ?? 0;

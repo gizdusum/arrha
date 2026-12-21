@@ -53,7 +53,7 @@
 .flow-steps li[data-state="done"] .flow-steps-dot {
   border-color: var(--amber);
   background: var(--amber);
-  color: var(--bg, #050b12);
+  color: var(--bg, #0a0a0a);
 }
 
 .flow-steps li[data-state="current"] .flow-steps-dot {

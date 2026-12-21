@@ -96,7 +96,7 @@
   background: radial-gradient(
     closest-side,
     rgb(255 205 130 / 0.32),
-    rgb(242 165 65 / 0.14) 45%,
+    rgb(255 198 41 / 0.14) 45%,
     transparent 72%
   );
 }
@@ -115,7 +115,7 @@
       180deg,
       rgb(255 211 138 / 0.04),
       rgb(255 211 138 / 0.3) 10%,
-      rgb(242 165 65 / 0.12) 55%,
+      rgb(255 198 41 / 0.12) 55%,
       transparent 90%
     );
   mask: radial-gradient(closest-side, #000 30%, transparent);
@@ -132,7 +132,7 @@
   background: radial-gradient(
     closest-side at 72% 52%,
     rgb(255 211 138 / 0.24),
-    rgb(242 165 65 / 0.09) 55%,
+    rgb(255 198 41 / 0.09) 55%,
     transparent
   );
   opacity: calc(1 - var(--e));

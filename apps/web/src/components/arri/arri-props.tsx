@@ -9,23 +9,23 @@
 import "./arri-props-v1.css";
 
 export const P = {
-  base: "#f2a541",
-  dark: "#c8731f",
-  light: "#ffd690",
+  base: "#ffc629",
+  dark: "#c88a1f",
+  light: "#ffe590",
   boot: "#9c5214",
   ink: "#2a1606",
-  shine: "#fff8ea",
-  gold: "#ffd27a",
+  shine: "#fffaea",
+  gold: "#ffe27a",
   goldEdge: "#6b3c0e",
-  night: "#0b1722",
-  nightEdge: "#24384a",
-  glass: "#16283a",
-  text: "#e6edf2",
-  muted: "#93a3b3",
-  sea: "#5fc2b4",
-  danger: "#f08a7e",
-  paper: "#dfe8ee",
-  paperEdge: "#9fb1bf",
+  night: "#0a0a0a",
+  nightEdge: "#333333",
+  glass: "#1c1c1c",
+  text: "#f5f5f5",
+  muted: "#a3a3a3",
+  sea: "#3ddc84",
+  danger: "#ff6b6b",
+  paper: "#f5f5f5",
+  paperEdge: "#a3a3a3",
 } as const;
 
 export type PhoneScreen = "choice" | "approve" | "held" | "released";
@@ -49,7 +49,7 @@ function Thumb() {
     <g className="arri-thumb">
       <g className="arri-thumb-press">
         <ellipse cx="1" cy="1.6" rx="5.6" ry="7.4" fill={P.dark} />
-        <ellipse rx="5.4" ry="7.2" fill="#f2a541" />
+        <ellipse rx="5.4" ry="7.2" fill="#ffc629" />
         <ellipse cx="-1.6" cy="-3.4" rx="2" ry="1.3" fill={P.shine} opacity=".75" />
       </g>
     </g>
@@ -246,12 +246,12 @@ export function Laptop() {
   return (
     <g className="arri-prop arri-laptop">
       <path d="M-31 16Q-31 12-27 12H27Q31 12 31 16V52H-31Z" fill={P.nightEdge} />
-      <path d="M-29 17Q-29 14-26 14H26Q29 14 29 17V51H-29Z" fill="#17283a" />
+      <path d="M-29 17Q-29 14-26 14H26Q29 14 29 17V51H-29Z" fill="#1c1c1c" />
       <g transform="translate(0 32)">
         <ellipse rx="7.5" ry="3" fill="none" stroke={P.goldEdge} strokeWidth="2.6" />
         <ellipse rx="7.5" ry="3" fill="none" stroke={P.gold} strokeWidth="1.2" />
       </g>
-      <rect x="-38" y="51" width="76" height="6" rx="3" fill="#2f4458" />
+      <rect x="-38" y="51" width="76" height="6" rx="3" fill="#333333" />
       <rect x="-38" y="55" width="76" height="2" rx="1" fill="#000" opacity=".25" />
     </g>
   );

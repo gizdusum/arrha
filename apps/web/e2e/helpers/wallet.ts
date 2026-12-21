@@ -25,5 +25,20 @@ export async function approveHold(guest: Page, name: string | RegExp = "Approve 
 
 /** Waits for a sheet's slide-in to finish, so its box is where it rests. */
 export async function settled(l: Locator) {
-  await l.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await l.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+}
+
+/**
+ * Waits for the page's one-off animations (Arri's entrance, a sheet's slide) to finish, so a
+ * screenshot shows the screen as it rests. Looping ones (a shimmer, Arri breathing) are skipped.
+ */
+export async function pageSettled(page: Page) {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
 }

@@ -24,5 +24,5 @@
     /* storage blocked: motion on */
   }
   var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "dawn" ? "#e7eff1" : "#050b12");
+  if (meta) meta.setAttribute("content", theme === "dawn" ? "#fafaf7" : "#0a0a0a");
 })();

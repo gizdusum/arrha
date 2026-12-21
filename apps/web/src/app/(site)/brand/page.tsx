@@ -8,22 +8,23 @@ export const metadata: Metadata = {
 };
 
 const NIGHT = [
-  ["Background", "#050b12"],
-  ["Surface", "#0b1621"],
-  ["Text", "#e6edf2"],
-  ["Muted", "#93a3b3"],
-  ["Amber", "#f2a541"],
-  ["Sea-glass", "#4fb3a9"],
+  ["Background", "#0a0a0a"],
+  ["Surface", "#141414"],
+  ["Text", "#f5f5f5"],
+  ["Muted", "#a3a3a3"],
+  ["Arrha yellow", "#ffc629"],
+  ["Success", "#3ddc84"],
+  ["Danger", "#ff6b6b"],
 ] as const;
 
 const DAWN = [
-  ["Background", "#e7eff1"],
-  ["Surface", "#f5f9fa"],
-  ["Text", "#122b37"],
-  ["Muted", "#425e6a"],
-  ["Amber ink", "#804600"],
-  ["Amber fill", "#f2a541"],
-  ["Sea-glass ink", "#1c625c"],
+  ["Background", "#fafaf7"],
+  ["Surface", "#ffffff"],
+  ["Text", "#0a0a0a"],
+  ["Muted", "#525252"],
+  ["Gold ink", "#6b5000"],
+  ["Arrha yellow fill", "#ffc629"],
+  ["Success ink", "#126b34"],
 ] as const;
 
 /** A colour chip as SVG: the fill is an attribute, so no inline style is needed (CSP). */
@@ -46,15 +47,15 @@ export default function BrandPage() {
         <PageHead
           scene="posing"
           eyebrow="Brand"
-          title="Bosphorus night, and first light."
+          title="Yellow on black."
           beats={[
             {
               word: "Arrha.",
               line: "Roman earnest money: a pledge before the price.",
               arri: "posing",
             },
-            { word: "Night.", line: "Bosphorus night, the default theme.", arri: "stargazing" },
-            { word: "Dawn.", line: "First light, the day theme.", arri: "greeting" },
+            { word: "Night.", line: "Near black, the default theme.", arri: "stargazing" },
+            { word: "Dawn.", line: "Black on paper, the day theme.", arri: "greeting" },
           ]}
         >
           Arrha is Roman earnest money: a pledge given before the final price is known.
@@ -69,7 +70,7 @@ export default function BrandPage() {
             </span>
           </p>
           <ul>
-            <li>Always written Arrha, with a capital A, followed by an amber full stop.</li>
+            <li>Always written Arrha, with a capital A, followed by a yellow full stop.</li>
             <li>
               The dot is the only colour in the wordmark. No gradient, no outline, no effects.
             </li>
@@ -92,10 +93,11 @@ export default function BrandPage() {
             ))}
           </ul>
           <p>
-            One warm colour marks the thing to act on: a solid amber fill is a button, amber text on
-            a tint is money that is held. At dawn the text amber deepens to an ink; the fill stays
-            the brand amber with dark text on it. Sea-glass means confirmed on chain. Everything
-            else stays cool. Every text colour passes WCAG AA in both themes.
+            One colour marks the thing to act on: the Arrha yellow. A solid yellow fill is a button,
+            with black text on it; yellow on a tint is money that is held. At dawn yellow text turns
+            to a gold ink, and the fill stays yellow. Green means confirmed on chain, red means it
+            did not go through. Everything else is black, white and grey. Every text colour passes
+            WCAG AA in both themes.
           </p>
         </section>
 

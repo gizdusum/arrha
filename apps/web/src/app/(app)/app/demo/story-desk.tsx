@@ -148,7 +148,7 @@ function SecondPhone({ hold, query }: { hold: HoldRecord; query: string }) {
       margin: 4,
       width: 480,
       errorCorrectionLevel: "L",
-      color: { dark: "#0b1621", light: "#ffffff" },
+      color: { dark: "#0a0a0a", light: "#ffffff" },
     }).then(setQr, () => setQr(null));
   }, [link]);
   return (

@@ -35,8 +35,8 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #32271d, #15191a);
-  border: 1px solid #a37b4b;
+  background: linear-gradient(135deg, #2a2410, #121212);
+  border: 1px solid #8a6d1f;
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { useMounted } from "@/components/ui";
 
 /**
- * The Bosphorus night tokens, read live from the CSS custom properties in globals.css (audit
+ * The yellow and black tokens, read live from the CSS custom properties in globals.css (audit
  * A2-42), so this page can never disagree with the stylesheet. Swatches, sizes and shadows are
  * applied through the CSSOM after mount: the app's CSP allows no `style` attributes.
  */
@@ -16,8 +16,8 @@ const COLOURS = [
   ["--control", "Control borders"],
   ["--text", "Text"],
   ["--muted", "Secondary text"],
-  ["--amber", "Accent, primary, focus"],
-  ["--sea", "Captured, verified"],
+  ["--yellow", "Accent, primary, focus"],
+  ["--sea", "Success: captured, verified"],
   ["--info", "Waiting for guest"],
   ["--danger", "Errors"],
   ["--expired", "Expired"],
