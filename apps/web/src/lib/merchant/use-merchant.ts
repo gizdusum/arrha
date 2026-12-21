@@ -30,6 +30,11 @@ export type MerchantState =
       settingUp: boolean;
       error: string | null;
       setup: () => void;
+      /**
+       * Makes sure the desk's test account can receive captures, setting it up if it cannot yet
+       * (the guided demo does this inline, so a fresh tab never dead-ends). Rejects on failure.
+       */
+      ensureReady: () => Promise<void>;
     };
 
 interface ReadinessCheck {
@@ -106,6 +111,23 @@ export function useMerchant(): MerchantState {
       });
   }, [merchant]);
 
+  const ensureReady = useCallback(async (): Promise<void> => {
+    if (ready === true) return;
+    if (!merchant) throw new Error("The front desk is still loading. Try again in a moment.");
+    if (ready === null && (await merchant.checkReady())) {
+      setReady(true);
+      return;
+    }
+    setSettingUp(true);
+    setError(null);
+    try {
+      await merchant.setup();
+      setReady(true);
+    } finally {
+      setSettingUp(false);
+    }
+  }, [merchant, ready]);
+
   if (!onChain) {
     return { kind: "mock", address: DEMO_MERCHANT, signer: mockMerchantSigner(DEMO_MERCHANT) };
   }
@@ -117,5 +139,6 @@ export function useMerchant(): MerchantState {
     settingUp,
     error,
     setup,
+    ensureReady,
   };
 }

@@ -186,8 +186,6 @@ export function StoryDesk() {
   const story = useStory();
   const wide = useWide();
   const isMock = backend?.isMock === true;
-  const ready = merchant.kind === "mock" || merchant.ready === true;
-  const address = merchant.address && ready ? merchant.address : null;
   const { hold, error: readError } = useStoryHoldLive(story?.holdId ?? null);
   const view = deskView(story, hold?.status ?? null);
   const headRef = useRef<HTMLHeadingElement>(null);
@@ -233,7 +231,6 @@ export function StoryDesk() {
             story={story}
             hold={hold}
             readError={readError}
-            address={address}
             merchant={merchant}
             isMock={isMock}
             wide={wide}
@@ -321,7 +318,6 @@ function DeskScreen({
   story,
   hold,
   readError,
-  address,
   merchant,
   isMock,
   wide,
@@ -333,7 +329,6 @@ function DeskScreen({
   story: StoryState | null;
   hold: HoldRecord | null;
   readError: string | null;
-  address: string | null;
   merchant: ReturnType<typeof useMerchant>;
   isMock: boolean;
   wide: boolean;
@@ -342,25 +337,34 @@ function DeskScreen({
   announce: (s: string) => void;
 }) {
   const backend = useHoldBackend();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"setup" | "send" | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [qr, setQr] = useState(false);
   const now = useClock();
   const amount = story?.ending === "expiry" ? STORY_AMOUNT / 2 : STORY_AMOUNT;
 
+  // A fresh tab has a new desk key (sessionStorage) with no test account yet: the demo sets it up
+  // right here, in the same tap, instead of sending the judge to the desk page (docs/sealed-fixes.md).
+  const deskKey = merchant.address;
   const ask = () => {
-    if (!story || !address) return;
-    setBusy(true);
+    if (!story || !deskKey) return;
     setFailure(null);
     const ms = story.ending === "expiry" ? EXPIRY_ENDING_MS : HOUR;
-    requireBackend(backend)
-      .createHoldRequest({
-        merchant: address,
-        token: HOLD_TOKEN,
-        merchantName: "Hotel Galata, front desk",
-        reference: "Room 204",
-        amount: usd(amount),
-        expiresAt: new Date(Date.now() + ms),
+    const setUp =
+      merchant.kind === "testnet" && merchant.ready !== true
+        ? (setBusy("setup"), merchant.ensureReady())
+        : Promise.resolve();
+    setUp
+      .then(() => {
+        setBusy("send");
+        return requireBackend(backend).createHoldRequest({
+          merchant: deskKey,
+          token: HOLD_TOKEN,
+          merchantName: "Hotel Galata, front desk",
+          reference: "Room 204",
+          amount: usd(amount),
+          expiresAt: new Date(Date.now() + ms),
+        });
       })
       .then(
         (h) => {
@@ -370,7 +374,7 @@ function DeskScreen({
         },
         (e: unknown) => setFailure(`${errorText(e)} Nothing was sent to the guest.`),
       )
-      .finally(() => setBusy(false));
+      .finally(() => setBusy(null));
   };
 
   const head = (text: string) => (
@@ -426,13 +430,22 @@ function DeskScreen({
 
     case "ask": {
       const ms = story?.ending === "expiry" ? EXPIRY_ENDING_MS : HOUR;
-      const desk =
-        merchant.kind === "testnet" && merchant.ready === false ? (
-          <p className="demo-note">
-            The front desk needs its test account first.{" "}
-            <Link href="/merchant">Set up the front desk</Link>, then come back.
+      const firstRun = merchant.kind === "testnet" && merchant.ready !== true;
+      const progress = busy ? (
+        <div className="demo-row" data-testid="demo-ask-progress">
+          <Arri state="building" size={40} />
+          <p className="demo-note" role="status">
+            {busy === "setup"
+              ? "Setting up the front desk… a few seconds, once per tab."
+              : "Sending the request to Room 204…"}
           </p>
-        ) : null;
+        </div>
+      ) : firstRun ? (
+        <p className="demo-note">
+          First time here: this also sets up the front desk&rsquo;s test account, right on this
+          page.
+        </p>
+      ) : null;
       return (
         <div className="demo-screen">
           <p className="demo-eyebrow">Hotel Galata, front desk</p>
@@ -468,16 +481,20 @@ function DeskScreen({
           <Reassure>
             Nothing is taken from the guest now. The money stays in their wallet, set aside for you.
           </Reassure>
-          {desk}
+          {progress}
           <ActionError message={failure} />
           <div className="demo-foot">
             <button
               type="button"
               className="btn btn-primary btn-block gw-big-btn"
               onClick={ask}
-              disabled={busy || !address}
+              disabled={busy !== null || !deskKey}
             >
-              {busy ? "Sending…" : `Ask to hold ${formatMoney(usd(amount))}`}
+              {busy === "setup"
+                ? "Setting up the front desk…"
+                : busy === "send"
+                  ? "Sending…"
+                  : `Ask to hold ${formatMoney(usd(amount))}`}
             </button>
           </div>
         </div>

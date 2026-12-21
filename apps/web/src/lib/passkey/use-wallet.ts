@@ -5,6 +5,7 @@ import { z } from "zod";
 import { walletErrorText } from "@/app/(app)/wallet/wallet-copy";
 import { errorText } from "@/lib/arrha/action";
 import { config } from "@/lib/arrha/config";
+import { FAUCET_ALREADY_HAD, isFaucetAlreadyGiven } from "./faucet";
 import { isStaleWalletError } from "./stale-wallet";
 import type { PayerSigner } from "@/lib/arrha/types";
 
@@ -166,7 +167,11 @@ export function useWallet() {
         },
         (e: unknown) => {
           if (isStaleWalletError(e)) writeStale(address);
-          else setError(`The test USDC faucet failed: ${errorText(e)}`);
+          else if (isFaucetAlreadyGiven(e)) {
+            // Served before (another tab, a reload): not a failure, never red.
+            setDripped(true);
+            setNotice(FAUCET_ALREADY_HAD);
+          } else setError(`The test USDC faucet failed: ${errorText(e)}`);
         },
       )
       .finally(() => {
@@ -192,7 +197,10 @@ export function useWallet() {
             setDripped(true);
             setNotice("Wallet created. Test USDC is on its way.");
           } catch (e) {
-            setNotice(`Wallet created, but the test USDC faucet failed: ${errorText(e)}`);
+            if (isFaucetAlreadyGiven(e)) {
+              setDripped(true);
+              setNotice(`Wallet created. ${FAUCET_ALREADY_HAD}`);
+            } else setNotice(`Wallet created, but the test USDC faucet failed: ${errorText(e)}`);
           }
         }
         return { mode: "passkey", address: w.contractId, credentialId: w.credentialId };

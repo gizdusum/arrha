@@ -59,6 +59,8 @@ for (const phone of PHONES) {
       await expect(page.getByTestId("story-role")).toHaveText("You are the front desk");
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ask Room 204 for a hold");
       await noSideScroll(page);
+      // Sealed: the demo never sends the judge away to set up the desk (docs/sealed-fixes.md).
+      await expect(page.getByRole("link", { name: /set up the front desk/i })).toHaveCount(0);
       await shot(page, `${tag}-demo-1-ask`);
       await page.getByRole("button", { name: "Ask to hold $200", exact: true }).click();
       await expect(page.getByTestId("story-waiting")).toContainText(

@@ -24,19 +24,16 @@ function note(label: string, value: string | null) {
 /** The guest's balances once they have loaded ("…" while loading). */
 async function balances(page: Page) {
   const box = page.getByTestId("balances");
-  await expect(box).not.toContainText("…", { timeout: 30_000 });
-  // Beta UX phase 2: the legend reads "$X on hold for ..." and "$Y free to use"; it leaves the
-  // held line out while nothing is held.
-  const read = async (swatch: string, pattern: RegExp) => {
-    const line = box.locator(`.gw-legend li:has(.${swatch})`);
-    if ((await line.count()) === 0) return "$0";
-    return pattern.exec((await line.textContent()) ?? "")?.[1] ?? "?";
-  };
-  const total = (await box.getByTestId("balance-total").textContent()) ?? "";
+  await expect(box).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
+  // Phase 2 card: "$250" plus a "test USDC" tag, then legend lines "$50 free to use" and
+  // "$200 on hold for …" (the held line only while something is held).
+  const money = (text: string | null, after = "") =>
+    new RegExp(`(\\$[\\d,.]+)${after}`).exec(text ?? "")?.[1] ?? "$0";
+  const legend = (await box.locator(".gw-legend").textContent()) ?? "";
   return {
-    available: await read("gw-sw-free", /(\$[\d,.]+) free to use/),
-    held: await read("gw-sw-held", /(\$[\d,.]+) on hold/),
-    total: /\$[\d,.]+/.exec(total)?.[0] ?? "?",
+    available: money(legend, " free"),
+    held: money(legend, " on hold"),
+    total: money(await box.getByTestId("balance-total").textContent()),
   };
 }
 
@@ -136,6 +133,12 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   // --- Guest approves the hold with the passkey: a context rule with the Hold policy.
   const request = guest.getByTestId("wallet-request").first();
   await expect(request).toContainText("$20");
+  // 22 Dec (sealed-fixes.md): approving on a funded wallet must make no faucet call. The reload
+  // above reset this tab's "dripped" mark, as on the owner's iPhone.
+  const faucetCalls: string[] = [];
+  guest.on("request", (r) => {
+    if (r.url().includes("/api/faucet")) faucetCalls.push(r.url());
+  });
   // Phase 2: Review and approve opens the sheet; its one button names this device's unlock.
   await approveHold(guest, /^Approve with /);
   // The passkey step, then the network, then a receipt with the transaction (audit W-08, C-02).
@@ -148,6 +151,15 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
     CHAIN_STEP,
   );
   expect(await balances(guest)).toEqual({ available: "$230", held: "$20", total: "$250" });
+  // A second tap where the Approve button was finds no faucet button, and nothing asked it.
+  await expect(
+    guest.getByTestId("approval-sheet").getByRole("button", { name: /test USDC/ }),
+  ).toHaveCount(0);
+  expect(faucetCalls).toEqual([]);
+  await expect(guest.getByText(/faucet failed|already received test USDC/)).toHaveCount(0);
+  await expect(guest.getByTestId("faucet-had")).toContainText(
+    "You already have your test dollars.",
+  );
 
   // --- Guest spends free funds through account.execute; held funds stay put.
   const merchantAddress = await deskAddress.getAttribute("title");
@@ -163,7 +175,7 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   const sent = guest.getByTestId("receipt").filter({ hasText: "Sent $1" });
   await expect(sent).toBeVisible(CHAIN_STEP);
   // The send is read back from the chain's transfer events into the history (W-10).
-  await guest.getByTestId("history-fold").locator("summary").click();
+  await guest.getByTestId("history-fold").locator("summary").first().click();
   const sendRow = guest.getByTestId("history-send");
   await expect(sendRow).toContainText("−$1", CHAIN_STEP);
   await sendRow.getByText("Proof", { exact: true }).click();

@@ -12,6 +12,7 @@ import {
   historyGroups,
   normalAddress,
   shortfallText,
+  hasShortfall,
   shortfallWay,
   slotsNote,
   holdLimits,
@@ -223,8 +224,17 @@ test("the hold limit is said only near it", () => {
 
 test("a known shortfall says the way out, and offers the faucet only while it can help", () => {
   const way = (o: Partial<Parameters<typeof shortfallWay>[0]>) =>
-    shortfallWay({ onChain: true, passkey: true, dripped: false, faucetFailed: false, ...o });
+    shortfallWay({
+      onChain: true,
+      passkey: true,
+      dripped: false,
+      faucetFailed: false,
+      funded: false,
+      ...o,
+    });
   assert.equal(way({}), "faucet");
+  // 22 Dec: a funded wallet ($250, $200 just held) was offered the faucet again.
+  assert.equal(way({ funded: true }), "stuck");
   assert.equal(way({ dripped: true }), "stuck");
   assert.equal(way({ faucetFailed: true }), "stuck");
   assert.equal(way({ onChain: false }), "demo");
@@ -399,5 +409,28 @@ test("a failure is judged by the relay's reason, never by a word in its message"
   assert.match(
     actionFailure(Object.assign(new Error("Service Unavailable"), { status: 503 }), {}).error,
     /did not answer/,
+  );
+});
+
+test("22 Dec: after approving, the hold's own amount is no shortfall and no faucet is offered", () => {
+  // $250 total; the $200 hold was just approved, so $50 is free.
+  assert.equal(hasShortfall("idle", u("250"), u("200")), false);
+  for (const step of ["signing", "submitted", "confirming", "confirmed"] as const) {
+    assert.equal(hasShortfall(step, u("50"), u("200")), false, step);
+  }
+  // Before answering, or after a failed try, a real shortfall is still said.
+  assert.equal(hasShortfall("idle", u("50"), u("200")), true);
+  assert.equal(hasShortfall("failed", u("50"), u("200")), true);
+  assert.equal(hasShortfall("idle", null, u("200")), false);
+  // And a funded wallet is never sent to the faucet it already used.
+  assert.equal(
+    shortfallWay({
+      onChain: true,
+      passkey: true,
+      dripped: false,
+      faucetFailed: false,
+      funded: true,
+    }),
+    "stuck",
   );
 });
