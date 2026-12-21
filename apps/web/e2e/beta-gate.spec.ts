@@ -251,11 +251,22 @@ test("the door: the code never reaches the address bar; it opens the beta home, 
   // While it opened, focus moved to the answer, never to the page.
   expect(await page.evaluate(() => sessionStorage.getItem("door-focus"))).toContain("door-ok");
 
-  // Inside, the shell offers the way out; it ends the pass and returns to the site.
+  // Inside, the shell offers the way out; it ends the pass, forgets this tab's demo desk key
+  // (and any copy an older build left in localStorage) and returns to the site.
+  await page.evaluate(() => {
+    sessionStorage.setItem("arrha.demo-merchant-key.v1", "test-desk-key");
+    localStorage.setItem("arrha.demo-merchant-key.v1", "test-desk-key");
+  });
   const leave = page.getByRole("button", { name: "Leave the beta" });
   await expect(leave).toBeVisible();
   await leave.click();
   await expect(page).toHaveURL(/\/$/);
+  expect(
+    await page.evaluate(() => [
+      sessionStorage.getItem("arrha.demo-merchant-key.v1"),
+      localStorage.getItem("arrha.demo-merchant-key.v1"),
+    ]),
+  ).toEqual([null, null]);
   await page.goto("/app");
   await expect(page).toHaveURL(/\/beta\?next=%2Fapp$/);
 });

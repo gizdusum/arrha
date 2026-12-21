@@ -29,6 +29,8 @@ export interface SentSettlement {
   /** Stroops, as a decimal string (bigint does not survive JSON). */
   amount: string;
   to: string;
+  /** The desk account that sent it. Each tab has its own demo desk key; older records lack it. */
+  from?: string;
   sentAt: string;
   /** MOCK: not on chain; the hash is made up. */
   mock: boolean;
@@ -64,7 +66,8 @@ function isSent(v: unknown): v is SentSettlement {
     typeof o.submittedLedger === "number" &&
     typeof o.maxLedger === "number" &&
     (o.sequence === undefined || (typeof o.sequence === "string" && /^\d+$/.test(o.sequence))) &&
-    (o.acknowledged === undefined || typeof o.acknowledged === "boolean")
+    (o.acknowledged === undefined || typeof o.acknowledged === "boolean") &&
+    (o.from === undefined || typeof o.from === "string")
   );
 }
 
@@ -296,7 +299,7 @@ export type SendOutcome =
  * recorded only forward: a tab that stopped following never undoes another tab's outcome.
  */
 export async function sendSettlement(
-  what: { amount: bigint; to: string },
+  what: { amount: bigint; to: string; from?: string },
   deps: SendDeps,
 ): Promise<SendOutcome> {
   const sent = await deps.lock(async () => {
@@ -310,6 +313,7 @@ export async function sendSettlement(
         txHash: p.hash,
         amount: what.amount.toString(),
         to: what.to,
+        ...(what.from === undefined ? {} : { from: what.from }),
         sentAt: deps.now().toISOString(),
         mock: deps.mock ?? false,
         chain: "pending",

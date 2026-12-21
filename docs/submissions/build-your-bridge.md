@@ -112,7 +112,7 @@ One builder: gizdusum, based in Istanbul, Türkiye. Stellar Passport profile: `<
 
 - **Testnet only.** No mainnet, no real funds, **no audit**.
 - **Mock by default.** `pnpm dev` alone runs a mock backend with nothing on chain; `pnpm demo` and the staging site use testnet. Mock screens carry a "Mock" badge.
-- The merchant desk key is a testnet key created in the browser and kept in its local storage. Hold requests travel in the link and are unsigned, so the merchant name is not verified.
+- The merchant desk key is a testnet key created in the browser tab and kept in its session storage, so closing the tab starts a new desk. Hold requests travel in the link and are unsigned, so the merchant name is not verified.
 - The faucet and fee sponsor are testnet helpers. Their rate limits live in memory.
 - The guest wallet opens only in the browser that created it. One passkey per wallet.
 - A token issuer can claw back or freeze a balance; Arrha cannot prevent that.

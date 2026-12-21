@@ -379,7 +379,7 @@ Coming with the Full Orbit submission (planned for 28 Dec 2026). The plan and to
 
 Arrha is a hackathon build on testnet. The main gaps: no audit; a hold request travels in the
 link and the merchant name in it is not verified (the guest sees and signs the merchant's full
-address); the demo merchant key lives in the browser; every signer of the wallet's main rule must
+address); the demo merchant key lives in the browser tab and is gone when the tab closes; every signer of the wallet's main rule must
 sign (no one-of-several devices yet); one real-device passkey platform tried (iPhone). The full,
 honest list: [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
 
