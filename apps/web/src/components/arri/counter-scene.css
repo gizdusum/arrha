@@ -1498,7 +1498,7 @@ html:not([data-js]) .cs-progress {
   padding: 0.2em 0.7em;
   border-radius: 999px;
   background: #f08a7e;
-  color: #0b1722;
+  color: #0a0a0a;
   font: 700 clamp(1rem, 2.2vw, 1.6rem) / 1.2 inherit;
   opacity: 0;
 }
