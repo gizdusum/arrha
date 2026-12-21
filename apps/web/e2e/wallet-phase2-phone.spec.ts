@@ -84,7 +84,7 @@ for (const phone of PHONES) {
       const request = guest.getByTestId("wallet-request");
       await expect(request).toContainText("Asks you to hold up to $200");
       await guest.getByRole("button", { name: /demo wallet/ }).click();
-      await expect(guest.getByTestId("balances")).toContainText("$500");
+      await expect(guest.getByTestId("balances")).toContainText("$250");
       await noSideScroll(guest);
       await shot(guest, `${String(phone.width)}-${phone.name}-1-request`);
 
@@ -110,7 +110,7 @@ for (const phone of PHONES) {
       await expect(guest.getByTestId("balances")).toContainText(
         "$200 on hold for Hotel Galata, front desk",
       );
-      await expect(guest.getByTestId("balances")).toContainText("$300 free to use");
+      await expect(guest.getByTestId("balances")).toContainText("$50 free to use");
       // The noise left the main path: no passkey badge line, no "Updated just now".
       await expect(guest.getByText("Passkey · testnet")).toHaveCount(0);
       await expect(guest.getByTestId("balances-updated")).toBeHidden();
@@ -136,8 +136,8 @@ for (const phone of PHONES) {
       await expect(result.getByTestId("hold-timeline").locator('[data-state="done"]')).toHaveCount(
         3,
       );
-      await expect(guest.getByTestId("balances")).toContainText("$360");
-      await expect(guest.getByTestId("balances")).toContainText("$360 free to use");
+      await expect(guest.getByTestId("balances")).toContainText("$110");
+      await expect(guest.getByTestId("balances")).toContainText("$110 free to use");
       await noSideScroll(guest);
       await shot(guest, `${String(phone.width)}-${phone.name}-5-result`);
 

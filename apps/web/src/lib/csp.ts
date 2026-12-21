@@ -49,7 +49,9 @@ export function contentSecurityPolicy(nonce: string, { dev, https }: CspOptions)
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    // Same origin only: the guided demo (/app/demo) shows the real wallet in a phone frame
+    // beside the desk on wide screens. No other site may frame any page.
+    "frame-ancestors 'self'",
   ];
   if (https) directives.push("upgrade-insecure-requests");
   return directives.join("; ");
