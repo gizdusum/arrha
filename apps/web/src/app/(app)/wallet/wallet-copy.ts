@@ -149,15 +149,19 @@ export function actionFailure(e: unknown, ctx: { free?: Amount | null; amount?: 
         return { error: withStop(e.message), moved: "Nothing moved.", cancelled: false };
     }
   }
-  const text = e instanceof Error ? e.message : typeof e === "string" ? e : "";
-  if (/fetch|network|503|unavailable|CHAIN_STATE_UNAVAILABLE/i.test(text)) {
-    return {
-      error: "The test network did not answer. Try again in a moment.",
-      moved: "Nothing moved.",
-      cancelled: false,
-    };
+  // Judged by the relay's reason and code, never by words in a message: the fee refusal of
+  // 22 Dec read "Network fees are high…" and was shown as "did not answer" (sealed-fixes.md).
+  const refusal = relayRefusalOf(e);
+  if (
+    refusal
+      ? UNANSWERED_RELAY.has(refusal.reason) || refusal.code === "UNAVAILABLE"
+      : isTransportFailure(e)
+  ) {
+    return { error: UNANSWERED, moved: "Nothing moved.", cancelled: false };
   }
-  // The relay's bracketed reason stays out of the main text (`errorText`).
+  if (refusal)
+    return { error: withStop(errorText(refusal)), moved: "Nothing moved.", cancelled: false };
+  const text = e instanceof Error ? e.message : typeof e === "string" ? e : "";
   const shown = e instanceof Error ? errorText(e) : text;
   return {
     error:
@@ -165,6 +169,38 @@ export function actionFailure(e: unknown, ctx: { free?: Amount | null; amount?: 
     moved: "Nothing moved.",
     cancelled: false,
   };
+}
+
+const UNANSWERED = "The test network did not answer. Try again in a moment.";
+
+/** Relay reasons that mean the sponsor or the chain did not answer (relay-client, relay errors). */
+const UNANSWERED_RELAY = new Set(["NETWORK", "BAD_RESPONSE", "CHAIN_STATE_UNAVAILABLE"]);
+
+/** A relay refusal (`RelayRefusal`: an Error with a string `reason` and `code`), or one it caused. */
+function relayRefusalOf(e: unknown): (Error & { reason: string; code: string }) | null {
+  for (let cur = e, depth = 0; cur instanceof Error && depth < 5; depth++) {
+    const r = cur as Error & { reason?: unknown; code?: unknown };
+    if (typeof r.reason === "string" && typeof r.code === "string")
+      return r as Error & { reason: string; code: string };
+    cur = cur.cause;
+  }
+  return null;
+}
+
+/**
+ * Nothing answered, told by the error's kind: `fetch` rejects with a TypeError, the payment
+ * calls with RpcTimeout, a server in trouble with a 502, 503 or 504 status.
+ */
+function isTransportFailure(e: unknown): boolean {
+  for (let cur = e, depth = 0; cur instanceof Error && depth < 5; depth++) {
+    if (cur instanceof TypeError || cur.name === "RpcTimeout") return true;
+    const status =
+      (cur as { status?: unknown; response?: { status?: unknown } }).status ??
+      (cur as { response?: { status?: unknown } }).response?.status;
+    if (status === 502 || status === 503 || status === 504) return true;
+    cur = cur.cause;
+  }
+  return false;
 }
 
 const withStop = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
