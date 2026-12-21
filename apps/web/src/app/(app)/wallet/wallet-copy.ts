@@ -11,6 +11,7 @@ import {
   formatTime,
   type TimeOptions,
 } from "../../../components/ui/time.ts";
+import type { ChainStep } from "../../../components/ui/chain-progress-model.ts";
 import { formatMoney } from "../../../lib/arrha/amount.ts";
 import { errorText } from "../../../lib/arrha/action.ts";
 import { STALE_WALLET_LINE, isStaleWalletError } from "../../../lib/passkey/stale-wallet.ts";
@@ -378,14 +379,30 @@ export function slotsNote(used: number, max: number): string | null {
  */
 export type ShortfallWay = "faucet" | "stuck" | "demo";
 
+/**
+ * Is there a shortfall to show for this request? Only before the guest answers: once the
+ * approval is on its way or done, the free balance already leaves out this very hold, and a
+ * "shortfall" put the faucet button under the finger that had just approved (22 Dec,
+ * docs/sealed-fixes.md).
+ */
+export function hasShortfall(step: ChainStep, free: Amount | null, amount: Amount): boolean {
+  const answered = step !== "idle" && step !== "failed";
+  return !answered && free !== null && free < amount;
+}
+
 export function shortfallWay(s: {
   onChain: boolean;
   passkey: boolean;
   dripped: boolean;
   faucetFailed: boolean;
+  /**
+   * The wallet holds test USDC (free or on hold). The faucet serves a wallet once, so a funded
+   * wallet was served already: offering it again could only fail (22 Dec, sealed-fixes.md).
+   */
+  funded: boolean;
 }): ShortfallWay {
   if (!s.onChain) return "demo";
-  return s.passkey && !s.dripped && !s.faucetFailed ? "faucet" : "stuck";
+  return s.passkey && !s.dripped && !s.faucetFailed && !s.funded ? "faucet" : "stuck";
 }
 
 export function shortfallText(
