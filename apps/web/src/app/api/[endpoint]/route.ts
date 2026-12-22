@@ -9,7 +9,7 @@
  */
 import { handleFaucet, handleRelay, relayRateLimitStore } from "@arrha/relay";
 import { spendGuestBudget, type GuestApi } from "@/lib/beta/guest-budget.ts";
-import { labelOf, type Pass } from "@/lib/beta/gate.ts";
+import { isUnlimited, labelOf, type Pass } from "@/lib/beta/gate.ts";
 import { apiAccess, currentGate, json } from "@/lib/beta/server.ts";
 import { recordUsage, relayActionEvent } from "@/lib/beta/usage.ts";
 
@@ -30,13 +30,15 @@ export async function POST(
   }
   const access = await apiAccess(req, "guest");
   if ("refused" in access) return access.refused;
+  const gate = currentGate();
+  const unmetered = gate.on && gate.config !== null && isUnlimited(gate.config, access.pass);
   // A guest pass (from a request link) spends that request's small budget.
-  if (access.pass?.scope === "guest") {
+  if (access.pass?.scope === "guest" && !unmetered) {
     const spent = await guestSpend(access.pass, endpoint);
     if (spent) return spent;
   }
-  if (endpoint === "faucet") return handleFaucet(req);
-  const res = await handleRelay(req);
+  if (endpoint === "faucet") return handleFaucet(req, { unmetered });
+  const res = await handleRelay(req, { unmetered });
   if (access.pass !== null && res.ok) await countRelayAction(access.pass, res);
   return res;
 }

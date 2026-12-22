@@ -10,6 +10,7 @@ import {
   CODE_LENGTH,
   CODE_PREFIX,
   gateFromEnv,
+  isUnlimited,
   keyId,
   labelOf,
   makeGuestLinkPass,
@@ -151,4 +152,27 @@ test("the generator refuses bad labels and a tracked file in a git checkout", ()
   // This test file's own folder is tracked by git.
   const tracked = fileURLToPath(new URL("./beta-codes-test.txt", import.meta.url));
   assert.throws(() => run("--file", tracked, "byb"), /not ignored/);
+});
+
+test("only listed labels lose the usage limits; a typo or a bare hash keeps them", async () => {
+  const env = {
+    ...BASE,
+    ARRHA_BETA_CODES: [
+      await entry("full-orbit", "ARRHA-AAAAAA"),
+      await entry("friend-1", "ARRHA-BBBBBB"),
+      await sha256Hex("ARRHA-CCCCCC"),
+    ].join(","),
+  };
+  const kid = async (code: string) => ({ kid: keyId(await sha256Hex(code)) });
+  const load = (unlimited?: string) => {
+    const g = gateFromEnv({ ...env, ARRHA_BETA_UNLIMITED_LABELS: unlimited });
+    assert.ok(g.on && g.config !== null);
+    return g.config;
+  };
+  const on = load(" Full-Orbit, no-such-label");
+  assert.equal(isUnlimited(on, await kid("ARRHA-AAAAAA")), true);
+  assert.equal(isUnlimited(on, await kid("ARRHA-BBBBBB")), false);
+  assert.equal(isUnlimited(on, await kid("ARRHA-CCCCCC")), false);
+  assert.equal(isUnlimited(on, null), false);
+  assert.equal(isUnlimited(load(), await kid("ARRHA-AAAAAA")), false);
 });

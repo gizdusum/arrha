@@ -55,13 +55,13 @@ export const DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS = 20_000_000;
 export const DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS = 15_000_000;
 
 /**
- * The most one transaction can offer at all: the envelope's fee is a uint32 (about 429 XLM).
- * The defaults above are what protects the sponsor; an operator may raise a ceiling up to here
- * by env. On 22 Dec 2026 testnet's contract state passed its 7 GB target and rent rose about
- * 200 times (a wallet at 137 XLM, a charge at 23), which the old 10 XLM bound could not cover.
+ * The highest ceiling an operator may set by env: 5,000 XLM for one call. The defaults above are
+ * what protects the sponsor in normal times. On 22 Dec 2026 testnet's contract state passed its
+ * 7 GB target and rent rose about 200 times (a wallet at 137 XLM, a charge at 23) and kept
+ * climbing; above 429 XLM the relay sends the call in a fee bump (assemble.ts).
  */
-export const MAX_TX_FEE_STROOPS = 4_294_967_295;
-const feeCap = z.number().int().positive().max(MAX_TX_FEE_STROOPS);
+export const MAX_FEE_CEILING_STROOPS = 50_000_000_000;
+const feeCap = z.number().int().positive().max(MAX_FEE_CEILING_STROOPS);
 /** The kit signs auth entries for latest + 720 ledgers (~1 h); allow a little slack, no more. */
 export const DEFAULT_MAX_AUTH_LEDGERS = 1_000;
 /**

@@ -36,7 +36,7 @@ export interface FailureCounter {
 }
 
 /**
- * The failure counter for `ip` on `scope`.
+ * The failure counter for `ip` on `scope`. `perMinute` null: never blocks and counts nothing.
  *
  * @example
  * ```ts
@@ -50,9 +50,12 @@ export function failureCounter(
   limits: RateLimitStore,
   scope: FailureScope,
   ip: string,
-  perMinute: number,
+  perMinute: number | null,
   now: number,
 ): FailureCounter {
+  if (perMinute === null) {
+    return { blocked: () => Promise.resolve(false), record: () => Promise.resolve() };
+  }
   const key = `${scope}:fail:${ip}`;
   return {
     blocked: async () => (await limits.count(key, now)) >= perMinute,

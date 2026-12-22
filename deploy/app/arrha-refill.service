@@ -1,0 +1,15 @@
+[Unit]
+Description=Arrha testnet sponsor refill (Friendbot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=arrha
+EnvironmentFile=/etc/arrha/refill.env
+ExecStart=/root/arrha-bin/node /srv/arrha/apps/refill/sponsor-refill.mjs
+TimeoutStartSec=600
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true

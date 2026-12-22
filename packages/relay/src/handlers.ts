@@ -20,7 +20,7 @@ import { RpcNetwork } from "./network.ts";
 import { MemoryRateLimitStore, type RateLimitStore } from "./rate-limit.ts";
 import { MemoryWalletRegistry, type WalletRegistry } from "./registry.ts";
 import { SqliteRateLimitStore, SqliteWalletRegistry, openRelayDb } from "./sqlite.ts";
-import { sponsorCall, type SponsorDeps } from "./sponsor.ts";
+import { sponsorCall, type RequestMeta, type SponsorDeps } from "./sponsor.ts";
 
 /** Largest accepted request body. */
 export const MAX_BODY_BYTES = 256 * 1024;
@@ -66,8 +66,11 @@ export interface HandlerOptions {
   readonly log?: (entry: RelayLog) => void;
 }
 
+/** What the app already knows about a caller. Never read from the request itself. */
+export type CallerTrust = Pick<RequestMeta, "unmetered">;
+
 /** A request handler. */
-export type Handler = (req: Request) => Promise<Response>;
+export type Handler = (req: Request, trust?: CallerTrust) => Promise<Response>;
 
 /** IP bucket for every client when no trusted proxy is configured. */
 export const SHARED_IP = "shared";
@@ -231,7 +234,7 @@ function defaultLog(entry: RelayLog): void {
 function guarded(
   opts: HandlerOptions,
   trustedHops: number,
-  inner: (body: unknown, ip: string) => Promise<Response | Denied>,
+  inner: (body: unknown, meta: RequestMeta) => Promise<Response | Denied>,
 ): Handler {
   const log = opts.log ?? defaultLog;
   const refuse = (d: Denied): Response => {
@@ -244,13 +247,13 @@ function guarded(
     }
     return deniedResponse(d);
   };
-  return async (req) => {
+  return async (req, trust = {}) => {
     try {
       if (!originAllowed(req, opts)) return refuse(deny("ORIGIN_NOT_ALLOWED"));
       const read = await readJson(req);
       if (isDenied(read)) return refuse(read);
       const ip = opts.getIp ? opts.getIp(req) : clientIp(req, trustedHops);
-      const out = await inner(read.body, ip);
+      const out = await inner(read.body, { ip, unmetered: trust.unmetered === true });
       return out instanceof Response ? out : refuse(out);
     } catch (e) {
       return refuse(deny("INTERNAL", e instanceof Error ? e.name : "non-error thrown"));
@@ -268,10 +271,10 @@ function guarded(
  * ```
  */
 export function createRelayHandler(deps: SponsorDeps, opts: HandlerOptions = {}): Handler {
-  return guarded(opts, deps.config.trustedProxyHops, async (body, ip) => {
+  return guarded(opts, deps.config.trustedProxyHops, async (body, meta) => {
     const call = decodeRelayBody(body);
     if (isDenied(call)) return call;
-    const r = await sponsorCall(call, { ip }, deps);
+    const r = await sponsorCall(call, meta, deps);
     if (isDenied(r)) return r;
     if (r.status === "EXISTS") {
       const { action, account, status, registered } = r;
@@ -308,10 +311,10 @@ export function createRelayHandler(deps: SponsorDeps, opts: HandlerOptions = {})
  * ```
  */
 export function createFaucetHandler(deps: FaucetDeps, opts: HandlerOptions = {}): Handler {
-  return guarded(opts, deps.config.trustedProxyHops, async (body, ip) => {
+  return guarded(opts, deps.config.trustedProxyHops, async (body, meta) => {
     const parsed = FaucetBodySchema.safeParse(body);
     if (!parsed.success) return deny("FAUCET_BODY_INVALID");
-    const r = await dripUsdc(parsed.data.address, { ip }, deps);
+    const r = await dripUsdc(parsed.data.address, meta, deps);
     if (isDenied(r)) return r;
     return json(200, { success: true, data: r });
   });
@@ -393,7 +396,7 @@ function getDefaults(): Defaults {
 }
 
 function withDefaults(pick: (d: Defaults) => Handler): Handler {
-  return async (req) => {
+  return async (req, trust) => {
     let handler: Handler;
     try {
       handler = pick(getDefaults());
@@ -401,7 +404,7 @@ function withDefaults(pick: (d: Defaults) => Handler): Handler {
       // Misconfiguration (RelayConfigError) refuses everything: fail closed.
       return deniedResponse(deny("NOT_CONFIGURED"));
     }
-    return handler(req);
+    return handler(req, trust);
   };
 }
 
