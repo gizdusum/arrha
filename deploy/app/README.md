@@ -286,6 +286,11 @@ check its balance on stellar.expert now and then.
    Create a wallet with a passkey and request the test USDC: that proves the relay reaches the
    Stellar testnet from inside its sandbox.
 
+Build files on `arrha.app` have their own, higher limit (100 a second, bursts of 400): install
+`deploy/app/nginx-arrha-app-static.conf` as `/etc/nginx/snippets/arrha-app-static.conf` and include
+it in the `arrha.app` server block, before `location /`. After any nginx change run
+`deploy/app/check-static-limit.sh`. The staging site keeps the page limit for all its files.
+
 Rate limits: nginx limits each full client address; the relay behind it counts each IPv4
 address and each IPv6 /64 as one client, so a host rotating through its /64 is held by the relay.
 
