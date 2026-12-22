@@ -252,7 +252,9 @@
   border-bottom-color: var(--amber-fill);
 }
 
-/* One real text field over the slots: it holds the value, the caret and the selection. */
+/* One real text field over the slots: it holds the value, the caret and the selection. Its text
+   is transparent, not the field: iOS Safari does not scroll a focused field with opacity 0 into
+   view, so the code stayed behind the keyboard until the first key (iPhone, 22 Dec). */
 .door-keyway input {
   position: absolute;
   inset: 0;
@@ -260,11 +262,18 @@
   border: 0;
   background: transparent;
   color: transparent;
+  -webkit-text-fill-color: transparent;
   caret-color: transparent;
-  opacity: 0;
+  outline: none;
   font-family: inherit;
   font-size: 16px;
   cursor: text;
+}
+
+.door-keyway input::placeholder,
+.door-keyway input::selection {
+  background: transparent;
+  color: transparent;
 }
 
 .door-hint {

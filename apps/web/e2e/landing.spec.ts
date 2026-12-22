@@ -118,6 +118,18 @@ test.describe("beta gate on", () => {
     await expect(page.locator(".topbar")).toHaveCount(0);
   });
 
+  test("the door's code field is transparent text, not a transparent field", async ({ page }) => {
+    // iOS Safari never scrolls a focused field with opacity 0 above the keyboard (22 Dec).
+    await page.goto("/beta");
+    const look = await page.locator("#door-code").evaluate((el) => {
+      let opacity = 1;
+      for (let n: Element | null = el; n; n = n.parentElement)
+        opacity *= Number(getComputedStyle(n).opacity);
+      return { opacity, color: getComputedStyle(el).color };
+    });
+    expect(look).toEqual({ opacity: 1, color: "rgba(0, 0, 0, 0)" });
+  });
+
   test("a waitlist answer is shown and focused when the page comes back", async ({ page }) => {
     // The waitlist service answers with a redirect to the landing (apps/waitlist).
     await page.goto("/?joined=1#joined");
