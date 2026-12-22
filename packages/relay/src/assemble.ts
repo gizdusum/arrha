@@ -53,13 +53,13 @@ export function assembleCall(
   // fee of 1 and the two fee fields are then written in place.
   sim.transactionData.setResourceFee(1);
   const small = rpc.assembleTransaction(tx, { ...sim, minResourceFee: "1" }).build();
-  const raw = Buffer.from(small.toXDR(), "base64");
+  const raw = Buffer.from(small.toXdr(), "base64");
   if (raw.readUInt32BE(FEE_AT) !== Number(small.fee)) throw new Error("fee field not found");
   if (raw.readBigInt64BE(raw.length - RESOURCE_FEE_FROM_END) !== 1n)
     throw new Error("resource fee field not found");
   raw.writeUInt32BE(Number(INCLUSION_FEE), FEE_AT);
   raw.writeBigInt64BE(resource, raw.length - RESOURCE_FEE_FROM_END);
-  const inner = TransactionBuilder.fromXDR(raw.toString("base64"), networkPassphrase);
+  const inner = TransactionBuilder.fromXdr(raw.toString("base64"), networkPassphrase);
   if (inner instanceof FeeBumpTransaction) throw new Error("not a plain transaction");
   return { tx: inner, fee: (resource + 2n * INCLUSION_FEE).toString(), bumped: true };
 }

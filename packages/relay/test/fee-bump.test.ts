@@ -162,6 +162,6 @@ describe("deploy/app/sponsor-refill.mjs", () => {
       .addOperation(Operation.accountMerge({ destination: to }))
       .build();
     tx.sign(from);
-    assert.equal(mergeEnvelope(pub, secret, 42n, to, 1_900_000_000), tx.toXDR());
+    assert.equal(mergeEnvelope(pub, secret, 42n, to, 1_900_000_000), tx.toXdr());
   });
 });
