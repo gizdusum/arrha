@@ -4,9 +4,15 @@ import type { Amount } from "./types.ts";
 export const USDC_DECIMALS = 7;
 const SCALE = 10n ** BigInt(USDC_DECIMALS);
 
-/** "12.5" -> 125000000n. Throws on malformed, negative or over-precise input. */
+/**
+ * "12.5" -> 125000000n. Throws on malformed, negative or over-precise input.
+ *
+ * Phones set to Turkish, German, French and many other languages only offer a comma on the number
+ * pad, so one comma with one or two digits after it is the decimal mark: "12,5" is 12.5. Anything
+ * else with a comma is refused, never guessed: "1,200" could mean 1.2 or 1200.
+ */
 export function parseUsdc(input: string): Amount {
-  const s = input.trim();
+  const s = input.trim().replace(/^(\d+),(\d{1,2})$/, "$1.$2");
   const m = /^(\d+)(?:\.(\d+))?$/.exec(s);
   if (!m) throw new Error("Enter an amount like 120 or 120.50");
   const whole = m[1] ?? "0";

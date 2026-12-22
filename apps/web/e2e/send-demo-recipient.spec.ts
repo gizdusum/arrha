@@ -70,6 +70,30 @@ for (const phone of [
       expect(wide).toBeLessThanOrEqual(phone.viewport.width);
     });
 
+    test("a comma amount sends, and no field is small enough for iOS to zoom the page", async ({
+      page,
+    }) => {
+      const small = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll("input:not([type=checkbox]):not([type=radio]), select")]
+            .map((e) => ({ id: e.id, px: parseFloat(getComputedStyle(e).fontSize) }))
+            .filter((e) => e.px < 16),
+        );
+      await page.goto("/wallet");
+      await page.getByRole("button", { name: /Try with a demo wallet/ }).click();
+      await page.getByRole("button", { name: "Send USDC", exact: true }).click();
+      await expect(page.getByLabel("Send to (Stellar address)", { exact: true })).toBeVisible();
+      expect(await small()).toEqual([]);
+      await page.getByTestId("send-demo-chip").click();
+      await page.getByLabel("Send amount ($, test USDC)", { exact: true }).fill("12,5");
+      await page.getByRole("button", { name: "Send", exact: true }).click();
+      await expect(page.getByTestId("receipt").filter({ hasText: "Sent $12.50" })).toBeVisible();
+
+      await page.goto("/merchant");
+      await expect(page.locator("input[inputmode=decimal]").first()).toBeVisible();
+      expect(await small()).toEqual([]);
+    });
+
     test("the address field is still there: Use another address brings it back", async ({
       page,
     }) => {
