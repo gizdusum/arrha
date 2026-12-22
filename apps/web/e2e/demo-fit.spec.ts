@@ -36,11 +36,28 @@ async function onScreen(page: Page, l: Locator) {
 const button = (at: Page | Locator | FrameLocator, name: string) =>
   at.getByRole("button", { name, exact: true });
 
-for (const [lang, t] of LANGS)
+/** Linux and some Windows machines fall back to a wider font: Turkish wrapped into more lines. */
+async function wideFont(page: Page) {
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync('body, body * { font-family: Verdana, "DejaVu Sans" !important }');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    });
+  });
+}
+
+const RUNS = LANGS.flatMap(([lang, t]) => [
+  { lang, t, wide: false },
+  ...(lang === "tr" ? [{ lang, t, wide: true }] : []),
+]);
+
+for (const { lang, t, wide } of RUNS)
   for (const [width, height] of DESKTOPS) {
-    test(`${lang} ${String(width)}x${String(height)}: the phone and every step's button need no scrolling`, async ({
+    test(`${lang}${wide ? ", wide font" : ""} ${String(width)}x${String(height)}: the phone and every step's button need no scrolling`, async ({
       page,
     }) => {
+      if (wide) await wideFont(page);
       await page.setViewportSize({ width, height });
       await page.goto(`/app/demo?lang=${lang}`);
       await onScreen(page, button(page, t("Start at the front desk")));
