@@ -723,12 +723,33 @@
     min-height: 0;
     padding-block: 0;
   }
+  /* While the question is open the demo shortcuts are off anyway: their room goes to its buttons. */
+  .demo-wide .demo-screen:has(> .confirm-action) > .demo-box {
+    display: none;
+  }
+  .demo-wide .demo-steps4 {
+    gap: 5px;
+  }
+  .demo-wide .demo-steps4 li {
+    padding: 4px var(--sp-3);
+  }
+  .demo-wide .demo-lede {
+    font-size: 0.95rem;
+    line-height: 1.45;
+  }
 }
 
 /* 1280x620: the charge and its question still fit; the badge above already says whose desk. */
 @media (min-width: 1024px) and (max-height: 679px) {
   .demo-wide .demo-screen {
     gap: 9px;
+  }
+  .demo-wide .demo-screen:has(> .demo-steps4) > .demo-row > :first-child {
+    width: 32px;
+    height: 32px;
+  }
+  .demo-wide .demo-steps4 li {
+    padding: 3px var(--sp-3);
   }
   .demo-wide .demo-screen:has(> .demo-field) > .demo-eyebrow,
   .demo-wide .demo-screen:has(> .confirm-action) .demo-status span:not(.demo-status-dot) {

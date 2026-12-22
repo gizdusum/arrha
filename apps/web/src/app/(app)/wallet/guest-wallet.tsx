@@ -488,8 +488,9 @@ function SignedIn({
   const slots = slotsNote(active.length + closed.length, MAX_HOLDS_PER_ACCOUNT, t);
   // The guided demo follows one real hold; its status says whose turn it is.
   const storyId = useStoryHold();
+  // A link to another hold is not the story's: a half-finished demo must not label it.
   const storyHold =
-    storyId === null
+    storyId === null || (linked !== null && linked.id !== storyId)
       ? null
       : (mine.find((h) => h.id === storyId) ?? requests.find((h) => h.id === storyId) ?? null);
 
