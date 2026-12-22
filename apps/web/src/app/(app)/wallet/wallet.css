@@ -399,6 +399,11 @@
   vertical-align: 0.2em;
 }
 
+/* The sheet pulls this line up by 16 px; on this card that drew it over the "test USDC" chip. */
+.gw-request-card .sheet-fx {
+  margin-top: 0;
+}
+
 .gw-request-lede,
 .gw-next {
   margin: 0;
@@ -573,6 +578,104 @@ html:has(dialog[open]) {
   from {
     opacity: 0;
     scale: 0.97;
+  }
+}
+
+/* The guest's phone beside the desk (guided demo) is a 390 px window with a mouse: a classic grey
+   scrollbar looked broken there. Real phones draw overlay bars and are not affected. */
+@media (max-width: 560px) {
+  :root:has(.wallet),
+  .gw-sheet {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+}
+
+/* A short phone screen (the framed phone, Safari with its bars, a small Android): the sheet is
+   tightened so its amount, its terms, Approve and Cancel show at once, without scrolling. */
+@media (max-width: 560px) and (max-height: 760px) {
+  .gw-sheet {
+    max-height: 96dvh;
+  }
+  .gw-sheet-body {
+    gap: 10px;
+  }
+  .gw-upto {
+    margin-bottom: -8px;
+    font-size: var(--fs-sm);
+  }
+  .gw-amount-sheet {
+    font-size: 2.25rem;
+  }
+  .gw-terms > div {
+    padding: 8px 0;
+  }
+  .gw-sheet-body .gw-promise {
+    padding: 8px var(--sp-3);
+  }
+  .gw-sheet-foot {
+    gap: 6px;
+    padding-top: 6px;
+  }
+  .gw-sheet-foot .gw-big-btn {
+    min-height: 48px;
+  }
+  /* The request before it, with the way into the wallet under it. */
+  .wallet.stack {
+    gap: var(--sp-4);
+  }
+  .gw-request {
+    gap: var(--sp-3);
+  }
+  .gw-request-card {
+    gap: 6px;
+    padding: var(--sp-3) var(--sp-4);
+  }
+  .gw-ask {
+    font-size: 1.0625rem;
+  }
+  .gw-request > .gw-promise {
+    padding: 8px var(--sp-3);
+  }
+  .gw-request-card .gw-details,
+  .gw-sheet-body .gw-details {
+    margin: -8px 0;
+  }
+  /* Signed out, the request's card and its promise already say this; the button is what counts. */
+  .gw-request-card .gw-request-lede,
+  .gw-next {
+    display: none;
+  }
+  .gw-request ~ .card {
+    padding: var(--sp-4);
+  }
+  .gw-request ~ .card .card-head {
+    margin-bottom: var(--sp-2);
+  }
+  .gw-request ~ .card .muted {
+    margin: 0;
+    font-size: var(--fs-sm);
+  }
+  .gw-request ~ .card .button-col {
+    margin-top: var(--sp-3);
+  }
+  .app-page:has(> .wallet) {
+    padding-top: var(--sp-3);
+  }
+  /* In the guided demo the step bar is the page's heading; the title stays for screen readers. */
+  .wallet:has(> .story-bar) > .page-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* The shortest (a phone framed in a 620 px window): the rough euro line goes, the button stays. */
+@media (max-width: 560px) and (max-height: 620px) {
+  .gw-request-card .sheet-fx {
+    display: none;
   }
 }
 

@@ -10,8 +10,90 @@
   width: 100%;
 }
 
+/* Wide: the desk and the whole phone fit one screen, from 1280x620 up. The phone's height is
+   what the window leaves under the steps; its screen stays 390 px wide inside and is scaled by
+   --k, so the wallet in it is laid out as on a real phone. */
 .demo-wide {
-  max-width: 1120px;
+  --k: 1;
+  --phone-pad: 8px;
+  --demo-page-t: var(--sp-6); /* the page's top padding */
+  --demo-steps-h: 40px;
+  --demo-gap: var(--sp-4);
+  --demo-head-h: 28px; /* "You are the guest" over the phone */
+  --demo-bar: 0px; /* the top bar, where there is no side rail */
+  --demo-note: 0px; /* the offline demo's banner */
+  --phone-h: clamp(
+    440px,
+    calc(
+      100dvh - var(--demo-bar) - var(--demo-note) - var(--demo-page-t) - var(--demo-steps-h) -
+        var(--demo-gap) - var(--demo-head-h) - 44px
+    ),
+    844px
+  );
+  gap: var(--demo-gap);
+  max-width: 1160px;
+}
+
+.demo-wide:has(.mock-banner) {
+  --demo-note: calc(30px + var(--demo-gap));
+}
+
+.demo-wide .mock-banner {
+  align-items: center;
+  justify-self: center;
+  height: 30px;
+  margin: 0;
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-xs);
+}
+
+@media (max-width: 1099px) {
+  .demo-wide {
+    --demo-bar: 62px;
+  }
+}
+
+@media (max-height: 919px) {
+  .demo-wide {
+    --k: 0.94;
+    --demo-page-t: var(--sp-4);
+    --demo-gap: var(--sp-3);
+  }
+}
+
+@media (max-height: 839px) {
+  .demo-wide {
+    --k: 0.88;
+  }
+}
+
+/* 0.82 is the floor: the wallet's 14 px text is still 11.5 px on screen. */
+@media (max-height: 759px) {
+  .demo-wide {
+    --k: 0.82;
+    --demo-page-t: var(--sp-3);
+    --demo-steps-h: 34px;
+    --demo-gap: 10px;
+    --demo-head-h: 24px;
+  }
+}
+
+.app-page:has(> .demo-wide) {
+  max-width: 1240px;
+  padding-top: var(--sp-6);
+  padding-bottom: var(--sp-6);
+}
+
+@media (max-height: 919px) {
+  .app-page:has(> .demo-wide) {
+    padding-top: var(--sp-4);
+  }
+}
+
+@media (max-height: 759px) {
+  .app-page:has(> .demo-wide) {
+    padding-top: var(--sp-3);
+  }
 }
 
 .demo-main {
@@ -20,10 +102,10 @@
 }
 
 .demo-wide .demo-main {
-  grid-template-columns: minmax(0, 620px) 412px;
+  grid-template-columns: minmax(0, 640px) calc(390px * var(--k) + 2 * var(--phone-pad));
   justify-content: center;
-  align-items: start;
-  gap: 56px;
+  align-items: stretch;
+  gap: clamp(var(--sp-8), 4vw, 56px);
 }
 
 .demo-screen {
@@ -54,13 +136,10 @@
   line-height: var(--lh-tight);
 }
 
+/* Focus lands on the heading of each new screen for screen readers. It is not a control, so it
+   draws no ring: the yellow box around "$140 charged" read as an error (owner, 22 Dec). */
 .demo-title:focus {
   outline: none;
-}
-
-.demo-title:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
 }
 
 .demo-lede {
@@ -335,8 +414,14 @@
   cursor: pointer;
 }
 
-.demo-chip:hover {
+.demo-chip:hover:not(:disabled) {
   background: var(--mock-bg);
+}
+
+.demo-chip:disabled {
+  border-color: var(--line-strong);
+  color: var(--muted);
+  cursor: not-allowed;
 }
 
 .demo-chip:focus-visible {
@@ -428,6 +513,15 @@
     border-top: 1px solid var(--line);
     background: var(--bg);
   }
+
+  /* "Charge $140?" takes the button's place at the foot, so its answer is in reach too. */
+  .demo-screen > .confirm-action {
+    position: sticky;
+    bottom: calc(var(--sp-3) + var(--safe-b));
+    z-index: 2;
+    /* Nothing of the page under it shows between it and the edge of the screen. */
+    box-shadow: 0 var(--sp-5) 0 var(--sp-2) var(--bg);
+  }
 }
 
 /* ---------- wide: the desk beside the guest's phone ---------- */
@@ -504,6 +598,9 @@
 }
 
 .demo-wide .demo-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   padding: var(--sp-8);
   border: 1px solid var(--line);
   border-radius: var(--r-card);
@@ -527,6 +624,113 @@
   border-bottom: 1px solid var(--line);
 }
 
+/* The desk is as tall as the phone, its button at the foot, like the phone's. */
+.demo-wide .demo-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Nothing to press: the message sits in the middle, beside the phone that is acting. */
+.demo-wide .demo-screen:not(:has(> .demo-foot, > .demo-field)) {
+  justify-content: center;
+}
+
+.demo-wide .demo-foot,
+.demo-wide .demo-screen > .confirm-action {
+  margin-top: auto;
+}
+
+.demo-wide .demo-foot {
+  padding-top: var(--sp-2);
+}
+
+.demo-wide .demo-steps {
+  height: var(--demo-steps-h);
+  align-items: center;
+}
+
+.demo-phone-col .demo-panel-head {
+  height: var(--demo-head-h);
+  min-height: 0;
+  margin: 0;
+}
+
+/* A laptop's window: the desk's tightest screen (charge, then confirm) fits beside the phone. */
+@media (min-width: 1024px) and (max-height: 839px) {
+  .demo-wide .demo-panel {
+    padding: var(--sp-5) var(--sp-6);
+  }
+  .demo-wide .demo-panel .demo-panel-head {
+    margin: calc(-1 * var(--sp-1)) 0 var(--sp-3);
+    padding-bottom: var(--sp-3);
+  }
+  .demo-wide .demo-screen {
+    gap: var(--sp-3);
+  }
+  .demo-wide .demo-title {
+    font-size: 1.6rem;
+  }
+  .demo-wide .demo-steps4 li {
+    padding: 7px var(--sp-3);
+  }
+  .demo-wide .demo-status {
+    padding: 10px var(--sp-4);
+  }
+  .demo-wide .demo-money {
+    min-height: 52px;
+  }
+  .demo-wide .demo-box {
+    padding: 10px var(--sp-3);
+  }
+  .demo-wide .demo-chip {
+    min-height: 38px;
+    padding: 0 10px;
+  }
+  .demo-wide .demo-terms > div {
+    padding: 9px 0;
+  }
+  .demo-wide .confirm-action {
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-4);
+  }
+}
+
+@media (min-width: 1024px) and (max-height: 759px) {
+  .demo-wide .demo-steps li {
+    padding: 3px var(--sp-3) 3px 4px;
+  }
+  .demo-wide .demo-panel {
+    padding: var(--sp-4) var(--sp-5);
+  }
+  .demo-wide .demo-panel .demo-panel-head {
+    margin-top: 0;
+    padding-bottom: 10px;
+  }
+  .demo-wide .demo-title {
+    font-size: 1.45rem;
+  }
+  .demo-wide .demo-money {
+    min-height: 0;
+    height: 48px;
+  }
+  .demo-wide .demo-money input {
+    min-height: 0;
+    padding-block: 0;
+  }
+}
+
+/* 1280x620: the charge and its question still fit; the badge above already says whose desk. */
+@media (min-width: 1024px) and (max-height: 679px) {
+  .demo-wide .demo-screen {
+    gap: 9px;
+  }
+  .demo-wide .demo-screen:has(> .demo-field) > .demo-eyebrow,
+  .demo-wide .demo-screen:has(> .confirm-action) .demo-status span:not(.demo-status-dot) {
+    display: none;
+  }
+}
+
 .demo-phone-col {
   opacity: 0.6;
   transition: opacity 300ms var(--ease-out);
@@ -537,10 +741,10 @@
 }
 
 .demo-phone {
-  width: 412px;
-  height: 860px;
-  padding: 10px;
-  border-radius: 48px;
+  position: relative;
+  height: var(--phone-h);
+  margin-top: 18px; /* the bezel is drawn 10 px outside the box */
+  border-radius: calc(48px * var(--k));
   background: #111111;
   box-shadow:
     0 0 0 1px #2e2e2e,
@@ -558,17 +762,35 @@
     var(--elev-3);
 }
 
+/* Laid out at 390 px and scaled as one piece; the radius is divided so it lands at 40 px. */
 .demo-phone-screen {
+  position: absolute;
+  top: var(--phone-pad);
+  left: var(--phone-pad);
   display: block;
-  width: 100%;
-  height: 100%;
+  width: 390px;
+  height: calc((var(--phone-h) - 2 * var(--phone-pad)) / var(--k));
   border: 0;
-  border-radius: 38px;
+  border-radius: 40px;
   background: var(--bg);
+  transform: scale(var(--k));
+  transform-origin: 0 0;
+}
+
+/* Scaled, the screen's outermost row is a blend, and a hairline of the page showed under the
+   approval sheet: a lip of the bezel covers that row. */
+.demo-phone::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--phone-pad) - 1px);
+  border: 2px solid #111111;
+  border-radius: calc(40px * var(--k));
+  pointer-events: none;
 }
 
 .demo-phone-empty {
   display: grid;
+  box-sizing: border-box;
   place-content: center;
   justify-items: center;
   gap: var(--sp-4);
