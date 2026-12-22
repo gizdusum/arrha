@@ -248,7 +248,13 @@
     display: none;
   }
   .topbar .site-nav a.enter-premium {
-    padding: 0 0.9em;
+    padding: 0 0.75em;
+  }
+  /* Room for a phone whose system font is wide (e2e/site-v4.spec.ts). */
+  .topbar .badge-net {
+    padding: 2px 6px;
+    font-size: 10px;
+    letter-spacing: 0.02em;
   }
 }
 

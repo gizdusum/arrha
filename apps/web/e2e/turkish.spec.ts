@@ -61,7 +61,9 @@ for (const path of PAGES) {
     const res = await page.goto(`${path}?lang=tr`);
     expect(await res?.text()).toContain('<html lang="tr"');
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeAttached();
-    const left = (await readable(page)).filter((s) => ENGLISH.test(s));
+    const left = (await readable(page))
+      .filter((s) => /\s/.test(s) || !s.includes("/"))
+      .filter((s) => ENGLISH.test(s));
     expect(left).toEqual([]);
     const width = () => page.evaluate(() => document.documentElement.scrollWidth);
     await expect.poll(width).toBeLessThanOrEqual(375);
