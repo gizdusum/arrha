@@ -198,8 +198,15 @@ export class SmartAccountHoldBackend implements HoldBackend {
       { status: "approved", payer: payer.address, ruleId: hold.rule_id },
       { kind: "approved", amount: s.request.amount, ...(txHash ? { txHash } : {}) },
     );
+    // The hold is on chain: from here the approval has succeeded. The record's fresh ledger
+    // read only refines it, so a failed read must not turn a done approval into an error that
+    // nobody sees (the request leaves the screen on `emit`). Built before `emit`, so the
+    // caller's receipt comes from this result (Android QA round 2, 22 Dec).
+    const done = await this.record(payer.address, hold, s, { state: "unchecked" }, true).catch(() =>
+      requestRecord(s),
+    );
     this.emit();
-    return this.record(payer.address, hold, s, { state: "unchecked" }, true);
+    return done;
   }
 
   async payerTransfer(

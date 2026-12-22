@@ -14,6 +14,7 @@ import {
   shortfallText,
   hasShortfall,
   shortfallWay,
+  faucetRowText,
   sendFreeNote,
   noticeStillNews,
   canTopUp,
@@ -497,4 +498,23 @@ test("after a top-up from the sheet, the money is on its way, not 'cannot cover'
     shortfallText(parseUsdc("110"), parseUsdc("200"), "Hotel Galata", w),
     /on their way/,
   );
+});
+
+test("Android QA round 2: the Test USDC row tells the top-up rule, never 'once per wallet'", () => {
+  const u = parseUsdc;
+  assert.deepEqual(faucetRowText(u("250"), null), {
+    line: "Tops up to $250 when you drop below $200, every 6 hours.",
+    offer: false,
+  });
+  assert.deepEqual(faucetRowText(u("110"), null), {
+    line: "You are below $200: top up to $250 now.",
+    offer: true,
+  });
+  assert.deepEqual(faucetRowText(u("110"), "22 Dec, 09:21"), {
+    line: "Next top-up to $250 from 22 Dec, 09:21.",
+    offer: false,
+  });
+  for (const t of ["0.5", "110", "199.99", "200", "250"])
+    for (const next of [null, "22 Dec, 09:21"])
+      assert.doesNotMatch(faucetRowText(u(t), next).line, /once/);
 });

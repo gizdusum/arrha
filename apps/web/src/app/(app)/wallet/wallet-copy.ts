@@ -430,6 +430,22 @@ export function shortfallWay(s: {
 }
 
 /**
+ * The Test USDC row under More, for a funded wallet. The faucet no longer serves a wallet only
+ * once (Android QA round 2, 22 Dec): it tops a wallet back up to $250 below $200, every 6 h.
+ * `nextAt` is when this browser may ask again, already formatted; null when it may ask now or
+ * never asked. The relay keeps the real rule.
+ */
+export function faucetRowText(
+  total: Amount,
+  nextAt: string | null,
+): { line: string; offer: boolean } {
+  const rule = "Tops up to $250 when you drop below $200, every 6 hours.";
+  if (total >= TOP_UP_BELOW) return { line: rule, offer: false };
+  if (nextAt !== null) return { line: `Next top-up to $250 from ${nextAt}.`, offer: false };
+  return { line: "You are below $200: top up to $250 now.", offer: true };
+}
+
+/**
  * Is the faucet's note ("Wallet created. Test USDC is on its way.") still news? Only until the
  * money arrives: once the balance is above what it was when the note appeared, the balance says
  * it (Android QA, 22 Dec: the note stayed after funding, approve and charge).

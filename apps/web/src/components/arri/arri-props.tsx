@@ -30,7 +30,8 @@ export const P = {
 
 export type PhoneScreen = "choice" | "approve" | "held" | "released";
 
-const ui = { fontWeight: 650, fontFamily: "inherit" } as const;
+// Decorative text: hidden on its own too, not only through the drawing (Android QA round 2).
+const ui = { fontWeight: 650, fontFamily: "inherit", "aria-hidden": true } as const;
 
 /** The seal octagon of the gold ring, centred on 0 0, radius about 9 at k = 1. */
 function Seal({ k = 1 }: { k?: number }) {

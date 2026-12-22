@@ -163,9 +163,11 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   ).toHaveCount(0);
   expect(faucetCalls).toEqual([]);
   await expect(guest.getByText(/faucet failed|already received test USDC/)).toHaveCount(0);
+  // $250 in the wallet: the row states the top-up rule, never "once per wallet" (round 2).
   await expect(guest.getByTestId("faucet-had")).toContainText(
-    "You already have your test dollars.",
+    "Tops up to $250 when you drop below $200, every 6 hours.",
   );
+  await expect(guest.getByTestId("faucet-had")).not.toContainText("once");
 
   // --- Guest spends free funds through account.execute; held funds stay put.
   const merchantAddress = await deskAddress.getAttribute("title");

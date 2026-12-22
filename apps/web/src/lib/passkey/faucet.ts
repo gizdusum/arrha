@@ -1,8 +1,9 @@
 /**
- * The faucet serves each wallet once. Its refusal for a wallet it already served
- * (`FAUCET_ALREADY_GIVEN`) is not a failure: the guest has their test dollars. On 22 Dec the
- * owner's iPhone showed it in red right after approving a hold (docs/sealed-fixes.md).
- * Pure, so the node test runner can check it.
+ * The faucet gives a wallet $250 once, then tops it back up to $250 when it holds less than $200,
+ * at most every 6 hours (packages/relay `topUpRules`). Its refusal for a wallet it already served
+ * that still holds $200 or more (`FAUCET_ALREADY_GIVEN`) is not a failure: the guest has their
+ * test dollars. On 22 Dec the owner's iPhone showed it in red right after approving a hold
+ * (docs/sealed-fixes.md). Pure, so the node test runner can check it.
  */
 
 /** Said instead of the refusal, calmly. */

@@ -38,6 +38,8 @@ class FakeChain {
   removals = 0;
   /** Hashes that failed on chain. */
   failedTxs = new Set<string>();
+  /** The ledger clock read fails once a hold is on chain (a transient RPC error). */
+  clockDownAfterHold = false;
   /** The next approval lands on chain but its answer is lost (throws). */
   loseNextAnswer = false;
   /** Release submissions fail. */
@@ -68,7 +70,10 @@ class FakeChain {
     return {
       reads: {
         cfg: { policyId: POLICY, token: TOKEN },
-        ledgerClock: () => Promise.resolve({ latest: this.ledger, secondsPerLedger: this.pace }),
+        ledgerClock: () =>
+          this.clockDownAfterHold && this.holds.size > 0
+            ? Promise.reject(new Error("rpc down"))
+            : Promise.resolve({ latest: this.ledger, secondsPerLedger: this.pace }),
         confirmTransaction: (hash) =>
           this.failedTxs.has(hash)
             ? Promise.reject(new ChainError("TX_FAILED", `Transaction ${hash} failed`))
@@ -293,6 +298,21 @@ test("approve installs exactly the requested hold rule", async () => {
     held: 20n * USDC,
     available: 30n * USDC,
   });
+});
+
+test("Android QA round 2: a failed read after the hold landed still returns the approval", async () => {
+  // Once the hold is on chain the approval is done; a ledger read that fails afterwards must
+  // not turn it into an error the guest never sees (the request leaves the screen at once).
+  const chain = new FakeChain();
+  chain.clockDownAfterHold = true;
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  const h = await b.approveHold(req.id, chain.payer());
+  assert.equal(h.id, req.id);
+  assert.equal(h.status, "active");
+  assert.equal(h.ruleId, 1);
+  assert.equal(h.authorized, 20n * USDC);
+  assert.ok(h.events.some((e) => e.kind === "approved"));
 });
 
 test("approve beyond the free balance is refused before the passkey is asked", async () => {

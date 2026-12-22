@@ -15,6 +15,11 @@ import { defineConfig, devices } from "@playwright/test";
 // The spec skips itself without this; this config is the opt-in.
 process.env.E2E_TESTNET = "1";
 
+// Each run keeps its own failure traces: a rerun must not wipe the trace of a rare flake
+// (Android QA round 2, 22 Dec: the one "Held $200" miss lost its trace to the rerun). Set once
+// in the main process; the workers inherit it.
+process.env.ARRHA_TESTNET_RUN ??= new Date().toISOString().replace(/[:.]/g, "-");
+
 const PORT = Number(process.env.E2E_PORT ?? 3102);
 const EXTERNAL = process.env.E2E_BASE_URL;
 const POLICY =
@@ -31,6 +36,7 @@ export default defineConfig({
   retries: 0,
   reporter: "list",
   timeout: 8 * 60_000,
+  outputDir: `test-results/testnet-${process.env.ARRHA_TESTNET_RUN}`,
   use: {
     baseURL: EXTERNAL ?? `http://localhost:${PORT}`,
     trace: "retain-on-failure",
