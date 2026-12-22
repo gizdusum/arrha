@@ -82,6 +82,11 @@
   background: var(--bg);
 }
 
+/* While a field is typed in, the keyboard leaves little room: the bar gives its place back. */
+body:has(input:focus) .story-foot {
+  position: static;
+}
+
 .btn-to-guest {
   background: var(--info);
   border-color: var(--info);
