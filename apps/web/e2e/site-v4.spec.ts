@@ -225,6 +225,39 @@ test.describe("smooth scrolling", () => {
 });
 
 test.describe("footer", () => {
+  test("on a phone the links sit in two even columns, the marks in one row", async ({ page }) => {
+    for (const [width, path] of [
+      [360, "/privacy"],
+      [402, "/privacy?lang=tr"],
+      [412, "/privacy"],
+    ] as const) {
+      await page.setViewportSize({ width, height: 860 });
+      await page.goto(path);
+      const m = await page.locator("footer").evaluate((el) => {
+        const box = (n: Element) => n.getBoundingClientRect();
+        const cols = [...el.querySelectorAll(".footer-col")].map(box);
+        const marks = [...el.querySelectorAll(".footer-x a")].map(box);
+        const [product, project, support, legal] = cols;
+        if (!product || !project || !support || !legal) throw new Error("four link lists");
+        return {
+          hole: support.top - product.bottom,
+          tall: legal.bottom - product.top,
+          left: [product.left, support.left, legal.left],
+          projectLeft: project.left,
+          markTops: marks.map((r) => Math.round(r.top)),
+          markSizes: marks.map((r) => Math.min(r.width, r.height)),
+        };
+      });
+      expect(m.hole).toBeLessThan(40);
+      expect(m.tall).toBeLessThan(440);
+      expect(new Set(m.left).size).toBe(1);
+      expect(m.projectLeft).toBeGreaterThan(Math.max(...m.left));
+      expect(m.markTops).toHaveLength(3);
+      expect(new Set(m.markTops).size).toBe(1);
+      for (const size of m.markSizes) expect(size).toBeGreaterThanOrEqual(44);
+    }
+  });
+
   test("every link leads to a page that exists", async ({ page, request }) => {
     await page.goto("/privacy");
     const footer = page.locator("footer");
@@ -239,16 +272,17 @@ test.describe("footer", () => {
     await expect(x).toHaveAttribute("href", "https://x.com/arrhaapp");
     await expect(x).toHaveAttribute("target", "_blank");
     await expect(x).toHaveAttribute("rel", "noopener noreferrer");
-    await expect(x).toContainText("arrhaapp");
-    await expect(x).not.toContainText("@");
     const gh = footer.getByRole("link", { name: "Arrha on GitHub" });
     await expect(gh).toHaveAttribute("href", "https://github.com/gizdusum/arrha");
     await expect(gh).toHaveAttribute("target", "_blank");
     await expect(gh).toHaveAttribute("rel", "noopener noreferrer");
-    await expect(gh).toContainText("gizdusum/arrha");
     const mail = footer.getByRole("link", { name: "Email Arrha" });
     await expect(mail).toHaveAttribute("href", "mailto:hello@arrha.app");
-    await expect(mail).toContainText("hello@arrha.app");
+    // Marks only: no handle, no address written out.
+    for (const mark of [x, gh, mail]) {
+      await expect(mark.locator("svg")).toBeVisible();
+      await expect(mark).toHaveText("");
+    }
     // The support line sits on one line from tablets up.
     const sub = footer.locator(".footer-sub");
     const { h, lh } = await sub.evaluate((el) => ({
