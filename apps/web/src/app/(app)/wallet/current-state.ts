@@ -28,6 +28,11 @@ export function pickCurrent(s: {
   receipt: boolean;
   request: boolean;
   closedLink: boolean;
+  /**
+   * The page's link is still opening: its request is on the way, so no past result may stand in
+   * as the current state meanwhile (live, 22 Dec: "$30 charged" stayed for 15 s).
+   */
+  opening?: boolean;
   results: readonly ClosedResult[];
   dismissed: ReadonlySet<string>;
   now: number;
@@ -35,6 +40,7 @@ export function pickCurrent(s: {
   if (s.receipt) return { kind: "receipt", result: null, request: s.request };
   if (s.request) return { kind: "request", result: null, request: true };
   if (s.closedLink) return { kind: "closed-link", result: null, request: false };
+  if (s.opening === true) return { kind: "none", result: null, request: false };
   const latest = s.results
     .filter(
       (h) => !s.dismissed.has(h.id) && s.now - new Date(h.closedAt).getTime() < RESULT_WINDOW_MS,

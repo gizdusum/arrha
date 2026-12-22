@@ -74,3 +74,15 @@ test("saved dismissals: tolerant parse, no duplicates, bounded", () => {
   assert.equal(kept.length, DISMISSED_MAX);
   assert.equal(kept.at(-1), many.at(-1));
 });
+
+test("live, 22 Dec: while a link is opening, no past result stands in as the current state", () => {
+  assert.deepEqual(pickCurrent({ ...base, opening: true }), {
+    kind: "none",
+    result: null,
+    request: false,
+  });
+  // Once the request is there it shows; a receipt or a closed link still win as before.
+  assert.equal(pickCurrent({ ...base, opening: true, request: true }).kind, "request");
+  assert.equal(pickCurrent({ ...base, opening: true, receipt: true }).kind, "receipt");
+  assert.equal(pickCurrent({ ...base, opening: false }).kind, "result");
+});

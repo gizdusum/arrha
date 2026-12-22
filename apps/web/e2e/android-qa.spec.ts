@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from "@playwright/test";
-import { approveHold, pageSettled } from "./helpers/wallet";
+import { approveHold, pageSettled, watchForTestId } from "./helpers/wallet";
 
 /**
  * The Android QA run of 22 Dec (Pixel 7, Chrome, real testnet), sealed on the offline demo at
@@ -63,9 +63,12 @@ for (const phone of PHONES) {
 
       // A new link on the same wallet: only the new request, no past result above it.
       const second = await createRequest(page, "50");
+      // Live, 22 Dec: the past result must never stand in while the new link opens.
+      const watch = await watchForTestId(guest, "hold-result");
       await guest.goto(second);
       await expect(guest.getByTestId("wallet-request")).toContainText("$50");
       await expect(guest.getByTestId("hold-result")).toHaveCount(0);
+      expect(await watch.everShown()).toBe(false);
       await expect(guest.getByTestId("wallet-receipt")).toHaveCount(0);
       await shot(guest, `${tag}-A1-second-request`);
 
