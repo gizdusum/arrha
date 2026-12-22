@@ -357,7 +357,7 @@ test.describe("public pages", () => {
 
   test("the ledger fails soft and says so", async ({ page }) => {
     await mockChain(page, { ok: false, reason: "timeout", fetchedAt: "" });
-    await page.goto("/");
+    await page.goto("/ledger");
     await expect(page.getByTestId("ledger-feed")).toHaveAttribute("data-state", "unavailable");
     await expect(page.getByTestId("ledger-feed")).toContainText("did not answer");
     await mockChain(page, { ...FEED, items: [] });
@@ -378,8 +378,8 @@ test.describe("the landing, v4", () => {
     const ids = await page
       .locator("main section[aria-labelledby]")
       .evaluateAll((els) => els.map((e) => e.getAttribute("aria-labelledby")));
-    // Short: the opening, the proof and the beta. Everything else has its own page.
-    expect(ids).toEqual(["hero-title", "proof-title", "beta-title"]);
+    // Short: the opening, one night with Arri and the beta. Everything else has its own page.
+    expect(ids).toEqual(["hero-title", "night-title", "beta-title"]);
   });
 
   test("what left the landing lives on its own pages, linked from the bar and the footer", async ({
@@ -518,29 +518,6 @@ test.describe("the landing, v4", () => {
       return total;
     });
     expect(shift).toBeLessThan(0.02);
-  });
-
-  test("the proof shows testnet records with explorer links, and leads to its pages", async ({
-    page,
-  }) => {
-    await mockChain(page);
-    await page.goto("/");
-    const proof = page.getByRole("region", { name: "On chain, and open to check." });
-    await expect(proof.getByTestId("ledger-feed")).toHaveAttribute("data-state", "ready");
-    await expect(proof.getByRole("link", { name: /arrha-policy contract/ })).toHaveAttribute(
-      "href",
-      /stellar\.expert/,
-    );
-    await expect(proof.getByRole("link", { name: /public testnet record/ })).toHaveAttribute(
-      "href",
-      "/ledger",
-    );
-    await expect(proof.getByRole("link", { name: /refuses any charge/ })).toHaveAttribute(
-      "href",
-      "/safety",
-    );
-    // Two facts: the limits are said on Safety and Known limits, not as a proof tile.
-    await expect(proof.getByRole("link", { name: /Not audited/ })).toHaveCount(0);
   });
 });
 

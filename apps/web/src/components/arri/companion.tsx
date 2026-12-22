@@ -43,7 +43,7 @@ interface Layout {
  *   it follows that section's heading up the screen and stays there, then hops to the other
  *   side (out, then in; never across the text) when the next section takes over. It leans with
  *   the speed of the scroll, and its eyes follow the pointer (Arri's own `look`).
- * - It steps away while another Arri is on screen (the story, a page head, a close-up), so
+ * - It steps away while another Arri is on screen (the story, the night, a page head, a close-up), so
  *   there is never a second one beside it.
  * - Over the footer it glides into the footer's slot and grows to its size; at the very end it
  *   is the footer's own Arri, waving.
@@ -104,7 +104,7 @@ export function ArriCompanion() {
       ref.current?.toggleAttribute("data-away", seen.size > 0);
       wakeClock();
     });
-    main.querySelectorAll("svg.arri").forEach((a) => io.observe(a));
+    main.querySelectorAll("svg.arri, .nt-stage").forEach((a) => io.observe(a));
 
     const x: Spring = { x: Number.NaN, v: 0 };
     const y: Spring = { x: Number.NaN, v: 0 };

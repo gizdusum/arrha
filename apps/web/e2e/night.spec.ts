@@ -1,0 +1,236 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * One night with Arri (components/landing/night): five full-screen scenes from check-in to
+ * checkout. The scroll tells it both ways, the figures end on the true numbers, 201 is always
+ * refused, and the same five scenes stand still, complete and readable without motion or scripts.
+ */
+const FEED = {
+  ok: true,
+  latestLedger: 100,
+  fromLedger: 1,
+  fetchedAt: "2026-12-23T00:00:00Z",
+  items: [
+    {
+      kind: "hold",
+      account: "CA",
+      merchant: "GA",
+      ruleId: 1,
+      amount: "2000000000",
+      validUntil: 200,
+      ledger: 99,
+      at: "2026-12-22T20:00:00Z",
+      txHash: "ab".repeat(32),
+      id: "1",
+    },
+  ],
+};
+const chain = (page: Page, body: unknown = FEED) =>
+  page.route("**/api/chain/ledger", (r) => r.fulfill({ json: body }));
+
+/** Put the scroll where scene `i` is read (night-model.ts, readAt; `extra` moves on in it). */
+async function read(page: Page, i: number, extra = 0) {
+  await page.evaluate(
+    ([k, e]) => {
+      const t = document.querySelector<HTMLElement>("[data-testid=night-track]");
+      if (!t) throw new Error("no night");
+      const vh = innerHeight;
+      const top = t.getBoundingClientRect().top + scrollY + vh * 0.4;
+      const p = ((k ?? 0) + 0.5) / 5 + (e ?? 0);
+      window.scrollTo(0, top + p * (t.offsetHeight - vh * 2.12));
+    },
+    [i, extra],
+  );
+  await expect(page.locator(".nt-stage")).toHaveAttribute("data-scene", String(i));
+}
+const words = (page: Page, i: number) => page.locator(".nt-copy").nth(i);
+
+test.describe("one night with Arri", () => {
+  test("five scenes, one at a time, on and back, from check-in to checkout", async ({ page }) => {
+    await chain(page);
+    await page.goto("/");
+    const time = page.locator(".nt-time");
+    for (const [i, at] of [
+      [0, "19:40"],
+      [1, "19:52"],
+      [2, "02:10"],
+      [3, "03:58"],
+      [4, "08:30"],
+      [2, "02:10"],
+    ] as const) {
+      await read(page, i);
+      await expect(words(page, i)).toHaveCSS("opacity", "1");
+      await expect(time).toHaveText(at);
+      for (let k = 0; k < 5; k++)
+        if (k !== i) await expect(words(page, k)).toHaveCSS("opacity", "0");
+    }
+  });
+
+  test("the figures end on the true numbers: 200 held, 201 refused, 140 charged, 60 free", async ({
+    page,
+  }) => {
+    await chain(page);
+    await page.goto("/");
+    await read(page, 1, 0.03);
+    await expect(page.locator("[data-n=limit]")).toHaveText("200");
+    await read(page, 2, -0.02);
+    await expect(page.locator("[data-n=guard]")).toHaveText("201");
+    await read(page, 2, 0.03);
+    await expect(page.locator("[data-n=guard]")).toHaveText("200");
+    await expect(page.locator(".nt-refused")).toHaveCSS("opacity", "1");
+    await read(page, 4, 0.05);
+    await expect(page.locator("[data-n=used]")).toHaveText("140");
+    await expect(page.locator("[data-n=free]")).toHaveText("60");
+  });
+
+  test("the record is the newest real hold, and an unanswered chain leaves no empty box", async ({
+    page,
+  }) => {
+    await chain(page);
+    await page.goto("/");
+    await read(page, 3);
+    const record = page.getByTestId("night-record").getByRole("link");
+    await expect(record).toContainText("200.00 test USDC");
+    await expect(record).toHaveAttribute("href", /stellar\.expert\/explorer\/testnet\/tx\/abab/);
+    await page.unrouteAll();
+    await chain(page, { ok: false, reason: "timeout", fetchedAt: "" });
+    await page.reload();
+    await read(page, 3);
+    await expect(record).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Open the public ledger" })).toHaveAttribute(
+      "href",
+      "/ledger",
+    );
+  });
+
+  test("a link that takes the keyboard focus brings its scene to the screen", async ({ page }) => {
+    await chain(page);
+    await page.goto("/");
+    await page.getByRole("link", { name: "How the contract refuses it" }).focus();
+    await expect(page.locator(".nt-stage")).toHaveAttribute("data-scene", "2");
+    await expect(words(page, 2)).toHaveCSS("opacity", "1");
+  });
+
+  for (const [w, h] of [
+    [390, 844],
+    [375, 667],
+    [412, 915],
+    [844, 390],
+    [1440, 900],
+  ] as const)
+    for (const lang of ["en", "tr"])
+      test(`every scene's words fit the screen at ${String(w)} x ${String(h)} (${lang})`, async ({
+        page,
+      }) => {
+        await chain(page);
+        await page.setViewportSize({ width: w, height: h });
+        await page.goto(lang === "tr" ? "/?lang=tr" : "/");
+        for (let i = 0; i < 5; i++) {
+          await read(page, i, 0.02);
+          await expect(words(page, i)).toHaveCSS("opacity", "1");
+          // At rest: the words rise the last pixels with the scroll's spring.
+          await expect(words(page, i)).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+          await page.waitForTimeout(250);
+          await expect(words(page, i)).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+          const box = await words(page, i).evaluate((el) => {
+            const kids = [...el.children].filter(
+              (k) => k.getClientRects().length > 0 && !k.classList.contains("nt-when"),
+            );
+            const r = kids.map((k) => k.getBoundingClientRect());
+            const bar = document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0;
+            const dial = document.querySelector(".nt-dial")?.getBoundingClientRect();
+            const hit = r.some(
+              (k) =>
+                dial &&
+                k.left < dial.right &&
+                k.right > dial.left &&
+                k.top < dial.bottom &&
+                k.bottom > dial.top,
+            );
+            return {
+              top: Math.min(...r.map((k) => k.top)) - bar,
+              bottom: innerHeight - Math.max(...r.map((k) => k.bottom)),
+              right: innerWidth - Math.max(...r.map((k) => k.right)),
+              hit,
+            };
+          });
+          expect(box.top, `scene ${String(i)} under the bar`).toBeGreaterThanOrEqual(0);
+          expect(box.bottom, `scene ${String(i)} bottom`).toBeGreaterThanOrEqual(8);
+          expect(box.right, `scene ${String(i)} right`).toBeGreaterThanOrEqual(0);
+          expect(box.hit, `scene ${String(i)} over the dial`).toBe(false);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(
+          0,
+        );
+      });
+
+  test("reduced motion and the pause: five still scenes, every figure finished", async ({
+    page,
+  }) => {
+    await chain(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const scenes = page.getByTestId("night-scene");
+    await expect(scenes).toHaveCount(5);
+    let last = 0;
+    for (const s of await scenes.all()) {
+      await expect(s.locator(".nt-copy")).toHaveCSS("opacity", "1");
+      const y = (await s.boundingBox())?.y ?? 0;
+      expect(y).toBeGreaterThan(last - 1);
+      last = y;
+    }
+    await expect(page.locator(".nt-canvas")).toBeHidden();
+    await expect(page.locator(".nt-refused")).toHaveCSS("opacity", "1");
+    // The pause, in the middle of the night.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.reload();
+    await read(page, 1, -0.05);
+    await page.getByRole("button", { name: "Pause motion" }).click();
+    await expect(page.locator("[data-n=limit]")).toHaveText("200");
+    await expect(page.locator("[data-n=used]")).toHaveText("140");
+    await expect(words(page, 4)).toHaveCSS("opacity", "1");
+    await expect(page.locator("html")).not.toHaveAttribute("data-night", /.*/);
+  });
+
+  test("the yellow flood is gone for good", async ({ page }) => {
+    await chain(page);
+    await page.goto("/");
+    await expect(page.locator(".flood, .proof-seal, #proof .live-contracts")).toHaveCount(0);
+  });
+
+  test("the calls to action lean a few pixels toward the pointer, never into each other", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    for (const sel of [".land-cta", ".beta-panel"]) {
+      const row = page.locator(sel).first();
+      await row.scrollIntoViewIfNeeded();
+      const btns = row.locator(".btn");
+      if ((await btns.count()) < 2) continue;
+      const a = await btns.nth(0).boundingBox();
+      const b = await btns.nth(1).boundingBox();
+      if (!a || !b || Math.abs(a.y - b.y) > 4) continue;
+      // The pointer right between them pulls both toward each other.
+      await page.mouse.move(a.x + a.width + (b.x - a.x - a.width) / 2, a.y + a.height / 2, {
+        steps: 4,
+      });
+      await page.waitForTimeout(800);
+      const gap = await btns.evaluateAll((els) => {
+        const [p, q] = els.map((e) => e.getBoundingClientRect());
+        return p && q ? q.left - p.right : 99;
+      });
+      expect(gap, sel).toBeGreaterThan(2);
+    }
+  });
+});
+
+test.describe("without scripts", () => {
+  test.use({ javaScriptEnabled: false });
+  test("the night reads as five pictures with their words and links", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator(".nt-copy h3")).toHaveCount(5);
+    await expect(page.locator(".nt-copy h3").nth(4)).toBeVisible();
+    await expect(page.locator("[data-n=used]")).toHaveText("140");
+    await expect(page.getByRole("link", { name: "Open the public ledger" })).toBeVisible();
+  });
+});

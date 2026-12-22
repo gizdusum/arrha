@@ -24,8 +24,7 @@ import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
  *   elements on screen (an IntersectionObserver keeps that set).
  */
 const MAGNETS = ".landing .land-cta .btn, .landing .beta-panel .btn-primary";
-const CARDS =
-  ".landing .land-card, .landing .rule, .landing .beta-card, .landing .cases, .landing .live-contracts";
+const CARDS = ".landing .land-card, .landing .rule, .landing .beta-card, .landing .cases";
 /** How near (px) the pointer must come for a call to action to lean toward it. */
 const REACH = 110;
 /** The most a call to action leans (px), before its spring's overshoot (about 1.4 times). */

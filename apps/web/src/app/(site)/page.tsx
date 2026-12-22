@@ -1,24 +1,21 @@
-import Link from "next/link";
 import { BetaCta, SecondaryCta } from "@/components/beta/beta-cta";
 import { BetaPanel } from "@/components/beta/beta-panel";
 import { ArriEntrance } from "@/components/hero/arri-entrance";
-import { LedgerFeed } from "@/components/landing/ledger-feed";
 import { Story } from "@/components/landing/story/story";
 import { PointerLife } from "@/components/landing/pointer-life";
-import { ProofFlood, ProofSeal } from "@/components/landing/proof-flood";
+import { Night } from "@/components/landing/night/night";
 import { PageFlow } from "@/components/site/page-flow";
-import { ExplorerLink } from "@/components/site/explorer-link";
 import { MockBadge } from "@/components/ui";
 import "../landing.css";
 import { config } from "@/lib/arrha/config";
 import { getT } from "@/lib/i18n/server";
 import { SLOGAN } from "@/lib/slogan";
-import { PROOF_CONTRACTS, contractUrl } from "@/lib/testnet-proof";
 
 /**
  * The landing, short: the scroll story (`components/landing/story`: the wordmark, a tiny star
  * that grows into Arri, one hold played out in motion, back to the star) and the promise, a
- * short proof, the beta. Everything else has its own page (how it works, use cases, safety,
+ * night with Arri (`components/landing/night`: five scenes on why it can be trusted, with the
+ * newest public record), the beta. Everything else has its own page (how it works, use cases, safety,
  * ledger, developers, answers), linked from the bar and the footer. The footer is the layout's.
  */
 export default async function Home() {
@@ -45,40 +42,9 @@ export default async function Home() {
           )}
         </Story>
         <PointerLife />
-        <ProofFlood />
 
-        {/* The proof, short: the rest lives on its own pages (nav and footer). */}
-        <section className="land-section land-trust" id="proof" aria-labelledby="proof-title">
-          <ProofSeal />
-          <h2 id="proof-title" className="land-h2">
-            {t("On chain, and open to check.")}
-          </h2>
-          <ul className="proof-facts">
-            <li>
-              <Link href="/safety">{t("The contract refuses any charge above the hold")}</Link>
-            </li>
-            <li>
-              <Link href="/ledger">{t("Every hold is a public testnet record")}</Link>
-            </li>
-          </ul>
-          <LedgerFeed limit={3} compact />
-          <ul className="live-contracts">
-            {PROOF_CONTRACTS.map((c) => (
-              <li key={c.id}>
-                <span className="proof-main">
-                  <code className="proof-name">{c.name}</code>
-                  <span className="proof-detail">{t(c.role)}</span>
-                </span>
-                <ExplorerLink
-                  t={t}
-                  href={contractUrl(c.id)}
-                  id={c.id}
-                  name={t("{name} contract", { name: c.name })}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
+        {/* One night at the hotel: why the hold can be trusted, in five scenes. */}
+        <Night />
 
         <section className="land-section land-beta" id="beta" aria-labelledby="beta-title">
           <h2 id="beta-title" className="land-h2">

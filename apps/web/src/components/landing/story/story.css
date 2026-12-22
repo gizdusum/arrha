@@ -186,6 +186,13 @@ body:has(.st-track) {
   transform: translate3d(calc(var(--px) * 18cqw), calc(var(--py) * 14cqh), 0);
 }
 
+/* Both lights fade out before the stage's lower edge, so it leaves no line when it scrolls by. */
+.st-horizon,
+.st-glow {
+  -webkit-mask-image: linear-gradient(#000 84%, transparent);
+  mask-image: linear-gradient(#000 84%, transparent);
+}
+
 .st-world {
   position: absolute;
   inset: 0;

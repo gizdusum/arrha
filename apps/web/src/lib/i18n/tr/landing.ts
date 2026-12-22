@@ -16,11 +16,35 @@ export const landing: Dictionary = {
     "Çevrimdışı demo: ön provizyonlar ve bakiyeler zincir üzerinde değil",
   "This build runs the mock backend: holds are simulated in your browser. The testnet records below are real.":
     "Bu sürüm çevrimdışı bir demo: ön provizyonlar yalnızca tarayıcınızda canlandırılır. Aşağıdaki test ağı kayıtları ise gerçek.",
-  "On chain, and open to check.": "Zincir üzerinde, herkese açık.",
-  "The contract refuses any charge above the hold":
-    "Sözleşme, ön provizyonu aşan her tahsilatı reddeder",
-  "Every hold is a public testnet record":
-    "Her ön provizyon, test ağında herkese açık bir kayıttır",
+
+  // One night with Arri.
+  "One night with Arri": "Arri ile bir gece",
+  "Check-in": "Giriş",
+  "The limit": "Limit",
+  "The guard": "Koruma",
+  "The record": "Kayıt",
+  Checkout: "Çıkış",
+  "Check in. The bill can wait.": "Giriş yapın. Hesap beklesin.",
+  "A hotel only knows the real total at checkout.": "Otel, gerçek tutarı ancak çıkışta bilir.",
+  "You set the limit.": "Limiti siz belirlersiniz.",
+  "Held inside your own wallet. The hotel does not have it.":
+    "Para kendi cüzdanınızda ayrılır. Otelin eline geçmez.",
+  "test USDC, still in your wallet": "test USDC, hâlâ cüzdanınızda",
+  "200 means 200.": "200 ise 200.",
+  "Ask for one more, and the contract itself refuses.":
+    "Bir fazlası istenirse sözleşmenin kendisi reddeder.",
+  "{n} refused": "{n} reddedildi",
+  "How the contract refuses it": "Sözleşme bunu nasıl reddediyor",
+  "Every hold leaves a light.": "Her ön provizyon bir ışık bırakır.",
+  "Each one is a public testnet record that anyone can open.":
+    "Her biri, test ağında herkesin açabileceği bir kayıttır.",
+  "Newest hold: {amount} test USDC": "Son ön provizyon: {amount} test USDC",
+  "Open the public ledger": "Herkese açık kayıtları görün",
+  "Morning. Pay for what you used.": "Sabah oldu. Kullandığınız kadar ödeyin.",
+  "The hotel takes the real amount. The rest is free again.":
+    "Otel gerçek tutarı alır. Kalanı yeniden serbesttir.",
+  charged: "tahsil edildi",
+  "free again": "yeniden serbest",
   "{name} contract": "{name} sözleşmesi",
   "Join the beta.": "Betayı deneyin.",
   "A closed beta on Stellar testnet, with test USDC.":
@@ -362,7 +386,6 @@ export const landing: Dictionary = {
   "Up to {amount}": "En fazla {amount}",
   "Karaköy, Istanbul": "Karaköy, İstanbul",
   "Bosphorus view double": "Boğaz manzaralı çift kişilik oda",
-  "Check-in": "Giriş",
   "Sun 20 Dec": "20 Aralık Paz",
   "Check-out": "Çıkış",
   "Tue 22 Dec": "22 Aralık Sal",

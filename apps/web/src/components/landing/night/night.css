@@ -1,0 +1,509 @@
+/* One night with Arri (night.tsx, night-model.ts). Two layouts from one markup:
+
+   - live: a sticky full-screen stage over a tall track, scenes stacked, driven by the scroll;
+   - still (no scripts, reduced motion, the site's pause): the five scenes one under the other.
+
+   The pictures are night in both themes, so the section carries its own light-on-dark tokens. */
+.night {
+  --text: rgb(245 245 245);
+  --muted: rgb(212 212 212);
+  --amber: var(--yellow);
+  --danger: rgb(255 128 128);
+  --focus: var(--yellow);
+  --nt-black: 10 10 10;
+  position: relative;
+  color: var(--text);
+}
+.nt-track {
+  position: relative;
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+}
+.nt-scenes {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nt-canvas,
+.nt-rim,
+.nt-shade,
+.nt-dial {
+  display: none;
+}
+
+.nt-scene {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  min-height: min(92svh, 60rem);
+  background: rgb(var(--nt-black));
+}
+.nt-plate,
+.nt-plate img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.nt-plate img {
+  object-fit: cover;
+}
+.nt-scene::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(var(--nt-black) / 0.78), rgb(var(--nt-black) / 0) 62%);
+  content: "";
+}
+
+/* ------------------------------------------------------------------ the words */
+
+.nt-copy {
+  position: relative;
+  z-index: 3;
+  align-self: center;
+  width: min(100%, 46rem);
+  max-width: 47vw;
+  padding: 7rem 0 5rem max(var(--sp-8), calc(50vw - 40rem));
+}
+.nt-arrive .nt-copy {
+  align-self: end;
+}
+.nt-ledger .nt-copy {
+  align-self: end;
+}
+.nt-when {
+  margin: 0 0 var(--sp-4);
+  color: var(--muted);
+  font-size: var(--fs-md, 1rem);
+  font-variant-numeric: tabular-nums;
+}
+.nt-when time {
+  margin-right: 0.5em;
+  color: var(--text);
+  font-weight: 700;
+}
+.nt-line {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(2.5rem, 4.9vw, 5.2rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+.nt-sub {
+  max-width: 30ch;
+  margin: var(--sp-5) 0 0;
+  color: var(--muted);
+  font-size: clamp(1.05rem, 1.35vw, 1.35rem);
+  line-height: 1.5;
+}
+.nt-figure {
+  margin: var(--sp-6) 0 0;
+}
+.nt-n {
+  display: inline-block;
+  color: var(--yellow);
+  font-family: var(--display);
+  font-size: clamp(3.4rem, 6vw, 6.4rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+.nt-unit {
+  display: block;
+  margin-top: var(--sp-2);
+  color: var(--muted);
+}
+
+/* The guard: 201 is tried, struck out and refused; 200 stands again. */
+.nt-guard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-5);
+}
+.nt-guard .nt-n {
+  position: relative;
+}
+.nt-guard .nt-n::after {
+  position: absolute;
+  top: 52%;
+  left: -4%;
+  width: 108%;
+  height: 0.07em;
+  border-radius: 1em;
+  background: var(--danger);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  content: "";
+}
+.nt-guard[data-over] .nt-n {
+  color: var(--text);
+}
+.nt-guard[data-over][data-refused] .nt-n::after {
+  transform: scaleX(1);
+}
+.nt-refused {
+  padding: 0.35em 0.8em;
+  border: 1px solid var(--danger);
+  border-radius: 99px;
+  background: rgb(var(--nt-black) / 0.6);
+  color: var(--danger);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.nt-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: var(--sp-4);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: rgb(245 245 245 / 0.4);
+  text-underline-offset: 0.3em;
+}
+.nt-link::after {
+  margin-left: 0.5em;
+  content: "\2192" / "";
+}
+.nt-link:hover {
+  color: var(--text);
+  text-decoration-color: var(--yellow);
+}
+
+/* The newest public hold. Its place is kept, so nothing jumps when the chain answers. */
+.nt-record {
+  min-height: 3.5rem;
+}
+.nt-record a {
+  display: inline-grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 var(--sp-3);
+  align-items: center;
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid rgb(245 245 245 / 0.24);
+  border-radius: var(--r-row);
+  background: rgb(var(--nt-black) / 0.6);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.nt-record a:hover {
+  border-color: var(--yellow);
+}
+.nt-record time {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+.nt-live {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--yellow);
+}
+
+.nt-split {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--sp-4) var(--sp-8);
+}
+.nt-split p {
+  margin: 0;
+}
+.nt-split [data-n="free"] {
+  color: var(--text);
+}
+/* 140 of the 200: the charged part fills, the rest stays open. */
+.nt-bar {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: 24rem;
+  height: 0.6rem;
+  overflow: hidden;
+  border: 1px solid rgb(245 245 245 / 0.5);
+  border-radius: 99px;
+}
+.nt-bar i {
+  display: block;
+  width: 70%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--yellow);
+  transform: scaleX(var(--fill, 1));
+  transform-origin: 0 50%;
+}
+
+/* ------------------------------------------------------------------ tall screens */
+
+@media (max-aspect-ratio: 4/5) {
+  .nt-copy,
+  .nt-arrive .nt-copy,
+  .nt-ledger .nt-copy {
+    align-self: end;
+    width: 100%;
+    max-width: 38rem;
+    /* Short words start where long ones do, close under the picture. */
+    min-height: 37svh;
+    padding: 0 var(--sp-5) calc(var(--sp-8) + env(safe-area-inset-bottom));
+  }
+  .nt-scene::after {
+    background: linear-gradient(
+      0deg,
+      rgb(var(--nt-black) / 0.94) 24%,
+      rgb(var(--nt-black) / 0) 66%
+    );
+  }
+  .nt-when {
+    margin-bottom: var(--sp-2);
+  }
+  .nt-line {
+    font-size: clamp(2.1rem, 9.6vw, 4rem);
+  }
+  .nt-sub {
+    max-width: 34ch;
+    margin-top: var(--sp-3);
+  }
+  .nt-figure {
+    margin-top: var(--sp-4);
+  }
+  .nt-n {
+    font-size: clamp(3rem, 14vw, 5.5rem);
+  }
+  .nt-link {
+    margin-top: var(--sp-2);
+  }
+}
+
+/* A phone on its side: little height, so the words sit closer. */
+@media (min-aspect-ratio: 4/5) and (max-height: 560px) {
+  .nt-copy {
+    max-width: 56vw;
+    padding-block: 4.75rem var(--sp-3);
+  }
+  .nt-line {
+    font-size: 1.75rem;
+  }
+  .nt-sub {
+    max-width: 38ch;
+    margin-top: var(--sp-2);
+    font-size: 0.95rem;
+    line-height: 1.35;
+  }
+  .nt-figure {
+    margin-top: var(--sp-2);
+  }
+  .nt-n {
+    font-size: 2.6rem;
+  }
+  .nt-link {
+    margin-top: 0;
+  }
+}
+
+/* ------------------------------------------------------------------ live */
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-js]:not([data-motion="paused"]) {
+    .nt-track {
+      height: 750svh;
+      /* The ring has closed: what follows is already on its way up. */
+      margin-bottom: -42svh;
+    }
+    .nt-stage {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      height: 100svh;
+      overflow: hidden;
+      contain: paint;
+    }
+    .nt-canvas {
+      display: block;
+      position: absolute;
+      z-index: 1;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      visibility: hidden;
+    }
+    .nt-stage[data-gl] .nt-canvas {
+      visibility: visible;
+    }
+    .nt-stage[data-gl] :is(.nt-plate, .nt-rim) {
+      display: none;
+    }
+    .nt-scenes {
+      position: absolute;
+      inset: 0;
+      display: block;
+    }
+    .nt-scene {
+      position: absolute;
+      inset: 0;
+      min-height: 0;
+      background: none;
+      pointer-events: none;
+    }
+    .nt-scene::after {
+      display: none;
+    }
+    .nt-plate {
+      visibility: hidden;
+    }
+    .nt-copy {
+      opacity: 0;
+    }
+    /* Where the words stand, one shade for every scene, over the pictures. */
+    .nt-shade {
+      display: block;
+      position: absolute;
+      z-index: 2;
+      inset: 0;
+      opacity: var(--said, 0);
+      background: linear-gradient(90deg, rgb(var(--nt-black) / 0.72), rgb(var(--nt-black) / 0) 58%);
+      pointer-events: none;
+    }
+    .nt-guard .nt-n::after {
+      transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .nt-guard .nt-refused {
+      opacity: 0;
+      transform: translate3d(-0.6rem, 0, 0);
+      transition:
+        opacity 220ms ease,
+        transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .nt-guard[data-refused] .nt-refused {
+      opacity: 1;
+      transform: none;
+    }
+    .nt-live {
+      animation: nt-live 2.4s ease-in-out infinite;
+    }
+
+    /* Without WebGL the ring is a plain circle drawn at the clip's edge. */
+    .nt-rim {
+      display: block;
+      position: absolute;
+      z-index: 2;
+      top: 0;
+      left: 0;
+      width: 0;
+      height: 0;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .nt-rim::before {
+      position: absolute;
+      top: calc(var(--r, 0px) * -1);
+      left: calc(var(--r, 0px) * -1);
+      width: calc(var(--r, 0px) * 2);
+      height: calc(var(--r, 0px) * 2);
+      border: 2px solid var(--yellow);
+      border-radius: 50%;
+      box-shadow:
+        0 0 28px var(--yellow),
+        inset 0 0 28px var(--yellow);
+      content: "";
+    }
+
+    /* The night's dial. */
+    .nt-dial {
+      display: grid;
+      justify-items: center;
+      position: absolute;
+      z-index: 3;
+      right: max(var(--sp-8), calc(50vw - 40rem));
+      bottom: var(--sp-8);
+      width: 8.5rem;
+      padding: var(--sp-3) var(--sp-3) var(--sp-2);
+      border-radius: var(--r-row);
+      background: rgb(var(--nt-black) / 0.62);
+      opacity: var(--said, 0);
+      pointer-events: none;
+    }
+    .nt-dial svg {
+      width: 100%;
+    }
+    .nt-arc {
+      fill: none;
+      stroke: rgb(245 245 245 / 0.3);
+      stroke-width: 2;
+      stroke-linecap: round;
+    }
+    .nt-arc-done {
+      stroke: var(--yellow);
+      stroke-dasharray: 1;
+      stroke-dashoffset: calc(1 - var(--arc, 0));
+    }
+    .nt-time {
+      margin-top: -1.7rem;
+      font-family: var(--display);
+      font-size: 1.45rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+    .nt-phases {
+      display: grid;
+      color: var(--muted);
+      font-size: var(--fs-sm);
+    }
+    .nt-phase {
+      grid-area: 1 / 1;
+      opacity: 0;
+      text-align: center;
+      transition: opacity 260ms ease;
+    }
+    .nt-phase[data-on] {
+      opacity: 1;
+    }
+    /* The dial tells the time here. */
+    .nt-when {
+      position: absolute;
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (max-aspect-ratio: 4/5) {
+  html[data-js]:not([data-motion="paused"]) {
+    .nt-track {
+      height: 670svh;
+    }
+    .nt-shade {
+      background: linear-gradient(
+        0deg,
+        rgb(var(--nt-black) / 0.92) 20%,
+        rgb(var(--nt-black) / 0) 60%
+      );
+    }
+    .nt-dial {
+      top: calc(5.5rem + env(safe-area-inset-top));
+      right: auto;
+      bottom: auto;
+      left: var(--sp-4);
+      width: 6.6rem;
+      padding: var(--sp-2);
+    }
+    .nt-time {
+      margin-top: -1.35rem;
+      font-size: 1.15rem;
+    }
+  }
+}
+@keyframes nt-live {
+  50% {
+    opacity: 0.35;
+  }
+}
