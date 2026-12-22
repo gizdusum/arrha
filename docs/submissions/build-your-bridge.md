@@ -110,6 +110,8 @@ One builder: gizdusum, based in Istanbul, Türkiye. Stellar Passport profile: `<
 
 ## What is not done (honest limits)
 
+> Kept as written for the form. Three points below no longer match the code: `pnpm dev` uses testnet too (only `pnpm demo:offline` is the mock), the server can keep its rate limits in SQLite (the hosted one does), and a passkey that syncs opens its wallet on another device. Current limits: [`docs/LIMITATIONS.md`](../LIMITATIONS.md).
+
 - **Testnet only.** No mainnet, no real funds, **no audit**.
 - **Mock by default.** `pnpm dev` alone runs a mock backend with nothing on chain; `pnpm demo` and the staging site use testnet. Mock screens carry a "Mock" badge.
 - The merchant desk key is a testnet key created in the browser tab and kept in its session storage, so closing the tab starts a new desk. Hold requests travel in the link and are unsigned, so the merchant name is not verified.

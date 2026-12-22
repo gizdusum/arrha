@@ -52,9 +52,9 @@ Measured by the integration test `fourteen_holds_budget_with_release_wasm`, whic
 | Payer `execute` transfer within the free balance         | 4 397 533        | 3.87 MB |
 | Payer `execute` transfer below the held total (rejected) | 4 037 994        | 3.86 MB |
 | Merchant capture                                         | 2 286 805        | 2.57 MB |
-| Soroban per-transaction limit                            | 100 000 000      | 40 MB   |
+| Soroban per-transaction limit (testnet, 22 Dec 2026)     | 400 000 000      | 40 MB   |
 
-The worst case uses about 4.4 % of the CPU limit. The guard's cost grows linearly with the number of stored holds (one storage read each for the held total); the per-ledger outflow entry adds one temporary read and write per spend.
+The worst case uses about 1.1 % of the CPU limit and 10 % of the memory limit. The limits are network settings read from testnet (`configSettingContractComputeV0`); the CPU limit was 100 000 000 when this was first measured. The guard's cost grows linearly with the number of stored holds (one storage read each for the held total); the per-ledger outflow entry adds one temporary read and write per spend.
 
 ### Superseded deployments
 

@@ -367,6 +367,8 @@ export class FakeNetwork implements StellarNetwork {
   minResourceFee = "50000";
   simError: string | null = null;
   simRestore = false;
+  /** Entries of the footprint the simulation found archived (restored by the call itself). */
+  simArchived: number[] = [];
   readFails = false;
   sendStatus: SendResult["status"] = "PENDING";
   pollStatus: PollResult["status"] = "SUCCESS";
@@ -433,10 +435,17 @@ export class FakeNetwork implements StellarNetwork {
   ): Promise<rpc.Api.SimulateTransactionResponse> {
     this.simulated.push(tx);
     this.simModes.push(mode);
-    const data = new SorobanDataBuilder()
-      .setResourceFee(BigInt(this.minResourceFee))
-      .build()
-      .toXdr("base64");
+    const built = new SorobanDataBuilder().setResourceFee(BigInt(this.minResourceFee)).build();
+    const data = new xdr.SorobanTransactionData({
+      ext:
+        this.simArchived.length === 0
+          ? xdr.SorobanTransactionDataExt.v0()
+          : xdr.SorobanTransactionDataExt.resourceExt(
+              new xdr.SorobanResourcesExtV0({ archivedSorobanEntries: this.simArchived }),
+            ),
+      resources: built.resources,
+      resourceFee: built.resourceFee,
+    }).toXdr("base64");
     const base: rpc.Api.RawSimulateTransactionResponse = {
       id: "1",
       latestLedger: this.latest,

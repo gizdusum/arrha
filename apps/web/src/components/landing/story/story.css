@@ -1009,8 +1009,8 @@ body:has(.st-track) {
 .story-promise::before {
   position: absolute;
   z-index: -1;
-  /* Wider than the text, never wider than the screen: that made phones zoom the page out. */
-  inset: -10% max(-30%, calc(50% - 50vw + 8px));
+  /* The glow stops at the screen's edge: at a flat -30% it let a phone scroll 87 px sideways. */
+  inset: -10% max(-30%, 50% - 50vw + 8px);
   background: radial-gradient(closest-side, rgb(255 198 41 / 0.1), transparent);
   content: "";
 }

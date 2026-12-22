@@ -150,7 +150,7 @@ Before shipping goods or accepting a booking, a merchant MUST verify the hold ag
 
 `verifyHold(reader, params)` in `packages/sdk/src/verify.ts` implements the procedure. It is fail-closed: it never throws, and any read failure, decode failure or mismatch returns `{ ok: false, reason, detail }`. The merchant supplies `account`, `ruleId`, `merchant`, `token`, `policy`, and the `factory`. The factory MUST come from the merchant's own configuration, never from the payer or the request.
 
-Six checks, with the failure reasons they return:
+Seven checks, with the failure reasons they return:
 
 1. **Factory and account.** The factory runs the `arrha-factory` wasm (`FACTORY_NOT_ARRHA`); its `config()` is pinned to the kit wasm, this policy and this token (`FACTORY_MISMATCH`); the account runs the kit account wasm (`ACCOUNT_NOT_KIT`); `is_arrha_account(account)` is true (`NOT_FACTORY_ACCOUNT`).
 2. **Guard.** Rule 0 is `Default` and carries the policy (`GUARD_MISSING`); `guarded_token(account)` equals the token (`GUARD_TOKEN_MISMATCH`).
@@ -158,10 +158,11 @@ Six checks, with the failure reasons they return:
 4. **The hold rule.** Rule `ruleId` is `CallContract(token)` (`RULE_WRONG_TYPE`), with only `Delegated(merchant)` (`RULE_SIGNERS_MISMATCH`), only the Arrha policy (`RULE_POLICIES_MISMATCH`), and a `valid_until` (`RULE_EXPIRY_MISMATCH`). A missing rule is `RULE_NOT_FOUND`.
 5. **The record.** `get_hold` exists (`HOLD_NOT_FOUND`); names the same rule, token and merchant (`HOLD_MISMATCH`); has the same `valid_until` as the rule and the policy's list (`RULE_EXPIRY_MISMATCH`); has consistent amounts (`HOLD_MISMATCH`); is not released (`HOLD_RELEASED`) or fully captured (`HOLD_CAPTURED`).
 6. **Consistency and margin.** All reads lie within `maxLedgerSpread` ledgers (default 3; else `INCONSISTENT_READS`); the hold has not expired (`HOLD_EXPIRED`) and has more than `minLedgersLeft` ledgers left (default 120, about 10 minutes; else `HOLD_EXPIRES_TOO_SOON`).
+7. **Cover.** The account's token balance is at least the sum still held by all its active holds, this one included (`BALANCE_BELOW_HELD`).
 
-Other reasons: `INVALID_PARAMS`, `READ_FAILED`. On success it returns `amount`, `captured`, `remaining`, `validUntilLedger` and the newest ledger read.
+Other reasons: `INVALID_PARAMS`, `READ_FAILED`. On success it returns `amount`, `captured`, `remaining`, `validUntilLedger`, the newest ledger read, the balance and the total held.
 
-Limits of the procedure: it is a snapshot through one RPC (use a node you trust); an archived factory record makes a read-only simulation fail, which counts as not verified; and it does not defend against issuer clawback or freeze of the token.
+Limits of the procedure: it is a snapshot through one RPC (use a node you trust); any read that fails counts as not verified (archived entries do not fail: since Protocol 23 a simulation reads them, and the capture restores them); and it does not defend against issuer clawback or freeze of the token.
 
 ## 6. Security assumptions and known limits
 
@@ -198,4 +199,4 @@ What other wallets would need:
 5. **Refunds and disputes** are **not implemented** and out of scope.
 6. **Review.** Any standard needs an audit of the reference implementation first, and review by wallet teams, which has not started.
 
-If the escrow fallback were used instead, funds would move into a contract and verification would be simpler. That path is not part of this spec.
+If escrow were used instead, funds would move into a contract and verification would be simpler. That path is not part of this spec; what each choice guarantees is compared in [`docs/threat-model.md`](../threat-model.md), "In-wallet hold, escrow or allowance".

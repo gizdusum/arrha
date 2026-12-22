@@ -3,14 +3,17 @@
 
 .home {
   display: grid;
+  /* Never wider than the page: a wide system font must not push every panel out (CI, 22 Dec). */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-6);
   max-width: 64rem;
 }
 
+/* The title keeps its longest word whole; the scene gives way first when that word is wide. */
 .home-intro {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr) minmax(72px, clamp(132px, 34vw, 340px));
   align-items: center;
-  justify-content: space-between;
   gap: var(--sp-4);
 }
 
@@ -22,8 +25,7 @@
 
 /* The choosing close-up beside the title: small on phones, a real stage on wide screens. */
 .home-intro .hero-stage {
-  flex: none;
-  width: clamp(132px, 34vw, 340px);
+  width: 100%;
   max-width: none;
   margin-block: calc(-1 * var(--sp-4));
 }

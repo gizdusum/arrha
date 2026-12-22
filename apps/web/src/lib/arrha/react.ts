@@ -77,7 +77,11 @@ function usePolling(backend: HoldBackend | null, refresh: () => void): void {
  * While the tab is hidden nothing is read; showing it again reads at once and resumes polling.
  * A slow answer that arrives after a newer one is dropped.
  */
-function useLive<T>(load: ((b: HoldBackend) => Promise<T>) | null, initial: T): Live<T> {
+function useLive<T>(
+  load: ((b: HoldBackend) => Promise<T>) | null,
+  initial: T,
+  warning?: (b: HoldBackend) => string | null,
+): Live<T> {
   const backend = useHoldBackend();
   const [live, setLive] = useState<Live<T>>({
     value: initial,
@@ -92,14 +96,16 @@ function useLive<T>(load: ((b: HoldBackend) => Promise<T>) | null, initial: T): 
     load(backend).then(
       (value) => {
         if (mine !== seq.current) return;
-        setLive({ value, error: null, loaded: true, updatedAt: Date.now() });
+        // A list that loaded but may miss new entries says so where a failed load does.
+        const error = warning?.(backend) ?? null;
+        setLive({ value, error, loaded: true, updatedAt: Date.now() });
       },
       (e: unknown) => {
         if (mine !== seq.current) return;
         setLive((prev) => ({ ...prev, error: errorText(e), loaded: true }));
       },
     );
-  }, [backend, load]);
+  }, [backend, load, warning]);
   usePolling(backend, refresh);
   return live;
 }
@@ -116,7 +122,12 @@ export function useHoldList(filter: ListHoldsFilter | null): Live<HoldRecord[]> 
     (b: HoldBackend) => b.listHolds(key ? (JSON.parse(key) as ListHoldsFilter) : {}),
     [key],
   );
-  return useLive(key ? load : null, []);
+  const warning = useCallback(
+    (b: HoldBackend) =>
+      key ? (b.listWarning?.(JSON.parse(key) as ListHoldsFilter) ?? null) : null,
+    [key],
+  );
+  return useLive(key ? load : null, [], warning);
 }
 
 /** Balances of `account`, or null before the first load (and while no account is open). */

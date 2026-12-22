@@ -254,7 +254,8 @@ export class ChainReader {
 
   /**
    * `hold_created` events from `startLedger` up to now, for one merchant or one account.
-   * RPC keeps about 7 days of events; pages through until it reaches the latest ledger.
+   * RPC keeps about 7 days of events, so the start is clamped into that window. Pages through
+   * until it reaches the latest ledger; `latestLedger` is how far the read really got.
    */
   async holdCreatedEvents(
     filter: { merchant: string } | { account: string },
@@ -270,7 +271,8 @@ export class ChainReader {
       { type: "contract", contractIds: [this.cfg.policyId], topics: [topic] },
     ];
     const events: HoldCreatedEvent[] = [];
-    let page = await this.server.getEvents({ startLedger, filters, limit: 100 });
+    const start = await this.eventStart(startLedger);
+    let page = await this.server.getEvents({ startLedger: start, filters, limit: 100 });
     // An empty page does not mean the end: RPC scans a bounded ledger range per request.
     // Follow the cursor until it reaches the latest ledger.
     for (let i = 0; i < 50; i++) {
@@ -278,7 +280,16 @@ export class ChainReader {
       if (cursorLedger(page.cursor) >= page.latestLedger) break;
       page = await this.server.getEvents({ cursor: page.cursor, filters, limit: 100 });
     }
-    return { events, latestLedger: page.latestLedger };
+    return { events, latestLedger: reachedLedger(page) };
+  }
+
+  /**
+   * `startLedger` moved into the ledgers the RPC still has: it refuses any other start. The
+   * upper bound covers a node a few ledgers behind the one that served the last read.
+   */
+  private async eventStart(startLedger: number): Promise<number> {
+    const { oldestLedger, latestLedger } = await this.server.getHealth();
+    return Math.min(Math.max(startLedger, oldestLedger + 1), latestLedger);
   }
 
   /**
@@ -301,8 +312,7 @@ export class ChainReader {
         topics: [[sym("arrha").toXdr("base64"), sym("hold_captured").toXdr("base64"), who, "*"]],
       },
     ];
-    const health = await this.server.getHealth();
-    const start = Math.max(startLedger, health.oldestLedger + 1);
+    const start = await this.eventStart(startLedger);
     const transfers: OutgoingTransferEvent[] = [];
     const captureTxs: string[] = [];
     let page = await this.server.getEvents({ startLedger: start, filters, limit: 100 });
@@ -314,7 +324,7 @@ export class ChainReader {
       if (cursorLedger(page.cursor) >= page.latestLedger) break;
       page = await this.server.getEvents({ cursor: page.cursor, filters, limit: 100 });
     }
-    return { transfers, captureTxs, latestLedger: page.latestLedger };
+    return { transfers, captureTxs, latestLedger: reachedLedger(page) };
   }
 }
 
@@ -345,6 +355,11 @@ export interface OutgoingTransferEvent {
 export function cursorLedger(cursor: string): number {
   const toid = /^(\d+)-\d+$/.exec(cursor)?.[1];
   return toid === undefined ? Number.MAX_SAFE_INTEGER : Number(BigInt(toid) >> 32n);
+}
+
+/** How far a paged read got: the latest ledger, or its cursor when it stopped at the page cap. */
+function reachedLedger(page: { cursor: string; latestLedger: number }): number {
+  return Math.min(cursorLedger(page.cursor), page.latestLedger);
 }
 
 function parseHoldCreated(e: rpc.Api.EventResponse): HoldCreatedEvent {

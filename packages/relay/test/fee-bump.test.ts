@@ -7,6 +7,7 @@ import {
   Operation,
   Transaction,
   TransactionBuilder,
+  xdr,
 } from "@stellar/stellar-sdk";
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
@@ -92,6 +93,32 @@ describe("a call that costs more than one envelope can carry", () => {
     assert.equal(reason(r), "FEE_OVER_CEILING");
     assert.equal(net.sent.length, 0);
   });
+});
+
+describe("a call that touches archived entries (a hold or wallet older than 7 days)", () => {
+  // Protocol 23 restores them within the call, but only if the transaction names them.
+  for (const [kind, fee] of [
+    ["plain", "50000"],
+    ["fee-bumped", "9000000000"],
+  ] as const) {
+    it(`is sent with the entries to restore, ${kind}`, async () => {
+      const account = net.wallet();
+      const merchant = gAddress();
+      net.hold(account, 3, merchant);
+      net.simArchived = [0, 2];
+      net.minResourceFee = fee;
+      const r = await sponsorCall(dec(capture(cfg, account, merchant)), { ip: "a" }, deps);
+      assert.ok(r.ok, reason(r));
+      const [sent] = net.sent;
+      assert.ok(sent);
+      const inner = sent instanceof FeeBumpTransaction ? sent.innerTransaction : sent;
+      const env = xdr.TransactionEnvelope.fromXdr(inner.toXdr(), "base64");
+      assert.ok(env.type === "envelopeTypeTx");
+      const ext = env.v1.tx.ext;
+      assert.ok(ext.type === "sorobanData" && ext.sorobanData.ext.type === "resourceExt");
+      assert.deepEqual(ext.sorobanData.ext.resourceExt.archivedSorobanEntries, [0, 2]);
+    });
+  }
 });
 
 describe("a caller without usage limits (a hackathon jury's code)", () => {

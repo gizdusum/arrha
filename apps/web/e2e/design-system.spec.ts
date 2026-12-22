@@ -41,6 +41,31 @@ test("the top bar stays on one row on a phone", async ({ page }) => {
   expect(bar?.height ?? 0).toBeLessThanOrEqual(64);
 });
 
+test.describe("a reader in another time zone than the server", () => {
+  // Both ends of the clock: at least one of them is not the zone this machine's server runs in.
+  for (const timezoneId of ["Pacific/Kiritimati", "America/Los_Angeles"]) {
+    test(`times are the reader's, and the page hydrates cleanly (${timezoneId})`, async ({
+      browser,
+    }) => {
+      const context = await browser.newContext({ timezoneId });
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await openDesignSystem(page);
+      const time = page.getByTestId("ds-receipt").locator("time").first();
+      const at = (await time.getAttribute("datetime")) ?? "";
+      const local = new Intl.DateTimeFormat("en-GB", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: timezoneId,
+      }).format(new Date(at));
+      await expect(time).toHaveText(local);
+      expect(errors.filter((e) => /hydrat/i.test(e))).toEqual([]);
+      await context.close();
+    });
+  }
+});
+
 test("design system page renders every component", async ({ page }) => {
   await page.goto("/design-system");
   for (const id of [
