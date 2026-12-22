@@ -43,7 +43,7 @@ import type { BackendDeps } from "./backend-deps.ts";
 import { ChainSession } from "./chain-session.ts";
 import { requestIdFromRuleName } from "./encoding.ts";
 import { MAX_HOLD_MS } from "./ledger-time.ts";
-import { LocalStore, type StoredRequest } from "./local-store.ts";
+import { type HoldRef, LocalStore, type StoredRequest } from "./local-store.ts";
 import { type HoldTarget, type MerchantEvent, MerchantOps } from "./merchant-ops.ts";
 import { scanMerchantHolds } from "./merchant-scan.ts";
 import { PayerOps } from "./payer-ops.ts";
@@ -70,6 +70,9 @@ export type { KeyValueStore } from "./local-store.ts";
 /** How far back the first read of a wallet's sends looks: about 7 days, RPC's event window. */
 export const TRANSFER_LOOKBACK_LEDGERS = 120_960;
 
+/** Merchant scans that may fail in a row (15 s apart) before the desk is told. */
+export const SCAN_FAILURES_TOLERATED = 2;
+
 /** What has been read of one wallet's sends; later reads start where this one stopped. */
 interface TransferScan {
   fromLedger: number;
@@ -89,6 +92,8 @@ export class SmartAccountHoldBackend implements HoldBackend {
   private readonly merchant: MerchantOps;
   private readonly listeners = new Set<() => void>();
   private readonly transferScans = new Map<string, TransferScan>();
+  /** Merchant scans that failed in a row, per merchant. */
+  private readonly scanFailures = new Map<string, number>();
 
   constructor(deps: BackendDeps) {
     this.d = deps;
@@ -353,9 +358,25 @@ export class SmartAccountHoldBackend implements HoldBackend {
     return [...onChain, ...declined];
   }
 
+  listWarning(filter: ListHoldsFilter): string | null {
+    const failures = this.scanFailures.get(filter.merchant ?? "") ?? 0;
+    return failures > SCAN_FAILURES_TOLERATED
+      ? "New approvals cannot be read from the network right now."
+      : null;
+  }
+
+  /** Scans for the merchant's holds and counts failures in a row, for {@link listWarning}. */
+  private async scanMerchant(merchant: string, latest: number): Promise<HoldRef[]> {
+    const { holds, error } = await scanMerchantHolds(this.d.reads, this.local, merchant, latest);
+    const failures = error === null ? 0 : (this.scanFailures.get(merchant) ?? 0) + 1;
+    this.scanFailures.set(merchant, failures);
+    if (failures === SCAN_FAILURES_TOLERATED + 1) console.warn("Hold scan keeps failing", error);
+    return holds;
+  }
+
   private async merchantHolds(merchant: string): Promise<HoldRecord[]> {
     const { latest } = await this.session.clock();
-    const refs = await scanMerchantHolds(this.d.reads, this.local, merchant, latest);
+    const refs = await this.scanMerchant(merchant, latest);
     const out: HoldRecord[] = [];
     const seen = new Set<string>();
     for (const ref of refs) {
@@ -442,7 +463,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
     let ref = this.local.refFor(id);
     if (!ref && scan) {
       const { latest } = await this.session.clock();
-      await scanMerchantHolds(this.d.reads, this.local, stored.request.merchant, latest);
+      await this.scanMerchant(stored.request.merchant, latest);
       ref = this.local.refFor(id);
     }
     if (!ref) return;

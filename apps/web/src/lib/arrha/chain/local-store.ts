@@ -42,6 +42,7 @@ export interface HoldRef {
 }
 
 export interface MerchantScan {
+  /** Every `hold_created` event before this ledger is already in `holds`. */
   fromLedger: number;
   holds: HoldRef[];
 }
@@ -125,7 +126,12 @@ export class LocalStore {
     this.commit();
   }
 
+  /**
+   * The merchant's scan position, or a first one from `startLedger`. Reads the other tab's
+   * first: a tab that starts fresh would otherwise leave a gap before its own first ledger.
+   */
   scan(merchant: string, startLedger: number): MerchantScan {
+    this.merge();
     return this.state.scans[merchant] ?? { fromLedger: startLedger, holds: [] };
   }
 
@@ -160,7 +166,10 @@ export class LocalStore {
         continue;
       }
       for (const h of theirs.holds) addRef(ours, h.account, h.ruleId, h.requestId);
-      ours.fromLedger = Math.min(ours.fromLedger, theirs.fromLedger);
+      // The later position is safe: each side's list has every hold up to its own position, and
+      // `ours` now has both lists. The earlier one never moved past the first scan, so after
+      // the RPC's 7 days of events every scan failed (review, 22 Dec).
+      ours.fromLedger = Math.max(ours.fromLedger, theirs.fromLedger);
     }
   }
 }
