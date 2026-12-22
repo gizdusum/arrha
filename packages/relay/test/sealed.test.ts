@@ -9,7 +9,7 @@ import {
   DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS,
   DEFAULT_FEE_CEILING_STROOPS,
   feeCeilings,
-  MAX_TX_FEE_STROOPS,
+  MAX_FEE_CEILING_STROOPS,
   loadConfig,
   readEnv,
 } from "../src/config.ts";
@@ -50,7 +50,7 @@ describe("sealed: fee ceilings (22 Dec, wallet creation refused at 0.6 XLM)", ()
     assert.ok(12_056_055 < c.createWallet);
   });
 
-  it("an operator can raise a ceiling to what one transaction can carry, and no further", () => {
+  it("an operator can raise a ceiling to 5,000 XLM, and no further", () => {
     const none = "/nonexistent/testnet.env";
     const config = (stroops: number) =>
       loadConfig(
@@ -64,7 +64,7 @@ describe("sealed: fee ceilings (22 Dec, wallet creation refused at 0.6 XLM)", ()
       );
     // 22 Dec: testnet rent rose about 200 times, a wallet simulated at 1,367,153,840 stroops.
     assert.equal(config(4_000_000_000).feeCeilings.createWallet, 4_000_000_000);
-    assert.throws(() => config(MAX_TX_FEE_STROOPS + 1));
+    assert.throws(() => config(MAX_FEE_CEILING_STROOPS + 1));
     // Raising one ceiling leaves the others at their defaults.
     assert.equal(config(4_000_000_000).feeCeilings.capture, DEFAULT_FEE_CEILING_STROOPS);
   });

@@ -18,6 +18,7 @@ import {
   type xdr,
 } from "@stellar/stellar-sdk";
 import { z } from "zod";
+import { assembleCall, signAssembled } from "./assemble.ts";
 import { runChainChecks } from "./chain.ts";
 import type { RelayConfig } from "./config.ts";
 import { deny, type Denied, type DenyReason } from "./errors.ts";
@@ -369,19 +370,18 @@ export async function sendUsdc(
     const sim = await net.simulate(tx, "record");
     if (rpc.Api.isSimulationError(sim)) return deny("SIMULATION_ERROR", sim.error.split("\n")[0]);
     if (!rpc.Api.isSimulationSuccess(sim)) return deny("SIMULATION_ERROR");
-    const prepared = rpc.assembleTransaction(tx, sim).build();
-    if (BigInt(prepared.fee) > BigInt(cfg.feeCeilings.faucetTransfer))
-      return deny("FEE_OVER_CEILING", `fee ${prepared.fee}`);
-    const charged = await chargeFee(deps, prepared.fee, now);
+    const assembled = assembleCall(tx, sim, cfg.networkPassphrase);
+    if (BigInt(assembled.fee) > BigInt(cfg.feeCeilings.faucetTransfer))
+      return deny("FEE_OVER_CEILING", `fee ${assembled.fee}`);
+    const charged = await chargeFee(deps, assembled.fee, now);
     if (!charged.ok) return charged;
-    prepared.sign(sponsor);
-    const sent = await net.send(prepared);
+    const sent = await net.send(signAssembled(assembled, sponsor, cfg.networkPassphrase));
     if (sent.status === "TRY_AGAIN_LATER" || sent.status === "ERROR") {
       if (sent.status === "ERROR") l.resync();
       await deps.limits.undo(charged.receipt);
       return sent.status === "ERROR" ? deny("SUBMIT_REJECTED", sent.error) : deny("NETWORK_BUSY");
     }
-    l.sent(prepared, now);
+    l.sent(assembled.tx, now);
     const polled = await net.poll(sent.hash);
     if (polled.status === "FAILED") return deny("TX_FAILED", sent.hash);
     return {
@@ -422,7 +422,7 @@ export async function dripUsdc(
     deps.limits,
     "faucet",
     meta.ip,
-    deps.config.relayLimits.failuresPerMinute,
+    meta.unmetered === true ? null : deps.config.relayLimits.failuresPerMinute,
     now,
   );
   if (await fails.blocked()) return deny("RATE_LIMIT_FAILURES");
@@ -448,7 +448,11 @@ export async function dripUsdc(
   if ((await deps.limits.count(walletKey(address), now)) > 0)
     return topUp(address, meta, deps, now);
 
-  const counted = await hitAll(deps.limits, faucetRules(deps.config, address, meta.ip), now);
+  // An unmetered caller still gets one first drip per wallet (then top-ups), nothing else counts.
+  const rules = faucetRules(deps.config, address, meta.ip).filter(
+    (r) => meta.unmetered !== true || r.reason === "FAUCET_ALREADY_GIVEN",
+  );
+  const counted = await hitAll(deps.limits, rules, now);
   if (!counted.ok) return deny(counted.rule.reason);
 
   const result = await lane(deps).run(() => sendUsdc(address, deps, now));
@@ -473,7 +477,8 @@ async function topUp(
   const amount = topUpAmount(deps.config, balance);
   // Enough left for the demo: the first drip stands as the wallet's one gift.
   if (amount === null) return deny("FAUCET_ALREADY_GIVEN");
-  const counted = await hitAll(deps.limits, topUpRules(deps.config, address, meta.ip), now);
+  const rules = meta.unmetered === true ? [] : topUpRules(deps.config, address, meta.ip);
+  const counted = await hitAll(deps.limits, rules, now);
   if (!counted.ok) return deny(counted.rule.reason);
   const result = await lane(deps).run(() => sendUsdc(address, deps, now, amount));
   if (!result.ok) await undoAll(deps.limits, counted.receipts);

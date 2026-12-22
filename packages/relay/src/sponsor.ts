@@ -18,6 +18,7 @@ import {
   type ChainCheck,
   type DecodedCall,
 } from "./allowlist.ts";
+import { assembleCall, signAssembled, type Assembled } from "./assemble.ts";
 import { isArrhaAccount, runChainChecks } from "./chain.ts";
 import type { RelayConfig } from "./config.ts";
 import { deny, isDenied, type Denied, type DenyReason } from "./errors.ts";
@@ -232,6 +233,12 @@ export type SponsorResult = Sponsored | AlreadyDeployed | DeployInFlight | Denie
 /** Per-request facts from the transport layer. */
 export interface RequestMeta {
   readonly ip: string;
+  /**
+   * The caller is trusted by the app (a hackathon jury's beta code): no per-client, hourly or
+   * daily count limits apply. The allowlist, chain checks, fee ceilings, the daily fee and XLM
+   * budgets and the once-per-wallet first drip still do.
+   */
+  readonly unmetered?: boolean;
 }
 
 /**
@@ -289,24 +296,29 @@ async function prepareAndSend(
   if (!rpc.Api.isSimulationSuccess(sim)) return deny("SIMULATION_ERROR");
 
   const ceiling = BigInt(cfg.feeCeilings[allowed.action]);
-  // The fee offered is the simulated resource fee plus a fixed 100-stroop inclusion bid (the
-  // builder's `fee`), with no fee bump: the ceiling bounds exactly what the sponsor can pay.
+  // The fee offered is the simulated resource fee plus a fixed inclusion bid (100 stroops, 200
+  // in a fee bump): the ceiling bounds exactly what the sponsor can pay.
   const over = (fee: string) =>
     deny("FEE_OVER_CEILING", `${allowed.action}: fee ${fee} over ceiling ${ceiling.toString()}`);
   if (BigInt(sim.minResourceFee) > ceiling) return over(`${sim.minResourceFee} (resource)`);
-  const prepared = rpc.assembleTransaction(tx, sim).build();
-  if (BigInt(prepared.fee) > ceiling) return over(prepared.fee);
+  let assembled: Assembled;
+  try {
+    assembled = assembleCall(tx, sim, cfg.networkPassphrase);
+  } catch {
+    return deny("ASSEMBLY_MISMATCH");
+  }
+  const { tx: prepared, fee } = assembled;
+  if (BigInt(fee) > ceiling) return over(fee);
 
   if (!matchesCheckedCall(prepared, allowed)) return deny("ASSEMBLY_MISMATCH");
 
-  const charged = await chargeFee(deps, prepared.fee, now);
+  const charged = await chargeFee(deps, fee, now);
   if (isDenied(charged)) return charged;
   const refund = (): Promise<void> => deps.limits.undo(charged.receipt);
 
-  prepared.sign(sponsor);
   let sent: SendResult;
   try {
-    sent = await net.send(prepared);
+    sent = await net.send(signAssembled(assembled, sponsor, cfg.networkPassphrase));
   } catch {
     await refund();
     return deny("NETWORK_UNAVAILABLE");
@@ -321,7 +333,7 @@ async function prepareAndSend(
     return deny("NETWORK_BUSY");
   }
   lane.sent(prepared, now);
-  return { ok: true, sent, fee: prepared.fee };
+  return { ok: true, sent, fee };
 }
 
 /**
@@ -396,12 +408,12 @@ export async function sponsorCall(
     deps.limits,
     "relay",
     meta.ip,
-    cfg.relayLimits.failuresPerMinute,
+    meta.unmetered === true ? null : cfg.relayLimits.failuresPerMinute,
     now,
   );
   if (await fails.blocked()) return deny("RATE_LIMIT_FAILURES");
 
-  const rules = relayRules(cfg, allowed, meta.ip);
+  const rules = meta.unmetered === true ? [] : relayRules(cfg, allowed, meta.ip);
   const counted = await hitAll(deps.limits, rules, now);
   if (!counted.ok) return deny(counted.rule.reason);
 

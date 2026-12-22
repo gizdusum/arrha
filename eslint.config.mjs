@@ -109,6 +109,7 @@ export default tseslint
     {
       files: [
         "scripts/**",
+        "deploy/**",
         "packages/relay/**",
         "**/test/**",
         "**/*.test.ts",

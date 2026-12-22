@@ -340,3 +340,16 @@ sudo rm -rf /srv/arrha/apps/app /srv/arrha/apps/app-releases /srv/arrha/app-data
 
 Removing `/srv/arrha/app-data` loses the relay's record of which wallets it deployed and
 funded; the sponsor account on testnet is unaffected.
+
+## Sponsor refill
+
+`arrha-refill.timer` runs `sponsor-refill.mjs` every 10 minutes and keeps the fee sponsor above
+200,000 test XLM with Friendbot. It needs only the sponsor's public address, in
+`/etc/arrha/refill.env` (`ARRHA_SPONSOR_ADDRESS=G...`).
+
+```bash
+install -D -m 644 deploy/app/sponsor-refill.mjs /srv/arrha/apps/refill/sponsor-refill.mjs
+install -m 644 deploy/app/arrha-refill.service deploy/app/arrha-refill.timer /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now arrha-refill.timer
+journalctl -u arrha-refill -n 5
+```

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ActionError, formatEnds } from "@/components/ui";
 import { requireBackend } from "@/components/use-action";
 import { HOLD_TOKEN, parseUsdc, type HoldRecord } from "@/lib/arrha";
@@ -51,6 +51,15 @@ export function NewRequest({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
+  const referenceRef = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  // On a slow connection the desk can type before React takes over. React would put its own
+  // starting values back ("40" silently became 200), so what was typed is adopted first.
+  useLayoutEffect(() => {
+    if (amountRef.current) setAmount(amountRef.current.value);
+    if (referenceRef.current) setReference(referenceRef.current.value);
+    if (nameRef.current) setMerchantName(nameRef.current.value);
+  }, []);
   const now = useMinute();
   const preview = now ? formatEnds(expiresAtFor(shown, now), { now }) : "\u00a0";
 
@@ -166,6 +175,7 @@ export function NewRequest({
         <label>
           Reference
           <input
+            ref={referenceRef}
             value={reference}
             onChange={(e) => setReference(e.target.value)}
             maxLength={40}
@@ -179,6 +189,7 @@ export function NewRequest({
           <label>
             Shown to the guest as
             <input
+              ref={nameRef}
               value={merchantName}
               onChange={(e) => setMerchantName(e.target.value)}
               maxLength={60}

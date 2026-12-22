@@ -21,6 +21,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { MINUTE_MS, hitAll, undoAll } from "@arrha/relay";
 import {
   HANDOFF_TTL_S,
+  isUnlimited,
   labelOf,
   makeGuestLinkPass,
   makeHandoff,
@@ -161,7 +162,15 @@ async function handoff(req: Request, config: GateConfig): Promise<Response> {
   }
   const counted = await hitAll(
     store,
-    [{ key: `beta:handoff:kid:${pass.kid}`, limit: HANDOFF_TRIES, windowMs: HANDOFF_WINDOW_MS }],
+    isUnlimited(config, pass)
+      ? []
+      : [
+          {
+            key: `beta:handoff:kid:${pass.kid}`,
+            limit: HANDOFF_TRIES,
+            windowMs: HANDOFF_WINDOW_MS,
+          },
+        ],
     Date.now(),
   );
   if (!counted.ok) {

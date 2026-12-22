@@ -787,6 +787,8 @@ code.proof-name {
 input,
 select {
   font: inherit;
+  /* Never inherited from a small label: iOS Safari zooms the page into any field under 16px. */
+  font-size: var(--fs-md);
   color: var(--text);
   background: var(--raised);
   border: 1px solid var(--control);
@@ -1137,7 +1139,6 @@ select:focus-visible,
 
 .link-box input {
   font-family: var(--mono);
-  font-size: var(--fs-xs);
 }
 
 /* holds */

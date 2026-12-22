@@ -36,6 +36,8 @@ export interface GateConfig {
   readonly secret: string;
   /** The holder's label for each code, by key id (`keyId`). Unlabelled codes have none. */
   readonly labels?: Readonly<Record<string, string>>;
+  /** Labels whose codes have no usage limits (the hackathon juries). */
+  readonly unlimited?: ReadonlySet<string>;
 }
 
 /** A code holder's label: lower case letters, digits and hyphens, 1 to 32 characters. */
@@ -47,6 +49,16 @@ export const LABEL = /^[a-z0-9][a-z0-9-]{0,31}$/;
  */
 export function labelOf(config: GateConfig, kid: string): string {
   return config.labels?.[kid] ?? `code-${kid.slice(0, 8)}`;
+}
+
+/**
+ * Whether a pass comes from a code without usage limits. Its request links and phone hand-offs
+ * carry the same key id, so the whole visit counts. The relay's own checks and daily budgets
+ * still apply.
+ */
+export function isUnlimited(config: GateConfig, pass: Pick<Pass, "kid"> | null): boolean {
+  const label = pass === null ? undefined : config.labels?.[pass.kid];
+  return label !== undefined && config.unlimited?.has(label) === true;
 }
 
 /** What the environment says about the gate. `warning`: a value read as on, but not `on`. */
@@ -118,7 +130,14 @@ export function gateFromEnv(env: Readonly<Record<string, string | undefined>>): 
       "ARRHA_TRUSTED_PROXY_HOPS must be set with the gate on (1 behind nginx, 0 with no proxy)",
     );
   }
-  const config: GateConfig = { hashes, secret, labels };
+  // Only labels that name a listed code count, so a typo leaves the usual limits on.
+  const unlimited = new Set(
+    (env.ARRHA_BETA_UNLIMITED_LABELS ?? "")
+      .split(",")
+      .map((l) => l.trim().toLowerCase())
+      .filter((l) => seenLabels.has(l)),
+  );
+  const config: GateConfig = { hashes, secret, labels, unlimited };
   return warning === undefined ? { on: true, config } : { on: true, config, warning };
 }
 
