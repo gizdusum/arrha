@@ -138,7 +138,7 @@ for (const phone of PHONES) {
         .getByRole("button", { name: /Finish the story/ })
         .click();
 
-      // Done: three takeaways, and only the runs the guest's balance still covers.
+      // Done: three takeaways, and always a way to start over (the wallet tops up).
       await expect(page.getByTestId("story-done")).toBeVisible();
       await expect(page.getByTestId("story-free")).toContainText(
         "The guest's wallet has $110 free now. Another $200 run needs more than that.",
@@ -146,9 +146,13 @@ for (const phone of PHONES) {
       await expect(
         page.getByRole("button", { name: "Try the other ending (expiry)", exact: true }),
       ).toBeVisible();
-      await expect(page.getByRole("button", { name: "Run it again", exact: true })).toHaveCount(0);
+      await expect(page.getByTestId("motion-toggle")).toContainText("the animation");
       await noSideScroll(page);
       await shot(page, `${tag}-demo-9-done`);
+      await page.getByRole("button", { name: "Run it again", exact: true }).click();
+      await expect(
+        page.getByRole("button", { name: "Ask to hold $200", exact: true }),
+      ).toBeVisible();
     });
   });
 }

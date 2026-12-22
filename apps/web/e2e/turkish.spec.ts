@@ -118,6 +118,24 @@ test("the landing is as wide as the phone, in both languages", async ({ browser 
   await context.close();
 });
 
+test("the site's bar keeps its margin on every phone, in both languages", async ({ page }) => {
+  for (const lang of ["en", "tr"])
+    // 402 is an iPhone Pro, 440 the widest iPhone, 441 the first width past the phone rule.
+    for (const width of [375, 390, 402, 412, 440, 441]) {
+      await page.setViewportSize({ width, height: 874 });
+      await page.goto(`/?lang=${lang}`);
+      const bar = page.locator(".topbar .topbar-inner");
+      await expect(bar.locator(".menu-button")).toBeVisible();
+      const spare = await bar.evaluate((el) => {
+        const { right } = el.getBoundingClientRect();
+        const edge = right - parseFloat(getComputedStyle(el).paddingRight);
+        const parts = [...el.querySelectorAll("*")].filter((e) => e.checkVisibility());
+        return edge - Math.max(...parts.map((e) => e.getBoundingClientRect().right));
+      });
+      expect(spare, `${lang} ${String(width)}`).toBeGreaterThanOrEqual(-1);
+    }
+});
+
 test("the app's bar fits a tablet, in both languages", async ({ page }) => {
   for (const lang of ["en", "tr"])
     for (const width of [744, 768, 800, 834]) {

@@ -15,6 +15,7 @@ import type { ChainStep } from "../../../components/ui/chain-progress-model.ts";
 import { en, msg, type T } from "../../../lib/i18n/translate.ts";
 import { formatMoney, parseUsdc } from "../../../lib/arrha/amount.ts";
 import { errorText } from "../../../lib/arrha/action.ts";
+import { isNetworkTrouble } from "../../../lib/passkey/network-trouble.ts";
 import { STALE_WALLET_LINE, isStaleWalletError } from "../../../lib/passkey/stale-wallet.ts";
 import {
   HoldError,
@@ -114,6 +115,7 @@ export function walletErrorText(e: unknown, action: "connect" | "create", t: T =
         )
       : t.message(STALE_WALLET_LINE);
   }
+  if (isNetworkTrouble(e)) return t("The test network did not answer. Try again in a moment.");
   const raw = e instanceof Error ? e.message : typeof e === "string" ? e : "";
   const text = raw.trim() !== "" && e instanceof Error ? errorText(e) : raw;
   if (text.trim() === "" || RAW_BROWSER.test(text)) {

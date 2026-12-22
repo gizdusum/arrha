@@ -235,8 +235,8 @@
     padding: 0 var(--sp-3);
   }
 }
-/* The narrowest phones (360 to 400): the row gives up its arrow and a little air. */
-@media (max-width: 400px) {
+/* Phones (up to the widest iPhone, 440): the row gives up its arrow and a little air. */
+@media (max-width: 440px) {
   .topbar .topbar-inner:has(.menu-button) {
     gap: 6px;
   }

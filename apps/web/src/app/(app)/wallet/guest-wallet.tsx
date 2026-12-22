@@ -288,6 +288,8 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
           "A test wallet that opens with your phone’s own lock: Face ID on iPhone, fingerprint or screen lock on Android. No app to install. Test money only.",
         )}
       </p>
+      {/* Above the buttons: below them it is off the screen of a phone. */}
+      <ActionError message={wallet.error && t.message(wallet.error)} />
       <div className="button-col">
         <button
           className="btn btn-primary"
@@ -321,7 +323,6 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
           )}
         </p>
       </div>
-      <ActionError message={wallet.error && t.message(wallet.error)} />
     </Card>
   );
 }

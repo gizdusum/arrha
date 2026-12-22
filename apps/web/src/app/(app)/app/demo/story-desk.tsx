@@ -746,8 +746,9 @@ function DeskScreen({
 }
 
 /**
- * The end of the story. A run spends the guest's test USDC and the faucet serves a wallet once,
- * so the next run is offered only as far as the guest's free balance goes.
+ * The end of the story. A run spends the guest's test USDC. Another run is always offered: the
+ * wallet tops up from the approval when the money is short, and a demo in this tab must never
+ * end on a page with no way to start over.
  */
 function DoneScreen({
   story,
@@ -803,7 +804,12 @@ function DoneScreen({
           ? t("Each run uses test USDC from the guest's wallet. A new wallet starts with $250.")
           : t("The guest's wallet has {amount} free now.", { amount: formatMoney(left) })}
         {left !== null && !fits(STORY_AMOUNT) && (
-          <> {t("Another $200 run needs more than that. A new guest wallet starts with $250.")}</>
+          <>
+            {" "}
+            {t(
+              "Another $200 run needs more than that. The wallet can top up every 6 hours, and a new one starts with $250.",
+            )}
+          </>
         )}
       </p>
       <div className="demo-foot">
@@ -816,7 +822,8 @@ function DoneScreen({
             {other === "expiry" ? t("Try the other ending (expiry)") : t("Try the charge ending")}
           </button>
         )}
-        {fits(STORY_AMOUNT) && (
+        {/* With the money there, "Try the charge ending" already is this run. */}
+        {!(other === "charge" && fits(otherNeeds)) && (
           <button
             type="button"
             className={`btn btn-block ${fits(otherNeeds) ? "btn-ghost" : "btn-primary gw-big-btn"}`}
