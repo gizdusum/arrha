@@ -45,12 +45,12 @@ export const desk: Dictionary = {
   "The rest is free again for the guest.": "Kalanı misafir yeniden kullanabilir.",
   "Start the guided demo": "Rehberli demoyu başlat",
   "Start at the front desk": "Resepsiyondan başla",
-  "Open the guest wallet beside it": "Misafir cüzdanını yanında aç",
+  "Open the guest wallet beside it": "Misafir cüzdanını yan yana aç",
   "(opens in a new window)": "(yeni pencerede açılır)",
   "Open the guest wallet": "Misafir cüzdanını aç",
   "Try to charge $201 of the $200": "200 $ onaylandı, 201 $ tahsil etmeyi deneyin",
   "The guest approved $200, so the network refuses $201 and nothing moves. The limit is kept by the network itself, not by this page.":
-    "Misafir 200 $ onayladı. Ağ 201 $ tahsilatı reddeder, para hareketi olmaz. Limiti bu sayfa değil, ağın kendisi korur.",
+    "Misafir 200 $ onayladı. Ağ 201 $ tahsilatı reddeder, para hareketi olmaz. Limiti bu sayfa değil, ağın kendisi korur.",
   "Guest wallet on your phone": "Misafir cüzdanı telefonunuzda",
   "Your own QR: scan it to open the wallet on your phone, already unlocked, no beta code to type. It renews itself every few minutes.":
     "Bu QR kodu size özel: okutun, cüzdan telefonunuzda beta kodu sormadan açılsın. Kod birkaç dakikada bir yenilenir.",
@@ -65,7 +65,7 @@ export const desk: Dictionary = {
   "Hold##noun": "Ön provizyon",
   "Waiting for the guest": "Misafir bekleniyor",
   Declined: "Reddedildi",
-  Withdrawn: "Geri çekildi",
+  Withdrawn: "İptal edildi",
   Held: "Bloke",
   Charged: "Tahsil edildi",
   Released: "Serbest bırakıldı",

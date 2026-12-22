@@ -101,7 +101,7 @@ export const site: Dictionary = {
     "Arrha'da adım adım bir ön provizyon: onay, tahsilat, serbest bırakma ya da sürenin dolması. Stellar üzerinde geliştirildi.",
   "One hold, from request to release.": "Baştan sona bir ön provizyon.",
   "The money stays in the customer's wallet. Only what was used ever moves.":
-    "Para müşterinin cüzdanında kalır. Yalnızca kullanılan tutar ödenir.",
+    "Para misafirin cüzdanında kalır. Yalnızca kullanılan tutar ödenir.",
   "Approve.": "Onay.",
   "Approve a hold with a passkey.": "Ön provizyonu geçiş anahtarıyla onaylayın.",
   "Hold.": "Bloke.",
@@ -432,7 +432,7 @@ export const site: Dictionary = {
     "Bugün cüzdanın ana kuralındaki herkesin imzası gerekiyor. Birinin yettiği bir seçenek henüz yok.",
   Mainnet: "Ana ağ",
   "Only after the audit, with real USDC, and with the same rule: every hold approved by the payer's own passkey.":
-    "Ancak denetimden sonra, gerçek USDC ile ve aynı kuralla: her ön provizyonu ödeyen kendi geçiş anahtarıyla onaylar.",
+    "Ancak denetimden sonra, gerçek USDC ile ve aynı kuralla: ödeyen, her ön provizyonu kendi geçiş anahtarıyla onaylar.",
 
   /* ---------- privacy ---------- */
   "This page is a translation. If it differs from the English text, the English text is the binding one.":
@@ -538,7 +538,7 @@ export const site: Dictionary = {
   "Arrha yellow fill": "Arrha sarısı dolgu",
   "Success ink": "Koyu yeşil (başarı)",
   "One colour marks the thing to act on: the Arrha yellow. A solid yellow fill is a button, with black text on it; yellow on a tint is money that is held. At dawn yellow text turns to a gold ink, and the fill stays yellow. Green means confirmed on chain, red means it did not go through. Everything else is black, white and grey. Every text colour passes WCAG AA in both themes.":
-    "Dokunulacak yeri tek bir renk gösterir: Arrha sarısı. Düz sarı dolgu, üstünde siyah yazı olan bir düğmedir; açık tonlu zemindeki sarı, bloke paradır. Şafak temasında sarı yazı koyu altına döner, dolgu sarı kalır. Yeşil, işlemin zincir üzerinde onaylandığını; kırmızı, gerçekleşmediğini gösterir. Geri kalan her şey siyah, beyaz ve gridir. Tüm metin renkleri iki temada da WCAG AA ölçütünü karşılar.",
+    "Dokunulacak yeri tek bir renk gösterir: Arrha sarısı. Düz sarı dolgu, üstünde siyah yazı olan bir düğmedir; açık tonlu zemindeki sarı, bloke paradır. Şafak temasında sarı yazı koyu altına döner, dolgu sarı kalır. Yeşil, işlemin zincir üzerinde doğrulandığını; kırmızı, gerçekleşmediğini gösterir. Geri kalan her şey siyah, beyaz ve gridir. Tüm metin renkleri iki temada da WCAG AA ölçütünü karşılar.",
   Type: "Yazı tipi",
   "The system sans for words and a monospace face for amounts, addresses and hashes, with tabular figures so changing numbers never jump. No web fonts are loaded from anyone else's servers.":
     "Metinde sistemin serifsiz yazı tipi, tutar, adres ve işlem özetlerinde ise eş aralıklı bir yazı tipi kullanılır. Rakamların genişliği eşittir; sayı değişirken yerinden oynamaz. Başkasının sunucusundan yazı tipi yüklenmez.",

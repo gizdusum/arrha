@@ -2722,3 +2722,22 @@ select:focus-visible,
     transition: none;
   }
 }
+
+/* Turkish runs longer than English, so its last word often falls alone onto a new line. */
+:where(:lang(tr)) :is(p, li) {
+  text-wrap: pretty;
+}
+
+:where(:lang(tr)) :is(h2, h3, summary) {
+  text-wrap: balance;
+}
+
+/* A status of two words ("Tahsil edildi") stays on one line; English ones are one word. */
+:where(:lang(tr)) .pill {
+  white-space: nowrap;
+}
+
+/* A full-width button whose Turkish label takes two lines keeps it centred. */
+:where(:lang(tr)) .btn-block {
+  text-align: center;
+}

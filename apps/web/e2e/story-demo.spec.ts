@@ -153,6 +153,22 @@ for (const phone of PHONES) {
   });
 }
 
+test("a guest who declines on the phone finds the way back to the desk", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/app/demo");
+  await page.getByRole("button", { name: "Start at the front desk", exact: true }).click();
+  await page.getByRole("button", { name: "Ask to hold $200", exact: true }).click();
+  await page.getByTestId("switch-to-guest").click();
+  await page.getByRole("button", { name: /demo wallet/ }).click();
+  await page.getByRole("button", { name: "Decline", exact: true }).click();
+  await page.getByRole("button", { name: "Decline request", exact: true }).click();
+  await page
+    .getByTestId("story-foot")
+    .getByRole("link", { name: "Back to the front desk" })
+    .click();
+  await expect(page.getByText("The guest said no", { exact: false }).first()).toBeVisible();
+});
+
 test("Skip to expiry is honest: it explains the clock, then releases for real and starts a short hold", async ({
   page,
 }) => {

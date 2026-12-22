@@ -67,7 +67,7 @@ export const demo: Dictionary = {
   "The guest said no": "Misafir reddetti",
   "Nothing was held and nothing moved.": "Para bloke edilmedi, hareket de etmedi.",
   "A guest can always decline. The hotel would ask again or take another payment.":
-    "Misafir her zaman reddedebilir. Otel yeniden ister ya da başka bir ödeme alır.",
+    "Misafir her zaman reddedebilir. Otel yeniden isteyebilir ya da başka bir ödeme yöntemi önerebilir.",
   "Run it again": "Baştan oyna",
   // Step 3: the charge
   "Charge the stay": "Konaklamayı tahsil edin",

@@ -200,7 +200,7 @@ export const landing: Dictionary = {
   Authorize: "Onayla",
   "200 held": "200 bloke",
   "The customer approves a hold with a passkey. The money stays in their own wallet, reserved for this merchant, up to this amount, until this time.":
-    "Müşteri ön provizyonu geçiş anahtarıyla onaylar. Para kendi cüzdanında kalır; onayladığı tutar, belirlenen saate kadar yalnızca bu işletme için ayrılır.",
+    "Misafir ön provizyonu geçiş anahtarıyla onaylar. Para kendi cüzdanında kalır; onayladığı tutar, belirlenen saate kadar yalnızca bu işletme için ayrılır.",
   "140 captured": "140 tahsil edildi",
   "When the final amount is known, the merchant captures it. Once or in parts, never more than approved, never after the hold ends.":
     "Kesin tutar belli olunca işletme tek seferde ya da parça parça tahsil eder. Onaylanan tutar aşılamaz, süre dolduktan sonra tahsilat yapılamaz.",
@@ -255,10 +255,10 @@ export const landing: Dictionary = {
     "Hayır. Arrha, Stellar test ağında çalışan bir prototiptir. Hiçbir değeri olmayan test USDC kullanır ve bağımsız denetimi yapılmamıştır.",
   "Where is the money during a hold?": "Ön provizyon süresince para nerede durur?",
   "In the customer's own wallet. The held part cannot be spent until the merchant captures or releases it, or the hold ends. Arrha never holds funds.":
-    "Müşterinin kendi cüzdanında. Bloke kısım; işletme tahsil edene, serbest bırakana ya da süre dolana kadar harcanamaz. Para hiçbir zaman Arrha'ya geçmez.",
+    "Müşterinin kendi cüzdanında. Bloke kısım, işletme tahsil edene, serbest bırakana ya da süre dolana kadar harcanamaz. Para hiçbir zaman Arrha'ya geçmez.",
   "Can the merchant take more than I approved?": "İşletme, onayladığımdan fazlasını alabilir mi?",
   "No. The contract refuses any capture above the approved amount, and any capture after the hold's end time.":
-    "Hayır. Sözleşme, onaylanan tutarı aşan her tahsilatı reddeder. Süre dolduktan sonra gelen tahsilatı da.",
+    "Hayır. Sözleşme, onaylanan tutarı aşan her tahsilatı reddeder. Süre dolduktan sonra gelen tahsilatı da reddeder.",
   "What if the merchant never captures or releases?":
     "İşletme tahsilat da yapmaz, kalanı da serbest bırakmazsa ne olur?",
   "The hold ends at its end time. After that nothing can be captured and the money is free again, with nobody needing to act.":

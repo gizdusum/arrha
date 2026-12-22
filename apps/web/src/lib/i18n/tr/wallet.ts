@@ -61,7 +61,7 @@ export const wallet: Dictionary = {
   "Open your wallet below to approve or decline it. No app to install, nothing to write down.":
     "Onaylamak ya da reddetmek için aşağıdan cüzdanınızı açın. Uygulama yüklemeniz, bir şey not etmeniz gerekmez.",
   "This offline demo uses a demo wallet with $250 of pretend money. Nothing is on chain.":
-    "Bu çevrimdışı demoda, içinde hayali 250 $ olan bir demo cüzdanı kullanırsınız. Zincir üzerinde hiçbir işlem yapılmaz.",
+    "Bu çevrimdışı demoda, içinde hayali 250 $ olan bir demo cüzdanı kullanırsınız. Zincir üzerinde hiçbir işlem yapılmaz.",
   "Try with a demo wallet": "Demo cüzdanıyla dene",
   "Demo wallet: made-up address, cannot sign": "Demo cüzdanı: uydurma adres, imza atamaz",
   "Passkey wallets run on the testnet build: Face ID on iPhone, fingerprint or screen lock on Android. No password, no recovery words.":
@@ -99,7 +99,7 @@ export const wallet: Dictionary = {
     "{merchant}, {amount} ön provizyon istemişti{ref}. İstek kapandı: {how}.",
   "it is still open": "hâlâ açık",
   "it was declined": "reddedildi",
-  "the merchant withdrew it": "işletme geri çekti",
+  "the merchant withdrew it": "işletme iptal etti",
   "it was approved": "onaylandı",
   "the merchant charged it": "işletme tahsil etti",
   "the merchant released it": "işletme serbest bıraktı",
@@ -257,7 +257,7 @@ export const wallet: Dictionary = {
     "Tüm ön provizyonlar, tahsilatlar, serbest kalan tutarlar ve gönderdikleriniz.",
   "You approved": "Onayladınız",
   "You declined": "Reddettiniz",
-  "Merchant withdrew the request": "İşletme isteği geri çekti",
+  "Merchant withdrew the request": "İşletme isteği iptal etti",
   "Merchant charged": "İşletme tahsil etti",
   "Merchant released the rest": "İşletme kalanı serbest bıraktı",
   "Hold expired": "Ön provizyonun süresi doldu",
@@ -285,7 +285,7 @@ export const wallet: Dictionary = {
   // Send
   Send: "Gönder",
   "Send USDC": "USDC gönder",
-  "$, test USDC on testnet": "$ (testnet üzerinde test USDC)",
+  "$, test USDC on testnet": "Tutarlar dolar cinsinden, testnet üzerinde test USDC",
   "Send to a demo hotel": "Demo otele gönder",
   "Demo Hotel, test only": "Demo Otel, yalnızca test",
   "Test money goes back to Arrha's test pool.": "Test parası Arrha'nın test havuzuna döner.",

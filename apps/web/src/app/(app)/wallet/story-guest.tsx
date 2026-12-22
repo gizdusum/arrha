@@ -34,7 +34,8 @@ export function StoryGuestFoot({ status }: { status: HoldStatus }) {
   const framed = useSyncExternalStore(noSubscribe, inStoryFrame, () => false);
   const v = guestView(status);
   if (framed || !story) return null;
-  if (v.screen === "approved") {
+  // After a refusal too: the desk shows what a refused request looks like, and starts again.
+  if (v.screen === "approved" || v.screen === "declined") {
     return (
       <div className="story-foot" data-testid="story-foot">
         <Link href="/app/demo" className="btn btn-to-desk btn-block gw-big-btn">
