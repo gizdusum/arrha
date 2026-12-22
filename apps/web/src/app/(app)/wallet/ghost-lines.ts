@@ -4,15 +4,16 @@
  * Arri's own lines, in front of it, are in components/arri/arri-lines.ts.
  */
 import { ARRI_SLOW_MS } from "../../../components/arri/arri-lines.ts";
+import { msg } from "../../../lib/i18n/translate.ts";
 
 export type GhostKind = "create" | "connect";
 
 export const GHOST_LINES: Record<GhostKind, string> = {
-  create: "Setting up your wallet…",
-  connect: "Finding your wallet…",
+  create: msg("Setting up your wallet…"),
+  connect: msg("Finding your wallet…"),
 };
 
-export const GHOST_SLOW = "Still working. The network is slow right now. Nothing is charged.";
+export const GHOST_SLOW = msg("Still working. The network is slow right now. Nothing is charged.");
 export const GHOST_SLOW_MS = ARRI_SLOW_MS;
 
 /**

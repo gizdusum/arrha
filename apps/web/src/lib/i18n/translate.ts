@@ -106,7 +106,9 @@ export function makeT(locale: Locale, dictionary: Dictionary = {}): T {
       p.names.forEach((name, i) => {
         // The value can be a sentence of its own ("Not captured: {reason}").
         const value = m[i + 1] ?? "";
-        vars[name] = one(value) ?? localizeMoney(value);
+        // "({amount} USDC)": the unit stands in the sentence, the value is a bare number.
+        const bareAmount = p.target.includes(`{${name}} USDC`) && /^\d[\d,]*(\.\d+)?$/.test(value);
+        vars[name] = one(value) ?? (bareAmount ? localizeNumber(value) : localizeMoney(value));
       });
       return fill(p.target, vars);
     }

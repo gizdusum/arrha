@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useAnnounce, useRetract } from "@/components/ui/live-region";
+import { useT } from "@/lib/i18n/client";
 import { Arri, type ArriState } from "./arri";
 import { ARRI_DELAY_MS, ARRI_DONE, ARRI_DONE_MS, arriLine, type ArriWorkKind } from "./arri-lines";
 import {
@@ -91,15 +92,16 @@ export function ArriWorkGhost() {
 
   useEffect(() => {
     if (!finished) return;
-    const t = window.setTimeout(endArriBeat, ARRI_DONE_MS);
+    const timer = window.setTimeout(endArriBeat, ARRI_DONE_MS);
     return () => {
-      window.clearTimeout(t);
+      window.clearTimeout(timer);
     };
   }, [finished]);
 
+  const t = useT();
   const announce = useAnnounce();
   const retract = useRetract();
-  const say = shown && current?.say ? arriLine(current.kind, 0) : "";
+  const say = shown && current?.say ? t(arriLine(current.kind, 0)) : "";
   useEffect(() => {
     if (say === "") return;
     announce(say);
@@ -110,10 +112,12 @@ export function ArriWorkGhost() {
 
   if (finished)
     return (
-      <GhostView key={finished.id} kind={finished.kind} line={ARRI_DONE[finished.kind]} done />
+      <GhostView key={finished.id} kind={finished.kind} line={t(ARRI_DONE[finished.kind])} done />
     );
   if (!current || !shown) return null;
-  return <GhostView key={current.id} kind={current.kind} line={arriLine(current.kind, elapsed)} />;
+  return (
+    <GhostView key={current.id} kind={current.kind} line={t(arriLine(current.kind, elapsed))} />
+  );
 }
 
 function GhostView({

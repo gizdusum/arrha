@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useT } from "@/lib/i18n/client";
 import { ghostElapsed, ghostLine, type GhostKind } from "./ghost-lines";
 
 /**
@@ -16,11 +17,11 @@ function useElapsed(since: number | null): number {
   const [tick, setTick] = useState<{ since: number; now: number } | null>(null);
   useEffect(() => {
     if (since === null) return;
-    const t = window.setInterval(() => {
+    const timer = window.setInterval(() => {
       setTick({ since, now: Date.now() });
     }, 1_000);
     return () => {
-      window.clearInterval(t);
+      window.clearInterval(timer);
     };
   }, [since]);
   return tick?.since === since ? ghostElapsed(since, tick.now) : 0;
@@ -37,7 +38,8 @@ export function WalletGhost({
   /** The design-system specimen: silent (no live region of its own) and never takes focus. */
   specimen?: boolean;
 }) {
-  const line = ghostLine(kind, useElapsed(since));
+  const t = useT();
+  const line = t(ghostLine(kind, useElapsed(since)));
   // The button that started the wait is gone: focus moves to the line that replaces it.
   const lineRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {

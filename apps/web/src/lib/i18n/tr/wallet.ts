@@ -10,9 +10,9 @@ export const wallet: Dictionary = {
     "{merchant}, {amount} tutarında ön provizyon istiyor. Bitiş: {until}.",
   "asks you to hold<amount>{amount}</amount>": "ön provizyon istiyor<amount>{amount}</amount>",
   "Asks you to hold up to <amount>{amount}</amount>":
-    "Sizden istenen ön provizyon: en fazla <amount>{amount}</amount>",
+    "Ön provizyon istiyor: en fazla <amount>{amount}</amount>",
   "Your wallet after you approve": "Onayladıktan sonra cüzdanınız",
-  "They can take": "Tahsil edebileceği tutar",
+  "They can take": "İşletmenin alabileceği",
   Until: "Bitiş",
   Reference: "Referans",
   "Exact amount": "Tam tutar",
@@ -20,7 +20,7 @@ export const wallet: Dictionary = {
   "{amount} USDC (offline demo)": "{amount} USDC (çevrimdışı demo)",
   "Pays to": "Ödemenin gideceği adres",
   "The name comes from the link and is not verified. Check this address with the merchant.":
-    "İsim bağlantıdan gelir, doğrulanmış değildir. Bu adresi işletmeye teyit ettirin.",
+    "Bu ad bağlantıdan geliyor, doğrulanmadı. Adresi işletmeye sorup teyit edin.",
   "Up to": "En fazla",
   "Up to {amount}": "En fazla {amount}",
   "{end}, or a little earlier": "{end} (biraz daha erken bitebilir)",
@@ -29,16 +29,16 @@ export const wallet: Dictionary = {
   "The money stays in your wallet until the merchant takes some of it. Whatever they do not take is free again when they release it or the hold ends.":
     "İşletme tahsilat yapana kadar paranız cüzdanınızda kalır. Tahsil edilmeyen kısım, işletme serbest bıraktığında ya da süre dolduğunda yeniden kullanılabilir.",
   "Like a card hold. Nothing is taken now, and you only pay the final amount.":
-    "Karttan alınan ön provizyon gibi. Şimdi para çekilmez, yalnızca kesinleşen tutarı ödersiniz.",
+    "Karttan alınan ön provizyon gibi. Şimdi para çekilmez, yalnızca kesin tutarı ödersiniz.",
   "The money stays in your wallet. {merchant} can take up to {amount}, never more.":
-    "Paranız cüzdanınızda kalır. {merchant} en fazla {amount} tahsil edebilir, daha fazlasını alamaz.",
+    "Paranız cüzdanınızda kalır. {merchant} en fazla {amount} tahsil edebilir, fazlasını alamaz.",
   "asks for a hold": "Ön provizyon istiyor",
   "asks for a hold, {reference}": "Ön provizyon istiyor, {reference}",
   "You only pay the final amount. The rest stays yours.":
-    "Yalnızca kesinleşen tutarı ödersiniz. Kalanı sizde kalır.",
-  "Approve with {unlock}": "Onayla: {unlock}",
+    "Yalnızca kesin tutarı ödersiniz. Kalanı sizde kalır.",
+  "Approve with {unlock}": "İsteği {unlock} ile onayla",
   "Approve hold": "Ön provizyonu onayla",
-  "Your {unlock} confirms it.": "Onay için {unlock} kullanılır.",
+  "Your {unlock} confirms it.": "Onayı {unlock} ile verirsiniz.",
   "Your passkey is saved in your iCloud Keychain.":
     "Geçiş anahtarınız iCloud Anahtar Zinciri'nde kayıtlı.",
   "Your passkey is saved in your Google Password Manager.":
@@ -49,7 +49,7 @@ export const wallet: Dictionary = {
   Decline: "Reddet",
   "Decline this request?": "Bu istek reddedilsin mi?",
   "Nothing is held. {merchant}'s screen is not told: it shows the request as waiting until it ends, so let them know.":
-    "Paranız bloke edilmez. Karşı tarafın ({merchant}) ekranına bildirim gitmez: istek, süresi dolana kadar bekliyor görünür. Reddettiğinizi kendilerine söyleyin.",
+    "Paranız bloke edilmez. {merchant} reddettiğinizi ekranında görmez: istek, süresi dolana kadar beklemede görünür. Kendilerine haber verin.",
   "Decline request": "İsteği reddet",
   "Declining…": "Reddediliyor…",
   "Nothing was held.": "Paranız bloke edilmedi.",
@@ -59,21 +59,21 @@ export const wallet: Dictionary = {
   "Open your wallet to answer": "Yanıtlamak için cüzdanınızı açın",
   "Open your wallet first": "Önce cüzdanınızı açın",
   "Open your wallet below to approve or decline it. No app to install, nothing to write down.":
-    "Onaylamak ya da reddetmek için aşağıdan cüzdanınızı açın. Uygulama yüklemeniz ya da bir yere not almanız gerekmez.",
+    "Onaylamak ya da reddetmek için aşağıdan cüzdanınızı açın. Uygulama yüklemeniz, bir şey not etmeniz gerekmez.",
   "This offline demo uses a demo wallet with $250 of pretend money. Nothing is on chain.":
-    "Bu çevrimdışı demo, içinde 250 $ sahte para olan bir demo cüzdanı kullanır. Zincir üzerinde hiçbir işlem yapılmaz.",
+    "Bu çevrimdışı demoda, içinde hayali 250 $ olan bir demo cüzdanı kullanırsınız. Zincir üzerinde hiçbir işlem yapılmaz.",
   "Try with a demo wallet": "Demo cüzdanıyla dene",
   "Demo wallet: made-up address, cannot sign": "Demo cüzdanı: uydurma adres, imza atamaz",
   "Passkey wallets run on the testnet build: Face ID on iPhone, fingerprint or screen lock on Android. No password, no recovery words.":
-    "Geçiş anahtarlı cüzdanlar testnet sürümünde çalışır: iPhone'da Face ID, Android'de parmak izi veya ekran kilidi. Parola yok, kurtarma kelimeleri yok.",
+    "Geçiş anahtarlı cüzdanlar testnet sürümünde çalışır: iPhone'da Face ID, Android'de parmak izi veya ekran kilidi. Parola yok, kurtarma kelimesi yok.",
   "A test wallet that opens with your phone’s own lock: Face ID on iPhone, fingerprint or screen lock on Android. No app to install. Test money only.":
     "Telefonunuzun kendi kilidiyle açılan bir test cüzdanı: iPhone'da Face ID, Android'de parmak izi veya ekran kilidi. Uygulama yüklemeniz gerekmez. Yalnızca test parası.",
   "Create wallet with {unlock}": "Cüzdanı {unlock} ile oluştur",
   "Face ID / fingerprint": "Face ID / parmak izi",
-  "No password, no recovery words.": "Parola yok, kurtarma kelimeleri yok.",
+  "No password, no recovery words.": "Parola yok, kurtarma kelimesi yok.",
   "I already have a wallet": "Zaten cüzdanım var",
   "Opens on any device where your passkey is saved, through iCloud Keychain or Google Password Manager. Arrha checks that the wallet is yours before opening it.":
-    "Geçiş anahtarınızın kayıtlı olduğu her cihazda, iCloud Anahtar Zinciri ya da Google Şifre Yöneticisi ile açılır. Arrha, açmadan önce cüzdanın size ait olduğunu kontrol eder.",
+    "Geçiş anahtarınızın kayıtlı olduğu her cihazda, iCloud Anahtar Zinciri ya da Google Şifre Yöneticisi ile açılır. Arrha, açmadan önce cüzdanın sizin olduğunu kontrol eder.",
   "Passkey wallets need the testnet build. This offline demo uses a demo wallet.":
     "Geçiş anahtarlı cüzdanlar testnet sürümünde çalışır. Bu çevrimdışı demo, demo cüzdanı kullanır.",
   "This build has no fee sponsor set up, so it cannot create wallets. Use the offline demo instead.":
@@ -81,13 +81,13 @@ export const wallet: Dictionary = {
   "No passkey was used. If you have an Arrha wallet on this device, try again; otherwise create one.":
     "Geçiş anahtarı kullanılmadı. Bu cihazda Arrha cüzdanınız varsa tekrar deneyin, yoksa yeni bir cüzdan oluşturun.",
   "No passkey was made, so no wallet was created. Try again when you are ready.":
-    "Geçiş anahtarı oluşturulmadı, bu yüzden cüzdan da açılmadı. Hazır olduğunuzda tekrar deneyin.",
+    "Geçiş anahtarı oluşturulmadığı için cüzdan da oluşturulmadı. Hazır olduğunuzda tekrar deneyin.",
   "The wallet of this passkey is from an older version of Arrha, so it can no longer be opened. Create a new wallet to keep testing. Test money only, nothing real is lost.":
     "Bu geçiş anahtarının cüzdanı Arrha'nın eski bir sürümünden kaldığı için artık açılamıyor. Denemeye devam etmek için yeni bir cüzdan oluşturun. İçindeki yalnızca test parasıydı, gerçek bir kaybınız yok.",
   "Your passkey could not be used here. Nothing was opened. Try again, or create a wallet.":
     "Geçiş anahtarınız burada kullanılamadı. Cüzdan açılmadı. Tekrar deneyin ya da yeni bir cüzdan oluşturun.",
   "The passkey could not be made on this device. Nothing was created. Try again.":
-    "Bu cihazda geçiş anahtarı oluşturulamadı. Cüzdan açılmadı. Tekrar deneyin.",
+    "Bu cihazda geçiş anahtarı oluşturulamadı. Cüzdan da oluşturulmadı. Tekrar deneyin.",
   "The test network service refuses this wallet ({code}): the wallet factory it came from was retired.":
     "Test ağı hizmeti bu cüzdanı kabul etmiyor ({code}): cüzdanı oluşturan sözleşme kullanımdan kaldırıldı.",
 
@@ -96,11 +96,11 @@ export const wallet: Dictionary = {
     "Bu ön provizyon bağlantısı geçerli değil. İşletmeden yeni bir bağlantı ya da QR kod isteyin.",
   "This request is closed": "Bu istek kapandı",
   "The {amount} request from {merchant}{ref} is closed: {how}.":
-    "{merchant} tarafından gönderilen {amount} tutarındaki istek{ref} kapandı: {how}.",
-  "it is still open": "istek hâlâ açık",
-  "it was declined": "istek reddedildi",
-  "the merchant withdrew it": "işletme isteği geri çekti",
-  "it was approved": "istek onaylandı",
+    "{merchant}, {amount} ön provizyon istemişti{ref}. İstek kapandı: {how}.",
+  "it is still open": "hâlâ açık",
+  "it was declined": "reddedildi",
+  "the merchant withdrew it": "işletme geri çekti",
+  "it was approved": "onaylandı",
   "the merchant charged it": "işletme tahsil etti",
   "the merchant released it": "işletme serbest bıraktı",
   "it expired": "süresi doldu",
@@ -110,12 +110,12 @@ export const wallet: Dictionary = {
   "Nothing moved.": "Para hareketi olmadı.",
   "Nothing else moved.": "Başka para hareketi olmadı.",
   "No funds moved.": "Para hareketi olmadı.",
-  "Approval cancelled.": "Onay iptal edildi.",
+  "Approval cancelled.": "Onaydan vazgeçildi.",
   "You have {free} free, less than the {amount} needed. Add test USDC and try again.":
     "Kullanılabilir bakiyeniz {free}, gereken tutar ise {amount}. Test USDC ekleyip tekrar deneyin.",
   "Add test USDC and try again.": "Test USDC ekleyip tekrar deneyin.",
   "Sent, but not confirmed yet. It may still land; check again in a minute.":
-    "Gönderildi ama henüz kesinleşmedi. Birazdan tamamlanabilir; bir dakika sonra yeniden bakın.",
+    "Gönderildi ama ağ henüz doğrulamadı. İşlem yine de tamamlanabilir; bir dakika sonra yeniden bakın.",
   "This request has expired.":
     "Bu isteğin süresi doldu. İşletmeden yeni bir istek göndermesini isteyin.",
   "That did not go through.": "İşlem tamamlanamadı.",
@@ -144,11 +144,11 @@ export const wallet: Dictionary = {
   "Get test USDC": "Test USDC al",
   "Test USDC sent": "Test USDC gönderildi",
   "Free test money from the testnet faucet, once per wallet.":
-    "Test ağından ücretsiz test parası, cüzdan başına bir kez.",
+    "Test ağından ücretsiz test parası, her cüzdana bir kez.",
   "Tops up to $250 when you drop below $200, every 6 hours.":
-    "Bakiyeniz 200 doların altına inince 250 dolara tamamlanır, en çok 6 saatte bir.",
+    "Bakiyeniz 200 doların altına inince 250 dolara tamamlayabilirsiniz, en çok 6 saatte bir.",
   "Next top-up to $250 from {time}.":
-    "Bakiyenizi yeniden 250 dolara tamamlayabileceğiniz zaman: {time}.",
+    "Bakiyenizi {time} itibarıyla yeniden 250 dolara tamamlayabilirsiniz.",
   "You are below $200: top up to $250 now.":
     "Bakiyeniz 200 doların altında: şimdi 250 dolara tamamlayın.",
 
@@ -164,7 +164,7 @@ export const wallet: Dictionary = {
   "Updated {n} min ago": "{n} dk önce güncellendi",
   "Updated at {time}": "Son güncelleme: {time}",
   "Couldn't load your balances from the test network. Arrha tries again every 15 s.":
-    "Bakiyeniz test ağından okunamadı. Arrha 15 saniyede bir yeniden dener.",
+    "Bakiyeniz test ağından alınamadı. Arrha 15 saniyede bir yeniden dener.",
   "Couldn't refresh your balances, so they may be out of date. Arrha tries again every 15 s.":
     "Bakiyeniz yenilenemedi, gördüğünüz tutar eski olabilir. Arrha 15 saniyede bir yeniden dener.",
 
@@ -174,9 +174,9 @@ export const wallet: Dictionary = {
   Review: "İncele",
   "Active holds ({count})": "Aktif ön provizyonlar ({count})",
   "Nothing is held right now. A merchant shares a link or QR code when they need a hold.":
-    "Şu an bloke edilmiş paranız yok. Ön provizyon gerektiğinde işletme sizinle bir bağlantı ya da QR kod paylaşır.",
+    "Şu an bloke paranız yok. Ön provizyon gerektiğinde işletme sizinle bir bağlantı ya da QR kod paylaşır.",
   "Your wallet is full: {max} holds at once. Remove closed ones to make room.":
-    "Cüzdanınız dolu: aynı anda en fazla {max} ön provizyon tutulabilir. Yer açmak için kapananları kaldırın.",
+    "Cüzdanınızda yer kalmadı: aynı anda en fazla {max} ön provizyon tutulabilir. Yer açmak için kapananları kaldırın.",
   "You can have {max} holds at once. Remove closed ones to make room.":
     "Aynı anda en fazla {max} ön provizyon tutulabilir. Yer açmak için kapananları kaldırın.",
   "On hold for {merchant}": "{merchant} için bloke",
@@ -204,16 +204,16 @@ export const wallet: Dictionary = {
   "{amount} set aside": "{amount} ayrıldı",
   "{amount} paid so far": "Şimdiye dek {amount} ödendi",
   "{amount} paid": "{amount} ödendi",
-  "Only the final amount": "Yalnızca kesinleşen tutar",
-  "The rest comes back": "Kalanı sizde kalır",
+  "Only the final amount": "Yalnızca kesin tutar",
+  "The rest comes back": "Kalanı serbest kalır",
   "Nothing charged": "Tahsilat yok",
   "{amount} back on its own": "{amount} kendiliğinden serbest",
   "{amount} back, instantly": "{amount} anında serbest",
   "Nothing left to return": "Kalan tutar yok",
   "The hold ended. All {amount} is back in your balance":
-    "Süre doldu. Tüm tutar ({amount}) yeniden kullanılabilir",
+    "Süre doldu. {amount} yeniden kullanılabilir",
   "Nobody had to press anything. Once the time was up, nobody could charge it.":
-    "Kimsenin bir şeye basması gerekmedi. Süre dolunca artık kimse tahsilat yapamaz.",
+    "Bunun için kimse bir düğmeye basmadı. Süre dolduktan sonra kimse tahsilat yapamaz.",
   "Nothing charged, {amount} back in your balance":
     "Tahsilat yapılmadı, {amount} yeniden kullanılabilir",
   "{merchant} released the whole hold. It never left your wallet.":
@@ -224,7 +224,7 @@ export const wallet: Dictionary = {
   "{amount} charged, {back} back in your balance":
     "{amount} tahsil edildi, {back} yeniden kullanılabilir",
   "Released the moment {merchant} charged. No waiting days for a refund.":
-    "{merchant} tahsilatı yapar yapmaz serbest kaldı. Günlerce iade beklemezsiniz.",
+    "Kalan tutar, {merchant} tahsilatı yapar yapmaz serbest kaldı. İade için günlerce beklemezsiniz.",
   Dismiss: "Kapat",
 
   // Closed holds
@@ -240,21 +240,21 @@ export const wallet: Dictionary = {
   "Remove {count} closed hold": "Kapanan {count} ön provizyonu kaldır",
   "Remove {count} closed holds": "Kapanan {count} ön provizyonu kaldır",
   "Removing {n} of {total}…": "Kaldırılıyor: {n}/{total}…",
-  "Removed {done} of {total}.": "{total} ön provizyondan kaldırılan: {done}.",
+  "Removed {done} of {total}.": "{total} ön provizyonun {done} tanesi kaldırıldı.",
   "Each one frees a hold slot.": "Her biri yeni bir ön provizyona yer açar.",
   "In the offline demo nothing is signed.": "Çevrimdışı demoda imza atılmaz.",
   "Your passkey asks once; Arrha pays the network fees.":
-    "Geçiş anahtarınızla bir kez onaylarsınız; ağ ücretlerini Arrha karşılar.",
+    "Geçiş anahtarınızla bir kez onaylarsınız. Ağ ücretlerini Arrha karşılar.",
   "Your passkey asks {count} times, once per hold; Arrha pays the network fees.":
-    "Her ön provizyon için bir kez olmak üzere, geçiş anahtarınızla {count} kez onaylarsınız; ağ ücretlerini Arrha karşılar.",
+    "Geçiş anahtarınızla {count} kez onaylarsınız, her ön provizyon için bir kez. Ağ ücretlerini Arrha karşılar.",
   "Removing a closed hold tidies your wallet and makes room for new ones. Nothing moves. Active holds cannot be removed.":
-    "Kapanan bir ön provizyonu kaldırmak cüzdanınızı toparlar ve yenilerine yer açar. Para hareketi olmaz. Aktif ön provizyonlar kaldırılamaz.",
+    "Kapananları kaldırınca cüzdanınız sadeleşir, yenilerine yer açılır. Para hareketi olmaz. Aktif ön provizyonlar kaldırılamaz.",
 
   // More: history, details, sign out
   More: "Diğer",
   History: "Geçmiş",
   "Every hold, charge, release and send.":
-    "Tüm ön provizyonlar, tahsilatlar, serbest bırakmalar ve gönderimler.",
+    "Tüm ön provizyonlar, tahsilatlar, serbest kalan tutarlar ve gönderdikleriniz.",
   "You approved": "Onayladınız",
   "You declined": "Reddettiniz",
   "Merchant withdrew the request": "İşletme isteği geri çekti",
@@ -264,13 +264,13 @@ export const wallet: Dictionary = {
   "{amount} held": "{amount} bloke",
   "+{amount} free": "+{amount} serbest",
   "You sent to {address}": "Gönderdiniz: {address}",
-  "Loading your sends…": "Gönderimleriniz yükleniyor…",
+  "Loading your sends…": "Gönderdikleriniz yükleniyor…",
   "Couldn't load your sends from the test network, so they are missing here. Arrha tries again every 15 s.":
-    "Gönderimleriniz test ağından okunamadı, bu yüzden burada görünmüyor. Arrha 15 saniyede bir yeniden dener.",
+    "Gönderdikleriniz test ağından alınamadı, bu yüzden burada görünmüyor. Arrha 15 saniyede bir yeniden dener.",
   "Couldn't refresh your sends; the newest ones may be missing. Arrha tries again every 15 s.":
-    "Gönderimleriniz yenilenemedi, en yenileri eksik olabilir. Arrha 15 saniyede bir yeniden dener.",
+    "Gönderdikleriniz yenilenemedi, en yenileri eksik olabilir. Arrha 15 saniyede bir yeniden dener.",
   "Sends from the last 7 days, read from the test network.":
-    "Test ağından okunan son 7 günün gönderimleri.",
+    "Son 7 günde gönderdikleriniz, test ağından okunur.",
   "Wallet details": "Cüzdan ayrıntıları",
   "Address, exact balance and how fresh it is.": "Adres, tam bakiye ve son güncelleme.",
   "Passkey wallet on Stellar testnet": "Stellar testnet (test ağı) üzerinde geçiş anahtarlı cüzdan",
@@ -285,7 +285,7 @@ export const wallet: Dictionary = {
   // Send
   Send: "Gönder",
   "Send USDC": "USDC gönder",
-  "$, test USDC on testnet": "$, testnet üzerinde test USDC",
+  "$, test USDC on testnet": "$ (testnet üzerinde test USDC)",
   "Send to a demo hotel": "Demo otele gönder",
   "Demo Hotel, test only": "Demo Otel, yalnızca test",
   "Test money goes back to Arrha's test pool.": "Test parası Arrha'nın test havuzuna döner.",
@@ -300,22 +300,22 @@ export const wallet: Dictionary = {
   Max: "Tümü",
   "Loading what you can send…": "Gönderebileceğiniz tutar yükleniyor…",
   "Up to {amount} free to send. Money on hold stays put.":
-    "En fazla {amount} gönderebilirsiniz. Bloke tutar yerinde kalır.",
+    "En fazla {amount} gönderebilirsiniz. Bloke tutar gönderilemez.",
   "Enter the address to send to.": "Göndereceğiniz adresi girin.",
   "A Stellar address starts with G or C.": "Stellar adresi G ya da C ile başlar.",
   "That is not a full Stellar address: it has 56 letters and digits.":
     "Bu tam bir Stellar adresi değil: adres 56 harf ve rakamdan oluşur.",
   "That address has a typo: its checksum does not match. Copy it again.":
     "Bu adreste yazım hatası var: kontrol kodu tutmuyor. Adresi yeniden kopyalayın.",
-  "{amount} USDC would reach into held funds.": "{amount} USDC göndermek bloke tutara dokunur.",
+  "{amount} USDC would reach into held funds.": "{amount} USDC, kullanılabilir bakiyenizi aşıyor.",
   "You can send up to {amount}.": "En fazla {amount} gönderebilirsiniz.",
   "The rest is held for a merchant.": "Kalanı bir işletme için bloke.",
   "The rest is held: {holds}.": "Kalanı bloke: {holds}.",
   "{amount} for {merchant} until {until}": "{merchant} için {amount} ({until} tarihine kadar)",
   "{list} and {last}": "{list} ve {last}",
   "Nothing moved. Your wallet keeps held money in place until the merchant charges or releases it, or the hold ends.":
-    "Para hareketi olmadı. İşletme tahsil edene ya da serbest bırakana veya süre dolana kadar cüzdanınız bloke tutarı yerinde tutar.",
-  "Send {amount} instead": "Bunun yerine {amount} USDC gönder",
+    "Para hareketi olmadı. Bloke tutar tahsil edilene, serbest bırakılana ya da süresi dolana kadar cüzdanınızda kalır.",
+  "Send {amount} instead": "{amount} USDC gönder",
 
   // The guided demo, on the guest's side
   "Back to the front desk": "Resepsiyona dön",

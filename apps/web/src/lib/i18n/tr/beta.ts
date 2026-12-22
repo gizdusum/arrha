@@ -26,15 +26,15 @@ export const beta: Dictionary = {
   "This build is not gated: the beta is open.": "Bu sürümde kod istenmiyor: beta herkese açık.",
   "No code yet?": "Kodunuz yok mu?",
   "Join the waitlist with your email and we will send a code when a place opens. One message, no newsletter.":
-    "E-postanızla bekleme listesine katılın, yer açılınca size kod gönderelim. Tek mesaj, bülten yok.",
+    "E-postanızla bekleme listesine katılın, yer açılınca size kod gönderelim. Yalnızca bir mesaj, bülten yok.",
   "Go to the waitlist": "Bekleme listesine git",
   "Turn on JavaScript to enter the beta.": "Betaya girmek için JavaScript'i açın.",
   "Arrha: enter the beta": "Arrha: betaya giriş",
   "Testnet beta": "Testnet betası",
   "Could not check whether this browser already has beta access. Enter your code, or reload to try again.":
-    "Bu tarayıcının beta erişimi olup olmadığına bakamadık. Kodunuzu girin ya da sayfayı yenileyip tekrar deneyin.",
+    "Bu tarayıcının beta erişimi olup olmadığı kontrol edilemedi. Kodunuzu girin ya da sayfayı yenileyip tekrar deneyin.",
   "Enter your beta code.": "Beta kodunuzu girin.",
-  "That did not work. Try again in a moment.": "Olmadı. Birazdan tekrar deneyin.",
+  "That did not work. Try again in a moment.": "İşlem tamamlanamadı. Birazdan tekrar deneyin.",
   "The server did not answer. Check your connection and try again.":
     "Sunucu yanıt vermedi. Bağlantınızı kontrol edip tekrar deneyin.",
   "Join the beta": "Betaya katıl",
@@ -49,10 +49,10 @@ export const beta: Dictionary = {
     "Çok fazla deneme yapıldı. Birkaç dakika bekleyip tekrar deneyin.",
   "That did not come through. Try again.": "İsteğiniz bize ulaşmadı. Tekrar deneyin.",
   "Something went wrong on our side. Try again later.":
-    "Bizim tarafımızda bir sorun oldu. Daha sonra tekrar deneyin.",
+    "Bizim tarafımızda bir sorun çıktı. Daha sonra tekrar deneyin.",
   "Request access": "Erişim isteyin",
   "Leave an email and we will send a beta code when a place opens. One message, no newsletter.":
-    "E-postanızı bırakın, yer açılınca size beta kodu gönderelim. Tek mesaj, bülten yok.",
+    "E-postanızı bırakın, yer açılınca size beta kodu gönderelim. Yalnızca bir mesaj, bülten yok.",
   Email: "E-posta",
   "I agree to the <a>privacy notice</a>.": "<a>Gizlilik bildirimini</a> kabul ediyorum.",
   "Leave this field empty": "Bu alanı boş bırakın",
@@ -68,7 +68,7 @@ export const beta: Dictionary = {
     "Kodlar {prefix}XXXXXX biçimindedir: {prefix} ve ardından {n} harf ya da rakam.",
   "Continue on your phone": "Telefonunuzda devam edin",
   "Scan with the phone camera: the wallet opens already unlocked, no code to type. This QR is yours and renews itself every few minutes.":
-    "Telefon kamerasıyla okutun: cüzdan kilitsiz açılır, kod yazmanız gerekmez. Bu QR size özeldir ve birkaç dakikada bir kendini yeniler.",
+    "Telefon kamerasıyla okutun: cüzdan beta kodu sormadan açılır. Bu QR size özeldir ve birkaç dakikada bir kendini yeniler.",
   "A technology demo on a test network, with test money. Not a payment service offered in Türkiye.":
     "Test ağında, test parasıyla çalışan bir teknoloji demosudur. Türkiye'de sunulan bir ödeme hizmeti değildir.",
 };

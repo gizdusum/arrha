@@ -6,6 +6,8 @@
  * moment of the wait; what really happens is said by the page under Arri (ChainProgress).
  */
 
+import { msg } from "../../lib/i18n/translate.ts";
+
 /** The kinds of action Arri works on. */
 export type ArriWorkKind =
   | "create"
@@ -23,64 +25,68 @@ export type ArriWorkKind =
 /** Three lines per kind of action; the first is what Arri is doing. */
 export const ARRI_LINES: Record<ArriWorkKind, readonly [string, string, string]> = {
   create: [
-    "Arri is building your wallet!",
-    "Arri is sewing on the pockets…",
-    "Arri is testing the zip. It zips!",
+    msg("Arri is building your wallet!"),
+    msg("Arri is sewing on the pockets…"),
+    msg("Arri is testing the zip. It zips!"),
   ],
   connect: [
-    "Arri is looking for your wallet!",
-    "Not under the sofa. Arri keeps looking…",
-    "Arri never forgets a wallet.",
+    msg("Arri is looking for your wallet!"),
+    msg("Not under the sofa. Arri keeps looking…"),
+    msg("Arri never forgets a wallet."),
   ],
   approve: [
-    "Arri is on it!",
-    "Arri is putting a ribbon on your hold…",
-    "Your money stays home. Arri likes that.",
+    msg("Arri is on it!"),
+    msg("Arri is putting a ribbon on your hold…"),
+    msg("Your money stays home. Arri likes that."),
   ],
   send: [
-    "Arri is running with your dollars!",
-    "Arri is holding them very tight…",
-    "Arri knows a shortcut.",
+    msg("Arri is running with your dollars!"),
+    msg("Arri is holding them very tight…"),
+    msg("Arri knows a shortcut."),
   ],
   topup: [
-    "Arri is fetching test dollars!",
-    "Arri is shaking the piggy bank…",
-    "Careful, Arri is carrying a big pile.",
+    msg("Arri is fetching test dollars!"),
+    msg("Arri is shaking the piggy bank…"),
+    msg("Careful, Arri is carrying a big pile."),
   ],
-  remove: ["Arri is tidying up!", "Sweep, sweep, sweep…", "Arri found a sock. Not yours? Fine."],
+  remove: [
+    msg("Arri is tidying up!"),
+    msg("Sweep, sweep, sweep…"),
+    msg("Arri found a sock. Not yours? Fine."),
+  ],
   charge: [
-    "Arri is ringing up the bill!",
-    "Arri is counting twice, to be sure…",
-    "Arri is good at sums. Five fingers help.",
+    msg("Arri is ringing up the bill!"),
+    msg("Arri is counting twice, to be sure…"),
+    msg("Arri is good at sums. Five fingers help."),
   ],
   release: [
-    "Arri is letting the money go!",
-    "Fly home, little dollars!",
-    "Arri is waving them goodbye…",
+    msg("Arri is letting the money go!"),
+    msg("Fly home, little dollars!"),
+    msg("Arri is waving them goodbye…"),
   ],
   setup: [
-    "Arri is opening the front desk!",
-    "Arri is polishing the little bell…",
-    "Ding! Arri had to try it.",
+    msg("Arri is opening the front desk!"),
+    msg("Arri is polishing the little bell…"),
+    msg("Ding! Arri had to try it."),
   ],
   request: [
-    "Arri is carrying your request!",
-    "Arri is taking the stairs, two at a time…",
-    "Knock, knock. Arri is very polite.",
+    msg("Arri is carrying your request!"),
+    msg("Arri is taking the stairs, two at a time…"),
+    msg("Knock, knock. Arri is very polite."),
   ],
   settle: [
-    "Arri is bringing the payment over!",
-    "Arri is holding it very tight…",
-    "Arri knows a shortcut.",
+    msg("Arri is bringing the payment over!"),
+    msg("Arri is holding it very tight…"),
+    msg("Arri knows a shortcut."),
   ],
 };
 
 /** Between them, on every action. The last one is held until the wait ends or turns slow. */
 export const ARRI_SHARED: readonly [string, string, string, string] = [
-  "Arri is hungry but still working…",
-  "Arri will finish this fast!",
-  "One star, five points, zero breaks.",
-  "Almost there…",
+  msg("Arri is hungry but still working…"),
+  msg("Arri will finish this fast!"),
+  msg("One star, five points, zero breaks."),
+  msg("Almost there…"),
 ];
 
 /**
@@ -88,32 +94,32 @@ export const ARRI_SHARED: readonly [string, string, string, string] = [
  * where money is moving, the line asks not to do it twice instead.
  */
 export const ARRI_SLOW: Record<ArriWorkKind, string> = {
-  create: "Still working. The network is slow right now. Nothing is charged.",
-  connect: "Still working. The network is slow right now. Nothing is charged.",
-  approve: "Still working. The network is slow right now. Approving takes no money.",
-  send: "Still working. The network is slow right now. No need to send it again.",
-  topup: "Still working. The network is slow right now. Nothing is charged.",
-  remove: "Still working. The network is slow right now. Nothing is charged.",
-  charge: "Still working. The network is slow right now. No need to charge again.",
-  release: "Still working. The network is slow right now. Nothing is charged.",
-  setup: "Still working. The network is slow right now. Nothing is charged.",
-  request: "Still working. The network is slow right now. Nothing is charged.",
-  settle: "Still working. The network is slow right now. No need to send it again.",
+  create: msg("Still working. The network is slow right now. Nothing is charged."),
+  connect: msg("Still working. The network is slow right now. Nothing is charged."),
+  approve: msg("Still working. The network is slow right now. Approving takes no money."),
+  send: msg("Still working. The network is slow right now. No need to send it again."),
+  topup: msg("Still working. The network is slow right now. Nothing is charged."),
+  remove: msg("Still working. The network is slow right now. Nothing is charged."),
+  charge: msg("Still working. The network is slow right now. No need to charge again."),
+  release: msg("Still working. The network is slow right now. Nothing is charged."),
+  setup: msg("Still working. The network is slow right now. Nothing is charged."),
+  request: msg("Still working. The network is slow right now. Nothing is charged."),
+  settle: msg("Still working. The network is slow right now. No need to send it again."),
 };
 
 /** The happy beat, once the action worked. */
 export const ARRI_DONE: Record<ArriWorkKind, string> = {
-  create: "Your wallet is ready!",
-  connect: "Found it. Welcome back!",
-  approve: "Done! It is on hold.",
-  send: "Sent!",
-  topup: "Test dollars, coming up!",
-  remove: "All tidy!",
-  charge: "Charged. Well done!",
-  release: "Released!",
-  setup: "The desk is open!",
-  request: "The request is ready!",
-  settle: "Sent!",
+  create: msg("Your wallet is ready!"),
+  connect: msg("Found it. Welcome back!"),
+  approve: msg("Done! It is on hold."),
+  send: msg("Sent!"),
+  topup: msg("Test dollars, coming up!"),
+  remove: msg("All tidy!"),
+  charge: msg("Charged. Well done!"),
+  release: msg("Released!"),
+  setup: msg("The desk is open!"),
+  request: msg("The request is ready!"),
+  settle: msg("Sent!"),
 };
 
 /** Nothing shows for a wait shorter than this: a flash is worse than nothing. */

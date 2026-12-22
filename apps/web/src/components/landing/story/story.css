@@ -919,6 +919,24 @@ body:has(.st-track) {
   }
 }
 
+/* Short phones (360x640): the balance goes up and the line goes down, clear of the hotel's card. */
+@container story (max-aspect-ratio: 21/20) and (max-height: 700px) {
+  .st-money {
+    transform: translate3d(0, -15cqh, 0) scale(calc(0.94 + var(--money) * 0.06));
+  }
+  .st-hotel {
+    top: calc(100% + 2cqh);
+    padding-block: 1.6cqh;
+  }
+  .st-lines {
+    inset: auto 0 0.75rem;
+  }
+  .st-chips {
+    row-gap: 0.3em;
+    margin-top: 0.4rem;
+  }
+}
+
 /* ------------------------------------------------------------------ the stills */
 
 .st-stills {
@@ -991,7 +1009,8 @@ body:has(.st-track) {
 .story-promise::before {
   position: absolute;
   z-index: -1;
-  inset: -10% -30%;
+  /* Wider than the text, never wider than the screen: that made phones zoom the page out. */
+  inset: -10% max(-30%, calc(50% - 50vw + 8px));
   background: radial-gradient(closest-side, rgb(255 198 41 / 0.1), transparent);
   content: "";
 }

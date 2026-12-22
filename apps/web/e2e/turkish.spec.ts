@@ -34,7 +34,8 @@ const ENGLISH =
 async function readable(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const out: string[] = [];
-    const skip = "script,style,noscript,pre,code,kbd,nextjs-portal,[lang=en],[translate=no]";
+    const skip =
+      "script,style,noscript,pre,code,kbd,nextjs-portal,.arri-code,.hs-t-code,[lang=en],[translate=no]";
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
       const el = walk.currentNode.parentElement;
@@ -62,8 +63,8 @@ for (const path of PAGES) {
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeAttached();
     const left = (await readable(page)).filter((s) => ENGLISH.test(s));
     expect(left).toEqual([]);
-    const width = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(width).toBeLessThanOrEqual(375);
+    const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+    await expect.poll(width).toBeLessThanOrEqual(375);
   });
 }
 
@@ -97,4 +98,20 @@ test("switching back from a ?lang=tr link holds after a reload", async ({ page }
 test("English pages carry no Turkish dictionary", async ({ request }) => {
   const body = await (await request.get("/app")).text();
   expect(body).not.toContain("ön provizyon");
+});
+
+test("the landing is as wide as the phone, in both languages", async ({ browser }) => {
+  // A real phone's viewport: anything wider makes it zoom the whole page out (innerWidth grows).
+  const context = await browser.newContext({
+    viewport: { width: 375, height: 812 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  for (const lang of ["en", "tr"]) {
+    await page.goto(`/?lang=${lang}`);
+    await expect(page.locator(".story-promise")).toBeAttached();
+    expect(await page.evaluate(() => window.innerWidth)).toBe(375);
+  }
+  await context.close();
 });

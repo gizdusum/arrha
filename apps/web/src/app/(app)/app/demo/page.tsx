@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { getT } from "@/lib/i18n/server";
 import { StoryDesk } from "./story-desk";
 import "../../wallet/wallet.css";
 import "./demo.css";
 
-export const metadata: Metadata = { title: "Arrha: guided demo", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Arrha: guided demo"), robots: { index: false } };
+}
 
 /**
  * The guided demo (beta UX phase 2): one hotel story, step by step, with the real desk and the

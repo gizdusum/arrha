@@ -428,7 +428,7 @@ export function ApprovalSheet({
               aria-describedby={shortfall ? `${id}-short` : undefined}
             >
               {signer === "passkey" && chain.step === "idle" && <UnlockIcon glyph={unlock.glyph} />}
-              {chainButtonLabel(chain.step, label, signer, mock, unlock.short)}
+              {chainButtonLabel(chain.step, label, signer, mock, unlock.short, t)}
             </button>
           )}
           {signer === "passkey" && !shortfall && (

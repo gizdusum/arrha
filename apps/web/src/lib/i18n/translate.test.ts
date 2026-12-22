@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { localeCookie, parseLocale } from "./locale.ts";
+import { hintedLocale, localeCookie, parseLocale } from "./locale.ts";
 import { en, makeT } from "./translate.ts";
 
 const tr = makeT("tr", {
@@ -48,4 +48,11 @@ test("only the two languages are accepted", () => {
   assert.equal(parseLocale("tr"), "tr");
   assert.equal(parseLocale("TR; Path=/evil"), null);
   assert.match(localeCookie("tr", true), /^arrha-lang=tr; Path=\/; .*; Secure$/);
+});
+
+test("a Turkish desk's link is Turkish only for a browser that asks for Turkish", () => {
+  assert.equal(hintedLocale("tr", "tr-TR,tr;q=0.9,en;q=0.8"), "tr");
+  assert.equal(hintedLocale("tr", "de-DE,de;q=0.9,tr;q=0.5"), null);
+  assert.equal(hintedLocale(null, "tr-TR"), null);
+  assert.equal(hintedLocale("tr", null), null);
 });

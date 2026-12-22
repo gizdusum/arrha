@@ -67,6 +67,12 @@ service: it is a testnet prototype with test money.
 | smart account                                    | akıllı hesap                                                          |
 | smart contract                                   | akıllı sözleşme                                                       |
 | on chain                                         | zincir üzerinde                                                       |
+| escrow                                           | emanet (escrow)                                                       |
+| policy contract / factory                        | kural sözleşmesi (policy) / kurulum sözleşmesi (factory)              |
+| seed phrase                                      | kurtarma kelimeleri                                                   |
+| faucet                                           | test USDC servisi                                                     |
+| ledger (on the chain)                            | ledger                                                                |
+| confirmed (by the network)                       | doğrulandı; "onaylandı" is only for a person's approval               |
 | testnet                                          | testnet (test ağı)                                                    |
 | test USDC, Face ID, Arri, Arrha, Stellar         | unchanged                                                             |
 | Pay the real amount.                             | Gerçek tutarı ödeyin.                                                 |

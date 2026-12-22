@@ -305,7 +305,7 @@ export function SendPanel({
         )}
 
         <button className="btn btn-primary btn-block" type="submit" disabled={busy}>
-          {chainButtonLabel(state.step, t("Send"), chainSigner)}
+          {chainButtonLabel(state.step, t("Send"), chainSigner, undefined, undefined, t)}
         </button>
         <ChainProgress
           step={state.step === "confirmed" ? "idle" : state.step}

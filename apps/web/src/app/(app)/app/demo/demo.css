@@ -352,6 +352,11 @@
   color: var(--muted);
 }
 
+/* Turkish writes the sign after the amount: "140 $". */
+.demo-money span:lang(tr) {
+  order: 1;
+}
+
 .demo-money input {
   flex: 1;
   min-width: 0;

@@ -154,7 +154,7 @@ test("history, links, addresses and freshness", () => {
   );
   assert.equal(
     plain(closedRequestText({ ...hold, status: "expired" }, t)),
-    "Hotel Galata tarafından gönderilen 200 $ tutarındaki istek (Oda 204) kapandı: süresi doldu.",
+    "Hotel Galata, 200 $ ön provizyon istemişti (Oda 204). İstek kapandı: süresi doldu.",
   );
   assert.match(addressProblem("X", t) ?? "", /G ya da C ile başlar/);
   assert.equal(updatedAgo(0, 8_000, t), "8 sn önce güncellendi");

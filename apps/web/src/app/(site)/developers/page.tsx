@@ -190,8 +190,8 @@ export default async function DevelopersPage() {
                   <th scope="row">
                     <code>{name}</code>
                   </th>
-                  <td>{topics}</td>
-                  <td>{data}</td>
+                  <td translate="no">{topics}</td>
+                  <td translate="no">{data}</td>
                 </tr>
               ))}
             </tbody>

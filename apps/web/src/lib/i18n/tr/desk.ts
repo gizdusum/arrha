@@ -7,7 +7,7 @@ export const desk: Dictionary = {
   "Closed beta on Stellar testnet": "Stellar testnet üzerinde kapalı beta",
   "Stellar testnet. No real funds.": "Stellar testnet (test ağı). Gerçek para yok.",
   "Testnet prototype. Built on Stellar. Not audited. Test USDC only, no real funds.":
-    "Testnet prototipi. Stellar üzerinde geliştirildi. Denetimden geçmedi. Yalnızca test USDC, gerçek para yok.",
+    "Testnet prototipi. Stellar üzerinde geliştirildi. Bağımsız denetimi yapılmadı. Yalnızca test USDC, gerçek para yok.",
   "Stellar testnet. Test USDC only, no real money. Built on Stellar.":
     "Stellar testnet (test ağı). Yalnızca test USDC, gerçek para yok. Stellar üzerinde geliştirildi.",
   Overview: "Genel bakış",
@@ -21,7 +21,7 @@ export const desk: Dictionary = {
   More: "Diğer",
   "Start here: what a hold is, in four steps": "Buradan başlayın: dört adımda ön provizyon",
   "Ask for a hold, then charge the final amount":
-    "Ön provizyon isteyin, sonra gerçek tutarı tahsil edin",
+    "Ön provizyon isteyin, sonra kesin tutarı tahsil edin",
   "Approve holds and see your balance": "Ön provizyonları onaylayın, bakiyenizi görün",
 
   // The beta home
@@ -41,7 +41,7 @@ export const desk: Dictionary = {
   "The desk asks to hold the deposit.": "Resepsiyon, depozito için ön provizyon ister.",
   "Face ID <small>or fingerprint</small>": "Face ID <small>veya parmak izi</small>",
   "The money stays in the guest's wallet.": "Para misafirin cüzdanında kalır.",
-  "At checkout, only what was used.": "Çıkışta, yalnızca kullanılan kadar.",
+  "At checkout, only what was used.": "Çıkışta yalnızca kullanılan kadarı.",
   "The rest is free again for the guest.": "Kalanı misafir yeniden kullanabilir.",
   "Start the guided demo": "Rehberli demoyu başlat",
   "Start at the front desk": "Resepsiyondan başla",
@@ -50,7 +50,7 @@ export const desk: Dictionary = {
   "Open the guest wallet": "Misafir cüzdanını aç",
   "Try to charge $201 of the $200": "200 $ onaylandı, 201 $ tahsil etmeyi deneyin",
   "The guest approved $200, so the network refuses $201 and nothing moves. The limit is kept by the network itself, not by this page.":
-    "Misafir 200 $ onayladı; ağ 201 $ tahsilatı reddeder, para hareketi olmaz. Limiti bu sayfa değil, ağın kendisi korur.",
+    "Misafir 200 $ onayladı. Ağ 201 $ tahsilatı reddeder, para hareketi olmaz. Limiti bu sayfa değil, ağın kendisi korur.",
   "Guest wallet on your phone": "Misafir cüzdanı telefonunuzda",
   "Your own QR: scan it to open the wallet on your phone, already unlocked, no beta code to type. It renews itself every few minutes.":
     "Bu QR kodu size özel: okutun, cüzdan telefonunuzda beta kodu sormadan açılsın. Kod birkaç dakikada bir yenilenir.",
@@ -59,7 +59,7 @@ export const desk: Dictionary = {
     "QR kodu oluşturulamadı. Bunun yerine bağlantıyı kullanın.",
   "Recent holds": "Son ön provizyonlar",
   "All holds at the desk": "Resepsiyondaki tüm ön provizyonlar",
-  "Reading this browser's holds…": "Bu tarayıcıdaki ön provizyonlar okunuyor…",
+  "Reading this browser's holds…": "Bu tarayıcıdaki ön provizyonlar yükleniyor…",
   "No holds yet": "Henüz ön provizyon yok",
   "Your first hotel hold will show up here.": "İlk otel ön provizyonunuz burada görünecek.",
   "Hold##noun": "Ön provizyon",
@@ -74,7 +74,7 @@ export const desk: Dictionary = {
   // The desk
   "Arrha: merchant console": "Arrha: işletme paneli",
   "Ask for a hold, the guest approves with Face ID or fingerprint, then charge the real amount.":
-    "Ön provizyon isteyin, misafir Face ID veya parmak iziyle onaylasın, sonra gerçek tutarı tahsil edin.",
+    "Ön provizyon isteyin, misafir Face ID veya parmak iziyle onaylasın, sonra kesin tutarı tahsil edin.",
   "Settlement (Fystack)": "Hesaba aktarım (Fystack)",
   "Go to open holds": "Açık ön provizyonlara git",
   "{name}: progress": "{name}: ilerleme",
@@ -125,7 +125,7 @@ export const desk: Dictionary = {
 
   // New request
   "New hold request": "Yeni ön provizyon isteği",
-  "Hotel Galata, front desk": "Hotel Galata, resepsiyon",
+  "Hotel Galata, front desk": "Hotel Galata resepsiyonu",
   "Room 204": "Oda 204",
   Merchant: "İşletme",
   "Amount ($, test USDC)": "Tutar ($, test USDC)",
@@ -154,13 +154,13 @@ export const desk: Dictionary = {
   "New request": "Yeni istek",
   "Done##close": "Tamam",
   "After Done, this QR stays under Open holds: tap “Show QR” to bring it back.":
-    "Tamam'a bastıktan sonra bu QR kodu “Açık ön provizyonlar” altında kalır. Yeniden açmak için “QR kodunu göster” düğmesine dokunun.",
+    "“Tamam” dedikten sonra QR kodu “Açık ön provizyonlar” altında durur. Yeniden açmak için “QR kodunu göster” düğmesine dokunun.",
   "Could not draw the QR code. Share the link instead.":
     "QR kodu oluşturulamadı. Bunun yerine bağlantıyı paylaşın.",
   "Show the QR code full screen": "QR kodunu tam ekran göster",
   "QR code for the hold request link": "Ön provizyon isteği bağlantısının QR kodu",
   "The QR works on the testnet build. Here it points at this computer, which a phone cannot open.":
-    "QR kodu testnet sürümünde çalışır. Burada bu bilgisayarı gösterir; telefon onu açamaz.",
+    "QR kodu testnet sürümünde çalışır. Buradaki kod bu bilgisayara yönlendirir, telefonda açılmaz.",
   "The guest points the phone camera at it and approves with Face ID or fingerprint.":
     "Misafir telefon kamerasını koda tutar, Face ID veya parmak iziyle onaylar.",
   "No reference": "Referans yok",
@@ -174,7 +174,7 @@ export const desk: Dictionary = {
   "Offline demo: the link opens only in this browser, where the request is kept.":
     "Çevrimdışı demo: istek bu tarayıcıda durduğu için bağlantı yalnızca burada açılır.",
   "The link carries the request itself (amount, desk address, end time). The guest opens it on any phone and approves with a passkey on Stellar testnet. The network never lets the desk take more than the guest approved.":
-    "Bağlantı isteğin kendisini taşır (tutar, resepsiyon adresi, bitiş zamanı). Misafir onu herhangi bir telefonda açar ve Stellar testnet üzerinde geçiş anahtarıyla onaylar. Ağ, misafirin onayladığından fazlasının tahsil edilmesine izin vermez.",
+    "İsteğin bilgileri bağlantının içindedir: tutar, resepsiyon adresi, bitiş zamanı. Misafir bağlantıyı herhangi bir telefonda açar, Stellar testnet üzerinde geçiş anahtarıyla onaylar. Ağ, onaylanandan fazlasının tahsil edilmesine izin vermez.",
   "Exact amount: {amount} USDC (offline demo)": "Tam tutar: {amount} USDC (çevrimdışı demo)",
   "Exact amount: {amount} test USDC": "Tam tutar: {amount} test USDC",
   "Hold request QR code": "Ön provizyon isteği QR kodu",
@@ -200,12 +200,12 @@ export const desk: Dictionary = {
   "Cancel request": "İsteği iptal et",
   "Release all": "Tümünü serbest bırak",
   Charge: "Tahsil et",
-  "Charge the final bill": "Son hesabı tahsil edin",
+  "Charge the final bill": "Kesin tutarı tahsil edin",
   "Amount to charge ($, test USDC)": "Tahsil edilecek tutar ($, test USDC)",
   "Use the full {amount} left": "Kalanın tamamını yaz: {amount}",
   Max: "Tümü",
   "More than the {amount} left. The network will refuse it.":
-    "Kalan tutar {amount}. Ağ, daha fazlasını reddeder.",
+    "Kalan tutar {amount}. Fazlasını ağ reddeder.",
   "{amount} left to charge": "Tahsil edilebilir tutar: {amount}",
   "Release the rest": "Kalanı serbest bırak",
   "Try anyway (will be refused)": "Yine de dene (reddedilecek)",
@@ -217,7 +217,7 @@ export const desk: Dictionary = {
   "Left to charge {amount}": "Kalan: {amount}",
   "Tried {amount}": "Denenen: {amount}",
   "Only {amount} of the approved hold is left to charge. The network itself refuses anything above it, not just this page.":
-    "Onaylanan ön provizyondan tahsil edilebilecek tutar: {amount}. Fazlasını yalnızca bu sayfa değil, ağın kendisi de reddeder.",
+    "Bu ön provizyondan en fazla {amount} tahsil edebilirsiniz. Fazlasını yalnızca bu sayfa değil, ağın kendisi de reddeder.",
   "Approved by the guest: the money is held for you.":
     "Misafir onayladı: tutar sizin için bloke edildi.",
   "Checking the guest’s approval…": "Misafirin onayı doğrulanıyor…",
@@ -249,9 +249,9 @@ export const desk: Dictionary = {
   "Released {amount} to the guest": "{amount} misafir için serbest bırakıldı",
   "Released to the guest": "Misafir için serbest bırakıldı",
   "Expired · charged {charged}, {released} back to the guest":
-    "Süresi doldu · {charged} tahsil edildi, misafir kalan {released} tutarı yeniden kullanabilir",
+    "Süresi doldu · {charged} tahsil edildi, {released} misafir için yeniden kullanılabilir",
   "Expired · {amount} back to the guest":
-    "Süresi doldu · misafir {amount} tutarı yeniden kullanabilir",
+    "Süresi doldu · {amount} misafir için yeniden kullanılabilir",
   "Declined by the guest · nothing was held": "Misafir reddetti · para bloke edilmedi",
   "Cancelled before the guest approved · nothing was held":
     "Misafir onaylamadan iptal edildi · para bloke edilmedi",
@@ -277,13 +277,13 @@ export const desk: Dictionary = {
     "Gerekmiyorsa “Açık ön provizyonlar” bölümünden serbest bırakın.",
   "Try again in a moment.": "Birazdan tekrar deneyin.",
   "The network refused it: {error}": "Ağ reddetti: {error}",
-  "Enter an amount up to what is left on the hold.": "En fazla ön provizyonda kalan tutarı girin.",
+  "Enter an amount up to what is left on the hold.": "En fazla, kalan tutarı girin.",
   "This hold has expired, so it can no longer be charged.":
     "Bu ön provizyonun süresi doldu, artık tahsilat yapılamaz.",
   "The guest's funds are free again. Ask for a new hold if you still need one.":
     "Misafir parasını yeniden kullanabilir. Hâlâ gerekiyorsa yeni bir ön provizyon isteyin.",
-  "Sent, but not confirmed yet.": "Gönderildi, henüz onaylanmadı.",
-  "It may still land within a minute.": "Bir dakika içinde sonuçlanabilir.",
+  "Sent, but not confirmed yet.": "Gönderildi ama ağ henüz doğrulamadı.",
+  "It may still land within a minute.": "İşlem bir dakika içinde yine de tamamlanabilir.",
   "Wait for this row to update before you try again.":
     "Tekrar denemeden önce bu satırın güncellenmesini bekleyin.",
   "The test network did not answer.": "Test ağı yanıt vermedi.",
@@ -309,10 +309,10 @@ export const desk: Dictionary = {
   "Reading the Fystack wallet…": "Fystack cüzdanı okunuyor…",
   "Fystack wallet unavailable: {error}": "Fystack cüzdanına ulaşılamıyor: {error}",
   "Captures land in this desk’s account. Send them on to the merchant’s Fystack custody wallet (Fystack sandbox, Stellar testnet). The desk key signs a plain USDC payment from the desk’s own balance; guest funds are never touched.":
-    "Tahsilatlar resepsiyonun hesabına geçer. Buradan işletmenin Fystack saklama cüzdanına aktarın (Fystack deneme ortamı, Stellar testnet). Resepsiyon anahtarı, kendi bakiyesinden yapılan düz bir USDC ödemesini imzalar; misafirin parasına asla dokunulmaz.",
+    "Tahsilatlar önce resepsiyonun hesabına geçer. Buradan işletmenin Fystack saklama cüzdanına aktarırsınız (Fystack deneme ortamı, Stellar testnet). Bu, resepsiyonun kendi bakiyesinden yapılan sıradan bir USDC ödemesidir; resepsiyon anahtarıyla imzalanır. Misafirin parasına asla dokunulmaz.",
   "Captures land in this desk’s account. Send them on to the merchant’s Fystack custody wallet. The desk key signs a plain USDC payment from the desk’s own balance; guest funds are never touched.":
-    "Tahsilatlar resepsiyonun hesabına geçer. Buradan işletmenin Fystack saklama cüzdanına aktarın. Resepsiyon anahtarı, kendi bakiyesinden yapılan düz bir USDC ödemesini imzalar; misafirin parasına asla dokunulmaz.",
-  "Fystack deposit address": "Fystack yatırma adresi",
+    "Tahsilatlar önce resepsiyonun hesabına geçer. Buradan işletmenin Fystack saklama cüzdanına aktarırsınız. Bu, resepsiyonun kendi bakiyesinden yapılan sıradan bir USDC ödemesidir; resepsiyon anahtarıyla imzalanır. Misafirin parasına asla dokunulmaz.",
+  "Fystack deposit address": "Fystack para yatırma adresi",
   "Fystack address": "Fystack adresi",
   "Memo {memo}": "Memo: {memo}",
   "The offline demo cannot send to a real Fystack wallet.":
@@ -328,7 +328,7 @@ export const desk: Dictionary = {
   "Send to Fystack wallet": "Fystack cüzdanına gönder",
   "I checked this desk’s recent payments to the Fystack wallet. If one is still unconfirmed, a new payment may pay twice.":
     "Resepsiyonun Fystack cüzdanına yaptığı son ödemeleri kontrol ettim. Sonuçlanmamış bir ödeme varsa yeni ödemeyle para iki kez gidebilir.",
-  "Keep it aside and start a new list": "Bunu sakla ve yeni liste başlat",
+  "Keep it aside and start a new list": "Kaydı sakla, yeni liste başlat",
   "Waiting for the network on the last payment; sending again is off until it resolves.":
     "Son ödeme için ağın yanıtı bekleniyor; sonuçlanana kadar yeni gönderim kapalı.",
   "The payment of {amount} USDC may have landed: the network no longer shows its outcome. Sending again is off, so it is not paid twice.":
@@ -341,16 +341,16 @@ export const desk: Dictionary = {
   "Allow a new payment": "Yeni ödemeye izin ver",
   "Settlements to Fystack": "Fystack'e yapılan aktarımlar",
   "Status unknown; checking the network": "Durumu belirsiz; ağ kontrol ediliyor",
-  "Not sent: no USDC moved": "Gönderilmedi: USDC hareket etmedi",
+  "Not sent: no USDC moved": "Gönderilmedi: para hareketi olmadı",
   "Outcome unknown; you allowed a new payment": "Sonucu belirsiz; yeni ödemeye izin verdiniz",
   "Outcome unknown; it may have landed": "Sonucu belirsiz; ulaşmış olabilir",
   "Received in Fystack wallet": "Fystack cüzdanına ulaştı",
-  "Sent; waiting for Fystack to confirm": "Gönderildi; Fystack'in onayı bekleniyor",
-  "Sent; Fystack has not confirmed it": "Gönderildi; Fystack henüz onaylamadı",
+  "Sent; waiting for Fystack to confirm": "Gönderildi; Fystack'in doğrulaması bekleniyor",
+  "Sent; Fystack has not confirmed it": "Gönderildi; Fystack henüz doğrulamadı",
   "The payment failed on chain; no USDC moved.":
-    "Ödeme zincir üzerinde başarısız oldu; USDC hareket etmedi.",
+    "Ödeme zincir üzerinde başarısız oldu. Para hareketi olmadı.",
   "The payment was not included in time; no USDC moved. You can send again.":
-    "Ödeme zamanında işlenmedi; USDC hareket etmedi. Yeniden gönderebilirsiniz.",
+    "Ödeme zamanında işlenmedi. Para hareketi olmadı. Yeniden gönderebilirsiniz.",
   "Status unknown (the network's answer was lost): the payment may still land. The desk keeps checking it; sending again is off until it resolves.":
     "Durumu belirsiz (ağın yanıtı alınamadı): ödeme hâlâ yerine ulaşabilir. Kontrol sürüyor; sonuçlanana kadar yeni gönderim kapalı.",
   "Status unknown: the payment may still land. The desk keeps checking it; sending again is off until it resolves.":

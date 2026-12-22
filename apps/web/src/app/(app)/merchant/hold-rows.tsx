@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { Arri } from "@/components/arri/arri";
 import { beginArriWork } from "@/components/arri/arri-work";
 import {
@@ -121,7 +121,9 @@ export function OpenRow({
   const backend = useHoldBackend();
   const announce = useAnnounce();
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
-  const rowRef = useRef<HTMLLIElement>(null);
+  const chargeRef = useRef<HTMLButtonElement>(null);
+  const releaseRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   // Never treat an on-chain hold as valid without the merchant-side checks.
   const canCapture = isMock || hold.verification.state === "verified";
   const soon = endsSoon(hold.expiresAt, now);
@@ -129,16 +131,10 @@ export function OpenRow({
 
   const backToTrigger = (action: Action) => {
     setPhase({ kind: "idle" });
-    const label =
-      action.kind === "release"
-        ? t("Release all")
-        : action.kind === "cancel"
-          ? t("Cancel request")
-          : t("Charge");
-    window.requestAnimationFrame(() => {
-      const buttons = rowRef.current?.querySelectorAll<HTMLButtonElement>("button");
-      [...(buttons ?? [])].find((b) => b.textContent === label)?.focus();
-    });
+    // By what it does, never by its words: over the limit the charge button reads "Try anyway"
+    // (docs/sealed-fixes.md).
+    const trigger = { capture: chargeRef, release: releaseRef, cancel: cancelRef }[action.kind];
+    window.requestAnimationFrame(() => trigger.current?.focus());
   };
 
   const run = (action: Action) => {
@@ -206,7 +202,6 @@ export function OpenRow({
 
   return (
     <li
-      ref={rowRef}
       className={`${styles.row} ${busy ? styles.rowBusy : ""} ${phase.kind === "failed" ? styles.rowFailed : ""}`}
       data-testid="merchant-hold"
     >
@@ -306,6 +301,7 @@ export function OpenRow({
             {t("Show QR")}
           </button>
           <button
+            ref={cancelRef}
             className="btn btn-ghost"
             onClick={() => setPhase({ kind: "confirm", action: { kind: "cancel" } })}
           >
@@ -320,6 +316,8 @@ export function OpenRow({
           hidden={active}
           hold={hold}
           canCapture={canCapture}
+          chargeRef={chargeRef}
+          releaseRef={releaseRef}
           onAsk={(a) => {
             setPhase({ kind: "confirm", action: a });
             if (a.kind === "capture") {
@@ -408,11 +406,16 @@ function CaptureForm({
   hold,
   hidden,
   canCapture,
+  chargeRef,
+  releaseRef,
   onAsk,
 }: {
   hold: HoldRecord;
   hidden: boolean;
   canCapture: boolean;
+  /** The two buttons that open the confirmation; "Back" returns focus to the one pressed. */
+  chargeRef: Ref<HTMLButtonElement>;
+  releaseRef: Ref<HTMLButtonElement>;
   onAsk: (a: MoneyAction) => void;
 }) {
   const t = useT();
@@ -504,6 +507,7 @@ function CaptureForm({
       <div className={styles.actions}>
         {/* Over the cap the network refuses it; say so on the button itself (A2-36). */}
         <button
+          ref={chargeRef}
           className={over ? "btn" : "btn btn-primary"}
           type="submit"
           disabled={!canCapture}
@@ -511,7 +515,12 @@ function CaptureForm({
         >
           {over ? t("Try anyway (will be refused)") : t("Charge")}
         </button>
-        <button className="btn btn-ghost" type="button" onClick={() => onAsk({ kind: "release" })}>
+        <button
+          ref={releaseRef}
+          className="btn btn-ghost"
+          type="button"
+          onClick={() => onAsk({ kind: "release" })}
+        >
           {t("Release all")}
         </button>
       </div>
@@ -551,7 +560,17 @@ export function ClosedRow({
         </div>
         <p className={styles.rowAmountMuted}>
           {t.money(formatMoney(hold.authorized))}
-          <span> {t("requested##amount")}</span> <TestUsdcNote />
+          {/* Turkish says the unit before the verb: "200 $ test USDC istendi". */}
+          {t.locale === "tr" ? (
+            <>
+              {" "}
+              <TestUsdcNote /> <span>{t("requested##amount")}</span>
+            </>
+          ) : (
+            <>
+              <span> {t("requested##amount")}</span> <TestUsdcNote />
+            </>
+          )}
         </p>
       </div>
       <p className={styles.outcome} data-testid="outcome">

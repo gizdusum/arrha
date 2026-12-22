@@ -217,6 +217,24 @@ test("the beta door, the unlock words, the passkey's name and the estimate", () 
   } as const;
   assert.deepEqual(estimateLine(parseUsdc("1200.5"), quote, t), {
     value: "≈ 1.200,50\u00a0€",
-    label: "demo kuru, canlı değil",
+    label: "demo kuru, güncel değil",
   });
+});
+
+test("a bare amount before USDC inside an error is written the Turkish way", () => {
+  assert.equal(
+    t.message("Available balance (1,250.50 USDC) is lower than the hold amount"),
+    "Kullanılabilir bakiye (1.250,50 USDC) ön provizyon tutarından düşük",
+  );
+});
+
+test("the guest's buttons speak the reader's language while the action runs", () => {
+  for (const file of ["approval-sheet.tsx", "send-panel.tsx"]) {
+    const source = readFileSync(join(SRC, "app/(app)/wallet", file), "utf8");
+    assert.match(source, /chainButtonLabel\([^\n]*, t\)\}/, file);
+  }
+  assert.equal(
+    chainButtonLabel("signing", "", "passkey", false, unlockWords("android").short, t),
+    "Bekleniyor: parmak izi…",
+  );
 });

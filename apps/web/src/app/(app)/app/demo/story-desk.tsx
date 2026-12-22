@@ -19,10 +19,19 @@ import {
   useAnnounce,
 } from "@/components/ui";
 import { requireBackend } from "@/components/use-action";
-import { HOLD_TOKEN, HoldError, formatMoney, parseUsdc, type HoldRecord } from "@/lib/arrha";
+import {
+  HOLD_TOKEN,
+  HoldError,
+  formatMoney,
+  parseTyped,
+  parseUsdc,
+  type HoldRecord,
+} from "@/lib/arrha";
 import { config } from "@/lib/arrha/config";
 import { useHoldBackend } from "@/lib/arrha/react";
 import { useGuestLinkPass, withGuestPass } from "@/lib/beta/use-guest-link-pass";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
 import { useMerchant } from "@/lib/merchant/use-merchant";
 import {
   EXPIRY_ENDING_MS,
@@ -67,12 +76,12 @@ function useStoryHoldLive(id: string | null): { hold: HoldRecord | null; error: 
       );
     };
     load();
-    const t = window.setInterval(load, 3_000);
+    const timer = window.setInterval(load, 3_000);
     const off = backend.subscribe(load);
     document.addEventListener("visibilitychange", load);
     return () => {
       live = false;
-      window.clearInterval(t);
+      window.clearInterval(timer);
       off();
       document.removeEventListener("visibilitychange", load);
     };
@@ -84,8 +93,8 @@ function useStoryHoldLive(id: string | null): { hold: HoldRecord | null; error: 
 function useClock(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 1_000);
-    return () => window.clearInterval(t);
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
   }, []);
   return now;
 }
@@ -125,10 +134,16 @@ function Status({
 }
 
 /** The DEMO ONLY box: clearly marked, never mistaken for the desk's real controls. */
-function DemoBox({ children, note }: { children: React.ReactNode; note?: string }) {
+function DemoBox({ children }: { children: React.ReactNode }) {
+  const t = useT();
   return (
-    <div className="demo-box" role="group" aria-label="Demo only shortcuts" data-testid="demo-box">
-      <p className="demo-box-label">Demo only{note && <span> {note}</span>}</p>
+    <div
+      className="demo-box"
+      role="group"
+      aria-label={t("Demo only shortcuts")}
+      data-testid="demo-box"
+    >
+      <p className="demo-box-label">{t("Demo only")}</p>
       <div className="demo-chips">{children}</div>
     </div>
   );
@@ -136,13 +151,17 @@ function DemoBox({ children, note }: { children: React.ReactNode; note?: string 
 
 /** The wallet link for a second phone: the QR and the link with its beta guest pass. */
 function SecondPhone({ hold, query }: { hold: HoldRecord; query: string }) {
+  const t = useT();
   const origin = useSyncExternalStore(
     noSubscribe,
     () => window.location.origin,
     () => "",
   );
   const pass = useGuestLinkPass(hold.id, hold.expiresAt);
-  const link = origin && pass !== undefined ? withGuestPass(`${origin}/wallet?${query}`, pass) : "";
+  // The second phone has no language choice of its own yet: it opens in the desk's language.
+  const lang = t.locale === "en" ? "" : `&lang=${t.locale}`;
+  const link =
+    origin && pass !== undefined ? withGuestPass(`${origin}/wallet?${query}${lang}`, pass) : "";
   const [qr, setQr] = useState<string | null>(null);
   useEffect(() => {
     if (!link) return;
@@ -156,12 +175,20 @@ function SecondPhone({ hold, query }: { hold: HoldRecord; query: string }) {
   return (
     <div className="demo-qr" data-testid="story-qr" data-url={link}>
       {qr ? (
-        <Image src={qr} alt="QR code of the guest's link" width={160} height={160} unoptimized />
+        <Image
+          src={qr}
+          alt={t("QR code of the guest's link")}
+          width={160}
+          height={160}
+          unoptimized
+        />
       ) : (
         <span className="demo-qr-wait" aria-hidden="true" />
       )}
       <p className="small">
-        Scan it with a second phone to be the guest there. This screen updates when they approve.
+        {t(
+          "Scan it with a second phone to be the guest there. This screen updates when they approve.",
+        )}
       </p>
     </div>
   );
@@ -182,6 +209,7 @@ type ChargeRun =
  * the real wallet in a frame.
  */
 export function StoryDesk() {
+  const t = useT();
   const backend = useHoldBackend();
   const merchant = useMerchant();
   const announce = useAnnounce();
@@ -225,7 +253,7 @@ export function StoryDesk() {
             <div className="demo-panel-head">
               <RoleBadge role="desk" />
               {turn.role === "desk" && turn.step > 0 && turn.step < 5 && (
-                <span className="demo-turn">Your turn</span>
+                <span className="demo-turn">{t("Your turn")}</span>
               )}
             </div>
           )}
@@ -257,8 +285,9 @@ function wideTurn(view: StoryView): StoryView {
 }
 
 function WideSteps({ view }: { view: StoryView }) {
+  const t = useT();
   return (
-    <ol className="demo-steps" aria-label="Guided demo steps">
+    <ol className="demo-steps" aria-label={t("Guided demo steps")}>
       {([1, 2, 3, 4] as const).map((n) => {
         const role = n === 1 || n === 3 ? "desk" : "guest";
         const cls = n < view.step ? "done" : n === view.step ? `cur ${role}` : "";
@@ -267,7 +296,7 @@ function WideSteps({ view }: { view: StoryView }) {
             <span className="n" aria-hidden="true">
               {n}
             </span>
-            {STEP_TEXT[n]}
+            {t(STEP_TEXT[n])}
           </li>
         );
       })}
@@ -285,19 +314,20 @@ function PhoneFrame({
   view: StoryView;
   hold: HoldRecord | null;
 }) {
+  const t = useT();
   const guestTurn = view.step === 2 || view.step === 4;
   const src = story?.query && hold ? `/wallet?${story.query}` : null;
   return (
     <div className={`demo-phone-col ${guestTurn ? "demo-phone-on" : ""}`}>
       <div className="demo-panel-head">
         <RoleBadge role="guest" />
-        {guestTurn && <span className="demo-turn demo-turn-guest">Your turn</span>}
+        {guestTurn && <span className="demo-turn demo-turn-guest">{t("Your turn")}</span>}
       </div>
       <div className="demo-phone">
         {src ? (
           <iframe
             src={src}
-            title="The guest's phone: the Arrha wallet"
+            title={t("The guest's phone: the Arrha wallet")}
             className="demo-phone-screen"
             allow="publickey-credentials-get; publickey-credentials-create"
             data-testid="story-phone"
@@ -306,8 +336,8 @@ function PhoneFrame({
           <div className="demo-phone-screen demo-phone-empty">
             <Arri state="idle" size={96} />
             <p>
-              <b>The guest&apos;s phone</b>
-              The hotel&apos;s request shows up here first. No wallet needed yet.
+              <b>{t("The guest's phone")}</b>
+              {t("The hotel's request shows up here first. No wallet needed yet.")}
             </p>
           </div>
         )}
@@ -339,6 +369,7 @@ function DeskScreen({
   onStart: (e: StoryEnding) => void;
   announce: (s: string) => void;
 }) {
+  const t = useT();
   const backend = useHoldBackend();
   const [busy, setBusy] = useState<"setup" | "send" | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -366,8 +397,8 @@ function DeskScreen({
         return requireBackend(backend).createHoldRequest({
           merchant: deskKey,
           token: HOLD_TOKEN,
-          merchantName: "Hotel Galata, front desk",
-          reference: "Room 204",
+          merchantName: t("Hotel Galata, front desk"),
+          reference: t("Room 204"),
           amount: usd(amount),
           expiresAt: new Date(Date.now() + ms),
         });
@@ -377,11 +408,13 @@ function DeskScreen({
           const b = requireBackend(backend);
           arri.done();
           saveStory({ ...story, holdId: h.id, query: b.shareQuery(h) });
-          announce(`Request sent to Room 204 for ${formatMoney(h.authorized)}.`);
+          announce(
+            t("Request sent to Room 204 for {amount}.", { amount: formatMoney(h.authorized) }),
+          );
         },
         (e: unknown) => {
           arri.fail();
-          setFailure(`${errorText(e)} Nothing was sent to the guest.`);
+          setFailure(`${t.message(errorText(e))} ${t("Nothing was sent to the guest.")}`);
         },
       )
       .finally(() => setBusy(null));
@@ -399,32 +432,37 @@ function DeskScreen({
         <div className="demo-screen">
           <div className="demo-row">
             <Arri state="greeting" size={52} />
-            <p className="demo-eyebrow">Guided demo, about 2 minutes</p>
+            <p className="demo-eyebrow">{t("Guided demo, about 2 minutes")}</p>
           </div>
-          {head("Try a hotel hold. You play both sides.")}
+          {head(t("Try a hotel hold. You play both sides."))}
           <p className="demo-lede">
-            A hold sets money aside without taking it, like a hotel does with your card at check-in.
-            Here it works with dollars on your phone.
+            {t(
+              "A hold sets money aside without taking it, like a hotel does with your card at check-in. Here it works with dollars on your phone.",
+            )}
           </p>
           <ol className="demo-steps4">
             <li>
-              <span className="n desk">1</span>The front desk asks to hold $200
+              <span className="n desk">1</span>
+              {t("The front desk asks to hold $200")}
             </li>
             <li>
-              <span className="n guest">2</span>You, the guest, approve with Face ID or fingerprint
+              <span className="n guest">2</span>
+              {t("You, the guest, approve with Face ID or fingerprint")}
             </li>
             <li>
-              <span className="n desk">3</span>The front desk charges $140 for the stay
+              <span className="n desk">3</span>
+              {t("The front desk charges $140 for the stay")}
             </li>
             <li>
-              <span className="n guest">4</span>The other $60 is yours again, right away
+              <span className="n guest">4</span>
+              {t("The other $60 is yours again, right away")}
             </li>
           </ol>
           <p className="demo-note">
             {wide
-              ? "The front desk is on the left, the guest's phone on the right."
-              : "Same phone for both roles. We tell you when to switch."}{" "}
-            Amounts are test USDC, no real money.
+              ? t("The front desk is on the left, the guest's phone on the right.")
+              : t("Same phone for both roles. We tell you when to switch.")}{" "}
+            {t("Amounts are test USDC, no real money.")}
           </p>
           <div className="demo-foot">
             <button
@@ -432,7 +470,7 @@ function DeskScreen({
               className="btn btn-primary btn-block gw-big-btn"
               onClick={() => onStart("charge")}
             >
-              Start at the front desk
+              {t("Start at the front desk")}
             </button>
           </div>
         </div>
@@ -445,50 +483,53 @@ function DeskScreen({
         <div className="demo-row" data-testid="demo-ask-progress">
           <p className="demo-note" role="status">
             {busy === "setup"
-              ? "Setting up the front desk… a few seconds, once per tab."
-              : "Sending the request to Room 204…"}
+              ? t("Setting up the front desk… a few seconds, once per tab.")
+              : t("Sending the request to Room 204…")}
           </p>
         </div>
       ) : firstRun ? (
         <p className="demo-note">
-          First time here: this also sets up the front desk&rsquo;s test account, right on this
-          page.
+          {t(
+            "First time here: this also sets up the front desk’s test account, right on this page.",
+          )}
         </p>
       ) : null;
       return (
         <div className="demo-screen">
-          <p className="demo-eyebrow">Hotel Galata, front desk</p>
+          <p className="demo-eyebrow">{t("Hotel Galata, front desk")}</p>
           {head(
             story?.ending === "expiry"
-              ? "The other ending: a hold nobody charges"
-              : "Ask Room 204 for a hold",
+              ? t("The other ending: a hold nobody charges")
+              : t("Ask Room 204 for a hold"),
           )}
           <dl className="demo-terms">
             <div>
-              <dt>Guest</dt>
-              <dd>Room 204</dd>
+              <dt>{t("Guest")}</dt>
+              <dd>{t("Room 204")}</dd>
             </div>
             <div>
-              <dt>Hold up to</dt>
+              <dt>{t("Hold up to")}</dt>
               <dd>
-                {formatMoney(usd(amount))} <TestUsdcNote />
+                {t.money(formatMoney(usd(amount)))} <TestUsdcNote />
               </dd>
             </div>
             <div>
-              <dt>Until</dt>
+              <dt>{t("Until##term")}</dt>
               <dd>
-                {formatEnds(new Date(now + ms), { now: new Date(now) })}
+                {formatEnds(new Date(now + ms), { now: new Date(now), t })}
                 <small>
                   {story?.ending === "expiry"
-                    ? "A real 3-minute hold, so it ends while you watch"
-                    : "A one-hour demo stay"}
+                    ? t("A real 3-minute hold, so it ends while you watch")
+                    : t("A one-hour demo stay")}
                 </small>
               </dd>
             </div>
           </dl>
-          <p className="demo-note">Filled in for the demo.</p>
+          <p className="demo-note">{t("Filled in for the demo.")}</p>
           <Reassure>
-            Nothing is taken from the guest now. The money stays in their wallet, set aside for you.
+            {t(
+              "Nothing is taken from the guest now. The money stays in their wallet, set aside for you.",
+            )}
           </Reassure>
           {progress}
           <ActionError message={failure} />
@@ -500,10 +541,10 @@ function DeskScreen({
               disabled={busy !== null || !deskKey}
             >
               {busy === "setup"
-                ? "Setting up the front desk…"
+                ? t("Setting up the front desk…")
                 : busy === "send"
-                  ? "Sending…"
-                  : `Ask to hold ${formatMoney(usd(amount))}`}
+                  ? t("Sending…")
+                  : t("Ask to hold {amount}", { amount: formatMoney(usd(amount)) })}
             </button>
           </div>
         </div>
@@ -513,20 +554,24 @@ function DeskScreen({
     case "waiting":
       return (
         <div className="demo-screen">
-          <p className="demo-eyebrow">Hotel Galata, front desk</p>
+          <p className="demo-eyebrow">{t("Hotel Galata, front desk")}</p>
           <div className="demo-row">
             <Arri state="timekeeping" size={44} />
-            {head("Request sent to Room 204")}
+            {head(t("Request sent to Room 204"))}
           </div>
           <Status
             tone="wait"
-            title={`Waiting for the guest to approve ${formatMoney(usd(amount))}`}
-            sub="You see it here the moment they do."
+            title={t("Waiting for the guest to approve {amount}", {
+              amount: formatMoney(usd(amount)),
+            })}
+            sub={t("You see it here the moment they do.")}
             testId="story-waiting"
           />
           <p className="demo-note">
-            In real life the guest gets this on their own phone.{" "}
-            {wide ? "Here the phone on the right is theirs." : "Here you play them on this one."}
+            {t("In real life the guest gets this on their own phone.")}{" "}
+            {wide
+              ? t("Here the phone on the right is theirs.")
+              : t("Here you play them on this one.")}
           </p>
           {qr && hold && story?.query && <SecondPhone hold={hold} query={story.query} />}
           {readError && <ActionError message={readError} />}
@@ -538,7 +583,7 @@ function DeskScreen({
                 data-testid="switch-to-guest"
               >
                 <PhoneIcon />
-                Switch to guest
+                {t("Switch to guest")}
               </Link>
               {!qr && (
                 <button
@@ -546,14 +591,14 @@ function DeskScreen({
                   className="btn btn-ghost btn-block"
                   onClick={() => setQr(true)}
                 >
-                  Use a second phone instead
+                  {t("Use a second phone instead")}
                 </button>
               )}
             </div>
           )}
           {wide && !qr && (
             <button type="button" className="btn btn-ghost" onClick={() => setQr(true)}>
-              Use a real second phone instead
+              {t("Use a real second phone instead")}
             </button>
           )}
         </div>
@@ -576,57 +621,70 @@ function DeskScreen({
       const tx = hold ? ([...hold.events].reverse().find((e) => e.txHash)?.txHash ?? null) : null;
       return (
         <div className="demo-screen">
-          <p className="demo-eyebrow">Hotel Galata, Room 204</p>
+          <p className="demo-eyebrow">{t("Hotel Galata, Room 204")}</p>
           {head(
             hold && hold.captured > 0n
-              ? `${formatMoney(hold.captured)} charged`
-              : "Released in full",
+              ? t("{amount} charged", { amount: formatMoney(hold.captured) })
+              : t("Released in full"),
           )}
           <Status
             tone="ok"
             title={
               hold && hold.captured > 0n
-                ? `${formatMoney(hold.captured)} charged. ${formatMoney(back)} went back to the guest.`
-                : `Nothing charged. ${formatMoney(back)} went back to the guest.`
+                ? t("{charged} charged. {back} went back to the guest.", {
+                    charged: formatMoney(hold.captured),
+                    back: formatMoney(back),
+                  })
+                : t("Nothing charged. {back} went back to the guest.", { back: formatMoney(back) })
             }
-            sub="Paid to Hotel Galata just now. The hold is closed."
+            sub={t("Paid to Hotel Galata just now. The hold is closed.")}
             testId="story-charged"
           />
           {hold && (
             <div className="gw-panel">
-              <Timeline steps={holdTimeline(hold)} label="The hold" />
+              <Timeline steps={holdTimeline(hold, t)} label={t("The hold")} />
             </div>
           )}
           {!isMock && tx && <ProofLink hash={tx} />}
-          <GuestHandoff wide={wide} story={story} label="See what the guest sees" />
+          <GuestHandoff wide={wide} story={story} label={t("See what the guest sees")} />
         </div>
       );
     }
 
     case "expiring": {
-      const left = hold ? countdownText(new Date(hold.expiresAt).getTime() - now) : null;
+      const left = hold ? countdownText(new Date(hold.expiresAt).getTime() - now, t) : null;
       return (
         <div className="demo-screen">
-          <p className="demo-eyebrow">Hotel Galata, Room 204</p>
-          {head("Nothing to press")}
+          <p className="demo-eyebrow">{t("Hotel Galata, Room 204")}</p>
+          {head(t("Nothing to press"))}
           <Status
             tone="exp"
-            title={`The guest approved ${hold ? formatMoney(hold.authorized) : ""}. Now nobody charges it.`}
+            title={t("The guest approved {amount}. Now nobody charges it.", {
+              amount: hold ? formatMoney(hold.authorized) : "",
+            })}
             sub={
               hold
-                ? `The hold ends by itself at ${formatTime(hold.expiresAt)}${left ? `, in ${left}` : ""}. Then all of it is the guest's again.`
+                ? left
+                  ? t(
+                      "The hold ends by itself at {time}, in {left}. Then all of it is the guest's again.",
+                      { time: formatTime(hold.expiresAt, { t }), left },
+                    )
+                  : t("The hold ends by itself at {time}. Then all of it is the guest's again.", {
+                      time: formatTime(hold.expiresAt, { t }),
+                    })
                 : undefined
             }
             testId="story-expiring"
           />
           {hold && (
             <div className="gw-panel">
-              <Timeline steps={holdTimeline(hold)} label="The hold" />
+              <Timeline steps={holdTimeline(hold, t)} label={t("The hold")} />
             </div>
           )}
           <p className="demo-note">
-            A hotel that forgets to charge does not keep the guest&apos;s money. This is a real hold
-            on the network clock; nothing here speeds it up.
+            {t(
+              "A hotel that forgets to charge does not keep the guest's money. This is a real hold on the network clock; nothing here speeds it up.",
+            )}
           </p>
         </div>
       );
@@ -635,31 +693,35 @@ function DeskScreen({
     case "expired":
       return (
         <div className="demo-screen">
-          <p className="demo-eyebrow">Hotel Galata, Room 204</p>
-          {head("The hold ended")}
+          <p className="demo-eyebrow">{t("Hotel Galata, Room 204")}</p>
+          {head(t("The hold ended"))}
           <Status
             tone="exp"
-            title="Nothing was charged."
-            sub={`The time ran out, so all ${hold ? formatMoney(hold.authorized) : ""} went back to the guest on its own.`}
+            title={t("Nothing was charged.")}
+            sub={t("The time ran out, so all {amount} went back to the guest on its own.", {
+              amount: hold ? formatMoney(hold.authorized) : "",
+            })}
             testId="story-expired"
           />
           {hold && (
             <div className="gw-panel">
-              <Timeline steps={holdTimeline(hold)} label="The hold" />
+              <Timeline steps={holdTimeline(hold, t)} label={t("The hold")} />
             </div>
           )}
-          <GuestHandoff wide={wide} story={story} label="See what the guest sees" />
+          <GuestHandoff wide={wide} story={story} label={t("See what the guest sees")} />
         </div>
       );
 
     case "declined":
       return (
         <div className="demo-screen">
-          {head("The guest said no")}
+          {head(t("The guest said no"))}
           <Status
             tone="no"
-            title="Nothing was held and nothing moved."
-            sub="A guest can always decline. The hotel would ask again or take another payment."
+            title={t("Nothing was held and nothing moved.")}
+            sub={t(
+              "A guest can always decline. The hotel would ask again or take another payment.",
+            )}
           />
           <div className="demo-foot">
             <button
@@ -667,7 +729,7 @@ function DeskScreen({
               className="btn btn-primary btn-block gw-big-btn"
               onClick={() => onStart("charge")}
             >
-              Run it again
+              {t("Run it again")}
             </button>
           </div>
         </div>
@@ -695,9 +757,10 @@ function DoneScreen({
 }: {
   story: StoryState | null;
   hold: HoldRecord | null;
-  head: (t: string) => React.ReactNode;
+  head: (text: string) => React.ReactNode;
   onStart: (e: StoryEnding) => void;
 }) {
+  const t = useT();
   const backend = useHoldBackend();
   const payer = hold?.payer ?? null;
   const [free, setFree] = useState<{ payer: string; amount: bigint } | null>(null);
@@ -721,26 +784,27 @@ function DoneScreen({
     <div className="demo-screen" data-testid="story-done">
       <div className="demo-row">
         <Arri state="releasing" size={56} />
-        <p className="demo-eyebrow">Story complete</p>
+        <p className="demo-eyebrow">{t("Story complete")}</p>
       </div>
-      {head("That was a hold.")}
+      {head(t("That was a hold."))}
       <ul className="demo-takeaways">
-        <li>The money never left the guest&apos;s wallet until the hotel charged.</li>
-        <li>The hotel could take less than the hold, never more: $201 of $200 is refused.</li>
+        <li>{t("The money never left the guest's wallet until the hotel charged.")}</li>
+        <li>
+          {t("The hotel could take less than the hold, never more: $201 of $200 is refused.")}
+        </li>
         <li>
           {expiry
-            ? "A hold nobody charges ends by itself, and all of it comes back."
-            : "The rest came back the moment the hotel charged. No waiting for a refund."}
+            ? t("A hold nobody charges ends by itself, and all of it comes back.")
+            : t("The rest came back the moment the hotel charged. No waiting for a refund.")}
         </li>
       </ul>
       <p className="demo-note" data-testid="story-free">
         {left === null
-          ? "Each run uses test USDC from the guest's wallet. A new wallet starts with $250."
-          : `The guest's wallet has ${formatMoney(left)} free now.${
-              fits(STORY_AMOUNT)
-                ? ""
-                : ` Another $200 run needs more than that. A new guest wallet starts with $250.`
-            }`}
+          ? t("Each run uses test USDC from the guest's wallet. A new wallet starts with $250.")
+          : t("The guest's wallet has {amount} free now.", { amount: formatMoney(left) })}
+        {left !== null && !fits(STORY_AMOUNT) && (
+          <> {t("Another $200 run needs more than that. A new guest wallet starts with $250.")}</>
+        )}
       </p>
       <div className="demo-foot">
         {fits(otherNeeds) && (
@@ -749,7 +813,7 @@ function DoneScreen({
             className="btn btn-primary btn-block gw-big-btn"
             onClick={() => onStart(other)}
           >
-            {other === "expiry" ? "Try the other ending (expiry)" : "Try the charge ending"}
+            {other === "expiry" ? t("Try the other ending (expiry)") : t("Try the charge ending")}
           </button>
         )}
         {fits(STORY_AMOUNT) && (
@@ -758,11 +822,11 @@ function DoneScreen({
             className={`btn btn-block ${fits(otherNeeds) ? "btn-ghost" : "btn-primary gw-big-btn"}`}
             onClick={() => onStart("charge")}
           >
-            Run it again
+            {t("Run it again")}
           </button>
         )}
         <Link className="btn btn-ghost btn-block" href="/app">
-          Back to the beta home
+          {t("Back to the beta home")}
         </Link>
       </div>
     </div>
@@ -779,18 +843,21 @@ function GuestHandoff({
   story: StoryState | null;
   label: string;
 }) {
+  const t = useT();
   if (wide) {
     return (
       <p className="demo-note">
-        Look at the guest&apos;s phone on the right, then{" "}
-        <button
-          type="button"
-          className="demo-link"
-          onClick={() => story && saveStory({ ...story, finished: true })}
-        >
-          finish the story
-        </button>
-        .
+        {rich(t, "Look at the guest's phone on the right, then <a>finish the story</a>.", {
+          a: (c) => (
+            <button
+              type="button"
+              className="demo-link"
+              onClick={() => story && saveStory({ ...story, finished: true })}
+            >
+              {c}
+            </button>
+          ),
+        })}
       </p>
     );
   }
@@ -802,7 +869,7 @@ function GuestHandoff({
         data-testid="switch-to-guest"
       >
         <PhoneIcon />
-        Switch to guest
+        {t("Switch to guest")}
       </Link>
       <span className="sr-only">{label}</span>
     </div>
@@ -826,9 +893,10 @@ function ChargeScreen({
   merchant: ReturnType<typeof useMerchant>;
   isMock: boolean;
   story: StoryState | null;
-  head: (t: string) => React.ReactNode;
+  head: (text: string) => React.ReactNode;
   announce: (s: string) => void;
 }) {
+  const t = useT();
   const backend = useHoldBackend();
   const id = useId();
   const [value, setValue] = useState("");
@@ -846,7 +914,7 @@ function ChargeScreen({
 
   let parsed: bigint | null = null;
   try {
-    parsed = value.trim() === "" ? null : parseUsdc(value);
+    parsed = value.trim() === "" ? null : parseTyped(value, t.locale);
   } catch {
     parsed = null;
   }
@@ -867,7 +935,7 @@ function ChargeScreen({
         try {
           await b.capture({ holdId: hold.id, amount, final: true }, signer);
           arri.done();
-          announce(`Charged ${formatMoney(amount)}.`);
+          announce(t("Charged {amount}.", { amount: formatMoney(amount) }));
           setRun({ kind: "idle" });
         } catch (e) {
           // What moved, read again after the failure: never claim "nothing moved" unread.
@@ -887,7 +955,7 @@ function ChargeScreen({
         }
       })();
     },
-    [announce, backend, hold.captured, hold.id, left, signer],
+    [announce, backend, hold.captured, hold.id, left, signer, t],
   );
 
   const releaseAndExpiry = () => {
@@ -904,7 +972,7 @@ function ChargeScreen({
         },
         (e: unknown) => {
           arri.fail();
-          setReleaseError(`${errorText(e)} Nothing moved.`);
+          setReleaseError(`${t.message(errorText(e))} ${t("Nothing moved.")}`);
         },
       )
       .finally(() => setReleasing(false));
@@ -913,8 +981,8 @@ function ChargeScreen({
   if (run.kind === "refused") {
     return (
       <div className="demo-screen">
-        <p className="demo-eyebrow">Hotel Galata, Room 204</p>
-        {head(`${formatMoney(run.amount)} was not charged`)}
+        <p className="demo-eyebrow">{t("Hotel Galata, Room 204")}</p>
+        {head(t("{amount} was not charged", { amount: formatMoney(run.amount) }))}
         <div
           className="demo-row demo-refused"
           ref={resultRef}
@@ -924,17 +992,21 @@ function ChargeScreen({
           <Arri state="refusing" size={52} />
           <Status
             tone="no"
-            title="The network said no. Nothing moved."
-            sub={`The guest approved up to ${formatMoney(left)}. Anything above it is refused by the network itself, not just this page.`}
+            title={t("The network said no. Nothing moved.")}
+            sub={t(
+              "The guest approved up to {amount}. Anything above it is refused by the network itself, not just this page.",
+              { amount: formatMoney(left) },
+            )}
           />
         </div>
         <Reassure>
-          This limit is the guest&apos;s guarantee. The hotel can take less than the hold, never
-          more.
+          {t(
+            "This limit is the guest's guarantee. The hotel can take less than the hold, never more.",
+          )}
         </Reassure>
         <details className="proof">
-          <summary>Details</summary>
-          <p className="fineprint">{run.error}</p>
+          <summary>{t("Details")}</summary>
+          <p className="fineprint">{t.message(run.error)}</p>
         </details>
         <div className="demo-foot">
           <button
@@ -945,14 +1017,14 @@ function ChargeScreen({
               setRun({ kind: "confirm", amount: usd(STORY_CHARGE) });
             }}
           >
-            Charge {formatMoney(usd(STORY_CHARGE))} instead
+            {t("Charge {amount} instead", { amount: formatMoney(usd(STORY_CHARGE)) })}
           </button>
           <button
             type="button"
             className="btn btn-ghost btn-block"
             onClick={() => setRun({ kind: "idle" })}
           >
-            Back
+            {t("Back")}
           </button>
         </div>
       </div>
@@ -961,21 +1033,21 @@ function ChargeScreen({
 
   return (
     <div className="demo-screen">
-      <p className="demo-eyebrow">Hotel Galata, Room 204</p>
-      {head("Charge the stay")}
+      <p className="demo-eyebrow">{t("Hotel Galata, Room 204")}</p>
+      {head(t("Charge the stay"))}
       <Status
         tone="ok"
-        title={`Guest approved. ${formatMoney(left)} is held for you.`}
-        sub="The guest's money stays in their wallet until you charge."
+        title={t("Guest approved. {amount} is held for you.", { amount: formatMoney(left) })}
+        sub={t("The guest's money stays in their wallet until you charge.")}
         testId="story-approved"
       />
       {!verified && (
         <p className="demo-note" role="status">
-          Checking the hold on the network before you can charge it…
+          {t("Checking the hold on the network before you can charge it…")}
         </p>
       )}
       <div className="demo-field">
-        <label htmlFor={`${id}-amount`}>Final amount for the stay</label>
+        <label htmlFor={`${id}-amount`}>{t("Final amount for the stay")}</label>
         <div className="demo-money">
           <span aria-hidden="true">$</span>
           <input
@@ -993,7 +1065,9 @@ function ChargeScreen({
           />
         </div>
         <p className="demo-hint" id={`${id}-hint`}>
-          Up to {formatMoney(left)}. The rest goes back to the guest right away.
+          {t("Up to {amount}. The rest goes back to the guest right away.", {
+            amount: formatMoney(left),
+          })}
         </p>
       </div>
 
@@ -1007,7 +1081,7 @@ function ChargeScreen({
             setRun({ kind: "idle" });
           }}
         >
-          Finish the stay ({formatMoney(usd(STORY_CHARGE))})
+          {t("Finish the stay ({amount})", { amount: formatMoney(usd(STORY_CHARGE)) })}
         </button>
         <button
           type="button"
@@ -1018,7 +1092,7 @@ function ChargeScreen({
             setRun({ kind: "idle" });
           }}
         >
-          Try to overcharge ({formatMoney(usd(STORY_OVERCHARGE))})
+          {t("Try to overcharge ({amount})", { amount: formatMoney(usd(STORY_OVERCHARGE)) })}
         </button>
         <button
           type="button"
@@ -1026,21 +1100,25 @@ function ChargeScreen({
           aria-expanded={expiryInfo}
           onClick={() => setExpiryInfo((v) => !v)}
         >
-          Skip to expiry
+          {t("Skip to expiry")}
         </button>
       </DemoBox>
 
       {expiryInfo && (
         <div className="demo-expiry" data-testid="story-expiry-info">
           <p>
-            <b>The network&apos;s clock cannot be skipped.</b> This hold runs until{" "}
-            {formatTime(hold.expiresAt)}, and nothing here can make it end sooner.
+            {rich(
+              t,
+              "<b>The network's clock cannot be skipped.</b> This hold runs until {time}, and nothing here can make it end sooner.",
+              { b: (c) => <b>{c}</b> },
+              { time: formatTime(hold.expiresAt, { t }) },
+            )}
           </p>
           <p>
-            To see the expiry ending for real, release this hold (nothing is charged, all{" "}
-            {formatMoney(left)} goes back to the guest now) and start a new 3-minute hold of{" "}
-            {formatMoney(usd(STORY_AMOUNT / 2))}. The guest approves it, nobody charges it, and it
-            ends by itself while you watch.
+            {t(
+              "To see the expiry ending for real, release this hold (nothing is charged, all {left} goes back to the guest now) and start a new 3-minute hold of {amount}. The guest approves it, nobody charges it, and it ends by itself while you watch.",
+              { left: formatMoney(left), amount: formatMoney(usd(STORY_AMOUNT / 2)) },
+            )}
           </p>
           <ActionError message={releaseError} />
           <button
@@ -1049,7 +1127,7 @@ function ChargeScreen({
             onClick={releaseAndExpiry}
             disabled={busy || !signer}
           >
-            {releasing ? "Releasing…" : "Release and start a 3-minute hold"}
+            {releasing ? t("Releasing…") : t("Release and start a 3-minute hold")}
           </button>
         </div>
       )}
@@ -1062,15 +1140,20 @@ function ChargeScreen({
           data-testid="confirm-action"
         >
           <p id={`${id}-q`} className="confirm-action-question" ref={confirmRef} tabIndex={-1}>
-            Charge {formatMoney(run.amount)}
             {run.amount <= left
-              ? ` and release ${formatMoney(left - run.amount)} to the guest?`
-              : "?"}
+              ? t("Charge {amount} and release {rest} to the guest?", {
+                  amount: formatMoney(run.amount),
+                  rest: formatMoney(left - run.amount),
+                })
+              : t("Charge {amount}?", { amount: formatMoney(run.amount) })}
           </p>
           <p className="confirm-action-note">
             {run.amount > left
-              ? `The guest approved ${formatMoney(left)}. The network will refuse it, and nothing will move.`
-              : "The charge is final. The rest is the guest's again at once."}
+              ? t(
+                  "The guest approved {amount}. The network will refuse it, and nothing will move.",
+                  { amount: formatMoney(left) },
+                )
+              : t("The charge is final. The rest is the guest's again at once.")}
           </p>
           <div className="confirm-action-buttons">
             <button
@@ -1079,14 +1162,14 @@ function ChargeScreen({
               disabled={busy}
               onClick={() => charge(run.amount)}
             >
-              Charge {formatMoney(run.amount)}
+              {t("Charge {amount}", { amount: formatMoney(run.amount) })}
             </button>
             <button
               type="button"
               className="btn btn-ghost"
               onClick={() => setRun({ kind: "idle" })}
             >
-              Back
+              {t("Back")}
             </button>
           </div>
         </div>
@@ -1094,7 +1177,7 @@ function ChargeScreen({
       {run.kind === "failed" && (
         <div ref={resultRef} tabIndex={-1}>
           <ActionError
-            message={`${run.error} ${run.moved === 0n ? "Nothing moved." : run.moved === null ? "Check the hold before trying again." : ""}`}
+            message={`${t.message(run.error)} ${run.moved === 0n ? t("Nothing moved.") : run.moved === null ? t("Check the hold before trying again.") : ""}`}
           />
         </div>
       )}
@@ -1108,10 +1191,10 @@ function ChargeScreen({
             onClick={() => parsed !== null && setRun({ kind: "confirm", amount: parsed })}
           >
             {run.kind === "running"
-              ? "Charging…"
+              ? t("Charging…")
               : parsed !== null && parsed > 0n
-                ? `Charge ${formatMoney(parsed)}`
-                : "Charge the final amount"}
+                ? t("Charge {amount}", { amount: formatMoney(parsed) })
+                : t("Charge the final amount")}
           </button>
         </div>
       )}

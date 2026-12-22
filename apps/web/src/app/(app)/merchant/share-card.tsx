@@ -9,6 +9,7 @@ import { formatMoney, formatUsdc, type HoldRecord } from "@/lib/arrha";
 import { useHoldBackend } from "@/lib/arrha/react";
 import { useGuestLinkPass, withGuestPass } from "@/lib/beta/use-guest-link-pass";
 import { useT } from "@/lib/i18n/client";
+import { LOCALE_HINT_PARAM } from "@/lib/i18n/locale";
 import { isOpen, outcomeLine } from "@/lib/merchant/desk";
 import styles from "./desk.module.css";
 
@@ -34,7 +35,10 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
   const guestPass = useGuestLinkPass(hold.id, hold.expiresAt);
   const link =
     origin && backend && guestPass !== undefined
-      ? withGuestPass(`${origin}/wallet?${backend.shareQuery(hold)}`, guestPass)
+      ? withGuestPass(
+          `${origin}/wallet?${backend.shareQuery(hold)}${t.locale === "tr" ? `&${LOCALE_HINT_PARAM}=tr` : ""}`,
+          guestPass,
+        )
       : "";
 
   // On a phone the card replaces the form: bring it into view and move focus to it (M-05).

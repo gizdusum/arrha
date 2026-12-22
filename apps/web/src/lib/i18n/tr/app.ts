@@ -43,7 +43,7 @@ export const app: Dictionary = {
   "Update the demo": "Demoyu güncelle",
   Sending: "Gönderiliyor",
   Confirmed: "Doğrulandı",
-  "Waiting for {unlock}…": "{unlock} bekleniyor…",
+  "Waiting for {unlock}…": "Bekleniyor: {unlock}…",
   "Preparing…": "Hazırlanıyor…",
   "Signing…": "İmzalanıyor…",
   "Saving…": "Kaydediliyor…",
@@ -82,16 +82,16 @@ export const app: Dictionary = {
   "Release {amount}": "{amount} serbest bırak",
   "Nothing more can be charged from this hold.": "Bu ön provizyondan artık tahsilat yapılamaz.",
   "Cancel this hold request?": "Bu ön provizyon isteği iptal edilsin mi?",
-  "Keep it": "İptal etme",
+  "Keep it": "Kalsın",
   "The link stops working. Nothing was held.": "Bağlantı artık çalışmaz. Para bloke edilmedi.",
   "Remove {count} closed hold from your wallet?":
-    "Cüzdanınızdan {count} kapanmış ön provizyon kaldırılsın mı?",
+    "Kapanan {count} ön provizyon cüzdanınızdan kaldırılsın mı?",
   "Remove {count} closed holds from your wallet?":
-    "Cüzdanınızdan {count} kapanmış ön provizyon kaldırılsın mı?",
+    "Kapanan {count} ön provizyon cüzdanınızdan kaldırılsın mı?",
   "Remove {count} hold": "{count} ön provizyonu kaldır",
   "Remove {count} holds": "{count} ön provizyonu kaldır",
   "Keep them": "Kalsın",
-  "No funds move. The merchant keeps its record.": "Para hareket etmez. İşletmenin kaydı durur.",
+  "No funds move. The merchant keeps its record.": "Para hareketi olmaz. İşletmenin kaydı durur.",
   "Send {amount} to {who}?": "{amount} gönderilsin mi? (Alıcı: {who})",
   "Send {amount}": "{amount} gönder",
   "A transfer cannot be undone.": "Gönderilen para geri alınamaz.",
@@ -102,18 +102,18 @@ export const app: Dictionary = {
   "{amount} free": "{amount} kullanılabilir",
   "No {unit}": "{unit} yok",
   "Offline demo: nothing here is on chain. Holds and balances live in this browser.":
-    "Çevrimdışı demo: burada hiçbir şey zincir üzerinde değil. Ön provizyonlar ve bakiyeler bu tarayıcıda durur.",
+    "Çevrimdışı demo: burada hiçbir şey zincir üzerinde değil. Ön provizyonlar ve bakiyeler bu tarayıcıda tutulur.",
   "the merchant##subject": "İşletme",
   "Held {amount} for {who}.": "{who} için {amount} bloke edildi.",
   "The money is still in your wallet. Nothing was sent.":
     "Para hâlâ cüzdanınızda. Hiçbir şey gönderilmedi.",
-  "The guest approved a hold of {amount}.": "Misafir {amount} ön provizyonu onayladı.",
+  "The guest approved a hold of {amount}.": "Misafir {amount} tutarındaki ön provizyonu onayladı.",
   "The money stays in the guest's wallet until you charge it.":
     "Siz tahsil edene kadar para misafirin cüzdanında kalır.",
   "You declined the request.": "İsteği reddettiniz.",
   "The guest declined the request.": "Misafir isteği reddetti.",
   "Nothing was held and nothing moved. {who}'s screen is not told: it shows the request as waiting until it ends, so let them know.":
-    "Para bloke edilmedi, hareket de etmedi. {who} bunu ekranında görmez: istek, süresi dolana kadar bekliyor görünür. Kendilerine haber verin.",
+    "Para bloke edilmedi, hareket de etmedi. {who} reddettiğinizi ekranında görmez: istek, süresi dolana kadar beklemede görünür. Kendilerine haber verin.",
   "Nothing was held and nothing moved.": "Para bloke edilmedi, hareket de etmedi.",
   "{who} cancelled the request.": "{who} isteği iptal etti.",
   "Request cancelled.": "İstek iptal edildi.",
@@ -140,10 +140,10 @@ export const app: Dictionary = {
   "It can no longer be charged.": "Artık tahsil edilemez.",
   "Sent {amount} to {who}.": "{amount} gönderildi. Alıcı: {who}.",
   "Held funds were not touched.": "Bloke paraya dokunulmadı.",
-  "Removed {count} closed hold.": "{count} kapanmış ön provizyon kaldırıldı.",
-  "Removed {count} closed holds.": "{count} kapanmış ön provizyon kaldırıldı.",
+  "Removed {count} closed hold.": "Kapanan {count} ön provizyon kaldırıldı.",
+  "Removed {count} closed holds.": "Kapanan {count} ön provizyon kaldırıldı.",
   "No funds moved. The merchant keeps its record.":
-    "Para hareket etmedi. İşletmenin kaydı duruyor.",
+    "Para hareketi olmadı. İşletmenin kaydı duruyor.",
   "Pending transaction {hash} on stellar.expert, opens in a new tab":
     "Bekleyen işlem {hash}, stellar.expert üzerinde, yeni sekmede açılır",
   "Transaction {hash} on stellar.expert, opens in a new tab":
@@ -153,7 +153,7 @@ export const app: Dictionary = {
   "The hold service is still loading. Try again in a moment.":
     "Ön provizyon servisi hâlâ yükleniyor. Birazdan tekrar deneyin.",
   "Something went wrong. Nothing was changed; please try again.":
-    "Bir sorun oldu. Hiçbir şey değişmedi; lütfen tekrar deneyin.",
+    "Bir sorun çıktı. Hiçbir şey değişmedi. Lütfen tekrar deneyin.",
   "Enter an amount like 120 or 120.50": "120 veya 120,50 gibi bir tutar girin",
   "At most {n} decimals": "En fazla {n} ondalık basamak girin",
   "The smart-account backend needs NEXT_PUBLIC_ARRHA_POLICY_ID, NEXT_PUBLIC_USDC_SAC_ID and NEXT_PUBLIC_RELAYER_URL":
@@ -166,12 +166,12 @@ export const app: Dictionary = {
   "This hold's expiry time has passed": "Bu ön provizyonun süresi doldu",
   "Not captured: {reason}": "Tahsil edilemedi: {reason}",
   "The capture ({hash}) is confirmed but the hold does not show it yet. Refresh before trying again.":
-    "Tahsilat ({hash}) onaylandı ama ön provizyonda henüz görünmüyor. Tekrar denemeden önce sayfayı yenileyin.",
+    "Tahsilat ({hash}) doğrulandı ama ön provizyonda henüz görünmüyor. Tekrar denemeden önce sayfayı yenileyin.",
   "Hold not found on chain": "Ön provizyon zincir üzerinde bulunamadı",
   "Only the hold's merchant can release":
     "Ön provizyonu yalnızca onu isteyen işletme serbest bırakabilir",
   "The release ({hash}) is confirmed but the hold does not show it yet. Refresh before trying again.":
-    "Serbest bırakma ({hash}) onaylandı ama ön provizyonda henüz görünmüyor. Tekrar denemeden önce sayfayı yenileyin.",
+    "Serbest bırakma ({hash}) doğrulandı ama ön provizyonda henüz görünmüyor. Tekrar denemeden önce sayfayı yenileyin.",
   "The network refused the capture: it is larger than what is left of the hold":
     "Ağ tahsilatı reddetti: tutar, ön provizyondan kalandan fazla",
   "The network refused the capture: it is larger than what is left of the hold ({amount} USDC)":
@@ -179,22 +179,22 @@ export const app: Dictionary = {
   "The network refused the capture: the hold is closed":
     "Ağ tahsilatı reddetti: ön provizyon kapanmış",
   "The network refused the capture as not yours":
-    "Ağ tahsilatı reddetti: bu ön provizyon size ait değil",
+    "Ağ tahsilatı reddetti: bu ön provizyon sizin için alınmamış",
   "The network refused the capture: the hold has expired":
     "Ağ tahsilatı reddetti: ön provizyonun süresi dolmuş",
-  "The capture failed": "Tahsilat başarısız oldu",
+  "The capture failed": "Tahsilat yapılamadı",
   "Only address credentials can be signed": "Yalnızca adres yetkileri imzalanabilir",
   "This entry is for another signer": "Bu yetki kaydı başka bir imzacıya ait",
   "Release needs only the merchant's authorization":
     "Serbest bırakmak için yalnızca işletmenin onayı gerekir",
   "Release needs exactly the merchant's authorization":
-    "Serbest bırakmak için tam olarak işletmenin onayı gerekir",
+    "Serbest bırakmak için yalnızca işletmenin onayı gerekir",
   "The configured token is not this asset's contract":
     "Ayarlanan token bu varlığın sözleşmesi değil",
   "Testnet friendbot answered {status}": "Test ağının hesap açma servisi hata verdi ({status})",
   "The trustline transaction was rejected": "Hesabı USDC almaya hazırlayan işlem reddedildi",
   "The trustline transaction {status}":
-    "Hesabı USDC almaya hazırlayan işlem tamamlanamadı ({status})",
+    "Hesabı USDC almaya hazırlayan işlem doğrulanamadı ({status})",
   "Amount must be greater than zero": "Tutar sıfırdan büyük olmalı",
   "Not a settlement account": "Bu adres bir aktarım hesabı değil",
   "Available balance ({amount} USDC) is lower than the hold amount":
@@ -206,14 +206,14 @@ export const app: Dictionary = {
   "That would dip into funds held for a merchant":
     "Bu tutar, bir işletme için bloke edilmiş paraya dokunur",
   "This hold is not on the chain any more": "Bu ön provizyon artık zincir üzerinde değil",
-  "An active hold cannot be removed": "Açık bir ön provizyon kaldırılamaz",
+  "An active hold cannot be removed": "Aktif bir ön provizyon kaldırılamaz",
   "The removal ({hash}) is confirmed but the hold still shows. Refresh before trying again.":
-    "Kaldırma işlemi ({hash}) onaylandı ama ön provizyon hâlâ görünüyor. Tekrar denemeden önce sayfayı yenileyin.",
+    "Kaldırma işlemi ({hash}) doğrulandı ama ön provizyon hâlâ görünüyor. Tekrar denemeden önce sayfayı yenileyin.",
   "The network did not answer within {seconds} s.": "Ağ {seconds} saniye içinde yanıt vermedi.",
   "Arrha runs on Stellar testnet only": "Arrha yalnızca Stellar testnet üzerinde çalışır",
   "Transaction {hash} failed on the network": "İşlem {hash} ağda başarısız oldu",
   "Transaction {hash} was sent but is not confirmed yet. Refresh in a minute before trying again.":
-    "İşlem {hash} gönderildi ama henüz onaylanmadı. Tekrar denemeden önce bir dakika bekleyip sayfayı yenileyin.",
+    "İşlem {hash} gönderildi ama ağ henüz doğrulamadı. Tekrar denemeden önce bir dakika bekleyip sayfayı yenileyin.",
   "{fn} returned nothing": "{fn} yanıtı boş geldi",
   "The network did not return this hold just now. Refresh in a moment.":
     "Ağ bu ön provizyonu şu an göstermedi. Birazdan sayfayı yenileyin.",
@@ -222,7 +222,7 @@ export const app: Dictionary = {
   "Unexpected fee sponsor answer":
     "İşlem ücretlerini karşılayan servisten beklenmeyen bir yanıt geldi",
   "Unexpected faucet answer": "Test USDC servisinden beklenmeyen bir yanıt geldi",
-  "Expiry must be in the future": "Bitiş zamanı ileride olmalı",
+  "Expiry must be in the future": "Bitiş zamanı şu andan sonra olmalı",
   "Holds are in testnet USDC only": "Ön provizyonlar yalnızca testnet USDC ile alınır",
   "Only a request made here can be shared": "Yalnızca burada oluşturulan bir istek paylaşılabilir",
   "The payer has already approved this hold; release it instead":
@@ -232,7 +232,7 @@ export const app: Dictionary = {
   "Only testnet USDC can be sent here": "Buradan yalnızca testnet USDC gönderilebilir",
   "Hold not found": "Ön provizyon bulunamadı",
   "Only the payer's own wallet can remove its holds":
-    "Ön provizyonları yalnızca ödeyenin kendi cüzdanı kaldırabilir",
+    "Ön provizyonları yalnızca misafirin kendi cüzdanı kaldırabilir",
   "Unknown token": "Bilinmeyen token",
   "This request was cancelled; the payer's hold for it can only be released":
     "Bu istek iptal edilmişti; misafirin onayladığı ön provizyon yalnızca serbest bırakılabilir",
@@ -242,13 +242,13 @@ export const app: Dictionary = {
   "This app's wallet factory setting is not the Arrha factory. Check the configuration before trusting any hold.":
     "Bu uygulamadaki cüzdan oluşturma ayarı Arrha'ya ait değil. Herhangi bir ön provizyona güvenmeden önce ayarları kontrol edin.",
   "The payer's wallet was not created by the Arrha wallet factory, so its hold cannot be trusted.":
-    "Ödeyenin cüzdanı Arrha ile oluşturulmamış; bu yüzden ön provizyonuna güvenilemez.",
+    "Misafirin cüzdanı Arrha ile oluşturulmamış; bu yüzden ön provizyonuna güvenilemez.",
   "The payer's wallet is not protected by the Arrha guard for this token, so the held funds could be moved.":
-    "Ödeyenin cüzdanında Arrha koruması yok; bloke para başka yere gönderilebilir.",
+    "Misafirin cüzdanında Arrha koruması yok; bloke para başka yere gönderilebilir.",
   "The payer's wallet has a rule that is not an Arrha hold and could move the held funds. Do not ship against this hold.":
-    "Ödeyenin cüzdanında Arrha'ya ait olmayan ve bloke parayı hareket ettirebilecek bir kural var. Bu ön provizyona güvenip teslimat yapmayın.",
+    "Misafirin cüzdanında Arrha'ya ait olmayan ve bloke parayı hareket ettirebilecek bir kural var. Bu ön provizyona güvenerek hizmet veya ürün vermeyin.",
   "The hold's rule in the payer's wallet is not an Arrha hold for you.":
-    "Ödeyenin cüzdanındaki kural, sizin için alınmış bir Arrha ön provizyonu değil.",
+    "Misafirin cüzdanındaki kural, sizin için alınmış bir Arrha ön provizyonu değil.",
   "No hold is recorded for this rule.": "Bu kural için kayıtlı bir ön provizyon yok.",
   "This hold is for another merchant or token.":
     "Bu ön provizyon başka bir işletme veya token için.",
@@ -260,7 +260,7 @@ export const app: Dictionary = {
   "This hold ends in less than about 10 minutes, too soon to rely on.":
     "Bu ön provizyonun bitmesine yaklaşık 10 dakikadan az kaldı; güvenmek için çok kısa.",
   "The payer's wallet holds less than its active holds add up to, so this hold may not be fully capturable.":
-    "Ödeyenin cüzdanındaki para, açık ön provizyonlarının toplamından az; bu ön provizyonun tamamı tahsil edilemeyebilir.",
+    "Misafirin cüzdanındaki para, aktif ön provizyonlarının toplamından az; bu ön provizyonun tamamı tahsil edilemeyebilir.",
   "Available balance is lower than the hold amount":
     "Kullanılabilir bakiye ön provizyon tutarından düşük",
   "Only the hold's merchant can capture":
@@ -279,7 +279,7 @@ export const app: Dictionary = {
   "Saved in your Google Password Manager.": "Google Şifre Yöneticisi'ne kaydedilir.",
   "Saved in your iCloud Keychain or Google Password Manager.":
     "iCloud Anahtar Zinciri'ne veya Google Şifre Yöneticisi'ne kaydedilir.",
-  "demo rate, not live": "demo kuru, canlı değil",
+  "demo rate, not live": "demo kuru, güncel değil",
   "Reflector, indicative": "Reflector, gösterge amaçlı",
   "Method not allowed": "Bu istek türü desteklenmiyor",
   "tx must be a transaction hash": "tx bir işlem kimliği olmalı",
@@ -322,12 +322,12 @@ export const app: Dictionary = {
     "Yalnızca hesap ve sözleşme adresleri yetki verebilir.",
   "Authorization entries may not name the sponsor.":
     "Yetki kayıtlarında ücreti karşılayan hesap yer alamaz.",
-  "An authorization entry has expired.": "Bir onayın süresi doldu.",
-  "An authorization entry is valid for too long.": "Bir onayın geçerlilik süresi çok uzun.",
+  "An authorization entry has expired.": "Bir yetki kaydının süresi doldu.",
+  "An authorization entry is valid for too long.": "Bir yetki kaydının geçerlilik süresi çok uzun.",
   "An authorization entry expires too soon to land on chain. Sign again.":
-    "Bir onayın süresi, işlem zincire ulaşmadan dolacak. Tekrar imzalayın.",
-  "An authorization entry does not match this call.": "Bir onay bu işlemle eşleşmiyor.",
-  "The wallet's authorization entry is missing.": "Cüzdanın onayı eksik.",
+    "Bir yetki kaydının süresi, işlem zincire ulaşmadan dolacak. Tekrar imzalayın.",
+  "An authorization entry does not match this call.": "Bir yetki kaydı bu işlemle eşleşmiyor.",
+  "The wallet's authorization entry is missing.": "Cüzdanın yetki kaydı eksik.",
   "This kind of host function is not sponsored.": "Bu tür işlemlerin ücreti karşılanmıyor.",
   "Calls to this contract are not sponsored.":
     "Bu sözleşmeye yapılan çağrıların ücreti karşılanmıyor.",
@@ -336,14 +336,14 @@ export const app: Dictionary = {
   "The amount must be positive.": "Tutar sıfırdan büyük olmalı.",
   "Wallets are created only through the Arrha factory.":
     "Cüzdanlar yalnızca Arrha üzerinden oluşturulur.",
-  "The wallet salt must be 32 bytes.": "Cüzdan anahtar değeri 32 bayt olmalı.",
+  "The wallet salt must be 32 bytes.": "Cüzdanın salt değeri 32 bayt olmalı.",
   "Wallets must have exactly one passkey signer.":
     "Bir cüzdanın tam olarak bir geçiş anahtarı olmalı.",
   "Wallet creation takes no signatures.": "Cüzdan oluşturmak için imza gerekmez.",
   "Exactly one policy, the Arrha policy, is allowed.":
-    "Yalnızca tek bir kurala, Arrha kuralına izin verilir.",
-  "Only the Arrha policy may be installed.": "Yalnızca Arrha kuralı kurulabilir.",
-  "The Arrha policy parameters are malformed.": "Arrha kuralının ayarları hatalı.",
+    "Yalnızca tek bir sözleşmeye, Arrha sözleşmesine izin verilir.",
+  "Only the Arrha policy may be installed.": "Yalnızca Arrha sözleşmesi kurulabilir.",
+  "The Arrha policy parameters are malformed.": "Arrha sözleşmesinin ayarları hatalı.",
   "A hold rule must apply to the USDC contract only.":
     "Ön provizyon kuralı yalnızca USDC sözleşmesine uygulanabilir.",
   "The hold rule name must be a short string.": "Ön provizyon kuralının adı kısa bir metin olmalı.",
@@ -369,7 +369,7 @@ export const app: Dictionary = {
   "This is not an Arrha wallet (one the Arrha factory deployed).":
     "Bu bir Arrha cüzdanı değil (Arrha ile oluşturulmamış).",
   "No such hold.": "Böyle bir ön provizyon yok.",
-  "The signer is not this hold's merchant.": "İmzalayan, bu ön provizyonun işletmesi değil.",
+  "The signer is not this hold's merchant.": "İmzalayan, bu ön provizyonu isteyen işletme değil.",
   "Only the rule of a captured, released or expired hold can be removed.":
     "Yalnızca tahsil edilmiş, serbest bırakılmış veya süresi dolmuş bir ön provizyon kaldırılabilir.",
   "Could not verify chain state. Try again.": "Zincirdeki durum doğrulanamadı. Tekrar deneyin.",
@@ -402,7 +402,7 @@ export const app: Dictionary = {
   "This service is not configured.": "Bu servis ayarlanmamış.",
   "The configured wallet factory does not run the Arrha factory code.":
     "Ayarlanan cüzdan oluşturma sözleşmesi Arrha kodunu çalıştırmıyor.",
-  "Something went wrong. Try again.": "Bir sorun oldu. Tekrar deneyin.",
+  "Something went wrong. Try again.": "Bir sorun çıktı. Tekrar deneyin.",
   "This wallet already received test USDC.": "Bu cüzdan test USDC'sini zaten aldı.",
   "This wallet was topped up a short while ago. Try again in a few hours.":
     "Bu cüzdana kısa süre önce test USDC gönderildi. Birkaç saat sonra tekrar deneyin.",
@@ -420,10 +420,12 @@ export const app: Dictionary = {
   "the next ledger did not close in time":
     "ağdaki sıradaki kayıt zamanında kapanmadı; tekrar deneyin",
   "build() returned the same transaction again": "aynı işlem ikinci kez hazırlandı",
-  "the account's auth entry is not the expected call": "hesabın onayı beklenen işlemle eşleşmiyor",
-  "the account's auth entry has sub-invocations": "hesabın onayında beklenmeyen ek çağrılar var",
-  "more than one auth entry for the account": "hesap için birden fazla onay var",
-  "no auth entry for the account": "hesabın onayı eksik",
+  "the account's auth entry is not the expected call":
+    "hesabın yetki kaydı beklenen işlemle eşleşmiyor",
+  "the account's auth entry has sub-invocations":
+    "hesabın yetki kaydında beklenmeyen ek çağrılar var",
+  "more than one auth entry for the account": "hesap için birden fazla yetki kaydı var",
+  "no auth entry for the account": "hesabın yetki kaydı eksik",
   "account_address: the RPC's answer is not the address these salt and signers give":
     "ağın verdiği cüzdan adresi bu geçiş anahtarına ait değil",
   "The fee sponsor reported a different wallet address than the factory gives":
@@ -445,7 +447,7 @@ export const app: Dictionary = {
   "The network gave a wallet address that does not match this passkey, so nothing is opened. Try again later.":
     "Ağın verdiği cüzdan adresi bu geçiş anahtarıyla eşleşmiyor, bu yüzden hiçbir şey açılmadı. Daha sonra tekrar deneyin.",
   "The wallet deployment is not confirmed yet. Try again in a minute.":
-    "Cüzdanın kurulumu henüz onaylanmadı. Bir dakika sonra tekrar deneyin.",
+    "Cüzdanın kurulumu henüz doğrulanmadı. Bir dakika sonra tekrar deneyin.",
   "The configured wallet factory is not Arrha's":
     "Ayarlanan cüzdan oluşturma sözleşmesi Arrha'nın değil",
   "This wallet was not created in this browser. Create a new wallet here.":
@@ -459,7 +461,7 @@ export const app: Dictionary = {
   "The wallet built a different call than Arrha expected. Nothing was signed.":
     "Cüzdan, Arrha'nın beklediğinden farklı bir işlem hazırladı. Hiçbir şey imzalanmadı.",
   "Arrha policy contract is not configured": "Arrha sözleşmesi ayarlanmamış",
-  "Time for a new test wallet": "Yeni bir test cüzdanı zamanı",
+  "Time for a new test wallet": "Yeni bir test cüzdanı gerekiyor",
   "This test wallet is from an older version of Arrha. Create a new one to keep testing. Test money only, nothing real is lost.":
     "Bu test cüzdanı Arrha'nın eski bir sürümünden kalma. Denemeye devam etmek için yenisini oluşturun. Yalnızca test parası; gerçek bir kaybınız yok.",
   "Create a new wallet": "Yeni cüzdan oluştur",

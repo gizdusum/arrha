@@ -29,7 +29,9 @@ import { contentSecurityPolicy, newNonce } from "@/lib/csp.ts";
 import {
   LOCALE_COOKIE,
   LOCALE_HEADER,
+  LOCALE_HINT_PARAM,
   LOCALE_PARAM,
+  hintedLocale,
   localeCookie,
   parseLocale,
 } from "@/lib/i18n/locale.ts";
@@ -54,12 +56,18 @@ export async function proxy(req: NextRequest): Promise<Response> {
     return NextResponse.redirect(home, 307);
   }
   const res = await gated(req);
-  const chosen = parseLocale(req.nextUrl.searchParams.get(LOCALE_PARAM));
+  const chosen = localeOf(req);
   if (chosen !== null && chosen !== parseLocale(req.cookies.get(LOCALE_COOKIE)?.value)) {
     res.headers.append("set-cookie", localeCookie(chosen, isHttps(req)));
   }
   return res;
 }
+
+/** What the link says, else what was chosen before, else what a hold request suggests. */
+const localeOf = (req: NextRequest) =>
+  parseLocale(req.nextUrl.searchParams.get(LOCALE_PARAM)) ??
+  parseLocale(req.cookies.get(LOCALE_COOKIE)?.value) ??
+  hintedLocale(req.nextUrl.searchParams.get(LOCALE_HINT_PARAM), req.headers.get("accept-language"));
 
 const isHttps = (req: NextRequest): boolean =>
   req.nextUrl.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
@@ -136,12 +144,7 @@ function withPolicy(req: NextRequest): NextResponse {
   const headers = new Headers(req.headers);
   headers.set("x-nonce", nonce);
   headers.set("content-security-policy", policy);
-  headers.set(
-    LOCALE_HEADER,
-    parseLocale(req.nextUrl.searchParams.get(LOCALE_PARAM)) ??
-      parseLocale(req.cookies.get(LOCALE_COOKIE)?.value) ??
-      "en",
-  );
+  headers.set(LOCALE_HEADER, localeOf(req) ?? "en");
   const res = NextResponse.next({ request: { headers } });
   res.headers.set("content-security-policy", policy);
   return res;
