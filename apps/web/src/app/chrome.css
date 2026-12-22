@@ -524,15 +524,11 @@ body:has(.site-page) .page {
   color: var(--muted);
   border-radius: var(--r-control);
 }
+/* Marks only. Each keeps a full tap target; the row starts where the text above it does. */
 .footer-x {
+  --mark: 20px;
   margin-top: var(--sp-2);
-  font-size: var(--fs-sm);
-}
-/* The row wraps inside the brand column and never widens it. */
-.social-links.footer-x {
-  display: flex;
-  width: 0;
-  min-width: 100%;
+  margin-left: calc((var(--mark) - var(--tap)) / 2);
 }
 /* X and GitHub side by side (SocialLinks); they wrap on a narrow column. */
 .social-links {
@@ -548,8 +544,17 @@ body:has(.site-page) .page {
 .social-menu {
   justify-content: flex-end;
 }
+.social-links.footer-x {
+  display: flex;
+  column-gap: 0;
+}
 .footer-x .x-link {
+  justify-content: center;
   color: var(--muted);
+}
+.footer-x svg {
+  width: var(--mark);
+  height: var(--mark);
 }
 
 .footer-cols {
@@ -659,9 +664,23 @@ body:has(.site-page) .page {
   }
 }
 
+/* A phone: two even columns. Project is the long list, so it takes the right side alone and the
+   three short lists stack on the left, with no hole under Product. */
 @media (max-width: 560px) {
   .footer-cols {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto 1fr;
+    gap: var(--sp-5) var(--sp-6);
+  }
+  .footer-col:nth-child(2) {
+    grid-column: 2;
+    grid-row: 1 / -1;
+  }
+  .footer-title {
+    margin-bottom: var(--sp-1);
+  }
+  .footer-col a {
+    min-height: 32px;
   }
 }
 

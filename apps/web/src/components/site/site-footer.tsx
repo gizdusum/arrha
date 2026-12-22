@@ -11,7 +11,7 @@ import { SupportLine } from "./support-line";
 /**
  * The footer on every page: the sign-off, then Arri at the far left (where the site companion
  * lands at the end of the page, components/arri/companion.tsx) with the name, the slogan and
- * Arrha on X, then product, project, support and legal links. The plain facts (testnet, not
+ * the marks of X, GitHub and email (no handles), then product, project, support and legal links. The plain facts (testnet, not
  * audited) live on the landing's proof, Safety and Known limits.
  */
 export async function SiteFooter() {
@@ -46,7 +46,7 @@ export async function SiteFooter() {
           <p className="footer-sub">
             <SupportLine text={t(SLOGAN_SUPPORT)} />
           </p>
-          <SocialLinks t={t} className="footer-x" label email />
+          <SocialLinks t={t} className="footer-x" email />
         </div>
         <nav className="footer-cols" aria-label={t("Footer")}>
           {FOOTER_COLUMNS.map((col) => (
