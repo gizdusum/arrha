@@ -696,7 +696,7 @@ function approvedEvents(store: KeyValueStore, id: string) {
   return (state.requests?.[id]?.events ?? []).filter((e) => e.kind === "approved");
 }
 
-test("live, 23 Dec: another tab adopts the hold before the approval answers; the hash still lands", async () => {
+test("live, 22 Dec: another tab adopts the hold before the approval answers; the hash still lands", async () => {
   const chain = new FakeChain();
   const store = memoryStore();
   const merchantTab = new SmartAccountHoldBackend(chain.deps(store));
@@ -730,7 +730,7 @@ test("live, 23 Dec: another tab adopts the hold before the approval answers; the
   );
 });
 
-test("live, 23 Dec: the wallet tab's own read adopts the hold first; one approval, with its hash", async () => {
+test("live, 22 Dec: the wallet tab's own read adopts the hold first; one approval, with its hash", async () => {
   const chain = new FakeChain();
   const store = memoryStore();
   const merchantTab = new SmartAccountHoldBackend(chain.deps(store));

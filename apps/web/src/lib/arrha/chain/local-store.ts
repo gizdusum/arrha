@@ -148,7 +148,7 @@ export class LocalStore {
         oneApproval(theirs, null);
         continue;
       }
-      // Whichever side wins, an approval's hash either tab saw is kept (live, 23 Dec).
+      // Whichever side wins, an approval's hash either tab saw is kept (live, 22 Dec).
       const hash = approvalHash(ours) ?? approvalHash(theirs);
       if ((theirs.rev ?? 0) > (ours.rev ?? 0)) Object.assign(ours, theirs);
       oneApproval(ours, hash);
@@ -168,7 +168,7 @@ export class LocalStore {
 /**
  * Logs `event`. An approval is logged once: the hold's own approval and a read that found the
  * hold on chain first (another tab, or this tab's poll) are the same approval, and the one with
- * the transaction hash fills it in (live, 23 Dec: "Held $20" without its link).
+ * the transaction hash fills it in (live, 22 Dec: "Held $20" without its link).
  */
 function logEvent(s: StoredRequest, event: StoredEvent): void {
   const logged = event.kind === "approved" ? s.events.find((e) => e.kind === "approved") : null;

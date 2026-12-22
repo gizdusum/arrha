@@ -431,7 +431,7 @@ function SignedIn({
     setApproving(null);
     setApproval({ hold: landed.id, receipt: approvedReceipt(landed, mock) });
   }
-  // A receipt shown before its hash was known gains the link once a read has it (live, 23 Dec).
+  // A receipt shown before its hash was known gains the link once a read has it (live, 22 Dec).
   const hashed =
     approval?.receipt.kind === "approve" && !approval.receipt.txHash && !mock
       ? mine.find((h) => h.id === approval.hold && approvalTx(h) !== null)
