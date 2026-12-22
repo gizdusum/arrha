@@ -15,6 +15,7 @@ import {
 } from "@/components/ui";
 import { FxEstimate } from "@/components/fx-estimate";
 import { formatMoney, formatUsdc, type Amount, type HoldRecord } from "@/lib/arrha";
+import type { UnlockGlyph } from "@/lib/device/unlock-words";
 import { useUnlockWords } from "@/lib/device/use-unlock-words";
 import { Reassure } from "./hold-story";
 import { holdLimits, requestSentence } from "./wallet-copy";
@@ -381,7 +382,7 @@ export function ApprovalSheet({
               disabled={busy || shortfall !== null}
               aria-describedby={shortfall ? `${id}-short` : undefined}
             >
-              {signer === "passkey" && chain.step === "idle" && <FaceIcon />}
+              {signer === "passkey" && chain.step === "idle" && <UnlockIcon glyph={unlock.glyph} />}
               {chainButtonLabel(chain.step, label, signer, mock, unlock.short)}
             </button>
           )}
@@ -405,11 +406,19 @@ export function ApprovalSheet({
 }
 
 /** A face-scan glyph for the passkey button (not Apple's Face ID mark). */
-function FaceIcon() {
+/** The glyph of the device's own unlock: face, fingerprint, or a neutral lock. */
+const UNLOCK_PATHS: Record<UnlockGlyph, string> = {
+  face: "M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 15.5c1.4 1 3.6 1 5 0",
+  fingerprint:
+    "M6.2 7.4A7 7 0 0118.6 9M5 12.5a7 7 0 01.3-2.4M19 12v1.2M8.4 18.6A9.5 9.5 0 017.5 13a4.5 4.5 0 019 0v.6M12 13v1.5a8 8 0 001.6 4.8M16.4 16.8c-.3 1.1-.4 1.6-.2 2.7M10 9.6A3.3 3.3 0 0112 9a3.4 3.4 0 013.2 2.3M9.8 13.4a10 10 0 001.4 6.1",
+  lock: "M7 11V8a5 5 0 0110 0v3M6 11h12v9H6zM12 14.5v2.5",
+};
+
+function UnlockIcon({ glyph }: { glyph: UnlockGlyph }) {
   return (
-    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" data-glyph={glyph}>
       <path
-        d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 15.5c1.4 1 3.6 1 5 0"
+        d={UNLOCK_PATHS[glyph]}
         fill="none"
         stroke="currentColor"
         strokeWidth="1.6"
@@ -472,7 +481,8 @@ export function RequestActions({
             Decline this request?
           </p>
           <p className="confirm-action-note">
-            {merchantName} will need to send a new one. Nothing is held.
+            Nothing is held. {merchantName}&apos;s screen is not told: it shows the request as
+            waiting until it ends, so let them know.
           </p>
           <div className="confirm-action-buttons">
             <button

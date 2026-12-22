@@ -57,7 +57,7 @@ for (const phone of [
       await picked.scrollIntoViewIfNeeded();
       await shot(page, `${phone.tag}-2-picked-details`);
 
-      await page.getByLabel("Send amount (USDC)", { exact: true }).fill("5");
+      await page.getByLabel("Send amount ($, test USDC)", { exact: true }).fill("5");
       await page.getByRole("button", { name: "Send", exact: true }).click();
       const receipt = page.getByTestId("receipt").filter({ hasText: "Sent $5" });
       await expect(receipt).toBeVisible();

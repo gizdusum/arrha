@@ -6,6 +6,7 @@ import { walletErrorText } from "@/app/(app)/wallet/wallet-copy";
 import { errorText } from "@/lib/arrha/action";
 import { config } from "@/lib/arrha/config";
 import { FAUCET_ALREADY_HAD, isFaucetAlreadyGiven } from "./faucet";
+import { passkeyName } from "./passkey-name";
 import { isStaleWalletError } from "./stale-wallet";
 import type { PayerSigner } from "@/lib/arrha/types";
 
@@ -95,6 +96,11 @@ export function useWallet() {
   const [busy, setBusy] = useState<BusyKind | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** When the passkey prompt of the current create or connect resolved (WalletGhost's clock). */
+  const [passkeyAt, setPasskeyAt] = useState<number | null>(null);
+  const passkeyDone = useCallback(() => {
+    setPasskeyAt(Date.now());
+  }, []);
   /** The faucet served this wallet in this tab: it serves each wallet once (audit W-12). */
   const [dripped, setDripped] = useState(false);
 
@@ -102,6 +108,7 @@ export function useWallet() {
   const run = useCallback((kind: BusyKind, fn: () => Promise<WalletSession | null>) => {
     setBusy(kind);
     setError(null);
+    setPasskeyAt(null);
     fn()
       .then(
         (s) => {
@@ -185,7 +192,7 @@ export function useWallet() {
       run("create", async () => {
         const { createPasskeyWallet, disconnectPasskeyWallet } = await import("./smart-account");
         if (forget) await disconnectPasskeyWallet().catch(() => undefined);
-        const w = await createPasskeyWallet(`guest-${new Date().toISOString().slice(0, 10)}`);
+        const w = await createPasskeyWallet(passkeyName(new Date()), passkeyDone);
         // Fund the new wallet with test USDC. A faucet failure must not lose the wallet.
         if (!w.registered) {
           // The relay did not record this deployment (sent elsewhere, or before a restart).
@@ -206,7 +213,7 @@ export function useWallet() {
         return { mode: "passkey", address: w.contractId, credentialId: w.credentialId };
       });
     },
-    [run],
+    [run, passkeyDone],
   );
   const create = useCallback(() => createWallet(), [createWallet]);
 
@@ -233,10 +240,10 @@ export function useWallet() {
   const connect = useCallback(() => {
     run("connect", async () => {
       const { connectPasskeyWallet } = await import("./smart-account");
-      const w = await connectPasskeyWallet();
+      const w = await connectPasskeyWallet(passkeyDone);
       return { mode: "passkey", address: w.contractId, credentialId: w.credentialId };
     });
-  }, [run]);
+  }, [run, passkeyDone]);
 
   const startDemo = useCallback(() => {
     run("demo", async () => {
@@ -282,6 +289,7 @@ export function useWallet() {
     session,
     ready: stored !== undefined,
     busy,
+    passkeyAt,
     error,
     notice,
     dripped,

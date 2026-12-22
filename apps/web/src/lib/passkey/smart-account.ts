@@ -43,6 +43,7 @@ import type { AssembledTransaction, SmartAccountKit } from "smart-account-kit";
 import { z } from "zod";
 import { config } from "@/lib/arrha/config";
 import { DeployAddressMismatch, deployThroughRelay } from "./deploy";
+import { plainRegistration } from "./passkey-name";
 import {
   type Assertion,
   WalletLookupError,
@@ -82,9 +83,12 @@ export class PasskeyWalletError extends Error {
  * Kit 0.11.1 internals this module relies on (plain methods on the instance):
  * - `createPasskey` registers a passkey and returns its 65-byte public key, without deploying.
  * - `setConnectedState` points the kit at a wallet, without the kit's birth check.
- * Upgrading the kit means checking both again.
+ * - `webAuthn` holds the browser calls; `createPasskey` reads it at each call, so our
+ *   `startRegistration` wrapper can drop the kit's em dash and date from the passkey's name.
+ * Upgrading the kit means checking all three again.
  */
 interface KitInternals {
+  webAuthn: { startRegistration: (args: never) => Promise<unknown> };
   createPasskey(
     appName: string,
     userName: string,
@@ -103,7 +107,7 @@ async function getKit(): Promise<SmartAccountKit> {
     throw new PasskeyWalletError("CLIENT_ONLY", "Passkey wallet is client-only");
   kitPromise ??= (async () => {
     const { SmartAccountKit, IndexedDBStorage } = await import("smart-account-kit");
-    return new SmartAccountKit({
+    const kit = new SmartAccountKit({
       rpcUrl: config.rpcUrl,
       networkPassphrase: config.networkPassphrase,
       accountWasmHash: config.smartAccountWasmHash,
@@ -112,6 +116,15 @@ async function getKit(): Promise<SmartAccountKit> {
       rpName: "Arrha (testnet)",
       ...(config.webauthnRpId ? { rpId: config.webauthnRpId } : {}),
     });
+    // The passkey sheet shows "Arrha test wallet, 22 Dec 02:14", not the kit's em dash and date.
+    const web = internals(kit).webAuthn;
+    const start = web.startRegistration.bind(web) as (a: unknown) => Promise<unknown>;
+    internals(kit).webAuthn = {
+      ...web,
+      startRegistration: (a: Parameters<typeof plainRegistration>[0]) =>
+        start(plainRegistration(a)),
+    };
+    return kit;
   })();
   return kitPromise;
 }
@@ -188,11 +201,14 @@ function walletParams(credentialId: string, publicKeyHex: string): WalletParams 
  */
 export async function createPasskeyWallet(
   userName: string,
+  /** Called once the OS passkey prompt resolved: the wait on the network starts there. */
+  onPasskey?: () => void,
 ): Promise<PasskeyWallet & { registered: boolean }> {
   if (!canCreatePasskeyWallet())
     throw new PasskeyWalletError("NOT_CONFIGURED", CANNOT_CREATE_MESSAGE);
   const kit = await getKit();
   const passkey = await internals(kit).createPasskey("Arrha", userName);
+  onPasskey?.();
   const publicKey = toHex(passkey.publicKey);
   if (publicKey.length !== 130)
     throw new PasskeyWalletError(
@@ -360,9 +376,10 @@ async function signIn(): Promise<Assertion> {
  * sign-in (`recover.ts`) and opened only once the factory vouches for it and its rule 0 has
  * this passkey. A record is saved only after those checks.
  */
-export async function connectPasskeyWallet(): Promise<PasskeyWallet> {
+export async function connectPasskeyWallet(onPasskey?: () => void): Promise<PasskeyWallet> {
   const kit = await getKit();
   const assertion = await signIn();
+  onPasskey?.();
   const { credentialId } = assertion;
   const known = readRegistry()[credentialId];
   if (known) {

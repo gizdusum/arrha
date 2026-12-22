@@ -36,3 +36,11 @@ test("a Mac says Touch ID; anything else gets neutral words naming both", () => 
   assert.equal(NEUTRAL_UNLOCK.short, "Face ID or fingerprint");
   assert.match(NEUTRAL_UNLOCK.savedIn, /iCloud Keychain or Google Password Manager/);
 });
+
+test("Android QA, 22 Dec: the Approve glyph is a fingerprint on Android, a face on iPhone", () => {
+  assert.equal(unlockWords("android").glyph, "fingerprint");
+  assert.equal(unlockWords("ios").glyph, "face");
+  assert.equal(unlockWords("mac").glyph, "fingerprint");
+  assert.equal(unlockWords("other").glyph, "lock");
+  assert.equal(NEUTRAL_UNLOCK.glyph, "lock");
+});

@@ -543,6 +543,15 @@ const CASES = {
     assert.equal(reasonOf(await dripUsdc(w, { ip: "1.1.1.1" }, deps)), "ALLOWED");
     return reasonOf(await dripUsdc(w, { ip: "2.2.2.2" }, deps));
   },
+  FAUCET_TOPUP_TOO_SOON: async () => {
+    const { net, deps } = world();
+    net.usdcBalance = "1000";
+    const w = await sponsoredWallet(net, deps);
+    assert.equal(reasonOf(await dripUsdc(w, { ip: "1.1.1.1" }, deps)), "ALLOWED");
+    net.walletUsdc.set(w, 100_000_000n); // 10 USDC, under the drip amount
+    assert.equal(reasonOf(await dripUsdc(w, { ip: "2.2.2.2" }, deps)), "ALLOWED");
+    return reasonOf(await dripUsdc(w, { ip: "3.3.3.3" }, deps));
+  },
   FAUCET_LIMIT_IP: () =>
     drip(async (net, deps) => {
       for (let i = 0; i < cfg.faucet.perIpPerDay; i++)

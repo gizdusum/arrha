@@ -122,7 +122,13 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
     .getAttribute("title");
   expect(wallet).toMatch(/^C[A-Z2-7]{55}$/);
   note("guest wallet", wallet);
-  await expect(guest.getByText(/Test USDC is on its way/)).toBeVisible(CHAIN_STEP);
+  // The faucet's note, or the money itself: the note goes once it is in (Android QA, 22 Dec).
+  await expect(
+    guest
+      .getByText(/Test USDC is on its way/)
+      .or(guest.getByText("$250 free to use"))
+      .first(),
+  ).toBeVisible(CHAIN_STEP);
   await expect
     .poll(async () => (await guest.reload(), (await balances(guest)).total), {
       timeout: 90_000,
@@ -165,12 +171,12 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   const merchantAddress = await deskAddress.getAttribute("title");
   await guest.getByRole("button", { name: "Send USDC", exact: true }).click();
   await guest.getByLabel("Send to (Stellar address)", { exact: true }).fill(merchantAddress ?? "");
-  await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("231");
+  await guest.getByLabel("Send amount ($, test USDC)", { exact: true }).fill("231");
   await guest.getByRole("button", { name: "Send", exact: true }).click();
   const refused = guest.getByTestId("send-refused");
   await expect(refused).toContainText("You can send up to $230.", CHAIN_STEP);
   await expect(refused).toContainText("Nothing moved.");
-  await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("1");
+  await guest.getByLabel("Send amount ($, test USDC)", { exact: true }).fill("1");
   await guest.getByRole("button", { name: "Send", exact: true }).click();
   const sent = guest.getByTestId("receipt").filter({ hasText: "Sent $1" });
   await expect(sent).toBeVisible(CHAIN_STEP);
@@ -215,12 +221,13 @@ test("hold flow on testnet: approve, partial capture, over-capture refused, rele
   await hold.getByRole("button", { name: "Try anyway (will be refused)", exact: true }).click();
   await expect(hold.getByTestId("confirm-action")).toContainText("more than the $15 left");
   await hold.getByRole("button", { name: "Charge $16", exact: true }).click();
-  const overCapture = hold.getByTestId("chain-progress");
-  await expect(overCapture).toContainText(
-    "larger than what is left of the hold (15.00 USDC)",
-    CHAIN_STEP,
-  );
-  await expect(overCapture).toContainText("Nothing moved.");
+  // One block for one refusal (Android QA, 22 Dec): the drawn refusal, the network's own words
+  // folded under its Details, and no red progress panel repeating them.
+  const overCapture = hold.getByTestId("over-capture-refused");
+  await expect(overCapture).toContainText("The network said no. Nothing moved.", CHAIN_STEP);
+  await expect(hold.getByTestId("chain-progress")).toHaveCount(0);
+  await overCapture.getByText("Details", { exact: true }).click();
+  await expect(overCapture).toContainText("larger than what is left of the hold (15.00 USDC)");
   await hold.getByRole("button", { name: "Back", exact: true }).click();
   await expect(hold).toContainText("charged $5 of $20");
 

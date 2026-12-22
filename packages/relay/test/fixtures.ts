@@ -360,6 +360,10 @@ export class FakeNetwork implements StellarNetwork {
   readonly reads: string[] = [];
   /** Raw return value for every `read`, overriding the policy model. */
   readOverride: xdr.ScVal | null = null;
+  /** Test-USDC balance of each wallet, read through the SAC's `balance` (faucet top-up). */
+  readonly walletUsdc = new Map<string, bigint>();
+  /** The SAC `balance` read fails (RPC down for that call only). */
+  balanceFails = false;
   minResourceFee = "50000";
   simError: string | null = null;
   simRestore = false;
@@ -505,6 +509,11 @@ export class FakeNetwork implements StellarNetwork {
     const [accountArg, ruleArg] = args;
     if (accountArg === undefined) return Promise.reject(new Error("no account"));
     const account = Address.fromScVal(accountArg).toString();
+    if (fn === "balance" && target === this.cfg.usdcSacId) {
+      if (this.balanceFails) return Promise.reject(new Error("rpc down"));
+      // Unset: plenty (1000), as after a drip; a test sets a low balance to get a top-up.
+      return Promise.resolve(i128(this.walletUsdc.get(account) ?? 10_000_000_000n));
+    }
     if (fn === "is_arrha_account") {
       if (target !== this.cfg.factoryId) return Promise.reject(new Error("not the factory"));
       return Promise.resolve(xdr.ScVal.scvBool(this.arrha.has(account)));

@@ -14,7 +14,13 @@ import { HOLD_TOKEN, formatUsdc, parseUsdc, type HoldRecord, type PayerSigner } 
 import { useHoldBackend } from "@/lib/arrha/react";
 import { DEMO_RECIPIENT_COPY, recipientName } from "./demo-recipient";
 import { useChainAction } from "./use-chain-action";
-import { addressProblem, heldRefusal, normalAddress, isHeldRefusal } from "./wallet-copy";
+import {
+  addressProblem,
+  heldRefusal,
+  normalAddress,
+  isHeldRefusal,
+  sendFreeNote,
+} from "./wallet-copy";
 
 /**
  * Payer spend, collapsed behind "Send USDC" (audit W-06). Always routed through the account's
@@ -118,8 +124,13 @@ export function SendPanel({
       aria-labelledby={open ? `${id}-title` : undefined}
       data-testid="send-panel"
     >
-      <header className={open ? "card-head" : undefined}>
-        {open && <h2 id={`${id}-title`}>Send USDC</h2>}
+      <header className={open ? "card-head send-head" : undefined}>
+        {open && (
+          <div>
+            <h2 id={`${id}-title`}>Send USDC</h2>
+            <p className="send-head-sub">$, test USDC on testnet</p>
+          </div>
+        )}
         <button
           type="button"
           className={open ? "btn btn-ghost" : "btn btn-block"}
@@ -220,7 +231,7 @@ export function SendPanel({
           </div>
         )}
         <div className="send-amount">
-          <label htmlFor={`${id}-amount`}>Amount (USDC)</label>
+          <label htmlFor={`${id}-amount`}>Amount ($, test USDC)</label>
           <div className="send-amount-row">
             <input
               id={`${id}-amount`}
@@ -232,7 +243,7 @@ export function SendPanel({
                 setRefused(null);
               }}
               required
-              aria-label="Send amount (USDC)"
+              aria-label="Send amount ($, test USDC)"
               aria-describedby={`${id}-free`}
             />
             <button
@@ -249,9 +260,7 @@ export function SendPanel({
             </button>
           </div>
           <p className="fineprint" id={`${id}-free`}>
-            {free === null
-              ? "Loading what you can send…"
-              : `Up to ${formatUsdc(free)} USDC free to send. Held USDC stays put.`}
+            {free === null ? "Loading what you can send…" : sendFreeNote(free)}
           </p>
         </div>
 

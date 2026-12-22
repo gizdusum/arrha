@@ -143,6 +143,13 @@ export const RelayConfigSchema = z
       xlmBudgetPerDay: decimal7,
       /** How many drips one refill buys. */
       refillDrips: z.number().int().positive(),
+      /**
+       * A wallet that already had its drip may be topped back up to `amount` while it holds
+       * less than this (USDC), so a judge can run the demo again (Android QA, 22 Dec).
+       */
+      topUpBelow: decimal7.default("200"),
+      /** At most one top-up per wallet in this many hours. */
+      topUpEveryHours: z.number().int().positive().default(6),
     }),
   })
   .refine(
@@ -202,6 +209,8 @@ export const RelayEnvSchema = z.object({
   ARRHA_FAUCET_MAX_XLM_PER_USDC: optionalStr,
   ARRHA_FAUCET_XLM_BUDGET_PER_DAY: optionalStr,
   ARRHA_FAUCET_REFILL_DRIPS: optionalInt,
+  ARRHA_FAUCET_TOPUP_BELOW: optionalStr,
+  ARRHA_FAUCET_TOPUP_EVERY_HOURS: optionalInt,
   ARRHA_ALLOWED_ORIGINS: optionalStr,
   /** SQLite file for rate limits, budgets and the wallet record; unset keeps them in memory. */
   ARRHA_RELAY_DB: optionalStr,
@@ -348,6 +357,9 @@ export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
       // Must buy one drip at the cap: 250 USDC at 2 XLM is 500 XLM, so 1000 allows two.
       xlmBudgetPerDay: env.ARRHA_FAUCET_XLM_BUDGET_PER_DAY ?? "1000",
       refillDrips: env.ARRHA_FAUCET_REFILL_DRIPS ?? 4,
+      // A top-up brings a wallet under 200 back to 250 (enough for the demo's $200 hold).
+      topUpBelow: env.ARRHA_FAUCET_TOPUP_BELOW ?? "200",
+      topUpEveryHours: env.ARRHA_FAUCET_TOPUP_EVERY_HOURS ?? 6,
     },
   });
   if (!parsed.success) throw new RelayConfigError(formatIssues(parsed.error));

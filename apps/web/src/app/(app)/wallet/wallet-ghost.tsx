@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Arri } from "@/components/arri/arri";
-import { ghostLine, type GhostKind } from "./ghost-lines";
+import { ghostElapsed, ghostLine, type GhostKind } from "./ghost-lines";
 
 /**
  * The wallet before it exists (beta UX phase 2, PR C): while a passkey wallet is made, or found,
@@ -12,29 +12,33 @@ import { ghostLine, type GhostKind } from "./ghost-lines";
  * or hold still under reduced motion. Only the line is read out (a polite status); the ghost is
  * decoration.
  */
-function useElapsed(): number {
-  const [elapsed, setElapsed] = useState(0);
+function useElapsed(since: number | null): number {
+  // The last tick, with the start it was measured from: a new start reads 0 until it ticks.
+  const [tick, setTick] = useState<{ since: number; now: number } | null>(null);
   useEffect(() => {
-    const start = Date.now();
+    if (since === null) return;
     const t = window.setInterval(() => {
-      setElapsed(Date.now() - start);
+      setTick({ since, now: Date.now() });
     }, 1_000);
     return () => {
       window.clearInterval(t);
     };
-  }, []);
-  return elapsed;
+  }, [since]);
+  return tick?.since === since ? ghostElapsed(since, tick.now) : 0;
 }
 
 export function WalletGhost({
   kind,
+  since = null,
   specimen = false,
 }: {
   kind: GhostKind;
+  /** When the passkey prompt resolved: the 4 s and 25 s lines count from here. */
+  since?: number | null;
   /** The design-system specimen: silent (no live region of its own) and never takes focus. */
   specimen?: boolean;
 }) {
-  const line = ghostLine(kind, useElapsed());
+  const line = ghostLine(kind, useElapsed(since));
   // The button that started the wait is gone: focus moves to the line that replaces it.
   const lineRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {

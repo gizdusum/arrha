@@ -20,6 +20,8 @@ import {
   faucetRules,
   fromUnits,
   toUnits,
+  topUpAmount,
+  topUpRules,
   type FaucetDeps,
 } from "../src/faucet.ts";
 import {
@@ -207,6 +209,90 @@ describe("faucet", () => {
     assert.deepEqual(
       faucetRules(cfg, "C", "ip").map((r) => r.reason),
       ["FAUCET_LIMIT_IP", "FAUCET_LIMIT_TOTAL", "FAUCET_ALREADY_GIVEN"],
+    );
+  });
+});
+
+describe("faucet top-up (Android QA, 22 Dec: the repeat demo dead end)", () => {
+  // The live amounts: 250 per drip, a top-up below 200, once per 6 h.
+  const live = testConfig({
+    ...cfg,
+    faucet: { ...cfg.faucet, amount: "250", topUpBelow: "200", topUpEveryHours: 6 },
+  });
+  const HOUR = 3_600_000;
+  let t = 5;
+  let d: FaucetDeps;
+  beforeEach(() => {
+    t = 5;
+    net.usdcBalance = "10000";
+    d = { ...deps, config: live, now: () => t };
+  });
+  const drip = (w: string) => dripUsdc(w, { ip: "1.1.1.1" }, d);
+  it("eligible: a wallet down to 110 after a demo is topped back up to 250", async () => {
+    const w = await sw();
+    assert.ok((await drip(w)).ok);
+    net.walletUsdc.set(w, toUnits("110"));
+    t += HOUR;
+    const r = await drip(w);
+    assert.ok(r.ok, r.ok ? "" : r.reason);
+    // The transfer is the same amount: 140, back to 250.
+    assert.equal(r.amount, "140");
+  });
+
+  it("too soon: a second top-up within 6 h is refused and sends nothing", async () => {
+    const w = await sw();
+    assert.ok((await drip(w)).ok);
+    net.walletUsdc.set(w, toUnits("100"));
+    assert.ok((await drip(w)).ok);
+    const sent = net.sent.length;
+    t += 5 * HOUR;
+    const r = await drip(w);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "FAUCET_TOPUP_TOO_SOON");
+    assert.equal(net.sent.length, sent);
+    t += 2 * HOUR;
+    assert.ok((await drip(w)).ok, "allowed again after 6 h");
+  });
+
+  it("balance high enough: 200 or more gets no top-up, and nothing is counted", async () => {
+    const w = await sw();
+    assert.ok((await drip(w)).ok);
+    net.walletUsdc.set(w, toUnits("200"));
+    const r = await drip(w);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "FAUCET_ALREADY_GIVEN");
+    assert.equal(await deps.limits.count(`faucet:topup:${w}`, t), 0);
+  });
+
+  it("budget exhausted: no XLM left for a refill means no top-up, and the allowance is given back", async () => {
+    const w = await sw();
+    assert.ok((await drip(w)).ok);
+    net.usdcBalance = "0";
+    const all = Number(toUnits("1000"));
+    await deps.limits.hit(XLM_BUDGET_KEY, all, 24 * HOUR, t, all);
+    net.walletUsdc.set(w, toUnits("110"));
+    const r = await drip(w);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "FAUCET_XLM_BUDGET");
+    assert.equal(await deps.limits.count(`faucet:topup:${w}`, t), 0);
+  });
+
+  it("fails closed: a balance that cannot be read sends nothing", async () => {
+    const w = await sw();
+    assert.ok((await drip(w)).ok);
+    const sent = net.sent.length;
+    net.balanceFails = true;
+    const r = await drip(w);
+    net.balanceFails = false;
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "NETWORK_UNAVAILABLE");
+    assert.equal(net.sent.length, sent);
+  });
+
+  it("never fills a wallet above the drip amount, and keeps the IP and daily limits", () => {
+    assert.equal(topUpAmount(live, toUnits("110")), toUnits("140"));
+    assert.equal(topUpAmount(live, toUnits("199.9999999")), toUnits("50.0000001"));
+    assert.equal(topUpAmount(live, toUnits("200")), null);
+    assert.equal(topUpAmount(live, toUnits("0")), toUnits("250"));
+    assert.deepEqual(
+      topUpRules(live, "C", "ip").map((r) => r.reason),
+      ["FAUCET_LIMIT_IP", "FAUCET_LIMIT_TOTAL", "FAUCET_TOPUP_TOO_SOON"],
     );
   });
 });

@@ -12,7 +12,7 @@ import {
   type TimeOptions,
 } from "../../../components/ui/time.ts";
 import type { ChainStep } from "../../../components/ui/chain-progress-model.ts";
-import { formatMoney } from "../../../lib/arrha/amount.ts";
+import { formatMoney, parseUsdc } from "../../../lib/arrha/amount.ts";
 import { errorText } from "../../../lib/arrha/action.ts";
 import { STALE_WALLET_LINE, isStaleWalletError } from "../../../lib/passkey/stale-wallet.ts";
 import {
@@ -377,7 +377,24 @@ export function slotsNote(used: number, max: number): string | null {
  * testnet faucet is offered only while it can still help (once per wallet); otherwise the
  * honest next step is to decline or ask for less.
  */
-export type ShortfallWay = "faucet" | "stuck" | "demo";
+export type ShortfallWay = "faucet" | "topup" | "arriving" | "stuck" | "demo";
+
+/**
+ * The relay tops a wallet back up to 250 while it holds less than this, once per
+ * {@link TOP_UP_EVERY_MS} (packages/relay faucet `topUpRules`), so a judge can run the demo
+ * again after one run left $110 (Android QA, 22 Dec).
+ */
+export const TOP_UP_BELOW = parseUsdc("200");
+export const TOP_UP_EVERY_MS = 6 * 60 * 60 * 1000;
+
+/** May this wallet ask for a top-up? Below the line, and none from this browser lately. */
+export function canTopUp(total: Amount | null, lastTopUp: number | null, now: number): boolean {
+  return (
+    total !== null &&
+    total < TOP_UP_BELOW &&
+    (lastTopUp === null || now - lastTopUp >= TOP_UP_EVERY_MS)
+  );
+}
 
 /**
  * Is there a shortfall to show for this request? Only before the guest answers: once the
@@ -400,9 +417,30 @@ export function shortfallWay(s: {
    * wallet was served already: offering it again could only fail (22 Dec, sealed-fixes.md).
    */
   funded: boolean;
+  /** A funded wallet the relay may top up ({@link canTopUp}). */
+  canTopUp?: boolean;
+  /** The faucet sent from this sheet: the money is on its way, not missing. */
+  arriving?: boolean;
 }): ShortfallWay {
   if (!s.onChain) return "demo";
-  return s.passkey && !s.dripped && !s.faucetFailed && !s.funded ? "faucet" : "stuck";
+  if (s.arriving === true) return "arriving";
+  if (!s.passkey || s.dripped || s.faucetFailed) return "stuck";
+  if (!s.funded) return "faucet";
+  return s.canTopUp === true ? "topup" : "stuck";
+}
+
+/**
+ * Is the faucet's note ("Wallet created. Test USDC is on its way.") still news? Only until the
+ * money arrives: once the balance is above what it was when the note appeared, the balance says
+ * it (Android QA, 22 Dec: the note stayed after funding, approve and charge).
+ */
+export function noticeStillNews(
+  dripped: boolean,
+  totalWhenSaid: Amount | null,
+  total: Amount | null,
+): boolean {
+  if (!dripped || total === null) return true;
+  return total <= (totalWhenSaid ?? 0n);
 }
 
 export function shortfallText(
@@ -416,6 +454,10 @@ export function shortfallText(
   switch (way) {
     case "faucet":
       return `${base} Get test USDC first, then approve.`;
+    case "topup":
+      return `${base} Top up your test dollars back to $250, then approve.`;
+    case "arriving":
+      return `${base} Your test dollars are on their way. Approve once they arrive.`;
     case "stuck":
       return `${base} This wallet cannot cover it now. ${out}`;
     case "demo":
@@ -481,6 +523,14 @@ export function updatedAgo(updatedAt: number, now: number): string {
 }
 
 /** What the history says about the sends read (W-10); null when there is nothing to say. */
+/**
+ * Under the Send amount, in the words the rest of the wallet uses (Android QA, 22 Dec: it said
+ * "100.00 USDC free to send. Held USDC stays put.").
+ */
+export function sendFreeNote(free: Amount): string {
+  return `Up to ${usdc(free)} free to send. Money on hold stays put.`;
+}
+
 export function sendsNote(
   transfers: { value: readonly TransferRecord[] | null; error: string | null; loaded: boolean },
   onChain: boolean,

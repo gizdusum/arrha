@@ -17,7 +17,14 @@ export interface UnlockWords {
   long: string;
   /** Where the passkey is kept, one sentence. */
   savedIn: string;
+  /**
+   * The button's glyph: a face on iPhone, a fingerprint on Android and Mac (Touch ID), a neutral
+   * lock where we cannot tell (Android QA, 22 Dec: "Approve with fingerprint" showed Face ID).
+   */
+  glyph: UnlockGlyph;
 }
+
+export type UnlockGlyph = "face" | "fingerprint" | "lock";
 
 /** The platform from a user agent; `touchPoints` tells an iPad (which says "Macintosh") apart. */
 export function platformOf(userAgent: string, touchPoints = 0): DevicePlatform {
@@ -33,24 +40,28 @@ const WORDS: Record<DevicePlatform, UnlockWords> = {
     short: "Face ID",
     long: "Face ID",
     savedIn: "Saved in your iCloud Keychain.",
+    glyph: "face",
   },
   mac: {
     platform: "mac",
     short: "Touch ID",
     long: "Touch ID",
     savedIn: "Saved in your iCloud Keychain.",
+    glyph: "fingerprint",
   },
   android: {
     platform: "android",
     short: "fingerprint",
     long: "fingerprint or screen lock",
     savedIn: "Saved in your Google Password Manager.",
+    glyph: "fingerprint",
   },
   other: {
     platform: "other",
     short: "Face ID or fingerprint",
     long: "Face ID or fingerprint",
     savedIn: "Saved in your iCloud Keychain or Google Password Manager.",
+    glyph: "lock",
   },
 };
 

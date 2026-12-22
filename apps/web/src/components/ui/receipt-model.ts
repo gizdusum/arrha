@@ -52,7 +52,10 @@ export function receiptText(r: ReceiptInput): ReceiptText {
     case "decline":
       return {
         title: guest ? "You declined the request." : "The guest declined the request.",
-        detail: "Nothing was held and nothing moved.",
+        // A decline stays on the guest's device (docs/LIMITATIONS.md): the desk is not told.
+        detail: guest
+          ? `Nothing was held and nothing moved. ${other}'s screen is not told: it shows the request as waiting until it ends, so let them know.`
+          : "Nothing was held and nothing moved.",
       };
     case "cancel":
       return {
