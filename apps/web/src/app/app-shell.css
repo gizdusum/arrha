@@ -114,7 +114,7 @@
   }
 }
 
-@media (min-width: 720px) and (max-width: 799px) {
+@media (min-width: 720px) and (max-width: 860px) {
   .app-chip {
     display: none;
   }

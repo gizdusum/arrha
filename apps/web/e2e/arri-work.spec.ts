@@ -139,8 +139,11 @@ test("never over the device's passkey prompt: Arri starts once it has signed", a
   const progress = demo.getByTestId("chain-progress");
   const arri = page.getByTestId("arri-work");
 
-  await press("Send with a passkey");
-  await expect(progress).toHaveAttribute("data-step", "signing");
+  // A slow machine shows the button before it listens.
+  await expect(async () => {
+    if ((await progress.count()) === 0) await press("Send with a passkey");
+    await expect(progress).toHaveAttribute("data-step", "signing", { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await page.waitForTimeout(1_000); // well past the 350 ms delay
   await expect(arri).toHaveCount(0);
   await press("The passkey signs");

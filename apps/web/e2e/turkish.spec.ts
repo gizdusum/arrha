@@ -124,6 +124,8 @@ test("the app's bar fits a tablet, in both languages", async ({ page }) => {
       await page.setViewportSize({ width, height: 1000 });
       await page.goto(`/merchant?lang=${lang}`);
       await expect(page.getByTestId("leave-beta").first()).toBeAttached();
+      // Linux's wider fallback font, on every machine.
+      await page.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans" !important }' });
       const right = await page.evaluate(() =>
         Math.max(
           document.documentElement.scrollWidth,
