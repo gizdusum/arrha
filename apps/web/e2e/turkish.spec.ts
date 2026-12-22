@@ -117,3 +117,21 @@ test("the landing is as wide as the phone, in both languages", async ({ browser 
   }
   await context.close();
 });
+
+test("the app's bar fits a tablet, in both languages", async ({ page }) => {
+  for (const lang of ["en", "tr"])
+    for (const width of [744, 768, 800, 834]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto(`/merchant?lang=${lang}`);
+      await expect(page.getByTestId("leave-beta").first()).toBeAttached();
+      const right = await page.evaluate(() =>
+        Math.max(
+          document.documentElement.scrollWidth,
+          ...[...document.querySelectorAll("header *")]
+            .filter((el) => el.checkVisibility())
+            .map((el) => el.getBoundingClientRect().right),
+        ),
+      );
+      expect(right, `${lang} ${String(width)}`).toBeLessThanOrEqual(width);
+    }
+});
