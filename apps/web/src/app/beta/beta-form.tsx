@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { PhoneQr } from "@/components/beta/phone-qr";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { codeProblem, completeCode, tidyCode } from "@/components/beta/code-input";
 import { ActionError, useMounted } from "@/components/ui";
 import { CODE_FORMAT } from "@/lib/beta/gate.ts";
@@ -53,6 +53,11 @@ function BetaFormView({
   useEffect(() => {
     if (invalid) input.current?.focus();
   }, [invalid, message]);
+
+  // A code typed before React took over (slow connection) is kept, not wiped by the empty state.
+  useLayoutEffect(() => {
+    if (input.current?.value) setValue(tidyCode(input.current.value));
+  }, []);
 
   if (phase === "gate-off" || phase === "unlocked") {
     return (

@@ -6,6 +6,7 @@ import {
   BETA_TEST_CODE_B,
   BETA_TEST_LABELS,
 } from "../playwright.config";
+import { holdScripts } from "./helpers/slow-scripts";
 
 type UsageRow = Record<string, number | string | null> & { label: string };
 
@@ -279,6 +280,17 @@ test("the door: the code never reaches the address bar; it opens the beta home, 
   ).toEqual([null, null]);
   await page.goto("/app");
   await expect(page).toHaveURL(/\/beta\?next=%2Fapp$/);
+});
+
+test("a code typed before the page's scripts arrive is kept and opens the door", async ({
+  page,
+}) => {
+  const release = await holdScripts(page);
+  await page.goto("/beta", { waitUntil: "commit" });
+  await page.locator("#door-code").fill(BETA_TEST_CODE);
+  release();
+  await page.locator(".door-submit").click();
+  await expect(page).toHaveURL(/\/app$/);
 });
 
 test("the door answers a wrong code calmly and keeps the field", async ({ page }) => {

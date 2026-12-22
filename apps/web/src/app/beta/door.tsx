@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { PhoneQr } from "@/components/beta/phone-qr";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Arri } from "@/components/arri/arri";
 import { Mark } from "@/components/brand/mark";
 import { codeProblem, completeCode, tidyCode } from "@/components/beta/code-input";
@@ -64,6 +64,11 @@ export function Door() {
       io.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
     };
+  }, []);
+
+  // A code typed before React took over (slow connection) is kept, not wiped by the empty state.
+  useLayoutEffect(() => {
+    if (input.current?.value) setValue(tidyCode(input.current.value));
   }, []);
 
   useEffect(() => {

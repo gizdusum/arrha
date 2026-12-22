@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { approveHold, openApprovalSheet } from "./helpers/wallet";
 import { addVirtualAuthenticator } from "./helpers/webauthn";
+import { holdScripts } from "./helpers/slow-scripts";
 
 test("landing links to both personas", async ({ page }) => {
   await page.goto("/");
@@ -238,6 +239,21 @@ async function requestAndOpenSecond(page: Page, guest: Page, amount: string) {
   await guest.reload();
   await expect(guest.getByText("Also waiting for you (1)")).toBeVisible();
 }
+
+test("an amount typed before the page's scripts arrive is the amount requested", async ({
+  page,
+}) => {
+  const release = await holdScripts(page);
+  await page.goto("/merchant", { waitUntil: "commit" });
+  const amount = page.getByLabel("Amount ($, test USDC)", { exact: true });
+  await amount.fill("40");
+  await page.getByLabel("Reference", { exact: true }).fill("Room 7");
+  release();
+  await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+  const hold = page.getByTestId("merchant-hold").first();
+  await expect(hold).toContainText("$40");
+  await expect(hold).toContainText("Room 7");
+});
 
 test("a failed capture shows an error and moves no funds", async ({ page, context }) => {
   const guest = await requestAndOpen(page, context, "200");
