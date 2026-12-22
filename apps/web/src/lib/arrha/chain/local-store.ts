@@ -121,7 +121,7 @@ export class LocalStore {
     Object.assign(s, change);
     s.updatedAt = at;
     s.rev = (s.rev ?? 0) + 1;
-    if (event) s.events.push({ ...event, at });
+    if (event) logEvent(s, { ...event, at });
     this.commit();
   }
 
@@ -143,8 +143,15 @@ export class LocalStore {
     const stored = readState(this.store);
     for (const [id, theirs] of Object.entries(stored.requests)) {
       const ours = this.state.requests[id];
-      if (!ours) this.state.requests[id] = theirs;
-      else if ((theirs.rev ?? 0) > (ours.rev ?? 0)) Object.assign(ours, theirs);
+      if (!ours) {
+        this.state.requests[id] = theirs;
+        oneApproval(theirs, null);
+        continue;
+      }
+      // Whichever side wins, an approval's hash either tab saw is kept (live, 23 Dec).
+      const hash = approvalHash(ours) ?? approvalHash(theirs);
+      if ((theirs.rev ?? 0) > (ours.rev ?? 0)) Object.assign(ours, theirs);
+      oneApproval(ours, hash);
     }
     for (const [merchant, theirs] of Object.entries(stored.scans)) {
       const ours = this.state.scans[merchant];
@@ -156,6 +163,31 @@ export class LocalStore {
       ours.fromLedger = Math.min(ours.fromLedger, theirs.fromLedger);
     }
   }
+}
+
+/**
+ * Logs `event`. An approval is logged once: the hold's own approval and a read that found the
+ * hold on chain first (another tab, or this tab's poll) are the same approval, and the one with
+ * the transaction hash fills it in (live, 23 Dec: "Held $20" without its link).
+ */
+function logEvent(s: StoredRequest, event: StoredEvent): void {
+  const logged = event.kind === "approved" ? s.events.find((e) => e.kind === "approved") : null;
+  if (!logged) s.events.push(event);
+  else if (event.txHash && !logged.txHash) logged.txHash = event.txHash;
+}
+
+function approvalHash(s: StoredRequest): string | null {
+  return s.events.find((e) => e.kind === "approved" && e.txHash)?.txHash ?? null;
+}
+
+/** Keeps one "approved" event, with `hash` or any hash one of them had; never invents one. */
+function oneApproval(s: StoredRequest, hash: string | null): void {
+  const approvals = s.events.filter((e) => e.kind === "approved");
+  const first = approvals[0];
+  if (!first) return;
+  const known = hash ?? approvalHash(s);
+  if (approvals.length > 1) s.events = s.events.filter((e) => e.kind !== "approved" || e === first);
+  if (known && !first.txHash) first.txHash = known;
 }
 
 export function addRef(
