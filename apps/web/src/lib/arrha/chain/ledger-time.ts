@@ -10,6 +10,7 @@
  * risk stated in docs/LIMITATIONS.md; the app also stops capturing at the shown time).
  */
 import { HoldError } from "../types.ts";
+import { msg } from "../../i18n/translate.ts";
 
 /** Nominal testnet close time; the assumption never goes below it. */
 export const NOMINAL_SECONDS_PER_LEDGER = 5;
@@ -46,10 +47,10 @@ export interface HoldWindow {
  */
 export function holdWindow(expiresAt: Date, now: Date, clock: LedgerClock): HoldWindow {
   const ms = expiresAt.getTime() - now.getTime();
-  if (ms > MAX_HOLD_MS) throw new HoldError("BAD_STATE", "A hold can last at most 31 days");
+  if (ms > MAX_HOLD_MS) throw new HoldError("BAD_STATE", msg("A hold can last at most 31 days"));
   const pace = plannedSecondsPerLedger(clock);
   const ledgers = Math.min(Math.floor(ms / 1000 / pace), MAX_HOLD_LEDGERS);
-  if (ledgers < 1) throw new HoldError("EXPIRED", "The hold expiry is already past");
+  if (ledgers < 1) throw new HoldError("EXPIRED", msg("The hold expiry is already past"));
   return {
     validUntil: clock.latest + ledgers,
     endsBy: new Date(now.getTime() + ledgers * pace * 1000),

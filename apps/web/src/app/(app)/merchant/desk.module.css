@@ -82,6 +82,12 @@
   margin-bottom: var(--sp-4, 16px);
 }
 
+/* "Açık ön provizyonlar" is longer than "Open holds": the refresh note goes under it. */
+.panelHead:lang(tr) {
+  flex-wrap: wrap;
+  row-gap: var(--sp-1, 4px);
+}
+
 .panelHead h2 {
   margin: 0;
   display: inline-flex;

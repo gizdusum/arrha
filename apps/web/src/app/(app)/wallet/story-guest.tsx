@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { DeskIcon, StoryBar } from "@/components/story/story-bar";
 import type { HoldStatus } from "@/lib/arrha";
+import { useT } from "@/lib/i18n/client";
 import { guestView } from "@/lib/story/story";
 import { inStoryFrame, saveStory, useStory } from "@/lib/story/story-store";
 
@@ -27,6 +28,7 @@ export function StoryGuestBar({ status }: { status: HoldStatus }) {
 }
 
 export function StoryGuestFoot({ status }: { status: HoldStatus }) {
+  const t = useT();
   const router = useRouter();
   const story = useStory();
   const framed = useSyncExternalStore(noSubscribe, inStoryFrame, () => false);
@@ -37,7 +39,7 @@ export function StoryGuestFoot({ status }: { status: HoldStatus }) {
       <div className="story-foot" data-testid="story-foot">
         <Link href="/app/demo" className="btn btn-to-desk btn-block gw-big-btn">
           <DeskIcon />
-          Back to the front desk
+          {t("Back to the front desk")}
         </Link>
       </div>
     );
@@ -53,7 +55,7 @@ export function StoryGuestFoot({ status }: { status: HoldStatus }) {
             router.push("/app/demo");
           }}
         >
-          Finish the story
+          {t("Finish the story")}
         </button>
       </div>
     );

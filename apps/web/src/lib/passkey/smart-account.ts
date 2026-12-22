@@ -61,6 +61,7 @@ import type {
   PayerSigner,
   SignedCall,
 } from "@/lib/arrha/types";
+import { msg } from "../i18n/translate.ts";
 
 /** Why a passkey wallet action could not run. `message` is shown to the user. */
 export class PasskeyWalletError extends Error {
@@ -104,7 +105,7 @@ const PAYER_RULE = [0];
 
 async function getKit(): Promise<SmartAccountKit> {
   if (typeof window === "undefined")
-    throw new PasskeyWalletError("CLIENT_ONLY", "Passkey wallet is client-only");
+    throw new PasskeyWalletError("CLIENT_ONLY", msg("Passkey wallet is client-only"));
   kitPromise ??= (async () => {
     const { SmartAccountKit, IndexedDBStorage } = await import("smart-account-kit");
     const kit = new SmartAccountKit({
@@ -132,8 +133,9 @@ async function getKit(): Promise<SmartAccountKit> {
 const sdkReader = () =>
   createRpcReader({ rpcUrl: config.rpcUrl, networkPassphrase: config.networkPassphrase });
 
-export const CANNOT_CREATE_MESSAGE =
-  "Creating a passkey wallet needs the testnet fee sponsor and the Arrha policy contract, which are not configured here. Use the demo wallet for now.";
+export const CANNOT_CREATE_MESSAGE = msg(
+  "Creating a passkey wallet needs the testnet fee sponsor and the Arrha policy contract, which are not configured here. Use the demo wallet for now.",
+);
 
 /** Deployment needs a relayer (fee sponsor) and the policy for the guard. */
 export function canCreatePasskeyWallet(): boolean {
@@ -213,7 +215,7 @@ export async function createPasskeyWallet(
   if (publicKey.length !== 130)
     throw new PasskeyWalletError(
       "SUBMIT_FAILED",
-      "The passkey's public key has an unexpected size",
+      msg("The passkey's public key has an unexpected size"),
     );
   const params = walletParams(passkey.credentialId, publicKey);
   await assertTrustedFactory();
@@ -249,7 +251,9 @@ async function checkedStatus(params: WalletParams) {
     if (e instanceof ArrhaSdkError && e.code === "ADDRESS_MISMATCH")
       throw new PasskeyWalletError(
         "NOT_ARRHA_WALLET",
-        "The network gave a wallet address that does not match this passkey, so nothing is opened. Try again later.",
+        msg(
+          "The network gave a wallet address that does not match this passkey, so nothing is opened. Try again later.",
+        ),
         { cause: e },
       );
     throw e;
@@ -264,7 +268,7 @@ async function waitUntilDeployed(params: WalletParams, timeoutMs = 60_000): Prom
     if (Date.now() > end)
       throw new PasskeyWalletError(
         "SUBMIT_FAILED",
-        "The wallet deployment is not confirmed yet. Try again in a minute.",
+        msg("The wallet deployment is not confirmed yet. Try again in a minute."),
       );
     await new Promise((r) => setTimeout(r, 2000));
   }
@@ -274,7 +278,10 @@ async function waitUntilDeployed(params: WalletParams, timeoutMs = 60_000): Prom
 async function assertTrustedFactory(): Promise<void> {
   const { value } = await sdkReader().contractWasmHash(config.factoryId);
   if (value !== FACTORY_WASM_HASH)
-    throw new PasskeyWalletError("NOT_CONFIGURED", "The configured wallet factory is not Arrha's");
+    throw new PasskeyWalletError(
+      "NOT_CONFIGURED",
+      msg("The configured wallet factory is not Arrha's"),
+    );
 }
 
 const verified = new Set<string>();
@@ -294,7 +301,7 @@ async function attach(
   if (known?.contractId !== w.contractId) {
     throw new PasskeyWalletError(
       "NOT_FOUND",
-      "This wallet was not created in this browser. Create a new wallet here.",
+      msg("This wallet was not created in this browser. Create a new wallet here."),
     );
   }
   if (!verified.has(w.contractId)) {
@@ -303,14 +310,14 @@ async function attach(
     if (st.address !== w.contractId || !st.deployed) {
       throw new PasskeyWalletError(
         "NOT_ARRHA_WALLET",
-        "The Arrha wallet factory does not vouch for this wallet",
+        msg("The Arrha wallet factory does not vouch for this wallet"),
       );
     }
     const keyData = passkeyKeyData(w.credentialId, known.publicKey);
     if (!(await passkeySignersOnRule0(w.contractId)).includes(keyData)) {
       throw new PasskeyWalletError(
         "NOT_ARRHA_WALLET",
-        "This passkey is no longer a signer of its Arrha wallet, so the wallet is not opened.",
+        msg("This passkey is no longer a signer of its Arrha wallet, so the wallet is not opened."),
       );
     }
     verified.add(w.contractId);
@@ -329,7 +336,7 @@ async function passkeySignersOnRule0(account: string): Promise<string[]> {
   if (rule?.id !== 0 || rule.context_type[0] !== "Default") {
     throw new PasskeyWalletError(
       "NOT_ARRHA_WALLET",
-      "This wallet's main rule is not what an Arrha wallet has, so it is not opened.",
+      msg("This wallet's main rule is not what an Arrha wallet has, so it is not opened."),
     );
   }
   return rule.signers.flatMap((s) =>
@@ -352,7 +359,7 @@ async function signIn(): Promise<Assertion> {
     },
   });
   if (!(cred instanceof PublicKeyCredential)) {
-    throw new PasskeyWalletError("NOT_FOUND", "No passkey was chosen.");
+    throw new PasskeyWalletError("NOT_FOUND", msg("No passkey was chosen."));
   }
   const res = cred.response as AuthenticatorAssertionResponse;
   const assertion: Assertion = {
@@ -434,7 +441,10 @@ export async function disconnectPasskeyWallet(): Promise<void> {
 function invokeOp(tx: AssembledTransaction<unknown>) {
   const [op, ...rest] = tx.built?.operations ?? [];
   if (op?.type !== "invokeHostFunction" || rest.length > 0)
-    throw new PasskeyWalletError("CALL_MISMATCH", "The wallet built an unexpected transaction");
+    throw new PasskeyWalletError(
+      "CALL_MISMATCH",
+      msg("The wallet built an unexpected transaction"),
+    );
   return op;
 }
 
@@ -450,7 +460,7 @@ async function signExpected(
   if (invokeOp(tx).func.toXdr("base64") !== expected.hostFunction) {
     throw new PasskeyWalletError(
       "CALL_MISMATCH",
-      "The wallet built a different call than Arrha expected. Nothing was signed.",
+      msg("The wallet built a different call than Arrha expected. Nothing was signed."),
     );
   }
   const signed = invokeOp(await kit.signAdmin(tx, { resolveContextRuleIds: () => PAYER_RULE }));
@@ -469,7 +479,10 @@ export function passkeySigner(contractId: string, credentialId: string): PayerSi
     async signHoldRule(params: HoldRuleParams, expected: ExpectedCall) {
       const { policyId } = config;
       if (!policyId)
-        throw new PasskeyWalletError("NOT_CONFIGURED", "Arrha policy contract is not configured");
+        throw new PasskeyWalletError(
+          "NOT_CONFIGURED",
+          msg("Arrha policy contract is not configured"),
+        );
       const kit = await connected();
       const { createCallContractContext, createDelegatedSigner } =
         await import("smart-account-kit");

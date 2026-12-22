@@ -1,6 +1,7 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
+import { useT } from "@/lib/i18n/client";
 import { NEUTRAL_UNLOCK, platformOf, unlockWords, type UnlockWords } from "./unlock-words";
 
 const noSubscribe = () => () => undefined;
@@ -14,5 +15,7 @@ function read(): UnlockWords {
  * words (no hydration mismatch); the device's own words follow at once.
  */
 export function useUnlockWords(): UnlockWords {
-  return useSyncExternalStore(noSubscribe, read, () => NEUTRAL_UNLOCK);
+  const t = useT();
+  const { platform } = useSyncExternalStore(noSubscribe, read, () => NEUTRAL_UNLOCK);
+  return useMemo(() => unlockWords(platform, t), [platform, t]);
 }

@@ -4,6 +4,7 @@
  */
 import { formatMoney } from "../arrha/amount.ts";
 import type { Amount, HoldEvent, HoldRecord } from "../arrha/types.ts";
+import { en, type T } from "../i18n/translate.ts";
 
 /**
  * The merchant's holds: the chain-backed list plus the requests kept in this browser.
@@ -48,21 +49,27 @@ const DAY = 24 * HOUR;
  * Time left in front-desk terms: "2 days 23 h left", "58 min left", "Expired". For a request
  * still waiting for the guest: "3 days left to approve" (audit A2-33, A2-35).
  */
-export function timeLeft(expiresAt: string, now: Date, of: "hold" | "request" = "hold"): string {
+export function timeLeft(
+  expiresAt: string,
+  now: Date,
+  of: "hold" | "request" = "hold",
+  t: T = en,
+): string {
   const ms = new Date(expiresAt).getTime() - now.getTime();
-  if (ms <= 0) return "Expired";
-  const left = of === "request" ? "left to approve" : "left";
-  if (ms < MIN) return `Less than a minute ${left}`;
-  if (ms < HOUR) return `${Math.floor(ms / MIN)} min ${left}`;
+  if (ms <= 0) return t("Expired");
+  const left = (time: string) =>
+    of === "request" ? t("{time} left to approve", { time }) : t("{time} left", { time });
+  if (ms < MIN) return left(t("Less than a minute"));
+  if (ms < HOUR) return left(t("{m} min", { m: Math.floor(ms / MIN) }));
   if (ms < DAY) {
     const h = Math.floor(ms / HOUR);
     const m = Math.floor((ms % HOUR) / MIN);
-    return m > 0 ? `${h} h ${m} min ${left}` : `${h} h ${left}`;
+    return left(m > 0 ? t("{h} h {m} min", { h, m }) : t("{h} h", { h }));
   }
   const d = Math.floor(ms / DAY);
   const h = Math.floor((ms % DAY) / HOUR);
-  const days = d === 1 ? "1 day" : `${d} days`;
-  return h > 0 ? `${days} ${h} h ${left}` : `${days} ${left}`;
+  const days = d === 1 ? t("1 day") : t("{d} days", { d });
+  return left(h > 0 ? `${days} ${t("{h} h", { h })}` : days);
 }
 
 /** True in the last hour of a hold, when the desk should capture or release soon. */
@@ -82,31 +89,35 @@ export function releasedOf(h: HoldRecord): Amount {
 const usdc = (a: Amount) => formatMoney(a);
 
 /** One line that says how a closed hold ended, money first (audit M-06). */
-export function outcomeLine(h: HoldRecord): string {
+export function outcomeLine(h: HoldRecord, t: T = en): string {
   const released = releasedOf(h);
+  const charged = usdc(h.captured);
   switch (h.status) {
     case "captured":
       return released > 0n
-        ? `Charged ${usdc(h.captured)} · released ${usdc(released)}`
-        : `Charged ${usdc(h.captured)}`;
+        ? t("Charged {charged} · released {released}", { charged, released: usdc(released) })
+        : t("Charged {amount}", { amount: charged });
     case "released":
       return h.captured > 0n
-        ? `Charged ${usdc(h.captured)} · released ${usdc(released)}`
-        : `Released ${usdc(released)} to the guest`;
+        ? t("Charged {charged} · released {released}", { charged, released: usdc(released) })
+        : t("Released {amount} to the guest", { amount: usdc(released) });
     case "expired":
       return h.captured > 0n
-        ? `Expired · charged ${usdc(h.captured)}, ${usdc(released)} back to the guest`
-        : `Expired · ${usdc(released)} back to the guest`;
+        ? t("Expired · charged {charged}, {released} back to the guest", {
+            charged,
+            released: usdc(released),
+          })
+        : t("Expired · {amount} back to the guest", { amount: usdc(released) });
     case "declined":
-      return "Declined by the guest · nothing was held";
+      return t("Declined by the guest · nothing was held");
     case "cancelled":
-      return "Cancelled before the guest approved · nothing was held";
+      return t("Cancelled before the guest approved · nothing was held");
     case "requested":
-      return `Waiting for the guest to approve ${usdc(h.authorized)}`;
+      return t("Waiting for the guest to approve {amount}", { amount: usdc(h.authorized) });
     case "active":
       return h.captured > 0n
-        ? `Charged ${usdc(h.captured)} · ${usdc(remainingOf(h))} still held`
-        : `${usdc(h.authorized)} held`;
+        ? t("Charged {charged} · {held} still held", { charged, held: usdc(remainingOf(h)) })
+        : t("{amount} held", { amount: usdc(h.authorized) });
   }
 }
 
@@ -123,10 +134,12 @@ export type MoneyAction = { kind: "capture"; amount: Amount; final: boolean } | 
  * Set when a capture asks for more than is left. The desk still lets it go to the chain, so the
  * demo can show the hold contract refusing it; the confirmation says so first.
  */
-export function overCaptureWarning(h: HoldRecord, amount: Amount): string | null {
+export function overCaptureWarning(h: HoldRecord, amount: Amount, t: T = en): string | null {
   const left = remainingOf(h);
   return amount > left
-    ? `That is more than the ${usdc(left)} left. The network will refuse it and nothing will move.`
+    ? t("That is more than the {left} left. The network will refuse it and nothing will move.", {
+        left: usdc(left),
+      })
     : null;
 }
 
@@ -175,24 +188,24 @@ export interface TxLine {
 }
 
 /** Transaction links for a closed row: every event that carries a hash. */
-export function txEvents(h: HoldRecord): TxLine[] {
+export function txEvents(h: HoldRecord, t: T = en): TxLine[] {
   const out: TxLine[] = [];
   for (const e of h.events) {
-    const text = eventText(e);
+    const text = eventText(e, t);
     if (text && e.txHash) out.push({ text, txHash: e.txHash });
   }
   return out;
 }
 
-function eventText(e: HoldEvent): string | null {
-  const amt = e.amount !== undefined ? usdc(e.amount) : null;
+function eventText(e: HoldEvent, t: T): string | null {
+  const amount = e.amount !== undefined ? usdc(e.amount) : null;
   switch (e.kind) {
     case "captured":
-      return amt ? `Charged ${amt}` : "Charged";
+      return amount ? t("Charged {amount}", { amount }) : t("Charged");
     case "released":
-      return amt ? `Released ${amt} to the guest` : "Released to the guest";
+      return amount ? t("Released {amount} to the guest", { amount }) : t("Released to the guest");
     case "approved":
-      return amt ? `Guest approved ${amt}` : "Guest approved";
+      return amount ? t("Guest approved {amount}", { amount }) : t("Guest approved");
     case "requested":
     case "declined":
     case "cancelled":
@@ -211,57 +224,60 @@ export interface FailureCopy {
   next: string;
 }
 
+/** `message` is the English one: it is matched on here, and shown in the reader's language. */
 export function failureCopy(
   action: MoneyAction | { kind: "cancel" } | { kind: "create" },
   message: string,
   /** What the chain shows moved during the attempt; null when it could not be read. */
   moved: Amount | null,
+  t: T = en,
 ): FailureCopy {
   const m = message.toLowerCase();
-  const nothing = "Nothing moved.";
+  const said = t.message(message);
+  const nothing = t("Nothing moved.");
   const movedText =
     moved === null
-      ? "The desk could not check whether anything moved; this row updates within 15 s."
+      ? t("The desk could not check whether anything moved; this row updates within 15 s.")
       : moved > 0n
-        ? `${usdc(moved)} was charged before it stopped.`
+        ? t("{amount} was charged before it stopped.", { amount: usdc(moved) })
         : nothing;
 
   if (action.kind === "create") {
     return {
-      title: message,
-      moved: "Nothing was sent to the guest.",
-      next: "Fix it and try again.",
+      title: said,
+      moved: t("Nothing was sent to the guest."),
+      next: t("Fix it and try again."),
     };
   }
   if (action.kind === "cancel") {
     if (m.includes("already approved")) {
       return {
-        title: "The guest approved this request on their device a moment ago.",
-        moved: "The hold is now live; nothing has been charged.",
-        next: "Find it in Open holds and release it if it is not needed.",
+        title: t("The guest approved this request on their device a moment ago."),
+        moved: t("The hold is now live; nothing has been charged."),
+        next: t("Find it in Open holds and release it if it is not needed."),
       };
     }
-    return { title: message, moved: nothing, next: "Try again in a moment." };
+    return { title: said, moved: nothing, next: t("Try again in a moment.") };
   }
   if (m.includes("larger than") || m.includes("more than") || m.includes("over")) {
     return {
-      title: m.includes("refus") ? message : `The network refused it: ${message}`,
+      title: m.includes("refus") ? said : t("The network refused it: {error}", { error: said }),
       moved: movedText,
-      next: "Enter an amount up to what is left on the hold.",
+      next: t("Enter an amount up to what is left on the hold."),
     };
   }
   if (m.includes("expired") || m.includes("valid_until")) {
     return {
-      title: "This hold has expired, so it can no longer be charged.",
+      title: t("This hold has expired, so it can no longer be charged."),
       moved: movedText,
-      next: "The guest's funds are free again. Ask for a new hold if you still need one.",
+      next: t("The guest's funds are free again. Ask for a new hold if you still need one."),
     };
   }
   if (m.includes("pending") || m.includes("not confirmed") || m.includes("may still land")) {
     return {
-      title: "Sent, but not confirmed yet.",
-      moved: "It may still land within a minute.",
-      next: "Wait for this row to update before you try again.",
+      title: t("Sent, but not confirmed yet."),
+      moved: t("It may still land within a minute."),
+      next: t("Wait for this row to update before you try again."),
     };
   }
   if (
@@ -272,22 +288,22 @@ export function failureCopy(
     m.includes("503")
   ) {
     return {
-      title: "The test network did not answer.",
+      title: t("The test network did not answer."),
       moved: movedText,
-      next: "Try again in a few seconds.",
+      next: t("Try again in a few seconds."),
     };
   }
   if (m.includes("verified") || m.includes("verify")) {
     return {
-      title: message,
+      title: said,
       moved: nothing,
-      next: "Do not hand over goods against this hold. Ask the guest for a new one.",
+      next: t("Do not hand over goods against this hold. Ask the guest for a new one."),
     };
   }
   return {
-    title: message,
+    title: said,
     moved: movedText,
-    next: "Try again. If it keeps failing, reload the page.",
+    next: t("Try again. If it keeps failing, reload the page."),
   };
 }
 
@@ -297,11 +313,13 @@ export function failureCopy(
  * row does not say it again. Null when there is nothing to announce: a failed check is shown
  * as an alert on the row itself, and an unchecked one is still on its way.
  */
-export function verificationNotice(h: HoldRecord): { key: string; text: string } | null {
+export function verificationNotice(h: HoldRecord, t: T = en): { key: string; text: string } | null {
   if (h.status !== "active" || h.verification.state !== "verified") return null;
   return {
     key: [h.merchant, h.authorized, h.captured, h.validUntilLedger ?? "-", "verified"].join("|"),
-    text: `${h.reference || "The hold"} is approved by the guest. You can charge it now.`,
+    text: t("{name} is approved by the guest. You can charge it now.", {
+      name: h.reference || t("The hold"),
+    }),
   };
 }
 

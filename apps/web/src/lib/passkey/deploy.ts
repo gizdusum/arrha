@@ -10,6 +10,7 @@
  *   the same deployment) counts as created, after the same one retry.
  */
 import type { WalletDeployResult } from "@/lib/arrha/chain/relay-client";
+import { msg } from "../i18n/translate.ts";
 
 export interface DeployDeps {
   /** The factory's address for this passkey. */
@@ -24,7 +25,7 @@ export interface DeployDeps {
 
 export class DeployAddressMismatch extends Error {
   constructor() {
-    super("The fee sponsor reported a different wallet address than the factory gives");
+    super(msg("The fee sponsor reported a different wallet address than the factory gives"));
     this.name = "DeployAddressMismatch";
   }
 }

@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { HoldStatus } from "@/lib/arrha/types";
+import { useT } from "@/lib/i18n/client";
+import { msg } from "@/lib/i18n/translate";
 import { useAnnounce } from "./live-region";
 import { formatDateTime, type TimeOptions } from "./time";
 
@@ -13,36 +15,32 @@ export { errorText } from "@/lib/arrha/action";
  * app. `quiet` is for repeated marks (one per row or receipt): muted, no orchid, so the mock
  * colour does not compete with the amber primary (audit A2-08).
  */
-export function MockBadge({
-  title = "Mock: not on chain yet",
-  quiet = false,
-}: {
-  title?: string;
-  quiet?: boolean;
-}) {
+export function MockBadge({ title, quiet = false }: { title?: string; quiet?: boolean }) {
+  const t = useT();
   return (
     <span
       className={quiet ? "badge badge-mock-quiet" : "badge badge-mock"}
-      title={title}
+      title={title ?? t("Mock: not on chain yet")}
       data-testid="mock-badge"
     >
-      Mock
+      {t("Mock")}
     </span>
   );
 }
 
 const STATUS_LABEL: Record<HoldStatus, string> = {
-  requested: "Waiting for guest",
-  declined: "Declined",
-  cancelled: "Cancelled",
-  active: "Held",
-  captured: "Charged",
-  released: "Released",
-  expired: "Expired",
+  requested: msg("Waiting for guest"),
+  declined: msg("Declined"),
+  cancelled: msg("Cancelled"),
+  active: msg("Held"),
+  captured: msg("Charged"),
+  released: msg("Released"),
+  expired: msg("Expired"),
 };
 
 export function StatusPill({ status }: { status: HoldStatus }) {
-  return <span className={`pill pill-${status}`}>{STATUS_LABEL[status]}</span>;
+  const t = useT();
+  return <span className={`pill pill-${status}`}>{t(STATUS_LABEL[status])}</span>;
 }
 
 /** Copies to the clipboard; resolves false when the browser refuses (no permission, no API). */
@@ -57,9 +55,9 @@ async function copyText(text: string): Promise<boolean> {
 
 type CopyState = "idle" | "copied" | "failed";
 const COPY_LABEL: Record<CopyState, string> = {
-  idle: "Copy",
-  copied: "Copied",
-  failed: "Copy failed",
+  idle: msg("Copy"),
+  copied: msg("Copied"),
+  failed: msg("Copy failed"),
 };
 
 /**
@@ -68,6 +66,7 @@ const COPY_LABEL: Record<CopyState, string> = {
  */
 function useCopy(text: string, what: string) {
   const [state, setState] = useState<CopyState>("idle");
+  const t = useT();
   const announce = useAnnounce();
   const timer = useRef<number | null>(null);
   useEffect(
@@ -81,18 +80,21 @@ function useCopy(text: string, what: string) {
       setState(ok ? "copied" : "failed");
       announce(
         ok
-          ? `${what} copied.`
-          : `Could not copy the ${what.toLowerCase()}. Select it and copy it by hand.`,
+          ? t("{what} copied.", { what })
+          : t("Could not copy the {what}. Select it and copy it by hand.", {
+              what: what.toLocaleLowerCase(t.locale),
+            }),
       );
       if (timer.current !== null) window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setState("idle"), 1500);
     });
   };
-  return { state, label: COPY_LABEL[state], copy };
+  return { state, label: t(COPY_LABEL[state]), copy };
 }
 
-export function CopyButton({ text, what = "Link" }: { text: string; what?: string }) {
-  const { label, copy } = useCopy(text, what);
+export function CopyButton({ text, what }: { text: string; what?: string }) {
+  const t = useT();
+  const { label, copy } = useCopy(text, what ?? t("Link"));
   return (
     <button className="btn" type="button" onClick={copy}>
       {label}
@@ -134,14 +136,19 @@ function CopyIcon({ state }: { state: CopyState }) {
 export function Address({
   value,
   full = false,
-  label = "address",
+  label: named,
 }: {
   value: string;
   full?: boolean;
-  /** What the address is, for the buttons' names: "Copy merchant address", "Show full merchant address". */
+  /** What the address is, already in the reader's language, for the buttons' names: "Copy merchant address", "Show full merchant address". */
   label?: string;
 }) {
-  const { state, copy } = useCopy(value, label.charAt(0).toUpperCase() + label.slice(1));
+  const t = useT();
+  const label = named ?? t("address");
+  const { state, copy } = useCopy(
+    value,
+    label.charAt(0).toLocaleUpperCase(t.locale) + label.slice(1),
+  );
   // G-08: the short form hides the middle; a tap shows the whole address in place, because a
   // `title` tooltip never shows on touch.
   const [open, setOpen] = useState(false);
@@ -158,7 +165,7 @@ export function Address({
           onClick={() => setOpen((o) => !o)}
           data-testid="address-reveal"
         >
-          <span className="sr-only">{open ? `Hide full ${label}: ` : `Show full ${label}: `}</span>
+          <span className="sr-only">{`${open ? t("Hide full {label}:", { label }) : t("Show full {label}:", { label })} `}</span>
           <code className="address-text" title={value}>
             {open ? value : short}
           </code>
@@ -170,7 +177,11 @@ export function Address({
         type="button"
         className={`icon-btn copy-btn copy-btn-${state}`}
         onClick={copy}
-        aria-label={state === "copied" ? `${label} copied` : `Copy ${label} ${value}`}
+        aria-label={
+          state === "copied"
+            ? t("{label} copied", { label })
+            : t("Copy {label} {value}", { label, value })
+        }
         data-state={state}
       >
         <CopyIcon state={state} />
@@ -179,12 +190,17 @@ export function Address({
   );
 }
 
-/** The failure of a user action. Announced to screen readers; never hidden. */
+/**
+ * The failure of a user action, given in English or already translated: `t.message` finds the
+ * Turkish of a known error and leaves anything else as it is. Announced to screen readers; never
+ * hidden.
+ */
 export function ActionError({ message }: { message: string | null }) {
+  const t = useT();
   if (!message) return null;
   return (
     <p className="error" role="alert" data-testid="action-error">
-      {message}
+      {t.message(message)}
     </p>
   );
 }

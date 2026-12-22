@@ -12,6 +12,7 @@
  */
 import { p256 } from "@noble/curves/nist.js";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { msg } from "../i18n/translate.ts";
 
 /** One WebAuthn assertion, as the browser returned it (base64url fields decoded). */
 export interface Assertion {
@@ -76,7 +77,7 @@ export function checkClientData(a: Assertion, challenge: Uint8Array, origin: str
   ) {
     throw new WalletLookupError(
       "BAD_ASSERTION",
-      "The passkey's answer was not for this sign-in on this page. Try again.",
+      msg("The passkey's answer was not for this sign-in on this page. Try again."),
     );
   }
 }
@@ -144,20 +145,22 @@ export async function findPasskeyWallet(
   if (!wallet) {
     throw new WalletLookupError(
       "NOT_FOUND",
-      "No Arrha wallet was made with this passkey. Create a wallet first, or pick the passkey you made it with.",
+      msg(
+        "No Arrha wallet was made with this passkey. Create a wallet first, or pick the passkey you made it with.",
+      ),
     );
   }
   if (more.length > 0) {
     throw new WalletLookupError(
       "NOT_ARRHA_WALLET",
-      "This passkey matches more than one wallet, so none is opened.",
+      msg("This passkey matches more than one wallet, so none is opened."),
     );
   }
   const signers = await deps.passkeySignersOnRule0(wallet.contractId);
   if (!signers.includes(passkeyKeyData(a.credentialId, wallet.publicKey))) {
     throw new WalletLookupError(
       "NOT_ARRHA_WALLET",
-      "This passkey is no longer a signer of its Arrha wallet, so the wallet is not opened.",
+      msg("This passkey is no longer a signer of its Arrha wallet, so the wallet is not opened."),
     );
   }
   return wallet;

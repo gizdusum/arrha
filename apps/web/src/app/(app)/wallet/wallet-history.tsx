@@ -3,6 +3,7 @@
 import { ProofLink } from "@/components/ui";
 import type { HoldRecord, TransferRecord } from "@/lib/arrha";
 import type { Live } from "@/lib/arrha/react";
+import { useT } from "@/lib/i18n/client";
 import { historyGroups, sendsNote, when, type HistoryRow } from "./wallet-copy";
 import styles from "./wallet.module.css";
 
@@ -20,14 +21,15 @@ export function WalletHistory({
   transfers: Live<TransferRecord[] | null>;
   mock: boolean;
 }) {
-  const groups = historyGroups(holds, transfers.value ?? []);
-  const note = sendsNote(transfers, !mock);
+  const t = useT();
+  const groups = historyGroups(holds, transfers.value ?? [], t);
+  const note = sendsNote(transfers, !mock, t);
   // Nothing to list and nothing wrong: no card (W-06). A failed read always shows.
   if (groups.length === 0 && !note?.problem) return null;
   return (
     <section className="card" aria-labelledby="history-title" data-testid="history">
       <header className="card-head">
-        <h2 id="history-title">History</h2>
+        <h2 id="history-title">{t("History")}</h2>
       </header>
       {groups.length > 0 && (
         <ul className={styles.groups}>
@@ -69,10 +71,11 @@ export function WalletHistory({
 }
 
 function Row({ row, mock, testId }: { row: HistoryRow; mock: boolean; testId?: string }) {
+  const t = useT();
   return (
     <li data-testid={testId}>
       <time className="muted small" dateTime={row.at}>
-        {when(row.at)}
+        {when(row.at, { t })}
       </time>
       <span className="history-text">
         {row.text}

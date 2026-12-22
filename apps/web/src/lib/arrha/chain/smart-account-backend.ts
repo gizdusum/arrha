@@ -63,6 +63,7 @@ import {
   encodeRequest,
   newRequestId,
 } from "./requests.ts";
+import { msg } from "../../i18n/translate.ts";
 
 export type { BackendDeps, BackendReads } from "./backend-deps.ts";
 export type { KeyValueStore } from "./local-store.ts";
@@ -113,15 +114,18 @@ export class SmartAccountHoldBackend implements HoldBackend {
 
   createHoldRequest(input: CreateHoldRequestInput): Promise<HoldRecord> {
     if (input.amount <= 0n) {
-      return Promise.reject(new HoldError("INVALID_AMOUNT", "Amount must be greater than zero"));
+      return Promise.reject(
+        new HoldError("INVALID_AMOUNT", msg("Amount must be greater than zero")),
+      );
     }
     const ms = input.expiresAt.getTime() - this.now().getTime();
-    if (ms <= 0) return Promise.reject(new HoldError("EXPIRED", "Expiry must be in the future"));
+    if (ms <= 0)
+      return Promise.reject(new HoldError("EXPIRED", msg("Expiry must be in the future")));
     if (ms > MAX_HOLD_MS) {
-      return Promise.reject(new HoldError("BAD_STATE", "A hold can last at most 31 days"));
+      return Promise.reject(new HoldError("BAD_STATE", msg("A hold can last at most 31 days")));
     }
     if (input.token !== this.token) {
-      return Promise.reject(new HoldError("BAD_STATE", "Holds are in testnet USDC only"));
+      return Promise.reject(new HoldError("BAD_STATE", msg("Holds are in testnet USDC only")));
     }
     const request: SharedRequest = {
       v: 1,
@@ -140,7 +144,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
 
   shareQuery(hold: HoldRecord): string {
     const stored = this.local.request(hold.id);
-    if (!stored) throw new HoldError("NOT_FOUND", "Only a request made here can be shared");
+    if (!stored) throw new HoldError("NOT_FOUND", msg("Only a request made here can be shared"));
     return new URLSearchParams({ req: encodeRequest(stored.request) }).toString();
   }
 
@@ -163,7 +167,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
     if (s?.status === "approved") {
       throw new HoldError(
         "BAD_STATE",
-        "The payer has already approved this hold; release it instead",
+        msg("The payer has already approved this hold; release it instead"),
       );
     }
     return this.closeRequest(holdId, "cancelled", null);
@@ -179,7 +183,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
     payer: string | null,
   ): Promise<HoldRecord> {
     const s = this.local.request(holdId);
-    if (!s) return Promise.reject(new HoldError("NOT_FOUND", "Hold request not found"));
+    if (!s) return Promise.reject(new HoldError("NOT_FOUND", msg("Hold request not found")));
     if (s.status !== "requested") {
       return Promise.reject(new HoldError("BAD_STATE", `Request is ${s.status}`));
     }
@@ -192,10 +196,10 @@ export class SmartAccountHoldBackend implements HoldBackend {
 
   async approveHold(holdId: string, payer: PayerSigner): Promise<HoldRecord> {
     const s = this.local.request(holdId);
-    if (!s) throw new HoldError("NOT_FOUND", "Hold request not found");
+    if (!s) throw new HoldError("NOT_FOUND", msg("Hold request not found"));
     if (s.status !== "requested") throw new HoldError("BAD_STATE", `Request is ${s.status}`);
     if (new Date(s.request.expiresAt) <= this.now()) {
-      throw new HoldError("EXPIRED", "This request has expired");
+      throw new HoldError("EXPIRED", msg("This request has expired"));
     }
     const { hold, txHash } = await this.payer.approve(s.request, payer);
     this.local.update(
@@ -221,7 +225,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
     amount: bigint,
   ): Promise<TxResult> {
     if (token !== this.token)
-      throw new HoldError("BAD_STATE", "Only testnet USDC can be sent here");
+      throw new HoldError("BAD_STATE", msg("Only testnet USDC can be sent here"));
     const res = await this.payer.transfer(payer, token, to, amount);
     this.emit();
     return res;
@@ -233,9 +237,9 @@ export class SmartAccountHoldBackend implements HoldBackend {
       stored?.payer && stored.ruleId !== null
         ? { account: stored.payer, ruleId: stored.ruleId }
         : parseChainId(holdId);
-    if (!where) throw new HoldError("NOT_FOUND", "Hold not found");
+    if (!where) throw new HoldError("NOT_FOUND", msg("Hold not found"));
     if (where.account !== payer.address) {
-      throw new HoldError("WRONG_SIGNER", "Only the payer's own wallet can remove its holds");
+      throw new HoldError("WRONG_SIGNER", msg("Only the payer's own wallet can remove its holds"));
     }
     const res = await this.payer.removeClosedRule(payer, where.ruleId);
     this.emit();
@@ -243,7 +247,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
   }
 
   async listTransfers(account: string, token: string): Promise<TransferRecord[]> {
-    if (token !== this.token) throw new HoldError("BAD_STATE", "Unknown token");
+    if (token !== this.token) throw new HoldError("BAD_STATE", msg("Unknown token"));
     let scan = this.transferScans.get(account);
     if (!scan) {
       const { latest } = await this.session.clock();
@@ -272,7 +276,8 @@ export class SmartAccountHoldBackend implements HoldBackend {
   }
 
   getBalances(account: string, token: string): Promise<Balances> {
-    if (token !== this.token) return Promise.reject(new HoldError("BAD_STATE", "Unknown token"));
+    if (token !== this.token)
+      return Promise.reject(new HoldError("BAD_STATE", msg("Unknown token")));
     return this.payer.balances(account);
   }
 
@@ -512,7 +517,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
       if (action === "release") return { target: { ...cancelled, request: null }, stored };
       throw new HoldError(
         "BAD_STATE",
-        "This request was cancelled; the payer's hold for it can only be released",
+        msg("This request was cancelled; the payer's hold for it can only be released"),
       );
     }
     if (stored) {
@@ -522,7 +527,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
       where = { account: stored.payer, ruleId: stored.ruleId };
     } else {
       where = parseChainId(holdId);
-      if (!where) throw new HoldError("NOT_FOUND", "Hold not found");
+      if (!where) throw new HoldError("NOT_FOUND", msg("Hold not found"));
       stored = this.local.requestFor(where.account, where.ruleId);
     }
     const request = stored
@@ -534,7 +539,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
   private async mustGet(holdId: string): Promise<HoldRecord> {
     this.emit();
     const h = await this.getHold(holdId);
-    if (!h) throw new HoldError("NOT_FOUND", "Hold not found");
+    if (!h) throw new HoldError("NOT_FOUND", msg("Hold not found"));
     return h;
   }
 

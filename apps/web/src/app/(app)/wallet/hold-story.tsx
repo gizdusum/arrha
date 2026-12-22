@@ -4,6 +4,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { Arri } from "@/components/arri/arri";
 import { HoldBar, ProofLink, TestUsdcNote } from "@/components/ui";
 import { formatMoney, type Balances, type HoldRecord } from "@/lib/arrha";
+import { useT } from "@/lib/i18n/client";
 import {
   countdownText,
   expiryLine,
@@ -23,14 +24,14 @@ import {
 function useMinuteClock(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    let t: number | undefined;
+    let timer: number | undefined;
     const start = () => {
       setNow(Date.now());
-      t ??= window.setInterval(() => setNow(Date.now()), 15_000);
+      timer ??= window.setInterval(() => setNow(Date.now()), 15_000);
     };
     const stop = () => {
-      if (t !== undefined) window.clearInterval(t);
-      t = undefined;
+      if (timer !== undefined) window.clearInterval(timer);
+      timer = undefined;
     };
     const onVisibility = () => (document.hidden ? stop() : start());
     if (!document.hidden) start();
@@ -129,6 +130,7 @@ export function Reassure({
 
 /** Approved, Charged, Released, as an ordered list a screen reader reads in order. */
 export function Timeline({ steps, label }: { steps: TimelineStep[]; label: string }) {
+  const t = useT();
   return (
     <ol className="gw-timeline" aria-label={label} data-testid="hold-timeline">
       {steps.map((s) => (
@@ -139,13 +141,15 @@ export function Timeline({ steps, label }: { steps: TimelineStep[]; label: strin
           <b>{s.title}</b>
           <span className="gw-step-note">
             <span className="sr-only">
-              {s.state === "done"
-                ? "Done: "
-                : s.state === "now"
-                  ? "Next: "
-                  : s.state === "skip"
-                    ? "Skipped: "
-                    : "Later: "}
+              {t(
+                s.state === "done"
+                  ? "Done:"
+                  : s.state === "now"
+                    ? "Next:"
+                    : s.state === "skip"
+                      ? "Skipped:"
+                      : "Later:",
+              )}{" "}
             </span>
             {s.note}
           </span>
@@ -157,12 +161,13 @@ export function Timeline({ steps, label }: { steps: TimelineStep[]; label: strin
 
 /** "Hold ends by itself in 2d 23h 59m", from the hold's real end. */
 function Countdown({ hold }: { hold: HoldRecord }) {
+  const t = useT();
   const now = useMinuteClock();
-  const left = countdownText(new Date(hold.expiresAt).getTime() - now);
+  const left = countdownText(new Date(hold.expiresAt).getTime() - now, t);
   return (
     <div className="gw-countdown" data-testid="hold-countdown">
       <p className="gw-countdown-row">
-        <span>{left ? "Hold ends by itself in" : "The hold is ending now"}</span>
+        <span>{t(left ? "Hold ends by itself in" : "The hold is ending now")}</span>
         {left && (
           <>
             {" "}
@@ -170,29 +175,33 @@ function Countdown({ hold }: { hold: HoldRecord }) {
           </>
         )}
       </p>{" "}
-      <p className="gw-countdown-note">{expiryLine(hold)}</p>
+      <p className="gw-countdown-note">{expiryLine(hold, undefined, t)}</p>
     </div>
   );
 }
 
 /** One active hold: who holds how much, the reassurance, the timeline and the time left. */
 export function ActiveHold({ hold }: { hold: HoldRecord }) {
+  const t = useT();
   const id = useId();
   const left = hold.authorized - hold.captured;
   return (
     <article className="gw-hold" aria-labelledby={`${id}-t`} data-testid="active-hold">
       <p className="gw-hold-for" id={`${id}-t`}>
-        On hold for {hold.merchantName}
+        {t("On hold for {merchant}", { merchant: hold.merchantName })}
         {hold.reference && <span className="gw-hold-ref"> · {hold.reference}</span>}
       </p>
       <p className="gw-amount gw-amount-lg">
-        {formatMoney(left)} <TestUsdcNote className="gw-unit" />
+        {t.money(formatMoney(left))} <TestUsdcNote className="gw-unit" />
       </p>
       <Reassure testId="still-yours">
-        Still your money. It never left your wallet, it is only set aside.
+        {t("Still your money. It never left your wallet, it is only set aside.")}
       </Reassure>
       <div className="gw-panel">
-        <Timeline steps={holdTimeline(hold)} label={`Hold for ${hold.merchantName}`} />
+        <Timeline
+          steps={holdTimeline(hold, t)}
+          label={t("Hold for {merchant}", { merchant: hold.merchantName })}
+        />
         <Countdown hold={hold} />
       </div>
     </article>
@@ -209,8 +218,9 @@ export function HoldResult({
   mock: boolean;
   onDismiss: () => void;
 }) {
+  const t = useT();
   const id = useId();
-  const { title, detail } = holdResult(hold);
+  const { title, detail } = holdResult(hold, t);
   const tx = [...hold.events].reverse().find((e) => e.txHash)?.txHash ?? null;
   return (
     <article className="gw-result" aria-labelledby={`${id}-t`} data-testid="hold-result">
@@ -220,7 +230,7 @@ export function HoldResult({
           {hold.merchantName}
           {hold.reference ? `, ${hold.reference}` : ""}
         </p>
-        <button type="button" className="gw-icon-btn" onClick={onDismiss} aria-label="Dismiss">
+        <button type="button" className="gw-icon-btn" onClick={onDismiss} aria-label={t("Dismiss")}>
           <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
             <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" strokeWidth="1.5" />
           </svg>
@@ -231,7 +241,10 @@ export function HoldResult({
       </h2>
       <Reassure icon={hold.status === "expired" ? "clock" : "bolt"}>{detail}</Reassure>
       <div className="gw-panel">
-        <Timeline steps={holdTimeline(hold)} label={`Hold for ${hold.merchantName}`} />
+        <Timeline
+          steps={holdTimeline(hold, t)}
+          label={t("Hold for {merchant}", { merchant: hold.merchantName })}
+        />
       </div>
       {!mock && tx && (
         <p className="gw-proof">
@@ -252,8 +265,9 @@ export function WalletBalance({
   active: readonly HoldRecord[];
   loading: ReactNode;
 }) {
+  const t = useT();
   const id = useId();
-  const legend = balances ? walletLegend(balances.available, active) : null;
+  const legend = balances ? walletLegend(balances.available, active, t) : null;
   return (
     <section
       className="gw-balance"
@@ -262,10 +276,10 @@ export function WalletBalance({
       aria-busy={balances === null}
     >
       <h2 id={`${id}-t`} className="gw-balance-label">
-        Balance
+        {t("Balance")}
       </h2>
       <p className="gw-amount gw-amount-xl" data-testid="balance-total">
-        {balances ? formatMoney(balances.total) : loading}
+        {balances ? t.money(formatMoney(balances.total)) : loading}
         <TestUsdcNote className="gw-unit" />
       </p>
       {balances && legend ? (
@@ -285,7 +299,7 @@ export function WalletBalance({
           </ul>
         </>
       ) : (
-        <p className="muted small">Loading balances…</p>
+        <p className="muted small">{t("Loading balances…")}</p>
       )}
     </section>
   );

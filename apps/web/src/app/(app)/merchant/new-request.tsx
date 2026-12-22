@@ -3,10 +3,12 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ActionError, formatEnds } from "@/components/ui";
 import { requireBackend } from "@/components/use-action";
-import { HOLD_TOKEN, parseUsdc, type HoldRecord } from "@/lib/arrha";
+import { HOLD_TOKEN, parseTyped, type HoldRecord } from "@/lib/arrha";
 import { errorText } from "@/lib/arrha/action";
 import { config } from "@/lib/arrha/config";
 import { useHoldBackend } from "@/lib/arrha/react";
+import { useT } from "@/lib/i18n/client";
+import { msg, type T } from "@/lib/i18n/translate";
 import styles from "./desk.module.css";
 import { defaultRequestAmount } from "./request-defaults";
 import { DEFAULT_EXPIRY, EXPIRY_OPTIONS, type ExpiryId, expiresAtFor } from "./request-expiry";
@@ -41,15 +43,17 @@ export function NewRequest({
   onCreated: (h: HoldRecord) => void;
   hidden: boolean;
 }) {
+  const t = useT();
   const backend = useHoldBackend();
-  const [merchantName, setMerchantName] = useState("Hotel Galata, front desk");
-  const [reference, setReference] = useState("Room 204");
+  const [merchantName, setMerchantName] = useState(() => t("Hotel Galata, front desk"));
+  const [reference, setReference] = useState(() => t("Room 204"));
   const [amount, setAmount] = useState(() => defaultRequestAmount(config.backend));
   const [amountError, setAmountError] = useState<string | null>(null);
   // For the preview line only: the request itself reads the checked button at submit.
   const [shown, setShown] = useState<ExpiryId>(DEFAULT_EXPIRY);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  // A sentence, said when it is shown: switching the language changes it too.
+  const [failure, setFailure] = useState<{ say: (t: T) => string } | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const referenceRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -61,12 +65,12 @@ export function NewRequest({
     if (nameRef.current) setMerchantName(nameRef.current.value);
   }, []);
   const now = useMinute();
-  const preview = now ? formatEnds(expiresAtFor(shown, now), { now }) : "\u00a0";
+  const preview = now ? formatEnds(expiresAtFor(shown, now), { now, t }) : "\u00a0";
 
   const checkAmount = (value: string): bigint | null => {
     try {
-      const a = parseUsdc(value);
-      if (a <= 0n) throw new Error("Enter an amount above 0");
+      const a = parseTyped(value, t.locale);
+      if (a <= 0n) throw new Error(msg("Enter an amount above 0"));
       setAmountError(null);
       return a;
     } catch (e) {
@@ -78,7 +82,7 @@ export function NewRequest({
   return (
     <section className={styles.panel} aria-labelledby="new-title" hidden={hidden}>
       <header className={styles.panelHead}>
-        <h2 id="new-title">New hold request</h2>
+        <h2 id="new-title">{t("New hold request")}</h2>
       </header>
       <form
         className={`form ${styles.requestForm}`}
@@ -95,7 +99,7 @@ export function NewRequest({
             // The checked button, as the form holds it now: what the desk sees is what is sent.
             expiresAt = expiresAtFor(new FormData(e.currentTarget).get("expiry"), new Date());
           } catch (err) {
-            setFailure(errorText(err));
+            setFailure({ say: (t) => t.message(errorText(err)) });
             return;
           }
           setBusy(true);
@@ -104,7 +108,7 @@ export function NewRequest({
             .createHoldRequest({
               merchant,
               token: HOLD_TOKEN,
-              merchantName: merchantName.trim() || "Merchant",
+              merchantName: merchantName.trim() || t("Merchant"),
               reference: reference.trim(),
               amount: a,
               expiresAt,
@@ -115,7 +119,9 @@ export function NewRequest({
                 onCreated(h);
               },
               (err: unknown) => {
-                setFailure(`${errorText(err)} Nothing was sent to the guest.`);
+                setFailure({
+                  say: (t) => `${t.message(errorText(err))} ${t("Nothing was sent to the guest.")}`,
+                });
               },
             )
             .finally(() => setBusy(false));
@@ -123,7 +129,7 @@ export function NewRequest({
       >
         <div className={styles.amountField}>
           <label htmlFor="request-amount" className={styles.fieldLabel}>
-            Amount ($, test USDC)
+            {t("Amount ($, test USDC)")}
           </label>
           <input
             ref={amountRef}
@@ -142,17 +148,17 @@ export function NewRequest({
           />
           {amountError ? (
             <span id="amount-error" className={styles.fieldError}>
-              {amountError}
+              {t.message(amountError)}
             </span>
           ) : (
             <span id="amount-help" className={styles.fieldHelp}>
-              The most you may charge at checkout.
+              {t("The most you may charge at checkout.")}
             </span>
           )}
         </div>
 
         <fieldset className={styles.choices} aria-describedby="expiry-ends">
-          <legend className={styles.fieldLabel}>Hold for</legend>
+          <legend className={styles.fieldLabel}>{t("Hold for")}</legend>
           <div className={styles.choiceRow}>
             {EXPIRY_OPTIONS.map((o) => (
               <label key={o.id} className={styles.choice}>
@@ -163,7 +169,7 @@ export function NewRequest({
                   defaultChecked={o.id === DEFAULT_EXPIRY}
                   onChange={() => setShown(o.id)}
                 />
-                <span>{o.label}</span>
+                <span>{t(o.label)}</span>
               </label>
             ))}
           </div>
@@ -173,21 +179,21 @@ export function NewRequest({
         </fieldset>
 
         <label>
-          Reference
+          {t("Reference")}
           <input
             ref={referenceRef}
             value={reference}
             onChange={(e) => setReference(e.target.value)}
             maxLength={40}
-            placeholder="Room or booking number"
+            placeholder={t("Room or booking number")}
             autoComplete="off"
           />
         </label>
 
         <details className={styles.moreFields}>
-          <summary>Name shown to the guest</summary>
+          <summary>{t("Name shown to the guest")}</summary>
           <label>
-            Shown to the guest as
+            {t("Shown to the guest as")}
             <input
               ref={nameRef}
               value={merchantName}
@@ -198,12 +204,12 @@ export function NewRequest({
           </label>
         </details>
 
-        <ActionError message={failure} />
+        <ActionError message={failure?.say(t) ?? null} />
         <button className="btn btn-primary btn-block" type="submit" disabled={!backend || busy}>
-          {busy ? "Creating…" : "Create hold request"}
+          {busy ? t("Creating…") : t("Create hold request")}
         </button>
         <p className={styles.formNote}>
-          Nothing is held until the guest approves with Face ID, fingerprint or screen lock.
+          {t("Nothing is held until the guest approves with Face ID, fingerprint or screen lock.")}
         </p>
       </form>
     </section>

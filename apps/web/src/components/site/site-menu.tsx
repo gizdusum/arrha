@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { useT } from "@/lib/i18n/client.tsx";
 import { LangToggle } from "./lang-toggle";
 import { PRIMARY_LINKS } from "./links";
 import { ThemeToggle } from "./theme-toggle";
@@ -18,16 +19,17 @@ function isCurrent(path: string, href: string) {
  * page behind is inert; focus returns to the Menu button when it closes.
  */
 export function SiteLinks() {
+  const t = useT();
   const path = usePathname();
   return (
-    <nav aria-label="Site" className="site-links">
+    <nav aria-label={t("Site")} className="site-links">
       {PRIMARY_LINKS.map((l) => (
         <Link
           key={l.href}
           href={l.href}
           aria-current={isCurrent(path, l.href) ? "page" : undefined}
         >
-          {l.label}
+          {t(l.label)}
         </Link>
       ))}
     </nav>
@@ -36,6 +38,7 @@ export function SiteLinks() {
 
 /** The theme switch, the Menu button and its sheet: the right end of the top bar. */
 export function SiteMenu() {
+  const t = useT();
   const path = usePathname();
   const sheet = useRef<HTMLDialogElement>(null);
 
@@ -46,7 +49,7 @@ export function SiteMenu() {
 
   return (
     <>
-      <SocialLinks className="social-bar" itemClassName="x-link-bar" />
+      <SocialLinks t={t} className="social-bar" itemClassName="x-link-bar" />
       <LangToggle className="lang-toggle-bar" />
       <ThemeToggle className="theme-toggle-bar" />
       <button
@@ -56,7 +59,7 @@ export function SiteMenu() {
         data-testid="menu-button"
         onClick={() => sheet.current?.showModal()}
       >
-        Menu
+        {t("Menu")}
       </button>
       <dialog
         ref={sheet}
@@ -71,17 +74,17 @@ export function SiteMenu() {
         <div className="menu-panel">
           <div className="menu-head">
             <h2 id="menu-title" className="menu-title">
-              Menu
+              {t("Menu")}
             </h2>
             <button
               type="button"
               className="btn btn-ghost menu-close"
               onClick={() => sheet.current?.close()}
             >
-              Close
+              {t("Close")}
             </button>
           </div>
-          <nav aria-label="Site pages">
+          <nav aria-label={t("Site pages")}>
             <ul className="menu-list">
               <li>
                 <Link
@@ -89,7 +92,7 @@ export function SiteMenu() {
                   aria-current={path === "/" ? "page" : undefined}
                   onClick={() => sheet.current?.close()}
                 >
-                  Home
+                  {t("Home")}
                 </Link>
               </li>
               {PRIMARY_LINKS.map((l) => (
@@ -99,26 +102,26 @@ export function SiteMenu() {
                     aria-current={isCurrent(path, l.href) ? "page" : undefined}
                     onClick={() => sheet.current?.close()}
                   >
-                    {l.label}
+                    {t(l.label)}
                   </Link>
                 </li>
               ))}
               <li>
                 <Link href="/roadmap" onClick={() => sheet.current?.close()}>
-                  Roadmap
+                  {t("Roadmap")}
                 </Link>
               </li>
             </ul>
           </nav>
           <div className="menu-theme">
-            <span>Theme</span>
+            <span>{t("Theme")}</span>
             <ThemeToggle />
           </div>
           <div className="menu-theme">
-            <span>Follow</span>
-            <SocialLinks className="social-menu" label />
+            <span>{t("Follow")}</span>
+            <SocialLinks t={t} className="social-menu" label />
           </div>
-          <p className="menu-note">Testnet prototype. Built on Stellar. Not audited.</p>
+          <p className="menu-note">{t("Testnet prototype. Built on Stellar. Not audited.")}</p>
         </div>
       </dialog>
     </>

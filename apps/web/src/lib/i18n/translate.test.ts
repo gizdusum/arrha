@@ -7,6 +7,8 @@ const tr = makeT("tr", {
   "Charge {amount}": "{amount} tahsil et",
   "Nothing moved.": "Para hareket etmedi.",
   "This hold needs {amount} more.": "Bu ön provizyon için {amount} daha gerekiyor.",
+  "Hold not found": "Ön provizyon bulunamadı",
+  "Not captured: {reason}": "Tahsil edilemedi: {reason}",
   "Release##verb": "Serbest bırak",
 });
 
@@ -20,6 +22,7 @@ test("Turkish puts the value where it belongs and writes money its own way", () 
   assert.equal(tr("Charge {amount}", { amount: "$1,200.50" }), "1.200,50\u00a0$ tahsil et");
   assert.equal(tr("Release##verb"), "Serbest bırak");
   assert.equal(tr.money("-$140"), "-140\u00a0$");
+  assert.equal(tr.money("1,215.00 USDC and $1,200.5"), "1.215,00 USDC and 1.200,5\u00a0$");
   assert.equal(tr.number("1,200.50"), "1.200,50");
 });
 
@@ -32,6 +35,11 @@ test("a finished sentence finds the entry it was made from", () => {
   assert.equal(
     tr.message("This hold needs $20 more. Nothing moved."),
     "Bu ön provizyon için 20\u00a0$ daha gerekiyor. Para hareket etmedi.",
+  );
+  assert.equal(tr.message("Hold not found."), "Ön provizyon bulunamadı.");
+  assert.equal(
+    tr.message("Not captured: Hold not found"),
+    "Tahsil edilemedi: Ön provizyon bulunamadı",
   );
   assert.equal(tr.message("HostError: xyz"), "HostError: xyz");
 });

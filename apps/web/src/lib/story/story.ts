@@ -7,6 +7,7 @@
  * follows, and reads where that hold stands to say whose turn it is.
  */
 import type { HoldStatus } from "../arrha/types.ts";
+import { msg } from "../i18n/translate.ts";
 
 /** How the story ends: the desk charges $140, or a real short hold runs out with no charge. */
 export type StoryEnding = "charge" | "expiry";
@@ -80,11 +81,12 @@ export function guestView(status: HoldStatus): StoryView {
   return { step: 2, role: "guest", screen: "declined" };
 }
 
+/** English; shown through `t()`. */
 export const STEP_TEXT: Record<1 | 2 | 3 | 4, string> = {
-  1: "Ask for a hold",
-  2: "Approve it",
-  3: "Charge the stay",
-  4: "See what came back",
+  1: msg("Ask for a hold"),
+  2: msg("Approve it"),
+  3: msg("Charge the stay"),
+  4: msg("See what came back"),
 };
 
 /** Reads a stored story; anything else (old shape, garbage) is no story. */

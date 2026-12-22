@@ -224,14 +224,31 @@
   }
 }
 
-/* Phones: the theme switch moves into the sheet too, so the bar stays on one row. */
-@media (max-width: 560px) {
+/* Phones and small tablets: the theme switch and the accounts move into the sheet too, so the
+   bar stays on one row beside the language switch. */
+@media (max-width: 720px) {
   .theme-toggle-bar,
   .topbar .x-link-bar {
     display: none;
   }
   .menu-button {
     padding: 0 var(--sp-3);
+  }
+}
+/* The narrowest phones (360 to 400): the row gives up its arrow and a little air. */
+@media (max-width: 400px) {
+  .topbar .topbar-inner:has(.menu-button) {
+    gap: 6px;
+  }
+  .topbar .menu-button {
+    margin-left: 0;
+    padding: 0 var(--sp-2);
+  }
+  .topbar .site-enter .cta-arrow {
+    display: none;
+  }
+  .topbar .site-nav a.enter-premium {
+    padding: 0 0.9em;
   }
 }
 
@@ -446,6 +463,12 @@ body:has(.site-page) .page {
 }
 .footer-sub {
   margin-top: var(--sp-1);
+}
+/* Turkish pages only: what this is, legally (components/site/site-footer.tsx). */
+.footer-notice {
+  max-width: var(--content-max);
+  margin: var(--sp-8) auto 0;
+  font-size: var(--fs-xs);
 }
 /* The slogan's line keeps each sentence whole (components/site/support-line.tsx): a narrow
    screen breaks only after "once.". From tablets up it is one line. */

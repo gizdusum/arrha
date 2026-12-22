@@ -6,22 +6,26 @@
  *
  * Pure TypeScript, no React, so the node test runner can check it (stale-wallet.test.ts).
  */
+import { msg } from "../i18n/translate.ts";
 
 /** The relay's and this app's reason for a wallet the current factory does not vouch for. */
 export const STALE_WALLET_CODE = "NOT_ARRHA_WALLET";
 
 /** The card that replaces the account when the saved wallet is stale. */
 export const STALE_WALLET_COPY = {
-  title: "Time for a new test wallet",
-  body: "This test wallet is from an older version of Arrha. Create a new one to keep testing. Test money only, nothing real is lost.",
-  create: "Create a new wallet",
-  creating: "Creating wallet…",
-  signOut: "Sign out",
+  title: msg("Time for a new test wallet"),
+  body: msg(
+    "This test wallet is from an older version of Arrha. Create a new one to keep testing. Test money only, nothing real is lost.",
+  ),
+  create: msg("Create a new wallet"),
+  creating: msg("Creating wallet…"),
+  signOut: msg("Sign out"),
 } as const;
 
 /** The same news in one line, where a refusal shows as text (the desk, a failed action). */
-export const STALE_WALLET_LINE =
-  "This test wallet is from an older version of Arrha, so it can no longer be used. Create a new wallet to keep testing. Test money only, nothing real is lost.";
+export const STALE_WALLET_LINE = msg(
+  "This test wallet is from an older version of Arrha, so it can no longer be used. Create a new wallet to keep testing. Test money only, nothing real is lost.",
+);
 
 /** Where the reason can sit on a thrown value: `code` (wallet errors) or `reason` (relay). */
 function own(e: object, key: "code" | "reason"): unknown {

@@ -2,12 +2,16 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { FxProvider } from "@/components/fx-estimate";
+import { getT } from "@/lib/i18n/server";
 import { fxQuote } from "@/lib/fx/reflector";
 import { demoRecipientAddress } from "./demo-recipient.server";
 import { GuestWallet, WalletShell } from "./guest-wallet";
 import "./wallet.css";
 
-export const metadata: Metadata = { title: "Arrha: guest wallet" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Arrha: guest wallet") };
+}
 
 export default async function WalletPage() {
   // The local-currency estimate reads the oracle at request time, never at build time. The

@@ -222,6 +222,10 @@ body:has(.st-track) {
   transform: translate3d(0, calc((1 - var(--wi, 0)) * 4cqh), 0)
     scale(calc(1.14 - var(--wi, 0) * 0.14));
 }
+/* The Turkish words are longer ("Serbest."): sized so the longest stays inside the screen. */
+.st-word:lang(tr) {
+  font-size: min(25cqw, 46cqh);
+}
 
 /* ------------------------------------------------------------------ the wordmark */
 
@@ -895,6 +899,9 @@ body:has(.st-track) {
   }
   .st-word {
     font-size: min(34cqw, 30cqh);
+  }
+  .st-word:lang(tr) {
+    font-size: min(25cqw, 30cqh);
   }
   .st-lines {
     inset: auto 0 max(7cqh, 2.5rem);

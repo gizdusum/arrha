@@ -42,12 +42,14 @@ export function fill(source: string, vars?: Vars): string {
   );
 }
 
-/** "$1,200.50" -> "1.200,50 $", inside any sentence. */
+/** "$1,200.50" -> "1.200,50 $" and "15.00 USDC" -> "15,00 USDC", inside any sentence. */
 export function localizeMoney(text: string): string {
-  return text.replace(/(-?)\$(\d[\d,]*)(?:\.(\d+))?/g, (_, sign: string, whole: string, frac) => {
-    const cents = typeof frac === "string" ? `,${frac}` : "";
-    return `${sign}${whole.replace(/,/g, ".")}${cents}\u00a0$`;
-  });
+  return text
+    .replace(/\d[\d,]*(?:\.\d+)?(?= (?:test )?(?:USDC|EURC|XLM)\b)/g, localizeNumber)
+    .replace(
+      /(-?)\$(\d[\d,]*(?:\.\d+)?)/g,
+      (_, sign: string, n: string) => `${sign}${localizeNumber(n)}\u00a0$`,
+    );
 }
 
 /** "1,200.50" -> "1.200,50". */
@@ -102,9 +104,16 @@ export function makeT(locale: Locale, dictionary: Dictionary = {}): T {
       if (!m) continue;
       const vars: Record<string, string> = {};
       p.names.forEach((name, i) => {
-        vars[name] = localizeMoney(m[i + 1] ?? "");
+        // The value can be a sentence of its own ("Not captured: {reason}").
+        const value = m[i + 1] ?? "";
+        vars[name] = one(value) ?? localizeMoney(value);
       });
       return fill(p.target, vars);
+    }
+    // Errors are often written without the full stop the screen adds.
+    if (text.endsWith(".")) {
+      const open = one(text.slice(0, -1));
+      if (open !== null) return `${open}.`;
     }
     return null;
   };

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { useT } from "@/lib/i18n/client.tsx";
 import { readMotionPaused, setMotionPaused, subscribeMotion } from "@/lib/motion/pause";
 
 /**
@@ -10,6 +11,7 @@ import { readMotionPaused, setMotionPaused, subscribeMotion } from "@/lib/motion
  * and Arri's included, through `data-landing-motion="stopped"`) holds its still frame.
  */
 export function SitePause() {
+  const t = useT();
   const paused = useSyncExternalStore(subscribeMotion, readMotionPaused, () => false);
   return (
     <div className="site-pause-dock">
@@ -29,7 +31,7 @@ export function SitePause() {
             <path d="M3 2h2v8H3zM7 2h2v8H7z" fill="currentColor" />
           )}
         </svg>
-        Pause motion
+        {t("Pause motion")}
       </button>
     </div>
   );

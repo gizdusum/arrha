@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Arri } from "@/components/arri/arri";
 import { Mark, Wordmark } from "@/components/brand/mark";
 import { display, displayExt } from "@/fonts/display";
-import { SLOGAN } from "@/lib/slogan";
+import { getT } from "@/lib/i18n/server";
+import { SLOGAN, SLOGAN_SUPPORT } from "@/lib/slogan";
 import { FOOTER_COLUMNS } from "./links";
 import { SocialLinks } from "./x-link";
 import { SupportLine } from "./support-line";
@@ -13,13 +14,14 @@ import { SupportLine } from "./support-line";
  * Arrha on X, then product, project, support and legal links. The plain facts (testnet, not
  * audited) live on the landing's proof, Safety and Known limits.
  */
-export function SiteFooter() {
+export async function SiteFooter() {
+  const t = await getT();
   return (
     <footer className={`footer ${display.variable} ${displayExt.variable}`}>
       <div className="footer-signoff">
         <p className="footer-statement">
-          The money stays where it is.
-          <span> Only what was used ever moves.</span>
+          {t("The money stays where it is.")}
+          <span> {t("Only what was used ever moves.")}</span>
         </p>
         <div className="footer-horizon" aria-hidden="true">
           {/* The skyline at first light: the night ends here. */}
@@ -39,21 +41,21 @@ export function SiteFooter() {
           </div>
           <Wordmark className="footer-wordmark" />
           <p className="footer-tag" data-testid="footer-tag">
-            {SLOGAN}
+            {t(SLOGAN)}
           </p>
           <p className="footer-sub">
-            <SupportLine />
+            <SupportLine text={t(SLOGAN_SUPPORT)} />
           </p>
-          <SocialLinks className="footer-x" label email />
+          <SocialLinks t={t} className="footer-x" label email />
         </div>
-        <nav className="footer-cols" aria-label="Footer">
+        <nav className="footer-cols" aria-label={t("Footer")}>
           {FOOTER_COLUMNS.map((col) => (
             <div className="footer-col" key={col.title}>
-              <h2 className="footer-title">{col.title}</h2>
+              <h2 className="footer-title">{t(col.title)}</h2>
               <ul>
                 {col.links.map((l) => (
                   <li key={`${col.title}-${l.href}`}>
-                    <Link href={l.href}>{l.label}</Link>
+                    <Link href={l.href}>{t(l.label)}</Link>
                   </li>
                 ))}
               </ul>
@@ -61,6 +63,13 @@ export function SiteFooter() {
           ))}
         </nav>
       </div>
+      {t.locale === "tr" && (
+        <p className="footer-notice" data-testid="footer-notice">
+          {t(
+            "A technology demo on a test network, with test money. Not a payment service offered in Türkiye.",
+          )}
+        </p>
+      )}
       <p className="footer-giant" aria-hidden="true">
         Arrha
       </p>

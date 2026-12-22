@@ -6,6 +6,7 @@
  * Do not import `@arrha/relay` here: it reads server secrets through node:fs.
  */
 import { z } from "zod";
+import { fill, msg } from "../../i18n/translate.ts";
 
 const RelayOkSchema = z.object({
   success: z.literal(true),
@@ -67,12 +68,16 @@ async function post(url: string, body: unknown): Promise<unknown> {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new RelayRefusal("Could not reach the fee sponsor", "NETWORK", "NETWORK");
+    throw new RelayRefusal(msg("Could not reach the fee sponsor"), "NETWORK", "NETWORK");
   }
   try {
     return (await res.json()) as unknown;
   } catch {
-    throw new RelayRefusal(`The fee sponsor answered ${res.status}`, "BAD_RESPONSE", "INTERNAL");
+    throw new RelayRefusal(
+      fill(msg("The fee sponsor answered {status}"), { status: res.status }),
+      "BAD_RESPONSE",
+      "INTERNAL",
+    );
   }
 }
 
@@ -88,7 +93,7 @@ export class RelayClient {
   private async send(func: string, auth: string[]) {
     const parsed = RelayResponseSchema.safeParse(await post(this.relayUrl, { func, auth }));
     if (!parsed.success)
-      throw new RelayRefusal("Unexpected fee sponsor answer", "BAD_RESPONSE", "INTERNAL");
+      throw new RelayRefusal(msg("Unexpected fee sponsor answer"), "BAD_RESPONSE", "INTERNAL");
     const r = parsed.data;
     if (!r.success) throw new RelayRefusal(r.error, r.reason ?? "UNKNOWN", r.code ?? "UNKNOWN");
     return r.data;
@@ -98,7 +103,7 @@ export class RelayClient {
   async submit(func: string, auth: string[]): Promise<RelayResult> {
     const d = await this.send(func, auth);
     if (d.status === "EXISTS" || d.status === "IN_FLIGHT" || typeof d.hash !== "string")
-      throw new RelayRefusal("Unexpected fee sponsor answer", "BAD_RESPONSE", "INTERNAL");
+      throw new RelayRefusal(msg("Unexpected fee sponsor answer"), "BAD_RESPONSE", "INTERNAL");
     return {
       hash: d.hash,
       status: d.status,
@@ -115,12 +120,12 @@ export class RelayClient {
   async deployWallet(func: string): Promise<WalletDeployResult> {
     const d = await this.send(func, []);
     if (d.account === undefined)
-      throw new RelayRefusal("Unexpected fee sponsor answer", "BAD_RESPONSE", "INTERNAL");
+      throw new RelayRefusal(msg("Unexpected fee sponsor answer"), "BAD_RESPONSE", "INTERNAL");
     if (d.status === "EXISTS")
       return { status: "EXISTS", account: d.account, registered: d.registered ?? false };
     if (d.status === "IN_FLIGHT") return { status: "IN_FLIGHT", account: d.account };
     if (typeof d.hash !== "string")
-      throw new RelayRefusal("Unexpected fee sponsor answer", "BAD_RESPONSE", "INTERNAL");
+      throw new RelayRefusal(msg("Unexpected fee sponsor answer"), "BAD_RESPONSE", "INTERNAL");
     return {
       status: d.status,
       hash: d.hash,
@@ -133,7 +138,7 @@ export class RelayClient {
   async drip(address: string): Promise<{ hash: string }> {
     const parsed = FaucetResponseSchema.safeParse(await post(this.faucetUrl, { address }));
     if (!parsed.success)
-      throw new RelayRefusal("Unexpected faucet answer", "BAD_RESPONSE", "INTERNAL");
+      throw new RelayRefusal(msg("Unexpected faucet answer"), "BAD_RESPONSE", "INTERNAL");
     const r = parsed.data;
     if (!r.success) throw new RelayRefusal(r.error, r.reason ?? "UNKNOWN", r.code ?? "UNKNOWN");
     return { hash: r.data.hash };

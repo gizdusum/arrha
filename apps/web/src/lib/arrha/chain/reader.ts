@@ -18,6 +18,7 @@ import { ChainCallError } from "@arrha/sdk";
 import { z } from "zod";
 import { ChainError } from "./errors.ts";
 import type { LedgerClock } from "./ledger-time.ts";
+import { fill, msg } from "../../i18n/translate.ts";
 
 /**
  * Source account for simulations. Simulation does not load it, so any valid address works;
@@ -107,7 +108,7 @@ export class ChainReader {
 
   constructor(cfg: ChainConfig, server?: rpc.Server) {
     if (cfg.networkPassphrase !== TESTNET_PASSPHRASE) {
-      throw new ChainError("NOT_TESTNET", "Arrha runs on Stellar testnet only");
+      throw new ChainError("NOT_TESTNET", msg("Arrha runs on Stellar testnet only"));
     }
     this.cfg = cfg;
     this.server = server ?? new rpc.Server(cfg.rpcUrl);
@@ -156,12 +157,20 @@ export class ChainReader {
       }
       if (status === "SUCCESS") return;
       if (status === "FAILED") {
-        throw new ChainError("TX_FAILED", `Transaction ${hash} failed on the network`);
+        throw new ChainError(
+          "TX_FAILED",
+          fill(msg("Transaction {hash} failed on the network"), { hash }),
+        );
       }
       if (Date.now() >= deadline) {
         throw new ChainError(
           "NOT_CONFIRMED",
-          `Transaction ${hash} was sent but is not confirmed yet. Refresh in a minute before trying again.`,
+          fill(
+            msg(
+              "Transaction {hash} was sent but is not confirmed yet. Refresh in a minute before trying again.",
+            ),
+            { hash },
+          ),
         );
       }
       await new Promise((r) => setTimeout(r, pollMs));
@@ -211,7 +220,7 @@ export class ChainReader {
       throw new ChainError("READ_FAILED", `${fn} failed: ${sim.error.split("\n")[0] ?? sim.error}`);
     }
     const retval = sim.result?.retval;
-    if (!retval) throw new ChainError("READ_FAILED", `${fn} returned nothing`);
+    if (!retval) throw new ChainError("READ_FAILED", fill(msg("{fn} returned nothing"), { fn }));
     return scValToNative(retval);
   }
 

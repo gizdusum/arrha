@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useT } from "@/lib/i18n/client";
 import { confirmText, type ConfirmInput } from "./confirm-model";
 
 export interface ConfirmActionProps extends ConfirmInput {
@@ -26,9 +27,10 @@ export function ConfirmAction({
   children,
   ...input
 }: ConfirmActionProps) {
+  const t = useT();
   const id = useId();
   const questionRef = useRef<HTMLParagraphElement>(null);
-  const text = confirmText(input);
+  const text = confirmText(input, t);
   const busy = busyLabel !== null;
 
   useEffect(() => {

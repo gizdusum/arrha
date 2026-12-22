@@ -12,6 +12,8 @@ import {
 import { requireBackend } from "@/components/use-action";
 import type { HoldRecord, PayerSigner } from "@/lib/arrha";
 import { useHoldBackend } from "@/lib/arrha/react";
+import { useT } from "@/lib/i18n/client";
+import { msg } from "@/lib/i18n/translate";
 import { RemoveRunError, removeEach } from "@/lib/arrha/remove-closed";
 import { actionFailure, closedOutcome, type Failure } from "./wallet-copy";
 
@@ -48,12 +50,12 @@ export function ClosedHolds({
   signer: () => Promise<PayerSigner | null>;
   chainSigner: ChainSigner;
 }) {
+  const t = useT();
   const backend = useHoldBackend();
   const mock = backend?.isMock ?? false;
   const [state, setState] = useState<Removal>({ step: "idle" });
   const trigger = useRef<HTMLButtonElement>(null);
   const count = closed.length;
-  const plural = (n: number) => (n === 1 ? "hold" : "holds");
 
   const remove = async () => {
     // A snapshot: the list refreshes while the removals land.
@@ -64,7 +66,7 @@ export function ClosedHolds({
     try {
       const b = requireBackend(backend);
       const s = await signer();
-      if (!s) throw new Error("Open your wallet first");
+      if (!s) throw new Error(msg("Open your wallet first"));
       let done = 0;
       const tracked: PayerSigner = {
         ...s,
@@ -89,15 +91,15 @@ export function ClosedHolds({
     } catch (e) {
       const removed = e instanceof RemoveRunError ? e.removed : 0;
       const cause = e instanceof RemoveRunError ? (e.cause ?? e) : e;
-      const f = actionFailure(cause, {});
+      const f = actionFailure(cause, {}, t);
       setState({
         step: "failed",
         removed,
         total,
         failure: {
           ...f,
-          error: `Removed ${String(removed)} of ${String(total)}. ${f.cancelled ? "Approval cancelled." : f.error}`,
-          moved: "No funds moved.",
+          error: `${t("Removed {done} of {total}.", { done: removed, total })} ${f.cancelled ? t("Approval cancelled.") : f.error}`,
+          moved: t("No funds moved."),
           cancelled: false,
         },
       });
@@ -110,7 +112,7 @@ export function ClosedHolds({
   return (
     <section className="card" aria-labelledby="closed-title">
       <header className="card-head">
-        <h2 id="closed-title">Closed holds ({count})</h2>
+        <h2 id="closed-title">{t("Closed holds ({count})", { count })}</h2>
       </header>
       {count > 0 && (
         <ul className="hold-list">
@@ -127,7 +129,7 @@ export function ClosedHolds({
                     <StatusPill status={h.status} />
                   </div>
                 </div>
-                <p className="small">{closedOutcome(h)}</p>
+                <p className="small">{closedOutcome(h, t)}</p>
                 {tx && <ProofLink hash={tx} />}
               </li>
             );
@@ -138,7 +140,9 @@ export function ClosedHolds({
       {count > 0 && (state.step === "idle" || state.step === "finished") && (
         <div className="hold-actions removal">
           <button ref={trigger} className="btn" onClick={() => setState({ step: "confirm" })}>
-            Remove {count} closed {plural(count)}
+            {t(count === 1 ? "Remove {count} closed hold" : "Remove {count} closed holds", {
+              count,
+            })}
           </button>
         </div>
       )}
@@ -155,15 +159,23 @@ export function ClosedHolds({
             }}
             busyLabel={
               removing
-                ? `Removing ${String(Math.min(state.done + 1, state.total))} of ${String(state.total)}…`
+                ? t("Removing {n} of {total}…", {
+                    n: Math.min(state.done + 1, state.total),
+                    total: state.total,
+                  })
                 : null
             }
           >
             <p className="fineprint">
-              Each one frees a hold slot.{" "}
-              {mock
-                ? "In the offline demo nothing is signed."
-                : `Your passkey asks ${count === 1 ? "once" : `${String(count)} times, once per hold`}; Arrha pays the network fees.`}
+              {t("Each one frees a hold slot.")}{" "}
+              {t(
+                mock
+                  ? "In the offline demo nothing is signed."
+                  : count === 1
+                    ? "Your passkey asks once; Arrha pays the network fees."
+                    : "Your passkey asks {count} times, once per hold; Arrha pays the network fees.",
+                { count },
+              )}
             </p>
             {removing && (
               <ChainProgress
@@ -197,8 +209,9 @@ export function ClosedHolds({
         />
       )}
       <p className="fineprint closed-note">
-        Removing a closed hold tidies your wallet and makes room for new ones. Nothing moves. Active
-        holds cannot be removed.
+        {t(
+          "Removing a closed hold tidies your wallet and makes room for new ones. Nothing moves. Active holds cannot be removed.",
+        )}
       </p>
     </section>
   );

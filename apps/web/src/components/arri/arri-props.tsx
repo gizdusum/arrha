@@ -6,6 +6,7 @@
  *
  * Text on the props is decoration inside an aria-hidden figure; the page says it in words.
  */
+import { useT } from "@/lib/i18n/client";
 import "./arri-props-v1.css";
 
 export const P = {
@@ -58,23 +59,24 @@ function Thumb() {
 }
 
 function Screen({ screen }: { screen: PhoneScreen }) {
+  const t = useT();
   switch (screen) {
     case "choice":
       return (
         <g className="arri-screen" data-screen="choice">
           <text x="0" y="-21" fontSize="4.4" textAnchor="middle" fill={P.muted} {...ui}>
-            Who are you?
+            {t("Who are you?")}
           </text>
           <g className="arri-btn-a">
             <rect x="-17" y="-15" width="34" height="12" rx="3.5" />
             <text x="-4" y="-7.4" fontSize="4.8" textAnchor="middle" {...ui}>
-              Desk
+              {t("Desk")}
             </text>
           </g>
           <g className="arri-btn-b">
             <rect x="-17" y="1" width="34" height="12" rx="3.5" />
             <text x="-4" y="8.6" fontSize="4.8" textAnchor="middle" {...ui}>
-              Guest
+              {t("Guest")}
             </text>
           </g>
           <Thumb />
@@ -87,16 +89,16 @@ function Screen({ screen }: { screen: PhoneScreen }) {
             Hotel Galata
           </text>
           <text x="-15" y="-13" fontSize="8" fill={P.text} {...ui}>
-            200.00
+            {t.number("200.00")}
           </text>
           <text x="-15" y="-5.5" fontSize="4.2" fill={P.muted} {...ui}>
-            until 22 Dec
+            {t("until 22 Dec")}
           </text>
           <circle className="arri-passkey" cx="0" cy="12" r="10" fill="none" stroke={P.base} />
           <g className="arri-approve">
             <rect x="-17" y="6" width="34" height="12" rx="6" fill={P.base} />
             <text x="-4" y="13.8" fontSize="4.8" textAnchor="middle" fill={P.ink} {...ui}>
-              Approve
+              {t("Approve")}
             </text>
           </g>
           <g className="arri-approved">
@@ -117,15 +119,15 @@ function Screen({ screen }: { screen: PhoneScreen }) {
       return (
         <g className="arri-screen" data-screen="held">
           <text x="-15" y="-22" fontSize="4.2" fill={P.muted} {...ui}>
-            Your wallet
+            {t("Your wallet")}
           </text>
           <text x="-16" y="-11.5" fontSize="7" fill={P.text} {...ui}>
-            500.00
+            {t.number("500.00")}
           </text>
           <rect x="-16" y="-6" width="32" height="2.6" rx="1.3" fill={P.nightEdge} />
           <rect x="3.2" y="-6" width="12.8" height="2.6" rx="1.3" fill={P.base} />
           <text x="-16" y="5" fontSize="4.2" fill={P.base} {...ui}>
-            Held 200.00
+            {t("Held 200.00")}
           </text>
           <g className="arri-held-ring" transform="translate(0 15)">
             <ellipse rx="14" ry="5.2" fill="none" stroke={P.goldEdge} strokeWidth="3" />
@@ -135,7 +137,7 @@ function Screen({ screen }: { screen: PhoneScreen }) {
             </g>
           </g>
           <text x="0" y="27" fontSize="4.2" textAnchor="middle" fill={P.muted} {...ui}>
-            still yours
+            {t("still yours")}
           </text>
         </g>
       );
@@ -143,20 +145,20 @@ function Screen({ screen }: { screen: PhoneScreen }) {
       return (
         <g className="arri-screen" data-screen="released">
           <text x="-15" y="-22" fontSize="4.2" fill={P.muted} {...ui}>
-            Your wallet
+            {t("Your wallet")}
           </text>
           <text x="-16" y="-11.5" fontSize="7" fill={P.text} {...ui}>
-            360.00
+            {t.number("360.00")}
           </text>
           <rect x="-16" y="-6" width="32" height="2.6" rx="1.3" fill={P.sea} />
           <g className="arri-free-tag" transform="translate(0 9)">
             <rect x="-15" y="-6" width="30" height="12" rx="6" fill={P.sea} opacity=".18" />
             <text x="0" y="1.6" fontSize="4.4" textAnchor="middle" fill={P.sea} {...ui}>
-              +60.00 free
+              {t("+60.00 free")}
             </text>
           </g>
           <text x="0" y="24" fontSize="4.2" textAnchor="middle" fill={P.muted} {...ui}>
-            140 to hotel
+            {t("140 to hotel")}
           </text>
         </g>
       );
@@ -217,15 +219,16 @@ export function Magnifier() {
 
 /** One ledger line floating beside Arri, checked once inspected. */
 export function LedgerLine() {
+  const t = useT();
   return (
     <g className="arri-prop arri-ledger" transform="translate(78 -34)">
       <rect x="-26" y="-9" width="52" height="18" rx="5" fill={P.glass} stroke={P.nightEdge} />
       <circle cx="-15" cy="0" r="2.4" fill={P.sea} />
       <text x="-13" y="-1" fontSize="4.2" fill={P.text} {...ui}>
-        capture 140.00
+        {t("capture 140.00")}
       </text>
       <text x="-13" y="5" fontSize="3.2" fill={P.muted} {...ui}>
-        ledger 512 044
+        {t("ledger 512 044")}
       </text>
       <g className="arri-ledger-check" transform="translate(19 0)">
         <circle r="5" fill={P.sea} />
@@ -241,6 +244,9 @@ export function LedgerLine() {
     </g>
   );
 }
+
+/** Code: the same in every language. */
+const CODE = ["hold", ".authorize(200)"] as const;
 
 /** A tiny laptop seen from behind, its lid toward the viewer, and the line Arri types. */
 export function Laptop() {
@@ -276,7 +282,8 @@ export function CodeLine({ clip }: { clip: string }) {
           {...ui}
           fontFamily="ui-monospace, monospace"
         >
-          <tspan fill={P.base}>hold</tspan>.authorize(200)
+          <tspan fill={P.base}>{CODE[0]}</tspan>
+          {CODE[1]}
         </text>
       </g>
       <rect className="arri-caret" x="27" y="-4" width="1.4" height="7.6" fill={P.base} />

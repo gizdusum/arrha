@@ -53,7 +53,17 @@ function scan(): Found {
       if (ts.isStringLiteralLike(n)) return [n.text];
       if (ts.isParenthesizedExpression(n)) return text(n.expression);
       if (ts.isConditionalExpression(n)) return [...text(n.whenTrue), ...text(n.whenFalse)];
-      if (ts.isBinaryExpression(n)) return [...text(n.left), ...text(n.right)];
+      if (ts.isBinaryExpression(n)) {
+        const op = n.operatorToken.kind;
+        const joins = [
+          ts.SyntaxKind.PlusToken,
+          ts.SyntaxKind.BarBarToken,
+          ts.SyntaxKind.QuestionQuestionToken,
+        ].includes(op);
+        // `a && "text"` shows the right side; a comparison shows nothing.
+        if (op === ts.SyntaxKind.AmpersandAmpersandToken) return text(n.right);
+        return joins ? [...text(n.left), ...text(n.right)] : [];
+      }
       if (ts.isAsExpression(n) || ts.isSatisfiesExpression(n)) return text(n.expression);
       return [];
     };

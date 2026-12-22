@@ -5,25 +5,27 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { useBetaGuestOnly } from "@/components/beta/beta-gate";
 import { ThemeToggle } from "@/components/site/theme-toggle";
+import { useT } from "@/lib/i18n/client";
+import { msg } from "@/lib/i18n/translate";
 import { LeaveBeta } from "./app-nav";
 
 const ROWS = [
   {
     href: "/app",
-    label: "Overview",
-    note: "Start here: what a hold is, in four steps",
+    label: msg("Overview"),
+    note: msg("Start here: what a hold is, in four steps"),
     guest: false,
   },
   {
     href: "/merchant",
-    label: "Front desk",
-    note: "Ask for a hold, then charge the final amount",
+    label: msg("Front desk"),
+    note: msg("Ask for a hold, then charge the final amount"),
     guest: false,
   },
   {
     href: "/wallet",
-    label: "Guest wallet",
-    note: "Approve holds and see your balance",
+    label: msg("Guest wallet"),
+    note: msg("Approve holds and see your balance"),
     guest: true,
   },
 ] as const;
@@ -35,6 +37,7 @@ const ROWS = [
  * Its content renders only while open, so nothing in it doubles the wide-screen controls.
  */
 export function AppMore() {
+  const t = useT();
   const id = useId();
   const path = usePathname();
   const guestOnly = useBetaGuestOnly();
@@ -76,7 +79,7 @@ export function AppMore() {
           <circle cx="10" cy="10" r="1.6" fill="currentColor" />
           <circle cx="15.5" cy="10" r="1.6" fill="currentColor" />
         </svg>
-        More
+        {t("More")}
       </button>
       <dialog
         ref={ref}
@@ -94,11 +97,11 @@ export function AppMore() {
           <div className="app-more-body">
             <span className="app-more-grabber" aria-hidden="true" />
             <div className="app-more-head">
-              <h2 id={`${id}-t`}>More</h2>
+              <h2 id={`${id}-t`}>{t("More")}</h2>
               <button
                 type="button"
                 className="app-more-close"
-                aria-label="Close"
+                aria-label={t("Close")}
                 onClick={() => setOpen(false)}
               >
                 <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
@@ -106,7 +109,7 @@ export function AppMore() {
                 </svg>
               </button>
             </div>
-            <nav aria-label="Beta app">
+            <nav aria-label={t("Beta app")}>
               <ul className="app-more-list">
                 {rows.map((r) => {
                   const current = path === r.href || path.startsWith(`${r.href}/`);
@@ -115,13 +118,13 @@ export function AppMore() {
                       <Link
                         href={r.href}
                         aria-current={current ? "page" : undefined}
-                        aria-label={r.label}
+                        aria-label={t(r.label)}
                         aria-describedby={`${id}-${r.href.slice(1)}`}
                         onClick={() => setOpen(false)}
                       >
                         <span>
-                          <b>{r.label}</b>
-                          <small id={`${id}-${r.href.slice(1)}`}>{r.note}</small>
+                          <b>{t(r.label)}</b>
+                          <small id={`${id}-${r.href.slice(1)}`}>{t(r.note)}</small>
                         </span>
                         <svg
                           className="app-more-chev"
@@ -149,7 +152,7 @@ export function AppMore() {
               <LeaveBeta />
             </div>
             <p className="app-more-note">
-              Stellar testnet. Test USDC only, no real money. Built on Stellar.
+              {t("Stellar testnet. Test USDC only, no real money. Built on Stellar.")}
             </p>
           </div>
         )}

@@ -10,6 +10,7 @@
  */
 import { type ChainReader, type VerifyReason, verifyHold } from "@arrha/sdk";
 import type { HoldErrorCode } from "../types.ts";
+import { msg } from "../../i18n/translate.ts";
 
 export interface VerifyHoldInput {
   account: string;
@@ -70,43 +71,53 @@ export class SdkHoldVerifier implements HoldVerifier {
 export function verifyMessage(reason: VerifyFailure): string {
   switch (reason) {
     case "INVALID_PARAMS":
-      return "This hold reference is not valid.";
+      return msg("This hold reference is not valid.");
     case "READ_FAILED":
     case "INCONSISTENT_READS":
-      return "The network could not be read reliably just now. Try again in a moment.";
+      return msg("The network could not be read reliably just now. Try again in a moment.");
     case "FACTORY_NOT_ARRHA":
     case "FACTORY_MISMATCH":
-      return "This app's wallet factory setting is not the Arrha factory. Check the configuration before trusting any hold.";
+      return msg(
+        "This app's wallet factory setting is not the Arrha factory. Check the configuration before trusting any hold.",
+      );
     case "ACCOUNT_NOT_KIT":
     case "NOT_FACTORY_ACCOUNT":
-      return "The payer's wallet was not created by the Arrha wallet factory, so its hold cannot be trusted.";
+      return msg(
+        "The payer's wallet was not created by the Arrha wallet factory, so its hold cannot be trusted.",
+      );
     case "GUARD_MISSING":
     case "GUARD_TOKEN_MISMATCH":
-      return "The payer's wallet is not protected by the Arrha guard for this token, so the held funds could be moved.";
+      return msg(
+        "The payer's wallet is not protected by the Arrha guard for this token, so the held funds could be moved.",
+      );
     case "UNEXPECTED_RULE":
-      return "The payer's wallet has a rule that is not an Arrha hold and could move the held funds. Do not ship against this hold.";
+      return msg(
+        "The payer's wallet has a rule that is not an Arrha hold and could move the held funds. Do not ship against this hold.",
+      );
     case "RULE_NOT_FOUND":
     case "RULE_WRONG_TYPE":
     case "RULE_SIGNERS_MISMATCH":
     case "RULE_POLICIES_MISMATCH":
     case "RULE_EXPIRY_MISMATCH":
-      return "The hold's rule in the payer's wallet is not an Arrha hold for you.";
+      return msg("The hold's rule in the payer's wallet is not an Arrha hold for you.");
     case "HOLD_NOT_FOUND":
-      return "No hold is recorded for this rule.";
+      return msg("No hold is recorded for this rule.");
     case "HOLD_MISMATCH":
-      return "This hold is for another merchant or token.";
+      return msg("This hold is for another merchant or token.");
     case "AMOUNT_MISMATCH":
-      return "The hold is for a different amount than you requested.";
+      return msg("The hold is for a different amount than you requested.");
     case "HOLD_RELEASED":
-      return "This hold has been released.";
+      return msg("This hold has been released.");
     case "HOLD_CAPTURED":
-      return "This hold has been captured in full.";
+      return msg("This hold has been captured in full.");
     case "HOLD_EXPIRED":
-      return "This hold has expired.";
+      return msg("This hold has expired.");
     case "HOLD_EXPIRES_TOO_SOON":
-      return "This hold ends in less than about 10 minutes, too soon to rely on.";
+      return msg("This hold ends in less than about 10 minutes, too soon to rely on.");
     case "BALANCE_BELOW_HELD":
-      return "The payer's wallet holds less than its active holds add up to, so this hold may not be fully capturable.";
+      return msg(
+        "The payer's wallet holds less than its active holds add up to, so this hold may not be fully capturable.",
+      );
   }
 }
 

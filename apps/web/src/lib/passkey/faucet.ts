@@ -5,9 +5,10 @@
  * test dollars. On 22 Dec the owner's iPhone showed it in red right after approving a hold
  * (docs/sealed-fixes.md). Pure, so the node test runner can check it.
  */
+import { msg } from "../i18n/translate.ts";
 
 /** Said instead of the refusal, calmly. */
-export const FAUCET_ALREADY_HAD = "You already have your test dollars.";
+export const FAUCET_ALREADY_HAD = msg("You already have your test dollars.");
 
 /** True when the error is the relay's "already received test USDC" refusal (or wraps it). */
 export function isFaucetAlreadyGiven(e: unknown): boolean {

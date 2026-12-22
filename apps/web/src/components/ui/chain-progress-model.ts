@@ -4,8 +4,10 @@
  * that started the action. docs/brand.md, "ChainProgress", is the contract.
  */
 
+import { en, msg, type T } from "../../lib/i18n/translate.ts";
+
 /** Neutral unlock words for a device we cannot tell: names both iPhone's and Android's way. */
-export const DEFAULT_UNLOCK = "Face ID or fingerprint";
+export const DEFAULT_UNLOCK = msg("Face ID or fingerprint");
 
 /** One action's lifecycle. `idle` renders nothing. */
 export type ChainStep = "idle" | "signing" | "submitted" | "confirming" | "confirmed" | "failed";
@@ -42,15 +44,20 @@ export function chainStages(
   mock: boolean = signer === "mock",
   /** How this device unlocks a passkey (lib/device/unlock-words.ts, `short`). */
   unlock: string = DEFAULT_UNLOCK,
+  t: T = en,
 ): Stage[] {
   // Everyday words (beta UX phase 1): the guest approves with the device's own unlock (Face ID
   // on an iPhone, fingerprint on Android), then it is sent and confirmed. "Stellar testnet" and
   // the ledger stay behind the "Proof" fold.
   const first =
-    signer === "passkey" ? `Approve with ${unlock}` : signer === "mock" ? "Prepare" : "Sign";
+    signer === "passkey"
+      ? t("Approve with {unlock}", { unlock: t(unlock) })
+      : signer === "mock"
+        ? t("Prepare")
+        : t("Sign##stage");
   const labels = mock
-    ? [first, "Save in this browser", "Update the demo"]
-    : [first, "Sending", "Confirmed"];
+    ? [first, t("Save in this browser"), t("Update the demo")]
+    : [first, t("Sending"), t("Confirmed")];
   if (step === "idle") return labels.map((label) => ({ label, state: "pending" }));
   if (step === "failed") {
     const at = failedAt ?? 0;
@@ -74,17 +81,18 @@ export function chainButtonLabel(
   mock: boolean = signer === "mock",
   /** How this device unlocks a passkey (lib/device/unlock-words.ts, `short`). */
   unlock: string = DEFAULT_UNLOCK,
+  t: T = en,
 ): string {
   switch (step) {
     case "signing":
-      if (signer === "passkey") return `Waiting for ${unlock}…`;
-      return mock ? "Preparing…" : "Signing…";
+      if (signer === "passkey") return t("Waiting for {unlock}…", { unlock: t(unlock) });
+      return mock ? t("Preparing…") : t("Signing…");
     case "submitted":
-      return mock ? "Saving…" : "Sending…";
+      return mock ? t("Saving…") : t("Sending…");
     case "confirming":
-      return mock ? "Updating…" : "Confirming…";
+      return mock ? t("Updating…") : t("Confirming…");
     case "failed":
-      return "Try again";
+      return t("Try again");
     case "idle":
     case "confirmed":
       return idleLabel;
@@ -111,34 +119,33 @@ export interface ChainStatusInput {
 }
 
 /** The one sentence for the status line and the live region. Empty for `idle`. */
-export function chainStatus({
-  step,
-  signer,
-  outcome,
-  error,
-  moved,
-  cancelled,
-  mock = signer === "mock",
-}: ChainStatusInput): string {
+export function chainStatus(
+  { step, signer, outcome, error, moved, cancelled, mock = signer === "mock" }: ChainStatusInput,
+  t: T = en,
+): string {
   switch (step) {
     case "idle":
       return "";
     case "signing":
       if (signer === "passkey") {
-        return "Approve on this device with Face ID, your fingerprint or your screen lock.";
+        return t("Approve on this device with Face ID, your fingerprint or your screen lock.");
       }
-      if (signer === "mock") return "Preparing the mock action.";
-      return "Signing with this desk's demo key.";
+      if (signer === "mock") return t("Preparing the mock action.");
+      return t("Signing with this desk's demo key.");
     case "submitted":
       return mock
-        ? "Saving in this browser (offline demo)."
-        : "Sending. This takes about 5 seconds.";
+        ? t("Saving in this browser (offline demo).")
+        : t("Sending. This takes about 5 seconds.");
     case "confirming":
-      return mock ? "Updating the demo." : "Almost done, confirming (a few seconds).";
+      return mock ? t("Updating the demo.") : t("Almost done, confirming (a few seconds).");
     case "confirmed":
-      return outcome ?? (mock ? "Done in the offline demo." : "Confirmed.");
+      return outcome !== undefined
+        ? t.message(outcome)
+        : mock
+          ? t("Done in the offline demo.")
+          : t("Confirmed.");
     case "failed":
-      if (cancelled) return "Approval cancelled. Nothing was signed.";
-      return `${error ?? "The action did not go through."} ${moved ?? "Nothing moved."}`;
+      if (cancelled) return t("Approval cancelled. Nothing was signed.");
+      return `${t.message(error ?? msg("The action did not go through."))} ${t.message(moved ?? msg("Nothing moved."))}`;
   }
 }

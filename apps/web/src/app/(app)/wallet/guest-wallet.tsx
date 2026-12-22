@@ -25,6 +25,8 @@ import {
 import { useHoldBackend, useWalletLive } from "@/lib/arrha/react";
 import { config } from "@/lib/arrha/config";
 import { useUnlockWords } from "@/lib/device/use-unlock-words";
+import { useT } from "@/lib/i18n/client";
+import { msg } from "@/lib/i18n/translate";
 import { STALE_WALLET_CODE, STALE_WALLET_COPY } from "@/lib/passkey/stale-wallet";
 import { useWallet, type WalletSession } from "@/lib/passkey/use-wallet";
 import { ApprovalSheet, RequestActions, RequestCard } from "./approval-sheet";
@@ -82,8 +84,9 @@ function useSharedRequest(): {
               ? { hold: h, error: null, query }
               : {
                   hold: null,
-                  error:
+                  error: msg(
                     "This hold request link is not valid. Ask the merchant for a new link or QR code.",
+                  ),
                   query,
                 },
           );
@@ -107,12 +110,13 @@ function useSharedRequest(): {
 
 /** The page head and, while the session is not known yet, a card of the right size (A2-30). */
 export function WalletShell({ children }: { children?: ReactNode }) {
+  const t = useT();
   return (
     <div className="stack narrow wallet">
       <div className="page-head">
         <div>
           <h1 id="wallet-title" tabIndex={-1} className={styles.focusTarget}>
-            Your wallet
+            {t("Your wallet")}
           </h1>
         </div>
       </div>
@@ -129,6 +133,7 @@ export function GuestWallet({
   /** Arrha's own test account for "Send to a demo hotel" (demo-recipient.server.ts). */
   demoRecipient?: string | null;
 }) {
+  const t = useT();
   const wallet = useWallet();
   const shared = useSharedRequest();
   // Signed out at some point on this page: the next session is a sign-in, not a reload.
@@ -137,7 +142,7 @@ export function GuestWallet({
 
   return (
     <WalletShell>
-      <ActionError message={shared.error} />
+      <ActionError message={shared.error && t.message(shared.error)} />
       {!wallet.ready ? (
         <section className={`card ${styles.connectSkeleton}`} aria-busy="true" />
       ) : wallet.session && wallet.stale ? (
@@ -167,29 +172,32 @@ type Wallet = ReturnType<typeof useWallet>;
  * kept under Details.
  */
 function StaleWallet({ wallet, address }: { wallet: Wallet; address: string }) {
+  const t = useT();
   const copy = STALE_WALLET_COPY;
   return (
-    <Card title={copy.title}>
+    <Card title={t(copy.title)}>
       <div data-testid="stale-wallet" className="stack">
-        <p>{copy.body}</p>
+        <p>{t(copy.body)}</p>
         <div className="button-col">
           <button
             className="btn btn-primary"
             onClick={wallet.replaceStale}
             disabled={wallet.busy !== null}
           >
-            {wallet.busy === "create" ? copy.creating : copy.create}
+            {t(wallet.busy === "create" ? copy.creating : copy.create)}
           </button>
           <button className="btn" onClick={wallet.disconnect} disabled={wallet.busy !== null}>
-            {copy.signOut}
+            {t(copy.signOut)}
           </button>
         </div>
-        <ActionError message={wallet.error} />
+        <ActionError message={wallet.error && t.message(wallet.error)} />
         <details className="proof" data-testid="stale-details">
-          <summary>Details</summary>
+          <summary>{t("Details")}</summary>
           <p className="fineprint">
-            The test network service refuses this wallet ({STALE_WALLET_CODE}): the wallet factory
-            it came from was retired.
+            {t(
+              "The test network service refuses this wallet ({code}): the wallet factory it came from was retired.",
+              { code: STALE_WALLET_CODE },
+            )}
           </p>
           <Address value={address} />
         </details>
@@ -200,16 +208,18 @@ function StaleWallet({ wallet, address }: { wallet: Wallet; address: string }) {
 
 /** A link to a request that is no longer open says so, instead of an empty page. */
 function ClosedRequest({ hold }: { hold: HoldRecord }) {
+  const t = useT();
   return (
-    <Card title="This request is closed">
+    <Card title={t("This request is closed")}>
       <p className="muted" data-testid="closed-request">
-        {closedRequestText(hold)}
+        {closedRequestText(hold, t)}
       </p>
     </Card>
   );
 }
 
 function SignedOut({ wallet, hold }: { wallet: Wallet; hold: HoldRecord | null }) {
+  const t = useT();
   const backend = useHoldBackend();
   const open = hold?.status === "requested";
   const storyId = useStoryHold();
@@ -220,8 +230,9 @@ function SignedOut({ wallet, hold }: { wallet: Wallet; hold: HoldRecord | null }
       {hold && open && (
         <RequestCard hold={hold} onChain={backend?.isMock === false}>
           <p className="gw-next">
-            Open your wallet below to approve or decline it. No app to install, nothing to write
-            down.
+            {t(
+              "Open your wallet below to approve or decline it. No app to install, nothing to write down.",
+            )}
           </p>
         </RequestCard>
       )}
@@ -236,7 +247,8 @@ function SignedOut({ wallet, hold }: { wallet: Wallet; hold: HoldRecord | null }
  * offers no passkey button that can only fail (A2-18, A2-19).
  */
 function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boolean }) {
-  const title = afterRequest ? "Open your wallet to answer" : "Open your wallet";
+  const t = useT();
+  const title = t(afterRequest ? "Open your wallet to answer" : "Open your wallet");
   // iPhone: Face ID and iCloud Keychain. Android: fingerprint or screen lock and Google Password
   // Manager. Anything else (and the server render): words that name both.
   const unlock = useUnlockWords();
@@ -244,18 +256,22 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
     return (
       <Card title={title}>
         <p className="muted">
-          This offline demo uses a demo wallet with $250 of pretend money. Nothing is on chain.
+          {t(
+            "This offline demo uses a demo wallet with $250 of pretend money. Nothing is on chain.",
+          )}
         </p>
         <div className="button-col">
           <button className="btn btn-primary" onClick={wallet.startDemo} disabled={!!wallet.busy}>
-            Try with a demo wallet <MockBadge title="Demo wallet: made-up address, cannot sign" />
+            {t("Try with a demo wallet")}{" "}
+            <MockBadge title={t("Demo wallet: made-up address, cannot sign")} />
           </button>
           <p className="fineprint">
-            Passkey wallets run on the testnet build: Face ID on iPhone, fingerprint or screen lock
-            on Android. No password, no recovery words.
+            {t(
+              "Passkey wallets run on the testnet build: Face ID on iPhone, fingerprint or screen lock on Android. No password, no recovery words.",
+            )}
           </p>
         </div>
-        <ActionError message={wallet.error} />
+        <ActionError message={wallet.error && t.message(wallet.error)} />
       </Card>
     );
   }
@@ -268,8 +284,9 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
   return (
     <Card title={title}>
       <p className="muted">
-        A test wallet that opens with your phone&rsquo;s own lock: Face ID on iPhone, fingerprint or
-        screen lock on Android. No app to install. Test money only.
+        {t(
+          "A test wallet that opens with your phone’s own lock: Face ID on iPhone, fingerprint or screen lock on Android. No app to install. Test money only.",
+        )}
       </p>
       <div className="button-col">
         <button
@@ -278,14 +295,16 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
           disabled={!!wallet.busy || !canCreate}
           aria-describedby={canCreate ? "passkey-where" : "no-relayer"}
         >
-          {`Create wallet with ${unlock.platform === "other" ? "Face ID / fingerprint" : unlock.long}`}
+          {t("Create wallet with {unlock}", {
+            unlock: unlock.platform === "other" ? t("Face ID / fingerprint") : t(unlock.long),
+          })}
         </button>
         <p className="fineprint" id="passkey-where" data-testid="passkey-where">
-          {unlock.savedIn} No password, no recovery words.
+          {t(unlock.savedIn)} {t("No password, no recovery words.")}
         </p>
         {!canCreate && (
           <p className="hint" id="no-relayer">
-            {cannotCreateText(config.backend)}
+            {cannotCreateText(config.backend, t)}
           </p>
         )}
         <button
@@ -294,14 +313,15 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
           disabled={!!wallet.busy}
           aria-describedby="open-anywhere"
         >
-          I already have a wallet
+          {t("I already have a wallet")}
         </button>
         <p className="fineprint" id="open-anywhere">
-          Opens on any device where your passkey is saved, through iCloud Keychain or Google
-          Password Manager. Arrha checks that the wallet is yours before opening it.
+          {t(
+            "Opens on any device where your passkey is saved, through iCloud Keychain or Google Password Manager. Arrha checks that the wallet is yours before opening it.",
+          )}
         </p>
       </div>
-      <ActionError message={wallet.error} />
+      <ActionError message={wallet.error && t.message(wallet.error)} />
     </Card>
   );
 }
@@ -357,6 +377,7 @@ function SignedIn({
   arrived: boolean;
   demoRecipient: string | null;
 }) {
+  const t = useT();
   const backend = useHoldBackend();
   const mock = backend?.isMock ?? false;
   const chainSigner: ChainSigner = session.mode === "passkey" && !mock ? "passkey" : "mock";
@@ -464,7 +485,7 @@ function SignedIn({
   // A new request replaces every past result: they live in History and Closed holds from now on.
   const replaced = current ? closed.filter((h) => !dismissed.includes(h.id)).map((h) => h.id) : [];
   if (replaced.length > 0) dismiss(replaced);
-  const slots = slotsNote(active.length + closed.length, MAX_HOLDS_PER_ACCOUNT);
+  const slots = slotsNote(active.length + closed.length, MAX_HOLDS_PER_ACCOUNT, t);
   // The guided demo follows one real hold; its status says whose turn it is.
   const storyId = useStoryHold();
   const storyHold =
@@ -529,7 +550,7 @@ function SignedIn({
       {others.length > 0 && (
         <section className="gw-card" aria-labelledby="others-title">
           <h2 id="others-title" className="gw-card-title">
-            Also waiting for you ({others.length})
+            {t("Also waiting for you ({count})", { count: others.length })}
           </h2>
           <ul className="hold-list">
             {others.map((h) => (
@@ -537,7 +558,10 @@ function SignedIn({
                 <div>
                   <p className="hold-ref">{h.merchantName}</p>
                   <p className="muted small">
-                    {formatMoney(h.authorized)} until {when(h.expiresAt)}
+                    {t("{amount} until {until}", {
+                      amount: formatMoney(h.authorized),
+                      until: when(h.expiresAt, { t }),
+                    })}
                   </p>
                 </div>
                 <button
@@ -550,7 +574,7 @@ function SignedIn({
                     }, 0);
                   }}
                 >
-                  Review
+                  {t("Review")}
                 </button>
               </li>
             ))}
@@ -574,21 +598,21 @@ function SignedIn({
         active={active}
         loading={
           <span className={styles.totalSkeleton}>
-            <span className="sr-only">Loading</span>
+            <span className="sr-only">{t("Loading")}</span>
           </span>
         }
       />
       {snapshot.error !== null && <Freshness updatedAt={snapshot.updatedAt} failed part="error" />}
       {notice && (
         <p className="success" data-testid="wallet-notice">
-          {notice}
+          {t.message(notice)}
         </p>
       )}
-      <ActionError message={wallet.error} />
+      <ActionError message={wallet.error && t.message(wallet.error)} />
 
       <section className="gw-holds" aria-labelledby="active-title">
         <h2 id="active-title" className="gw-section-title">
-          Active holds ({active.length})
+          {t("Active holds ({count})", { count: active.length })}
         </h2>
         {slots && (
           <p className="hint" data-testid="hold-slots">
@@ -597,7 +621,9 @@ function SignedIn({
         )}
         {active.length === 0 ? (
           <p className="gw-empty">
-            Nothing is held right now. A merchant shares a link or QR code when they need a hold.
+            {t(
+              "Nothing is held right now. A merchant shares a link or QR code when they need a hold.",
+            )}
           </p>
         ) : (
           active.map((h) => <ActiveHold key={h.id} hold={h} />)
@@ -606,7 +632,7 @@ function SignedIn({
 
       <section className="gw-more" aria-labelledby="more-title" data-testid="wallet-more">
         <h2 id="more-title" className="gw-section-title">
-          More
+          {t("More")}
         </h2>
         <ul className="gw-more-list">
           {session.mode === "passkey" && balances !== null && balances.total > 0n && (
@@ -615,19 +641,21 @@ function SignedIn({
           {session.mode === "passkey" && balances?.total === 0n && (
             <li className="gw-more-row">
               <div>
-                <b>Get test USDC</b>
-                <small>Free test money from the testnet faucet, once per wallet.</small>
+                <b>{t("Get test USDC")}</b>
+                <small>{t("Free test money from the testnet faucet, once per wallet.")}</small>
               </div>
               <button
                 className="btn"
                 onClick={wallet.drip}
                 disabled={wallet.busy !== null || wallet.dripped}
               >
-                {wallet.busy === "drip"
-                  ? "Asking the faucet…"
-                  : wallet.dripped
-                    ? "Test USDC sent"
-                    : "Get test USDC"}
+                {t(
+                  wallet.busy === "drip"
+                    ? "Asking the faucet…"
+                    : wallet.dripped
+                      ? "Test USDC sent"
+                      : "Get test USDC",
+                )}
               </button>
             </li>
           )}
@@ -643,8 +671,8 @@ function SignedIn({
           <li>
             <details className="gw-fold" data-testid="history-fold">
               <summary>
-                <b>History</b>
-                <small>Every hold, charge, release and send.</small>
+                <b>{t("History")}</b>
+                <small>{t("Every hold, charge, release and send.")}</small>
               </summary>
               <WalletHistory holds={mine} transfers={transfers} mock={mock} />
             </details>
@@ -653,8 +681,8 @@ function SignedIn({
             <li>
               <details className="gw-fold" data-testid="closed-fold">
                 <summary>
-                  <b>Closed holds ({closed.length})</b>
-                  <small>Holds that were charged or ended. Remove them to make room.</small>
+                  <b>{t("Closed holds ({count})", { count: closed.length })}</b>
+                  <small>{t("Holds that were charged or ended. Remove them to make room.")}</small>
                 </summary>
                 <ClosedHolds closed={closed} signer={wallet.signer} chainSigner={chainSigner} />
               </details>
@@ -664,24 +692,29 @@ function SignedIn({
             {/* The wallet's address and exact balance, out of the main flow. */}
             <details className="gw-fold" data-testid="account-details">
               <summary>
-                <b>Wallet details</b>
-                <small>Address, exact balance and how fresh it is.</small>
+                <b>{t("Wallet details")}</b>
+                <small>{t("Address, exact balance and how fresh it is.")}</small>
               </summary>
               <div className="account-detail">
                 <p className="gw-kind">
                   {session.mode === "passkey" ? (
-                    <>Passkey wallet on Stellar testnet</>
+                    t("Passkey wallet on Stellar testnet")
                   ) : (
                     <>
-                      <MockBadge title="Demo wallet: made-up address, cannot sign" /> Demo wallet
+                      <MockBadge title={t("Demo wallet: made-up address, cannot sign")} />{" "}
+                      {t("Demo wallet")}
                     </>
                   )}
                 </p>
                 <Address value={session.address} />
                 {balances && (
                   <p className="muted small">
-                    Exact balance: {formatUsdc(balances.total)}{" "}
-                    {session.mode === "passkey" ? "test USDC on Stellar testnet" : "USDC (demo)"}
+                    {t(
+                      session.mode === "passkey"
+                        ? "Exact balance: {amount} test USDC on Stellar testnet"
+                        : "Exact balance: {amount} USDC (demo)",
+                      { amount: t.number(formatUsdc(balances.total)) },
+                    )}
                   </p>
                 )}
                 <Freshness updatedAt={snapshot.updatedAt} failed={false} part="time" />
@@ -690,11 +723,13 @@ function SignedIn({
           </li>
           <li className="gw-more-row">
             <div>
-              <b>Sign out</b>
-              <small>Your passkey stays on this device. Open the wallet again any time.</small>
+              <b>{t("Sign out")}</b>
+              <small>
+                {t("Your passkey stays on this device. Open the wallet again any time.")}
+              </small>
             </div>
             <button className="btn btn-ghost" onClick={wallet.disconnect}>
-              Sign out
+              {t("Sign out")}
             </button>
           </li>
         </ul>
@@ -727,20 +762,22 @@ function markTopUp(address: string) {
  * top-up now (Android QA round 2, 22 Dec: it still said "The faucet serves each wallet once").
  */
 function FaucetRow({ wallet, address, total }: { wallet: Wallet; address: string; total: bigint }) {
+  const t = useT();
   const [now] = useState(() => Date.now());
   const [asked, setAsked] = useState(false);
   const last = lastTopUp(address);
   const next = last !== null && !canTopUp(total, last, now) ? last + TOP_UP_EVERY_MS : null;
   const row = faucetRowText(
     total,
-    next !== null && total < TOP_UP_BELOW ? when(new Date(next).toISOString()) : null,
+    next !== null && total < TOP_UP_BELOW ? when(new Date(next).toISOString(), { t }) : null,
+    t,
   );
   const sent = asked && wallet.dripped;
   return (
     <li className="gw-more-row" data-testid="faucet-had">
       <div>
-        <b>Test USDC</b>
-        <small>{sent ? "Test dollars are on their way." : row.line}</small>
+        <b>{t("Test USDC")}</b>
+        <small>{sent ? t("Test dollars are on their way.") : row.line}</small>
       </div>
       {row.offer && !sent && (
         <button
@@ -752,7 +789,7 @@ function FaucetRow({ wallet, address, total }: { wallet: Wallet; address: string
           }}
           disabled={wallet.busy !== null}
         >
-          {wallet.busy === "drip" ? "Asking the faucet…" : "Top up"}
+          {t(wallet.busy === "drip" ? "Asking the faucet…" : "Top up")}
         </button>
       )}
     </li>
@@ -784,6 +821,7 @@ function Approval({
   onStart: (hold: HoldRecord) => void;
   titleRef: Ref<HTMLHeadingElement>;
 }) {
+  const t = useT();
   const backend = useHoldBackend();
   const mock = backend?.isMock ?? false;
   const { state, run } = useChainAction();
@@ -800,7 +838,7 @@ function Approval({
       async (track) => {
         const b = requireBackend(backend);
         const s = await wallet.signer();
-        if (!s) throw new Error("Open your wallet first");
+        if (!s) throw new Error(msg("Open your wallet first"));
         return b.approveHold(hold.id, track(s));
       },
       {
@@ -829,7 +867,7 @@ function Approval({
     (async () => {
       const b = requireBackend(backend);
       const s = await wallet.signer();
-      if (!s) throw new Error("Open your wallet first");
+      if (!s) throw new Error(msg("Open your wallet first"));
       await b.declineHold(hold.id, s.address);
     })().then(
       () => {
@@ -843,7 +881,8 @@ function Approval({
       },
       (e: unknown) => {
         setDeclining(false);
-        if (!wallet.reportStale(e)) setDeclineError(`${errorText(e)} Nothing was held.`);
+        if (!wallet.reportStale(e))
+          setDeclineError(`${t.message(errorText(e))} ${t("Nothing was held.")}`);
       },
     );
   };
@@ -865,19 +904,20 @@ function Approval({
   });
   const shortfall =
     free !== null && hasShortfall(state.step, free, hold.authorized)
-      ? shortfallText(free, hold.authorized, hold.merchantName, way)
+      ? shortfallText(free, hold.authorized, hold.merchantName, way, t)
       : null;
   const topUp =
     shortfall !== null && way === "arriving"
-      ? { label: "Test dollars on their way…", busy: false, done: true, run: () => undefined }
+      ? { label: t("Test dollars on their way…"), busy: false, done: true, run: () => undefined }
       : shortfall !== null && (way === "faucet" || way === "topup")
         ? {
-            label:
+            label: t(
               wallet.busy === "drip"
                 ? "Asking the faucet…"
                 : way === "topup"
                   ? "Top up test dollars"
                   : "Get test USDC",
+            ),
             busy: wallet.busy !== null,
             done: false,
             run: () => {

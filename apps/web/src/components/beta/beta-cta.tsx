@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useT } from "@/lib/i18n/client";
 import { useBetaGate } from "./beta-gate";
 import { CtaArrow } from "./cta-arrow";
 
@@ -16,6 +17,7 @@ export function BetaCta({
   /** Where the locked state leads: the door by default. */
   entry?: string;
 }) {
+  const t = useT();
   const gate = useBetaGate();
   const locked = gate === "locked";
   return (
@@ -25,7 +27,7 @@ export function BetaCta({
       data-testid="beta-cta"
       data-gate={gate}
     >
-      <span className="cta-label">{locked ? "Join the beta" : "Open the app"}</span>
+      <span className="cta-label">{locked ? t("Join the beta") : t("Open the app")}</span>
       <CtaArrow />
     </Link>
   );
@@ -43,14 +45,15 @@ export function SecondaryCta({
   /** Where "See how it works" leads while locked. */
   how?: string;
 }) {
+  const t = useT();
   const gate = useBetaGate();
   return gate === "locked" ? (
     <Link href={how} className={className} data-testid="secondary-cta">
-      See how it works
+      {t("See how it works")}
     </Link>
   ) : (
     <Link href="/wallet" className={className} data-testid="secondary-cta">
-      Open the guest wallet
+      {t("Open the guest wallet")}
     </Link>
   );
 }

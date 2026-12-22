@@ -20,6 +20,7 @@ import { chainId } from "./records.ts";
 import type { RelayResult } from "./relay-client.ts";
 import { verifyErrorCode, verifyMessage } from "./verify.ts";
 import { holdStateKey, mayReuseCheck, VerificationCache } from "./verify-cache.ts";
+import { fill, msg } from "../../i18n/translate.ts";
 
 /** A hold to act on, and what this browser knows of its request. */
 export interface HoldTarget {
@@ -57,10 +58,10 @@ export class MerchantOps {
   ): Promise<MerchantEvent> {
     const { account, ruleId, request } = target;
     if (amount <= 0n) {
-      throw new HoldError("INVALID_AMOUNT", "Capture amount must be greater than zero");
+      throw new HoldError("INVALID_AMOUNT", msg("Capture amount must be greater than zero"));
     }
     if (request && this.now() >= request.expiresAt) {
-      throw new HoldError("EXPIRED", "This hold's expiry time has passed");
+      throw new HoldError("EXPIRED", msg("This hold's expiry time has passed"));
     }
     const check = await this.d.verifier.verifyHold({
       account,
@@ -71,7 +72,7 @@ export class MerchantOps {
     if (!check.ok) {
       throw new HoldError(
         verifyErrorCode(check.reason),
-        `Not captured: ${verifyMessage(check.reason)}`,
+        fill(msg("Not captured: {reason}"), { reason: verifyMessage(check.reason) }),
       );
     }
     this.verified.forget(chainId(account, ruleId));
@@ -91,7 +92,12 @@ export class MerchantOps {
     if (!after || after.captured < before + amount) {
       throw new HoldError(
         "PENDING",
-        `The capture (${res.hash}) is confirmed but the hold does not show it yet. Refresh before trying again.`,
+        fill(
+          msg(
+            "The capture ({hash}) is confirmed but the hold does not show it yet. Refresh before trying again.",
+          ),
+          { hash: res.hash },
+        ),
       );
     }
     return { kind: "captured", amount, txHash: res.hash };
@@ -109,9 +115,9 @@ export class MerchantOps {
   async release(target: HoldTarget, merchant: MerchantSigner): Promise<MerchantEvent> {
     const { account, ruleId } = target;
     const hold = await this.d.reads.getHold(account, ruleId);
-    if (!hold) throw new HoldError("NOT_FOUND", "Hold not found on chain");
+    if (!hold) throw new HoldError("NOT_FOUND", msg("Hold not found on chain"));
     if (hold.merchant !== merchant.address) {
-      throw new HoldError("WRONG_SIGNER", "Only the hold's merchant can release");
+      throw new HoldError("WRONG_SIGNER", msg("Only the hold's merchant can release"));
     }
     const status = chainHoldStatus(hold, (await this.session.clock(true)).latest);
     if (status !== "active") throw new HoldError("BAD_STATE", `Hold is ${status}`);
@@ -164,7 +170,12 @@ export class MerchantOps {
     if (!after?.released) {
       throw new HoldError(
         "PENDING",
-        `The release (${res.hash}) is confirmed but the hold does not show it yet. Refresh before trying again.`,
+        fill(
+          msg(
+            "The release ({hash}) is confirmed but the hold does not show it yet. Refresh before trying again.",
+          ),
+          { hash: res.hash },
+        ),
       );
     }
     return { kind: "released", amount: after.authorized - after.captured, txHash: res.hash };
@@ -189,34 +200,43 @@ export class MerchantOps {
       // Explained from the error alone.
     }
     const remaining = hold ? hold.authorized - hold.captured : null;
-    const left = remaining === null ? "" : ` (${formatUsdc(remaining)} USDC)`;
     const overCapture = () =>
       new HoldError(
         "OVER_CAPTURE",
-        `The network refused the capture: it is larger than what is left of the hold${left}`,
+        remaining === null
+          ? msg("The network refused the capture: it is larger than what is left of the hold")
+          : fill(
+              msg(
+                "The network refused the capture: it is larger than what is left of the hold ({amount} USDC)",
+              ),
+              { amount: formatUsdc(remaining) },
+            ),
       );
 
     const d = decodeArrhaError(e, { policy: this.d.reads.cfg.policyId, account });
     if (d.kind === "arrha" && d.name === "OverCapture") return overCapture();
     if (d.kind === "arrha" && d.name === "HoldClosed") {
-      return new HoldError("BAD_STATE", "The network refused the capture: the hold is closed");
+      return new HoldError("BAD_STATE", msg("The network refused the capture: the hold is closed"));
     }
     if (d.kind === "arrha" && (d.name === "WrongCall" || d.name === "MerchantNotSigned")) {
-      return new HoldError("WRONG_SIGNER", "The network refused the capture as not yours");
+      return new HoldError("WRONG_SIGNER", msg("The network refused the capture as not yours"));
     }
     if (d.kind === "account" && d.name === "PastValidUntil") {
-      return new HoldError("EXPIRED", "The network refused the capture: the hold has expired");
+      return new HoldError("EXPIRED", msg("The network refused the capture: the hold has expired"));
     }
     if (hold) {
       const status = chainHoldStatus(hold, latest);
       if (status === "expired") {
-        return new HoldError("EXPIRED", "The network refused the capture: the hold has expired");
+        return new HoldError(
+          "EXPIRED",
+          msg("The network refused the capture: the hold has expired"),
+        );
       }
       if (status !== "active") {
         return new HoldError("BAD_STATE", `The network refused the capture: the hold is ${status}`);
       }
       if (remaining !== null && amount > remaining) return overCapture();
     }
-    return e instanceof Error ? e : new HoldError("BAD_STATE", "The capture failed");
+    return e instanceof Error ? e : new HoldError("BAD_STATE", msg("The capture failed"));
   }
 }

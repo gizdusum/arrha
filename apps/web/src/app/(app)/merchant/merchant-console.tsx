@@ -9,6 +9,7 @@ import { ActionError, Address, MockBanner, useAnnounce } from "@/components/ui";
 import { formatMoney, type HoldRecord } from "@/lib/arrha";
 import { config } from "@/lib/arrha/config";
 import { useHoldList } from "@/lib/arrha/react";
+import { useT } from "@/lib/i18n/client";
 import { FYSTACK_ON } from "@/lib/fystack/settlements";
 import { isOpen, mergeDeskHolds } from "@/lib/merchant/desk";
 import { type MerchantState, useMerchant } from "@/lib/merchant/use-merchant";
@@ -48,6 +49,7 @@ function stepOf(h: HoldRecord | null): FlowStep {
  * or the share card while one is being shown. Right: live open holds, then closed ones.
  */
 export function MerchantConsole() {
+  const t = useT();
   const backend = useHoldBackend();
   const merchant = useMerchant();
   const announce = useAnnounce();
@@ -87,7 +89,12 @@ export function MerchantConsole() {
     for (const h of holds) {
       next.set(h.id, h.status);
       if (prev.get(h.id) === "requested" && h.status === "active") {
-        announce(`${h.reference || "A request"}: the guest approved ${formatMoney(h.authorized)}.`);
+        announce(
+          t("{name}: the guest approved {amount}.", {
+            name: h.reference || t("A request"),
+            amount: formatMoney(h.authorized),
+          }),
+        );
       }
     }
     seen.current = next;
@@ -116,25 +123,28 @@ export function MerchantConsole() {
       <section className={styles.panel} aria-labelledby="open-title">
         <header className={styles.panelHead}>
           <h2 id="open-title" tabIndex={-1} className={styles.focusTarget}>
-            Open holds <span className={styles.count}>{open.length}</span>
+            {t("Open holds")} <span className={styles.count}>{open.length}</span>
           </h2>
           {chain.loaded && !listError && (
-            <span className={styles.live}>Live · checks every 15 s</span>
+            <span className={styles.live}>{t("Live · checks every 15 s")}</span>
           )}
         </header>
         {listError && (
           <p className={styles.stale}>
-            Could not refresh the list: {listError} It may be out of date; it retries every 15 s.
+            {t(
+              "Could not refresh the list: {error} It may be out of date; it retries every 15 s.",
+              { error: t.message(listError) },
+            )}
           </p>
         )}
         {listLoading ? (
-          <p className={styles.loading}>Loading this desk&rsquo;s holds…</p>
+          <p className={styles.loading}>{t("Loading this desk’s holds…")}</p>
         ) : open.length === 0 ? (
           holds.length === 0 ? (
             <HowItWorks />
           ) : (
             <p className={styles.empty}>
-              No open holds. New requests appear here as soon as you create them.
+              {t("No open holds. New requests appear here as soon as you create them.")}
             </p>
           )
         ) : (
@@ -161,7 +171,7 @@ export function MerchantConsole() {
         <section className={styles.panel} aria-labelledby="closed-title">
           <header className={styles.panelHead}>
             <h2 id="closed-title">
-              Closed <span className={styles.count}>{closed.length}</span>
+              {t("Closed")} <span className={styles.count}>{closed.length}</span>
             </h2>
           </header>
           <ul className={styles.list}>
@@ -183,7 +193,7 @@ export function MerchantConsole() {
               onClick={() => setShowAllClosed((v) => !v)}
               aria-expanded={showAllClosed}
             >
-              {showAllClosed ? "Show fewer" : `Show all ${closed.length}`}
+              {showAllClosed ? t("Show fewer") : t("Show all {count}", { count: closed.length })}
             </button>
           )}
         </section>
@@ -196,17 +206,18 @@ export function MerchantConsole() {
       {config.backend === "smart-account" && <ChainPreload />}
       <header className={styles.head}>
         <div>
-          <h1>Front desk</h1>
+          <h1>{t("Front desk")}</h1>
           <p className={styles.lede}>
-            Ask for a hold, the guest approves with Face ID or fingerprint, then charge the real
-            amount.
+            {t(
+              "Ask for a hold, the guest approves with Face ID or fingerprint, then charge the real amount.",
+            )}
           </p>
         </div>
         <div className={styles.deskLinks}>
           {/* Off unless NEXT_PUBLIC_ARRHA_FYSTACK=on (Build Your Bridge, docs/fystack.md). */}
           {FYSTACK_ON && (
             <Link className="btn" href="/merchant/settlement" data-testid="settlement-link">
-              Settlement (Fystack)
+              {t("Settlement (Fystack)")}
             </Link>
           )}
         </div>
@@ -224,11 +235,16 @@ export function MerchantConsole() {
               merchant is typing in. Always rendered on narrow screens, so nothing shifts when a
               hold appears; only its count changes. */}
           <a href="#open-title" className={styles.skipToHolds} data-testid="skip-to-holds">
-            Go to open holds{open.length > 0 ? ` (${String(open.length)})` : ""}
+            {t("Go to open holds")}
+            {open.length > 0 ? ` (${String(open.length)})` : ""}
           </a>
           <FlowSteps
             current={stepOf(focusHold)}
-            label={focusHold?.reference ? `${focusHold.reference}: progress` : "Progress"}
+            label={
+              focusHold?.reference
+                ? t("{name}: progress", { name: focusHold.reference })
+                : t("Progress")
+            }
             className={styles.steps}
           />
           <div className={styles.columns}>
@@ -249,17 +265,18 @@ export function MerchantConsole() {
  * desk reads in plain words (beta UX phase 1). The top bar already says Testnet (M-07).
  */
 function DeskAccount({ merchant }: { merchant: MerchantState }) {
+  const t = useT();
   if (merchant.kind !== "testnet" || merchant.ready !== true || !merchant.address) return null;
   return (
     <details className={`${styles.details} ${styles.accountDetails}`}>
-      <summary>Desk details</summary>
+      <summary>{t("Desk details")}</summary>
       <div className={styles.account}>
         <span className={styles.accountAddr} data-testid="desk-address">
-          Charges are paid to the desk&rsquo;s Stellar testnet account{" "}
+          {t("Charges are paid to the desk’s Stellar testnet account")}{" "}
           <Address value={merchant.address} />
         </span>
         <span className={styles.accountAddr} data-testid="desk-key-note">
-          Demo desk key: this tab only. Closing the tab starts a new demo desk.
+          {t("Demo desk key: this tab only. Closing the tab starts a new demo desk.")}
         </span>
       </div>
     </details>
@@ -268,45 +285,50 @@ function DeskAccount({ merchant }: { merchant: MerchantState }) {
 
 /** First run on testnet: one step that makes the desk able to receive USDC (M-07). */
 function FirstRun({ merchant }: { merchant: Extract<MerchantState, { kind: "testnet" }> }) {
+  const t = useT();
   const checking = merchant.ready === null && !merchant.error;
   return (
     <section className={styles.firstRun} aria-labelledby="setup-title">
-      <h2 id="setup-title">Set up this front desk</h2>
+      <h2 id="setup-title">{t("Set up this front desk")}</h2>
       {checking ? (
-        <p className={styles.formNote}>Checking this desk&rsquo;s testnet account…</p>
+        <p className={styles.formNote}>{t("Checking this desk’s testnet account…")}</p>
       ) : (
         <>
           <p className={styles.firstRunText}>
-            The desk needs its own test account, so the money it charges has somewhere to land.
-            Setting it up takes about 10 seconds. Test money only, no real money.
+            {t(
+              "The desk needs its own test account, so the money it charges has somewhere to land. Setting it up takes about 10 seconds. Test money only, no real money.",
+            )}
           </p>
           <button
             className="btn btn-primary"
             onClick={merchant.setup}
             disabled={merchant.settingUp || !merchant.address}
           >
-            {merchant.settingUp ? "Setting up on testnet…" : "Set up the front desk"}
+            {merchant.settingUp ? t("Setting up on testnet…") : t("Set up the front desk")}
           </button>
-          {merchant.settingUp && <p className={styles.formNote}>Setting up the test account…</p>}
+          {merchant.settingUp && (
+            <p className={styles.formNote}>{t("Setting up the test account…")}</p>
+          )}
           <ActionError
             message={
               merchant.error
-                ? `${merchant.error} No real money is involved. Try again in a few seconds; the test network is sometimes slow.`
+                ? `${merchant.error} ${t("No real money is involved. Try again in a few seconds; the test network is sometimes slow.")}`
                 : null
             }
           />
           <details className={styles.details}>
-            <summary>Details</summary>
+            <summary>{t("Details")}</summary>
             <p className={styles.formNote}>
-              The desk gets a Stellar testnet account, funded with test XLM, that can receive test
-              USDC.
+              {t(
+                "The desk gets a Stellar testnet account, funded with test XLM, that can receive test USDC.",
+              )}
             </p>
             <p className={styles.formNote} data-testid="desk-key-note">
-              Its demo key lasts only for this tab. Closing the tab starts a new demo desk.
+              {t("Its demo key lasts only for this tab. Closing the tab starts a new demo desk.")}
             </p>
             {merchant.address && (
               <p className={styles.firstRunAddr}>
-                Desk account <Address value={merchant.address} />
+                {t("Desk account")} <Address value={merchant.address} />
               </p>
             )}
           </details>
@@ -318,17 +340,21 @@ function FirstRun({ merchant }: { merchant: Extract<MerchantState, { kind: "test
 
 /** Shown in the holds column until the first hold exists (M-08). */
 function HowItWorks() {
+  const t = useT();
   return (
     <div className={styles.how}>
-      <p className={styles.howLead}>No holds yet. Your first request will appear here.</p>
+      <p className={styles.howLead}>{t("No holds yet. Your first request will appear here.")}</p>
       <ol className={styles.howSteps}>
-        <li>Enter the deposit and how long to hold it.</li>
+        <li>{t("Enter the deposit and how long to hold it.")}</li>
         <li>
-          The guest scans the QR and approves with Face ID or fingerprint. The money stays in their
-          wallet.
+          {t(
+            "The guest scans the QR and approves with Face ID or fingerprint. The money stays in their wallet.",
+          )}
         </li>
-        <li>At checkout, charge what was used, for example $140 of $200.</li>
-        <li>The rest is free again for the guest when you close the hold, or when it ends.</li>
+        <li>{t("At checkout, charge what was used, for example $140 of $200.")}</li>
+        <li>
+          {t("The rest is free again for the guest when you close the hold, or when it ends.")}
+        </li>
       </ol>
     </div>
   );

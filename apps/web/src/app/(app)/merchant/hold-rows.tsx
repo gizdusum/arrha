@@ -24,13 +24,16 @@ import { requireBackend } from "@/components/use-action";
 import {
   formatMoney,
   formatUsdc,
-  parseUsdc,
+  parseTyped,
   type HoldBackend,
   type HoldRecord,
   type MerchantSigner,
 } from "@/lib/arrha";
 import { errorText } from "@/lib/arrha/action";
 import { useHoldBackend } from "@/lib/arrha/react";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
+import { msg } from "@/lib/i18n/translate";
 import {
   AnnouncedOnce,
   type MoneyAction,
@@ -58,14 +61,14 @@ type Phase =
   | { kind: "idle" }
   | { kind: "confirm"; action: Action }
   | { kind: "running"; action: Action; step: ChainStep }
-  | { kind: "failed"; action: Action; error: string; moved: string };
+  | { kind: "failed"; action: Action; error: string; moved: bigint | null };
 
 /** Ends a message with a full stop, so two joined messages read as two sentences. */
-const sentence = (t: string) => (/[.!?]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
+const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
 
 /** The desk key signs captures and releases; it loads with the page. */
 function needSigner(s: MerchantSigner | null): MerchantSigner {
-  if (!s) throw new Error("The desk key is still loading. Try again in a moment.");
+  if (!s) throw new Error(msg("The desk key is still loading. Try again in a moment."));
   return s;
 }
 
@@ -113,6 +116,7 @@ export function OpenRow({
   onReceipt: (r: DeskReceipt) => void;
   onDismiss: () => void;
 }) {
+  const t = useT();
   const backend = useHoldBackend();
   const announce = useAnnounce();
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
@@ -126,10 +130,10 @@ export function OpenRow({
     setPhase({ kind: "idle" });
     const label =
       action.kind === "release"
-        ? "Release all"
+        ? t("Release all")
         : action.kind === "cancel"
-          ? "Cancel request"
-          : "Charge";
+          ? t("Cancel request")
+          : t("Charge");
     window.requestAnimationFrame(() => {
       const buttons = rowRef.current?.querySelectorAll<HTMLButtonElement>("button");
       [...(buttons ?? [])].find((b) => b.textContent === label)?.focus();
@@ -174,13 +178,7 @@ export function OpenRow({
         } catch {
           // Unknown: the copy says so instead of claiming nothing moved.
         }
-        const copy = failureCopy(action, errorText(e), moved);
-        setPhase({
-          kind: "failed",
-          action,
-          error: `${sentence(copy.title)} ${copy.next}`,
-          moved: copy.moved,
-        });
+        setPhase({ kind: "failed", action, error: errorText(e), moved });
       }
     })();
   };
@@ -190,6 +188,12 @@ export function OpenRow({
     phase.kind === "running" ? phase.step : phase.kind === "failed" ? "failed" : "idle";
   const busy = chainBusy(step);
   const action = active ? phase.action : null;
+  // Worded here, not when it failed, so it follows the reader's language.
+  const copy =
+    phase.kind === "failed" ? failureCopy(phase.action, phase.error, phase.moved, t) : null;
+  const failure = copy
+    ? { error: `${sentence(copy.title)} ${copy.next}`, moved: copy.moved }
+    : null;
   // A charge above what is left, refused by the contract: drawn once, by `Refusal`.
   const refused =
     action?.kind === "capture" && phase.kind === "failed" && action.amount > remainingOf(hold);
@@ -202,13 +206,13 @@ export function OpenRow({
     >
       <div className={styles.rowHead}>
         <div className={styles.rowTitle}>
-          <p className={styles.ref}>{hold.reference || "No reference"}</p>
+          <p className={styles.ref}>{hold.reference || t("No reference")}</p>
           <StatusPill status={hold.status} />
         </div>
         <div className={styles.rowFigures}>
           <p className={styles.rowAmount}>
-            {formatMoney(hold.status === "active" ? remainingOf(hold) : hold.authorized)}
-            {hold.status === "active" && <span> held</span>} <TestUsdcNote />
+            {t.money(formatMoney(hold.status === "active" ? remainingOf(hold) : hold.authorized))}
+            {hold.status === "active" && <span> {t("held##amount")}</span>} <TestUsdcNote />
           </p>
           <FxEstimate
             amount={hold.status === "active" ? remainingOf(hold) : hold.authorized}
@@ -219,19 +223,27 @@ export function OpenRow({
 
       <p className={styles.meta}>
         <span className={soon ? styles.soon : undefined} data-testid="time-left">
-          {timeLeft(hold.expiresAt, now, hold.status === "requested" ? "request" : "hold")}
+          {timeLeft(hold.expiresAt, now, hold.status === "requested" ? "request" : "hold", t)}
         </span>
         {/* The exact end, on screen for touch and keyboard users too (A2-39). */}
         {new Date(hold.expiresAt) > now && (
           <span>
             {" "}
-            · until <time dateTime={hold.expiresAt}>{formatDate(hold.expiresAt)}</time>
+            {rich(
+              t,
+              "· until <time>{end}</time>",
+              { time: (c) => <time dateTime={hold.expiresAt}>{c}</time> },
+              { end: formatDate(hold.expiresAt, { t }) },
+            )}
           </span>
         )}
         {hold.status === "active" && hold.captured > 0n && (
           <span>
             {" "}
-            · charged {formatMoney(hold.captured)} of {formatMoney(hold.authorized)}
+            {t("· charged {charged} of {total}", {
+              charged: formatMoney(hold.captured),
+              total: formatMoney(hold.authorized),
+            })}
           </span>
         )}
       </p>
@@ -251,7 +263,7 @@ export function OpenRow({
       {action && (
         <ConfirmAction
           {...(action.kind === "cancel" ? { kind: "cancel" as const } : confirmInput(hold, action))}
-          busyLabel={busy ? chainButtonLabel(step, "", signerKind) : null}
+          busyLabel={busy ? chainButtonLabel(step, "", signerKind, undefined, undefined, t) : null}
           onConfirm={() => run(action)}
           onBack={() => backToTrigger(action)}
         >
@@ -259,7 +271,11 @@ export function OpenRow({
             <OverCapture hold={hold} amount={action.amount} />
           )}
           {refused && (
-            <Refusal tried={action.amount} limit={remainingOf(hold)} detail={phase.error} />
+            <Refusal
+              tried={action.amount}
+              limit={remainingOf(hold)}
+              detail={failure?.error ?? ""}
+            />
           )}
           <ChainProgress
             // One block for one refusal (Android QA, 22 Dec): the drawn refusal says it, so the
@@ -267,11 +283,10 @@ export function OpenRow({
             step={refused ? "idle" : step}
             signer={signerKind}
             mock={isMock}
-            {...(phase.kind === "failed"
+            {...(failure
               ? // The desk key signs locally; failures come from the network or the contract.
                 {
-                  error: phase.error,
-                  moved: phase.moved,
+                  ...failure,
                   failedAt: isMock ? (0 as const) : (1 as const),
                 }
               : {})}
@@ -282,13 +297,13 @@ export function OpenRow({
       {hold.status === "requested" && !active && (
         <div className={styles.actions}>
           <button className="btn" onClick={onShare}>
-            Show QR
+            {t("Show QR")}
           </button>
           <button
             className="btn btn-ghost"
             onClick={() => setPhase({ kind: "confirm", action: { kind: "cancel" } })}
           >
-            Cancel request
+            {t("Cancel request")}
           </button>
         </div>
       )}
@@ -302,7 +317,7 @@ export function OpenRow({
           onAsk={(a) => {
             setPhase({ kind: "confirm", action: a });
             if (a.kind === "capture") {
-              const warn = overCaptureWarning(hold, a.amount);
+              const warn = overCaptureWarning(hold, a.amount, t);
               if (warn) announce(warn);
             }
           }}
@@ -320,6 +335,7 @@ export function OpenRow({
  * message stays in the progress panel under it.
  */
 function Refusal({ tried, limit, detail }: { tried: bigint; limit: bigint; detail: string }) {
+  const t = useT();
   // Width as an SVG attribute: the CSP forbids style attributes.
   // At most 96 %, so even 201 of 200 shows a visible refused part.
   const pct = tried > 0n ? Math.min(96, Number((limit * 1000n) / tried) / 10) : 0;
@@ -338,7 +354,7 @@ function Refusal({ tried, limit, detail }: { tried: bigint; limit: bigint; detai
     >
       <Arri state="refusing" size={56} />
       <div>
-        <p className={styles.refusalTitle}>The network said no. Nothing moved.</p>
+        <p className={styles.refusalTitle}>{t("The network said no. Nothing moved.")}</p>
         <svg
           className={styles.refusalBar}
           viewBox="0 0 100 12"
@@ -350,16 +366,18 @@ function Refusal({ tried, limit, detail }: { tried: bigint; limit: bigint; detai
           <rect x="0" y="0" width={pct} height="12" />
         </svg>
         <div className={styles.refusalScale}>
-          <span>Left to charge {formatMoney(limit)}</span>
-          <span>Tried {formatMoney(tried)}</span>
+          <span>{t("Left to charge {amount}", { amount: formatMoney(limit) })}</span>
+          <span>{t("Tried {amount}", { amount: formatMoney(tried) })}</span>
         </div>
         <p className={styles.meta}>
-          Only {formatMoney(limit)} of the approved hold is left to charge. The network itself
-          refuses anything above it, not just this page.
+          {t(
+            "Only {amount} of the approved hold is left to charge. The network itself refuses anything above it, not just this page.",
+            { amount: formatMoney(limit) },
+          )}
         </p>
         {detail && (
           <details className="proof">
-            <summary>Details</summary>
+            <summary>{t("Details")}</summary>
             <p className="fineprint">{detail}</p>
           </details>
         )}
@@ -369,7 +387,8 @@ function Refusal({ tried, limit, detail }: { tried: bigint; limit: bigint; detai
 }
 
 function OverCapture({ hold, amount }: { hold: HoldRecord; amount: bigint }) {
-  const warn = overCaptureWarning(hold, amount);
+  const t = useT();
+  const warn = overCaptureWarning(hold, amount, t);
   return warn ? <p className={styles.warning}>{warn}</p> : null;
 }
 
@@ -390,8 +409,11 @@ function CaptureForm({
   canCapture: boolean;
   onAsk: (a: MoneyAction) => void;
 }) {
+  const t = useT();
   const remaining = remainingOf(hold);
-  const max = formatUsdc(remaining).replace(/,/g, "");
+  const plain = formatUsdc(remaining).replace(/,/g, "");
+  // The decimal comma where the reader uses one; `parseUsdc` takes it only with cents.
+  const max = /\.\d\d$/.test(plain) ? t.number(plain) : plain;
   const [value, setValue] = useState(max);
   const [releaseRest, setReleaseRest] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -400,7 +422,7 @@ function CaptureForm({
 
   let over = false;
   try {
-    over = parseUsdc(value) > remaining;
+    over = parseTyped(value, t.locale) > remaining;
   } catch {
     over = false;
   }
@@ -413,8 +435,8 @@ function CaptureForm({
       onSubmit={(e) => {
         e.preventDefault();
         try {
-          const amount = parseUsdc(value);
-          if (amount <= 0n) throw new Error("Enter an amount above 0");
+          const amount = parseTyped(value, t.locale);
+          if (amount <= 0n) throw new Error(msg("Enter an amount above 0"));
           setError(null);
           onAsk({ kind: "capture", amount, final: releaseRest });
         } catch (err) {
@@ -423,10 +445,10 @@ function CaptureForm({
         }
       }}
     >
-      <p className={styles.chargeHead}>Charge the final bill</p>
+      <p className={styles.chargeHead}>{t("Charge the final bill")}</p>
       <div className={styles.amountField}>
         <label htmlFor={id} className={styles.fieldLabel}>
-          Amount to charge ($, test USDC)
+          {t("Amount to charge ($, test USDC)")}
         </label>
         <div className={styles.amountInput}>
           <input
@@ -447,19 +469,22 @@ function CaptureForm({
             type="button"
             className={styles.maxChip}
             onClick={() => setValue(max)}
-            aria-label={`Use the full ${max} left`}
+            aria-label={t("Use the full {amount} left", { amount: max })}
           >
-            Max
+            {t("Max")}
           </button>
         </div>
         <span
           id={`${id}-help`}
           className={error ? styles.fieldError : over ? styles.fieldWarn : styles.fieldHelp}
         >
-          {error ??
-            (over
-              ? `More than the ${formatMoney(remaining)} left. The network will refuse it.`
-              : `${formatMoney(remaining)} left to charge`)}
+          {error !== null
+            ? t.message(error)
+            : over
+              ? t("More than the {amount} left. The network will refuse it.", {
+                  amount: formatMoney(remaining),
+                })
+              : t("{amount} left to charge", { amount: formatMoney(remaining) })}
         </span>
       </div>
       <label className="check">
@@ -468,7 +493,7 @@ function CaptureForm({
           checked={releaseRest}
           onChange={(e) => setReleaseRest(e.target.checked)}
         />
-        Release the rest
+        {t("Release the rest")}
       </label>
       <div className={styles.actions}>
         {/* Over the cap the network refuses it; say so on the button itself (A2-36). */}
@@ -478,15 +503,15 @@ function CaptureForm({
           disabled={!canCapture}
           aria-describedby={canCapture ? `${id}-help` : `${id}-locked`}
         >
-          {over ? "Try anyway (will be refused)" : "Charge"}
+          {over ? t("Try anyway (will be refused)") : t("Charge")}
         </button>
         <button className="btn btn-ghost" type="button" onClick={() => onAsk({ kind: "release" })}>
-          Release all
+          {t("Release all")}
         </button>
       </div>
       {!canCapture && (
         <p id={`${id}-locked`} className={styles.formNote}>
-          You can charge once the guest&rsquo;s approval is checked.
+          {t("You can charge once the guest’s approval is checked.")}
         </p>
       )}
     </form>
@@ -506,27 +531,30 @@ export function ClosedRow({
   focusReceipt: boolean;
   onDismiss: () => void;
 }) {
+  const t = useT();
   // Every transaction of the hold, minus the one the fresh receipt already links.
-  const txs = txEvents(hold).filter((t) => t.txHash !== receipt?.txHash);
+  const txs = txEvents(hold, t).filter((x) => x.txHash !== receipt?.txHash);
   const hasBar =
     hold.status === "captured" || hold.status === "released" || hold.status === "expired";
   return (
     <li className={`${styles.row} ${styles.rowClosed}`} data-testid="merchant-hold">
       <div className={styles.rowHead}>
         <div className={styles.rowTitle}>
-          <p className={styles.ref}>{hold.reference || "No reference"}</p>
+          <p className={styles.ref}>{hold.reference || t("No reference")}</p>
           <StatusPill status={hold.status} />
         </div>
         <p className={styles.rowAmountMuted}>
-          {formatMoney(hold.authorized)}
-          <span> requested</span> <TestUsdcNote />
+          {t.money(formatMoney(hold.authorized))}
+          <span> {t("requested##amount")}</span> <TestUsdcNote />
         </p>
       </div>
       <p className={styles.outcome} data-testid="outcome">
-        {outcomeLine(hold)}
+        {outcomeLine(hold, t)}
       </p>
       {hasBar && <HoldBar {...barAmounts(hold)} />}
-      <p className={styles.meta}>Closed {formatDate(hold.updatedAt)}</p>
+      <p className={styles.meta}>
+        {t("Closed {date}", { date: formatDate(hold.updatedAt, { t }) })}
+      </p>
       {receipt && (
         <DeskReceiptView
           receipt={receipt}
@@ -545,25 +573,30 @@ export function ClosedRow({
  * way until asked for (M-09, beta UX phase 1: the main flow says "$" and everyday words).
  */
 function ChainDetails({ hold, txs, isMock }: { hold: HoldRecord; txs: TxLine[]; isMock: boolean }) {
+  const t = useT();
+  const exact = { amount: t.number(formatUsdc(hold.authorized)) };
   return (
     <details className={styles.details} data-testid="hold-details">
-      <summary>Details</summary>
+      <summary>{t("Details")}</summary>
       <dl>
-        <dt>Exact amount</dt>
+        <dt>{t("Exact amount")}</dt>
         <dd>
-          {formatUsdc(hold.authorized)}{" "}
-          {isMock ? "USDC (offline demo)" : "test USDC on Stellar testnet"}
-          {hold.captured > 0n ? `, ${formatUsdc(hold.captured)} charged` : ""}
+          {isMock
+            ? t("{amount} USDC (offline demo)", exact)
+            : t("{amount} test USDC on Stellar testnet", exact)}
+          {hold.captured > 0n
+            ? t(", {amount} charged", { amount: t.number(formatUsdc(hold.captured)) })
+            : ""}
         </dd>
         {hold.status === "active" && hold.verification.state === "verified" && (
           <>
-            <dt>Checked on chain</dt>
-            <dd>Arrha wallet, guard on, hold only for this desk</dd>
+            <dt>{t("Checked on chain")}</dt>
+            <dd>{t("Arrha wallet, guard on, hold only for this desk")}</dd>
           </>
         )}
         {hold.payer && (
           <>
-            <dt>Guest wallet</dt>
+            <dt>{t("Guest wallet")}</dt>
             <dd>
               <Address value={hold.payer} full />
             </dd>
@@ -571,25 +604,25 @@ function ChainDetails({ hold, txs, isMock }: { hold: HoldRecord; txs: TxLine[]; 
         )}
         {hold.ruleId !== null && (
           <>
-            <dt>Hold rule</dt>
+            <dt>{t("Hold rule")}</dt>
             <dd>#{hold.ruleId}</dd>
           </>
         )}
         {hold.validUntilLedger !== null && (
           <>
-            <dt>Valid until ledger</dt>
+            <dt>{t("Valid until ledger")}</dt>
             <dd>{hold.validUntilLedger}</dd>
           </>
         )}
-        <dt>Expires</dt>
-        <dd>{formatDate(hold.expiresAt, { zone: true })}</dd>
+        <dt>{t("Expires")}</dt>
+        <dd>{formatDate(hold.expiresAt, { zone: true, t })}</dd>
       </dl>
       {txs.length > 0 && (
-        <ul className={styles.txList} aria-label="Transactions">
-          {txs.map((t) => (
-            <li key={t.txHash}>
-              <span>{t.text}</span>
-              {t.txHash && <TxLink hash={t.txHash} />}
+        <ul className={styles.txList} aria-label={t("Transactions")}>
+          {txs.map((x) => (
+            <li key={x.txHash}>
+              <span>{x.text}</span>
+              {x.txHash && <TxLink hash={x.txHash} />}
             </li>
           ))}
         </ul>
@@ -603,11 +636,12 @@ const announcedChecks = new AnnouncedOnce();
 
 /** Whether the hold passed the merchant-side checks (docs/threat-model.md). */
 function Verification({ hold, isMock }: { hold: HoldRecord; isMock: boolean }) {
+  const t = useT();
   const announce = useAnnounce();
   const v = hold.verification;
   // Say it once per hold state when the chain check settles (C-05); polls and remounts of
   // the row stay quiet.
-  const notice = isMock ? null : verificationNotice(hold);
+  const notice = isMock ? null : verificationNotice(hold, t);
   const noticeKey = notice?.key ?? null;
   const noticeText = notice?.text ?? "";
   const failed = !isMock && v.state === "failed";
@@ -620,8 +654,8 @@ function Verification({ hold, isMock }: { hold: HoldRecord; isMock: boolean }) {
   if (isMock) {
     return (
       <p className={styles.verifyMock} data-testid="verification">
-        <MockBadge title="Mock: nothing is on chain, so nothing is verified" /> Not verified on
-        chain (mock backend).
+        <MockBadge title={t("Mock: nothing is on chain, so nothing is verified")} />{" "}
+        {t("Not verified on chain (mock backend).")}
       </p>
     );
   }
@@ -629,19 +663,21 @@ function Verification({ hold, isMock }: { hold: HoldRecord; isMock: boolean }) {
     case "verified":
       return (
         <p className={styles.okLine} data-testid="verification">
-          Approved by the guest: the money is held for you.
+          {t("Approved by the guest: the money is held for you.")}
         </p>
       );
     case "failed":
       return (
         <p className={styles.badLine} role="alert" data-testid="verification">
-          Not verified: {v.reason} Do not hand over goods against this hold.
+          {t("Not verified: {reason} Do not hand over goods against this hold.", {
+            reason: t.message(v.reason),
+          })}
         </p>
       );
     case "unchecked":
       return (
         <p className={styles.waitLine} data-testid="verification">
-          Checking the guest&rsquo;s approval…
+          {t("Checking the guest’s approval…")}
         </p>
       );
   }

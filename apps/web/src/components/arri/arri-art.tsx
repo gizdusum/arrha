@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
+import { useT } from "@/lib/i18n/client";
 
 /**
  * Arri v2's drawing, ported from its build-time drawing script (kept outside this repository,
@@ -533,17 +534,18 @@ export function Hand({
 export type ArtScreen = "choosing" | "approving" | "surprised" | "pleased";
 
 function PhoneDisplay({ screen }: { screen: ArtScreen }) {
+  const t = useT();
   const url = useUrl();
   if (screen === "choosing") {
     return (
       <>
         <Label x={250} y={317} size={13} color="#b0d1d7" weight={550}>
-          Choose a role
+          {t("Choose a role")}
         </Label>
         <g className="arri-option-desk">
           <rect x="182" y="327" width="136" height="40" rx="12" fill="#f8cc51" />
           <Label x={239} y={353} size={16} color={INK}>
-            Front desk
+            {t("Front desk")}
           </Label>
         </g>
         <g className="arri-option-guest">
@@ -558,7 +560,7 @@ function PhoneDisplay({ screen }: { screen: ArtScreen }) {
             strokeWidth="1.5"
           />
           <Label x={239} y={400} size={16} color={PAPER}>
-            Guest
+            {t("Guest")}
           </Label>
         </g>
       </>
@@ -571,7 +573,7 @@ function PhoneDisplay({ screen }: { screen: ArtScreen }) {
           Hotel Galata
         </Label>
         <Label x={250} y={350} size={21} color={PAPER}>
-          200 USDC
+          {t("200 USDC")}
         </Label>
         <g className="arri-passkey">
           <ellipse cx="244" cy="386" rx="104" ry="62" fill={url("bloom")} className="arri-bloom" />
@@ -588,7 +590,7 @@ function PhoneDisplay({ screen }: { screen: ArtScreen }) {
           <ellipse cx="201" cy="385" rx="5" ry="5" fill="none" stroke="#272727" strokeWidth="3" />
           <Line d="M201 391V397" c="#272727" w={3} />
           <Label x={253} y={393} size={16} color="#222222">
-            Approve
+            {t("Approve")}
           </Label>
         </g>
         <Spark x={182} y={365} s={0.58} />
@@ -602,10 +604,10 @@ function PhoneDisplay({ screen }: { screen: ArtScreen }) {
     <>
       <Seal x={250} y={319} scale={1.4} color={tone} />
       <Label x={250} y={360} size={20} color={PAPER}>
-        {held ? "200 USDC" : "60 USDC"}
+        {held ? t("200 USDC") : t("60 USDC")}
       </Label>
       <Label x={250} y={386} size={16} color={tone}>
-        {held ? "On hold" : "Released"}
+        {held ? t("On hold") : t("Released")}
       </Label>
       <Line d="M205 403H295" c="#4f4f4f" w={4} />
       <Line d={held ? "M205 403H246" : "M205 403H295"} c={tone} w={4} />
@@ -719,6 +721,7 @@ export function Shield() {
 }
 
 export function Ledger() {
+  const t = useT();
   return (
     <g className="arri-ledger" transform="rotate(-4 262 335)">
       <rect
@@ -733,7 +736,7 @@ export function Ledger() {
       />
       <Line d="M174 311H208M226 311H339M174 368H251" c="#8c8c8c" w={7} />
       <Label x={252} y={349} size={24} color={PAPER}>
-        140 USDC
+        {t("140 USDC")}
       </Label>
       <g className="arri-ledger-check">
         <Line d="M318 369l6 6 12-16" c={TEAL} w={6} />
@@ -778,6 +781,9 @@ export function Magnifier() {
   );
 }
 
+/** Code on the laptop: the same in every language. */
+const CODE = "hold(200)";
+
 export function Laptop() {
   return (
     <g className="arri-laptop">
@@ -801,7 +807,7 @@ export function Laptop() {
       <Line d="M156 321H245M160 376H209M223 376H293" c="#535353" w={6} />
       <g className="arri-code">
         <Label x={245} y={358} size={24} color={TEAL}>
-          hold(200)
+          {CODE}
         </Label>
         <g className="arri-caret">
           <Line d="M310 337V361" c="#ffd255" w={4} />

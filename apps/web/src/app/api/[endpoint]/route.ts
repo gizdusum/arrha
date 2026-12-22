@@ -12,6 +12,7 @@ import { spendGuestBudget, type GuestApi } from "@/lib/beta/guest-budget.ts";
 import { isUnlimited, labelOf, type Pass } from "@/lib/beta/gate.ts";
 import { apiAccess, currentGate, json } from "@/lib/beta/server.ts";
 import { recordUsage, relayActionEvent } from "@/lib/beta/usage.ts";
+import { msg } from "@/lib/i18n/translate.ts";
 
 // node:fs for the secrets file; never cached.
 export const runtime = "nodejs";
@@ -26,7 +27,7 @@ export async function POST(
   // Only the relay and the faucet live here; anything else (the waitlist's path when no nginx
   // sends it to the waitlist service) is simply not found, gated or not.
   if (endpoint !== "relay" && endpoint !== "faucet") {
-    return Response.json({ success: false, error: "Not found" }, { status: 404 });
+    return Response.json({ success: false, error: msg("Not found") }, { status: 404 });
   }
   const access = await apiAccess(req, "guest");
   if ("refused" in access) return access.refused;
@@ -68,14 +69,14 @@ async function guestSpend(pass: Pass, api: GuestApi): Promise<Response | null> {
   try {
     res = await spendGuestBudget(relayRateLimitStore(), pass, api, Date.now());
   } catch {
-    return json(503, { success: false, error: "Try again in a moment.", code: "UNAVAILABLE" });
+    return json(503, { success: false, error: msg("Try again in a moment."), code: "UNAVAILABLE" });
   }
   if (res.ok) return null;
   return json(
     429,
     {
       success: false,
-      error: "This request link has been used too often. Ask the desk for a new link.",
+      error: msg("This request link has been used too often. Ask the desk for a new link."),
       code: "RATE_LIMITED",
       reason: "BETA_GUEST_BUDGET",
     },

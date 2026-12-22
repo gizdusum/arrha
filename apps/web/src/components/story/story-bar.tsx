@@ -1,3 +1,4 @@
+import { useT } from "@/lib/i18n/client";
 import { STEP_TEXT, type Role } from "@/lib/story/story";
 
 export function DeskIcon() {
@@ -34,15 +35,16 @@ export function PhoneIcon() {
 }
 
 export function RoleBadge({ role }: { role: Role }) {
+  const t = useT();
   return role === "desk" ? (
     <span className="story-role story-role-desk" data-testid="story-role">
       <DeskIcon />
-      You are the front desk
+      {t("You are the front desk")}
     </span>
   ) : (
     <span className="story-role story-role-guest" data-testid="story-role">
       <PhoneIcon />
-      You are the guest
+      {t("You are the guest")}
     </span>
   );
 }
@@ -52,6 +54,7 @@ export function RoleBadge({ role }: { role: Role }) {
  * are a picture; the words carry the meaning.
  */
 export function StoryBar({ step, role }: { step: 1 | 2 | 3 | 4; role: Role | null }) {
+  const t = useT();
   return (
     <div className="story-bar" data-testid="story-bar" data-step={step}>
       <div className="story-ticks" aria-hidden="true">
@@ -70,7 +73,8 @@ export function StoryBar({ step, role }: { step: 1 | 2 | 3 | 4; role: Role | nul
       </div>
       <div className="story-line">
         <p className="story-step">
-          Step {step} of 4<span className="sr-only">: {STEP_TEXT[step]}</span>
+          {t("Step {step} of 4", { step })}
+          <span className="sr-only">: {t(STEP_TEXT[step])}</span>
         </p>
         {role && <RoleBadge role={role} />}
       </div>

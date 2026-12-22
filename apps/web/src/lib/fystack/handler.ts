@@ -17,6 +17,7 @@ import type { FystackClient } from "./client.ts";
 import type { FystackSettlementStatus, FystackWalletInfo } from "./types.ts";
 import { depositConfirmed, verifyEd25519, verifyHmac, webhookEnvelope } from "./webhook.ts";
 import { MOCK_DEPOSIT_ADDRESS } from "./config.ts";
+import { msg } from "../i18n/translate.ts";
 
 export type ActiveConfig = Exclude<FystackConfig, { mode: "off" }>;
 
@@ -208,7 +209,7 @@ function json(body: unknown, status = 200, extra: Record<string, string> = {}): 
   });
 }
 
-const notFound = () => json({ error: "Not found" }, 404);
+const notFound = () => json({ error: msg("Not found") }, 404);
 
 /**
  * One request to `/api/fystack/<action>`. `deps` is null when Fystack settlement is off: every
@@ -224,16 +225,16 @@ export async function handleFystack(
   switch (route) {
     case "GET wallet":
     case "GET settlement":
-      if (!(await deps.limits.read(req))) return json({ error: "Too many requests" }, 429);
+      if (!(await deps.limits.read(req))) return json({ error: msg("Too many requests") }, 429);
       return route === "GET wallet" ? wallet(deps) : settlement(req, deps);
     case "POST webhook":
       if (!(await deps.limits.webhookAttempt(req))) {
-        return json({ error: "Too many requests" }, 429);
+        return json({ error: msg("Too many requests") }, 429);
       }
       return webhook(req, deps);
     default:
       return ["wallet", "settlement", "webhook"].includes(action)
-        ? json({ error: "Method not allowed" }, 405)
+        ? json({ error: msg("Method not allowed") }, 405)
         : notFound();
   }
 }
@@ -242,13 +243,13 @@ async function wallet(deps: HandlerDeps): Promise<Response> {
   try {
     return json(await deps.adapter.walletInfo());
   } catch {
-    return json({ error: "The Fystack wallet could not be read. Try again shortly." }, 502);
+    return json({ error: msg("The Fystack wallet could not be read. Try again shortly.") }, 502);
   }
 }
 
 function settlement(req: Request, deps: HandlerDeps): Response {
   const tx = new URL(req.url).searchParams.get("tx")?.toLowerCase() ?? "";
-  if (!TX.test(tx)) return json({ error: "tx must be a transaction hash" }, 400);
+  if (!TX.test(tx)) return json({ error: msg("tx must be a transaction hash") }, 400);
   const r = deps.store.get(tx);
   const body: FystackSettlementStatus = r
     ? { received: true, amount: r.amount, at: r.at }
@@ -310,7 +311,7 @@ async function webhook(req: Request, deps: HandlerDeps): Promise<Response> {
     return json({ error: "Cannot verify now" }, 503);
   }
   if (!valid) return refuse({ error: "Bad signature" }, 401);
-  if (!(await deps.limits.webhookVerified())) return json({ error: "Too many requests" }, 429);
+  if (!(await deps.limits.webhookVerified())) return json({ error: msg("Too many requests") }, 429);
 
   const env = webhookEnvelope.safeParse(event);
   if (!env.success) return json({ error: "Not a Fystack event" }, 400);

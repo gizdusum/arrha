@@ -13,6 +13,8 @@
  * name the technology at each step; every one matches the README and the contract.
  */
 
+import { msg } from "../../../lib/i18n/translate.ts";
+
 export const BEATS = ["mark", "arri", "hold", "capture", "refuse", "release", "return"] as const;
 export type Beat = (typeof BEATS)[number];
 
@@ -271,16 +273,16 @@ export const POSES = [
 
 /**
  * One short line per beat: the motion carries the rest. The first and the last beats show the
- * slogan under the wordmark instead.
+ * slogan under the wordmark instead. English here and below; shown through `t()`.
  */
 export const LINES: readonly (string | null)[] = [
   null,
-  "Some bills are only known at the end.",
-  "Approve a limit once, with Face ID. The money stays in your wallet.",
-  "Checkout: the hotel takes the real amount.",
-  "201 of 200? Refused by the network, not by a promise.",
-  "The rest frees itself.",
-  "Real transactions on Stellar testnet.",
+  msg("Some bills are only known at the end."),
+  msg("Approve a limit once, with Face ID. The money stays in your wallet."),
+  msg("Checkout: the hotel takes the real amount."),
+  msg("201 of 200? Refused by the network, not by a promise."),
+  msg("The rest frees itself."),
+  msg("Real transactions on Stellar testnet."),
 ];
 
 /**
@@ -294,28 +296,36 @@ export const CHIPS: readonly { v: string; beat: number; chips: readonly string[]
   {
     v: "c2a",
     beat: 2,
-    chips: ["Passkey signature", "Your phone is the wallet", "No app, no seed phrase"],
+    chips: [
+      msg("Passkey signature"),
+      msg("Your phone is the wallet"),
+      msg("No app, no seed phrase"),
+    ],
   },
   {
     v: "c2b",
     beat: 2,
     chips: [
-      "Soroban rule on your wallet",
-      "Only Hotel Galata",
-      "Until a set ledger, about 5 s each",
+      msg("Soroban rule on your wallet"),
+      msg("Only Hotel Galata"),
+      msg("Until a set ledger, about 5 s each"),
     ],
   },
   {
     v: "c3",
     beat: 3,
-    chips: ["Merchant signs the capture", "USDC on Stellar", "Settles in seconds"],
+    chips: [msg("Merchant signs the capture"), msg("USDC on Stellar"), msg("Settles in seconds")],
   },
-  { v: "c4", beat: 4, chips: ["OverCapture: 201 > 200", "Checked by the contract, every call"] },
-  { v: "c5", beat: 5, chips: ["Released by the hotel", "Or by itself at expiry"] },
+  {
+    v: "c4",
+    beat: 4,
+    chips: [msg("OverCapture: 201 > 200"), msg("Checked by the contract, every call")],
+  },
+  { v: "c5", beat: 5, chips: [msg("Released by the hotel"), msg("Or by itself at expiry")] },
   {
     v: "c6",
     beat: 6,
-    chips: ["tx 73dc5e34…74fa", "Fees paid by a sponsor", "Testnet only, not audited"],
+    chips: ["tx 73dc5e34…74fa", msg("Fees paid by a sponsor"), msg("Testnet only, not audited")],
   },
 ];
 
@@ -323,10 +333,10 @@ export const CHIPS: readonly { v: string; beat: number; chips: readonly string[]
 export const WORDS: readonly (string | null)[] = [
   null,
   null,
-  "Held.",
-  "140.",
-  "No.",
-  "Free.",
+  msg("Held."),
+  msg("140."),
+  msg("No."),
+  msg("Free."),
   null,
 ];
 

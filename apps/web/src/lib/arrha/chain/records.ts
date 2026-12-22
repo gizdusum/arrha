@@ -3,6 +3,7 @@ import type { HoldEvent, HoldRecord, HoldStatus, HoldVerification } from "../typ
 import { type LedgerClock, ledgerEndsBy } from "./ledger-time.ts";
 import type { StoredEvent, StoredRequest } from "./local-store.ts";
 import { type ChainHold, chainHoldStatus } from "./reader.ts";
+import { msg } from "../../i18n/translate.ts";
 
 /** Id of a hold this browser has no request for. */
 export const chainId = (account: string, ruleId: number): string => `${account}:${ruleId}`;
@@ -88,7 +89,7 @@ export function unseenHoldRecord(s: StoredRequest): HoldRecord {
     ...requestRecord(s),
     verification: {
       state: "failed",
-      reason: "The network did not return this hold just now. Refresh in a moment.",
+      reason: msg("The network did not return this hold just now. Refresh in a moment."),
     },
   };
 }

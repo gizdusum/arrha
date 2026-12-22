@@ -12,7 +12,7 @@ import { MockHoldBackend } from "./mock-backend.ts";
 import type { HoldBackend } from "./types.ts";
 
 export * from "./types.ts";
-export { formatMoney, formatUsdc, parseUsdc } from "./amount.ts";
+export { formatMoney, formatUsdc, parseTyped, parseUsdc } from "./amount.ts";
 export { HOLD_TOKEN } from "./config.ts";
 /** Holds an account can store at once; closed ones count until their rule is removed. */
 export { MAX_HOLDS_PER_ACCOUNT } from "@arrha/sdk/constants";

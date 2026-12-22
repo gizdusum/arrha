@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import type { ChainStep } from "@/components/ui";
 import type { PayerSigner } from "@/lib/arrha";
+import { useT } from "@/lib/i18n/client";
 import { actionFailure, type Failure } from "./wallet-copy";
 
 /** One guest action's progress, for `ChainProgress` (audit C-01, W-08). */
@@ -45,6 +46,7 @@ function reportSigned(s: PayerSigner, signed: () => void): PayerSigner {
  * `state.failure` (what happened, whether money moved, or a dismissed passkey).
  */
 export function useChainAction() {
+  const t = useT();
   const [state, setState] = useState<ChainState>(IDLE);
 
   const run = useCallback(
@@ -77,12 +79,12 @@ export function useChainAction() {
             step: "failed",
             txHash: null,
             failedAt: progress.signed ? 1 : 0,
-            failure: actionFailure(e, opts.failure ?? {}),
+            failure: actionFailure(e, opts.failure ?? {}, t),
           });
         return { ok: false };
       }
     },
-    [],
+    [t],
   );
 
   const reset = useCallback(() => setState(IDLE), []);

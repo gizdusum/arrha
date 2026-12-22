@@ -14,6 +14,8 @@ import { errorText } from "@/lib/arrha/action";
 import { config } from "@/lib/arrha/config";
 import { mockMerchantSigner } from "@/lib/arrha/mock-merchant";
 import type { MerchantSigner } from "@/lib/arrha/types";
+import { useT } from "@/lib/i18n/client";
+import { msg } from "@/lib/i18n/translate";
 import type { TestnetMerchant } from "./testnet-merchant";
 
 /** MOCK: the demo merchant's placeholder settlement address. */
@@ -62,11 +64,13 @@ if (config.backend === "smart-account" && typeof window !== "undefined") {
 }
 
 export function useMerchant(): MerchantState {
+  const t = useT();
   const onChain = config.backend === "smart-account";
   const [merchant, setMerchant] = useState<TestnetMerchant | null>(null);
   const [ready, setReady] = useState<boolean | null>(null);
   const [settingUp, setSettingUp] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Kept in English and said in the reader's language below, so switching it changes this too.
+  const [error, setError] = useState<{ text: string; settingUp: boolean } | null>(null);
 
   useEffect(() => {
     if (!onChain) return;
@@ -84,7 +88,7 @@ export function useMerchant(): MerchantState {
         if (live) setReady(ok);
       },
       (e: unknown) => {
-        if (live) setError(errorText(e));
+        if (live) setError({ text: errorText(e), settingUp: false });
       },
     );
     return () => {
@@ -103,7 +107,7 @@ export function useMerchant(): MerchantState {
           setReady(true);
         },
         (e: unknown) => {
-          setError(`Merchant setup failed: ${errorText(e)}`);
+          setError({ text: errorText(e), settingUp: true });
         },
       )
       .finally(() => {
@@ -113,7 +117,7 @@ export function useMerchant(): MerchantState {
 
   const ensureReady = useCallback(async (): Promise<void> => {
     if (ready === true) return;
-    if (!merchant) throw new Error("The front desk is still loading. Try again in a moment.");
+    if (!merchant) throw new Error(msg("The front desk is still loading. Try again in a moment."));
     if (ready === null && (await merchant.checkReady())) {
       setReady(true);
       return;
@@ -137,7 +141,12 @@ export function useMerchant(): MerchantState {
     signer: merchant?.signer ?? null,
     ready,
     settingUp,
-    error,
+    error:
+      error === null
+        ? null
+        : error.settingUp
+          ? t("Merchant setup failed: {error}", { error: t.message(error.text) })
+          : t.message(error.text),
     setup,
     ensureReady,
   };

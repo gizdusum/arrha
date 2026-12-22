@@ -3,15 +3,17 @@
 import { useId, useState } from "react";
 import { HoldBar } from "@/components/ui";
 import { formatUsdc } from "@/lib/arrha/amount";
+import { useT } from "@/lib/i18n/client";
+import { msg } from "@/lib/i18n/translate";
 import { LIFE_HOURS, STOPS, momentAt, type EventKind } from "./hold-slider-model";
 
 const MARK: Record<EventKind, string> = {
-  request: "Request",
-  approve: "Held",
-  refused: "Refused",
-  capture: "Captured",
-  release: "Released",
-  end: "Ended",
+  request: msg("Request##noun"),
+  approve: msg("Held"),
+  refused: msg("Refused"),
+  capture: msg("Captured"),
+  release: msg("Released"),
+  end: msg("Ended"),
 };
 
 /**
@@ -21,17 +23,18 @@ const MARK: Record<EventKind, string> = {
  * the server renders the finished stay, which is also what a reader without scripts sees.
  */
 export function HoldSlider({ initial = 45 }: { initial?: number }) {
-  const [t, setT] = useState(initial);
+  const t = useT();
+  const [hours, setHours] = useState(initial);
   const id = useId();
-  const m = momentAt(t);
+  const m = momentAt(hours, t);
   const done = new Set(m.events.map((e) => e.kind));
 
   return (
-    <div className="slider" data-testid="hold-slider" data-hours={t}>
+    <div className="slider" data-testid="hold-slider" data-hours={hours}>
       <div className="slider-control">
         <div className="slider-head">
           <label htmlFor={`${id}-time`} className="slider-label">
-            Time in the stay
+            {t("Time in the stay")}
           </label>
           <output htmlFor={`${id}-time`} className="slider-clock" aria-hidden="true">
             {m.clock}
@@ -44,20 +47,20 @@ export function HoldSlider({ initial = 45 }: { initial?: number }) {
           min={0}
           max={LIFE_HOURS}
           step={1}
-          value={t}
+          value={hours}
           aria-valuetext={m.summary}
-          onChange={(e) => setT(Number(e.target.value))}
+          onChange={(e) => setHours(Number(e.target.value))}
         />
-        <div className="slider-stops" role="group" aria-label="Jump to a moment">
+        <div className="slider-stops" role="group" aria-label={t("Jump to a moment")}>
           {STOPS.map((s) => (
             <button
               key={s.at}
               type="button"
               className="slider-stop"
-              aria-pressed={t === s.at}
-              onClick={() => setT(s.at)}
+              aria-pressed={hours === s.at}
+              onClick={() => setHours(s.at)}
             >
-              {s.label}
+              {t(s.label)}
             </button>
           ))}
         </div>
@@ -67,21 +70,21 @@ export function HoldSlider({ initial = 45 }: { initial?: number }) {
       </div>
 
       <div className="slider-panels">
-        <section className="slider-panel" aria-label="Guest wallet">
-          <h3 className="slider-panel-title">Guest wallet</h3>
+        <section className="slider-panel" aria-label={t("Guest wallet")}>
+          <h3 className="slider-panel-title">{t("Guest wallet")}</h3>
           <p className="slider-figures">
             <span>
-              <span className="slider-k">Free</span>
-              <span className="slider-v">{formatUsdc(m.free)}</span>
+              <span className="slider-k">{t("Free")}</span>
+              <span className="slider-v">{t.number(formatUsdc(m.free))}</span>
             </span>
             <span>
-              <span className="slider-k">Held</span>
-              <span className="slider-v slider-held">{formatUsdc(m.held)}</span>
+              <span className="slider-k">{t("Held")}</span>
+              <span className="slider-v slider-held">{t.number(formatUsdc(m.held))}</span>
             </span>
           </p>
           <HoldBar free={m.free} held={m.held} size="lg" />
           <p className="slider-note">
-            The held money never leaves this wallet until it is captured.
+            {t("The held money never leaves this wallet until it is captured.")}
           </p>
         </section>
 
@@ -89,19 +92,21 @@ export function HoldSlider({ initial = 45 }: { initial?: number }) {
           <h3 className="slider-panel-title">Hotel Galata</h3>
           <p className="slider-figures">
             <span>
-              <span className="slider-k">Received</span>
-              <span className="slider-v">{formatUsdc(m.merchant)}</span>
+              <span className="slider-k">{t("Received")}</span>
+              <span className="slider-v">{t.number(formatUsdc(m.merchant))}</span>
             </span>
             <span>
-              <span className="slider-k">Can still take</span>
-              <span className="slider-v">{formatUsdc(done.has("end") ? 0n : m.held)}</span>
+              <span className="slider-k">{t("Can still take")}</span>
+              <span className="slider-v">
+                {t.number(formatUsdc(done.has("end") ? 0n : m.held))}
+              </span>
             </span>
           </p>
-          <ol className="slider-log" aria-label="On chain, so far">
+          <ol className="slider-log" aria-label={t("On chain, so far")}>
             {m.events.map((e) => (
               <li key={e.kind} className={`slider-event slider-event-${e.kind}`}>
-                <span className="slider-mark">{MARK[e.kind]}</span>
-                <span className="slider-text">{e.text}</span>
+                <span className="slider-mark">{t(MARK[e.kind])}</span>
+                <span className="slider-text">{t(e.text)}</span>
                 {e.id && <code className="slider-id">{e.id}</code>}
               </li>
             ))}
@@ -109,7 +114,7 @@ export function HoldSlider({ initial = 45 }: { initial?: number }) {
         </section>
       </div>
       <p className="slider-fine">
-        An illustration with made-up ids. Real holds are in the ledger below.
+        {t("An illustration with made-up ids. Real holds are in the ledger below.")}
       </p>
     </div>
   );

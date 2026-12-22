@@ -1,4 +1,5 @@
 import type { MerchantSigner } from "./types.ts";
+import { msg } from "../i18n/translate.ts";
 
 /**
  * A merchant signer for the mock: carries the address, signs nothing. Its own module, so the
@@ -7,7 +8,7 @@ import type { MerchantSigner } from "./types.ts";
 export function mockMerchantSigner(address: string): MerchantSigner {
   return {
     address,
-    authorizeCapture: () => Promise.reject(new Error("Mock merchant cannot sign")),
-    signAuthEntry: () => Promise.reject(new Error("Mock merchant cannot sign")),
+    authorizeCapture: () => Promise.reject(new Error(msg("Mock merchant cannot sign"))),
+    signAuthEntry: () => Promise.reject(new Error(msg("Mock merchant cannot sign"))),
   };
 }

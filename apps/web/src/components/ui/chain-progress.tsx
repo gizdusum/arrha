@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { chainStages, chainStatus, type ChainSigner, type ChainStep } from "./chain-progress-model";
 import { useUnlockWords } from "@/lib/device/use-unlock-words";
+import { useT } from "@/lib/i18n/client";
 import { useAnnounce, useRetract } from "./live-region";
 import { ProofLink } from "./tx-link";
 
@@ -41,11 +42,12 @@ export function ChainProgress({
   cancelled = false,
   mock = signer === "mock",
 }: ChainProgressProps) {
+  const t = useT();
   const announce = useAnnounce();
   const retract = useRetract();
   const unlock = useUnlockWords().short;
   const statusRef = useRef<HTMLParagraphElement>(null);
-  const status = chainStatus({ step, signer, outcome, error, moved, cancelled, mock });
+  const status = chainStatus({ step, signer, outcome, error, moved, cancelled, mock }, t);
 
   // The step at the previous render. Focus moves only when the action turns into a failure, so a
   // progress that is rendered already failed (a page load, a list of examples) never takes focus.
@@ -64,12 +66,12 @@ export function ChainProgress({
   }, [announce, retract, status, step, cancelled]);
 
   if (step === "idle") return null;
-  const stages = chainStages(step, signer, failedAt ?? (txHash ? 2 : 0), mock, unlock);
+  const stages = chainStages(step, signer, failedAt ?? (txHash ? 2 : 0), mock, unlock, t);
   const tone = step === "failed" ? (cancelled ? "cancelled" : "failed") : step;
 
   return (
     <div className={`chain chain-${tone}`} data-testid="chain-progress" data-step={step}>
-      <ol className="chain-stages" aria-label="Progress">
+      <ol className="chain-stages" aria-label={t("Progress")}>
         {stages.map((s) => (
           <li
             key={s.label}
@@ -80,7 +82,11 @@ export function ChainProgress({
             <span>
               {s.label}
               <span className="sr-only">
-                {s.state === "done" ? ", done" : s.state === "failed" ? ", failed" : ""}
+                {s.state === "done"
+                  ? `, ${t("done")}`
+                  : s.state === "failed"
+                    ? `, ${t("failed")}`
+                    : ""}
               </span>
             </span>
           </li>
@@ -92,7 +98,7 @@ export function ChainProgress({
       </p>
       <div className="chain-foot">
         {mock ? (
-          <span className="mock-note">Offline demo</span>
+          <span className="mock-note">{t("Offline demo")}</span>
         ) : txHash ? (
           <ProofLink hash={txHash} pending={step !== "confirmed"} />
         ) : null}

@@ -38,6 +38,7 @@ import {
   passCookie,
   passOf,
 } from "@/lib/beta/server.ts";
+import { msg } from "@/lib/i18n/translate.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -66,7 +67,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   if (!["lock", "unlock", "guest-pass", "handoff", "event", "usage"].includes(action))
     return notFound();
   // Another site may not sign a visitor out, try codes or mint links (CSRF).
-  if (!sameOrigin(req)) return json(403, { error: "This origin may not call the beta API." });
+  if (!sameOrigin(req)) return json(403, { error: msg("This origin may not call the beta API.") });
   if (action === "lock") {
     return json(
       200,
@@ -93,7 +94,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
 
   if (action === "event") {
     const pass = await passOf(req, gate);
-    if (pass?.scope !== "full") return json(401, { error: "Unlock the beta first." });
+    if (pass?.scope !== "full") return json(401, { error: msg("Unlock the beta first.") });
     if (body?.event !== "desk") return json(400, { error: "Unknown event." });
     recordUsage(labelOf(gate.config, pass.kid), "desks");
     return json(200, { ok: true });
@@ -103,7 +104,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
 
   if (action === "guest-pass") {
     const pass = await passOf(req, gate);
-    if (pass?.scope !== "full") return json(401, { error: "Unlock the beta first." });
+    if (pass?.scope !== "full") return json(401, { error: msg("Unlock the beta first.") });
     const requestId = typeof body?.requestId === "string" ? body.requestId : "";
     const ends = Date.parse(typeof body?.expiresAt === "string" ? body.expiresAt : "");
     if (!Number.isFinite(ends)) return json(400, { error: "expiresAt must be an ISO time." });
@@ -115,7 +116,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       nowS(),
     );
     if (token === null)
-      return json(400, { error: "That request has ended or its id is not valid." });
+      return json(400, { error: msg("That request has ended or its id is not valid.") });
     // Counted once per request however often its link is made.
     recordUsage(labelOf(gate.config, pass.kid), "requests", requestId);
     return json(200, { pass: token });
@@ -130,7 +131,9 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
     ip = relayClientIp(req);
   } catch {
     // The limit store cannot be opened: refuse rather than allow unlimited tries.
-    return json(503, { error: "Beta access is unavailable right now. Try again in a minute." });
+    return json(503, {
+      error: msg("Beta access is unavailable right now. Try again in a minute."),
+    });
   }
   const r = await tryUnlock(code, { store, ip, config: gate.config, nowMs: Date.now() });
   if (r.ok) {
@@ -140,10 +143,10 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
   return r.status === 429
     ? json(
         429,
-        { error: "Too many tries. Wait a few minutes, then try again." },
+        { error: msg("Too many tries. Wait a few minutes, then try again.") },
         { "retry-after": String(r.retryAfterS) },
       )
-    : json(401, { error: "That code did not work. Check it and try again." });
+    : json(401, { error: msg("That code did not work. Check it and try again.") });
 }
 
 /** Hand-offs per code in one window (the QR redraws itself every few minutes). */
@@ -153,12 +156,12 @@ const HANDOFF_WINDOW_MS = 10 * MINUTE_MS;
 /** A hand-off token for a full pass's own phone; counted when the phone opens it. */
 async function handoff(req: Request, config: GateConfig): Promise<Response> {
   const pass = await passOf(req, { on: true, config });
-  if (pass?.scope !== "full") return json(401, { error: "Unlock the beta first." });
+  if (pass?.scope !== "full") return json(401, { error: msg("Unlock the beta first.") });
   let store;
   try {
     store = relayRateLimitStore();
   } catch {
-    return json(503, { error: "Try again in a minute." });
+    return json(503, { error: msg("Try again in a minute.") });
   }
   const counted = await hitAll(
     store,
@@ -176,7 +179,7 @@ async function handoff(req: Request, config: GateConfig): Promise<Response> {
   if (!counted.ok) {
     return json(
       429,
-      { error: "Too many phone links. Wait a few minutes." },
+      { error: msg("Too many phone links. Wait a few minutes.") },
       { "retry-after": String(Math.ceil(counted.retryAfterMs / 1000)) },
     );
   }
@@ -204,7 +207,7 @@ async function usage(req: Request): Promise<Response> {
     store = relayRateLimitStore();
     ip = relayClientIp(req);
   } catch {
-    return json(503, { error: "Try again in a minute." });
+    return json(503, { error: msg("Try again in a minute.") });
   }
   const counted = await hitAll(
     store,
@@ -214,7 +217,7 @@ async function usage(req: Request): Promise<Response> {
   if (!counted.ok) {
     return json(
       429,
-      { error: "Too many tries. Wait a few minutes." },
+      { error: msg("Too many tries. Wait a few minutes.") },
       { "retry-after": String(Math.ceil(counted.retryAfterMs / 1000)) },
     );
   }
@@ -235,7 +238,7 @@ async function usage(req: Request): Promise<Response> {
 }
 
 function notFound(): Response {
-  return json(404, { error: "Not found" });
+  return json(404, { error: msg("Not found") });
 }
 
 /**

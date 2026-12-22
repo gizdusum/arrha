@@ -4,10 +4,14 @@ import { Suspense } from "react";
 import { Wordmark } from "@/components/brand/mark";
 import { MotionToggle } from "@/components/motion-toggle";
 import { display, displayExt } from "@/fonts/display";
+import { getT } from "@/lib/i18n/server";
 import { Door } from "./door";
 import "./door.css";
 
-export const metadata: Metadata = { title: "Arrha: enter the beta", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Arrha: enter the beta"), robots: { index: false } };
+}
 
 /**
  * The door (design v4, "Two worlds"): between the public site and the beta app. src/proxy.ts
@@ -15,14 +19,15 @@ export const metadata: Metadata = { title: "Arrha: enter the beta", robots: { in
  * going; without one the code opens the beta home. Its own frame: neither the site's bar and
  * footer nor the app's shell.
  */
-export default function BetaPage() {
+export default async function BetaPage() {
+  const t = await getT();
   return (
     <div className={`door-world ${display.variable} ${displayExt.variable}`}>
       <header className="door-mast">
         <Wordmark />
-        <span className="door-mast-note">Testnet beta</span>
+        <span className="door-mast-note">{t("Testnet beta")}</span>
         <Link className="door-back" href="/">
-          Back to the site
+          {t("Back to the site")}
         </Link>
       </header>
       <main className="door-main" id="main" tabIndex={-1}>
@@ -32,7 +37,7 @@ export default function BetaPage() {
         </Suspense>
       </main>
       <footer className="door-foot">
-        <p>Testnet prototype. Built on Stellar. Not audited.</p>
+        <p>{t("Testnet prototype. Built on Stellar. Not audited.")}</p>
         {/* WCAG 2.2.2: the landing's shared control pauses Arri's greeting. */}
         <MotionToggle />
       </footer>

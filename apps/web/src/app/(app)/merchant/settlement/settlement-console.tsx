@@ -5,6 +5,7 @@ import { MockBanner } from "@/components/ui";
 import { config } from "@/lib/arrha/config";
 import { useHoldBackend } from "@/lib/arrha/react";
 import { FYSTACK_ON } from "@/lib/fystack/settlements";
+import { useT } from "@/lib/i18n/client";
 import { useMerchant } from "@/lib/merchant/use-merchant";
 import styles from "../desk.module.css";
 import { FystackSettlement } from "../fystack-settlement";
@@ -15,6 +16,7 @@ import { FystackSettlement } from "../fystack-settlement";
  * one "Settlement" link. It uses this tab's desk key, as the desk does, so it is the same desk.
  */
 export function SettlementConsole() {
+  const t = useT();
   const backend = useHoldBackend();
   const merchant = useMerchant();
   const isMock = backend?.isMock === true;
@@ -26,12 +28,13 @@ export function SettlementConsole() {
       <header className={styles.head}>
         <div>
           <p className={styles.backLink}>
-            <Link href="/merchant">← Front desk</Link>
+            <Link href="/merchant">← {t("Front desk")}</Link>
           </p>
-          <h1>Settlement</h1>
+          <h1>{t("Settlement")}</h1>
           <p className={styles.lede}>
-            Move what the desk charged to the hotel&rsquo;s Fystack wallet. Guest money is never
-            touched here.
+            {t(
+              "Move what the desk charged to the hotel’s Fystack wallet. Guest money is never touched here.",
+            )}
           </p>
         </div>
       </header>
@@ -40,18 +43,18 @@ export function SettlementConsole() {
 
       {!FYSTACK_ON ? (
         <p className={styles.empty} data-testid="settlement-off">
-          Settlement with Fystack is off in this build (docs/fystack.md).
+          {t("Settlement with Fystack is off in this build (docs/fystack.md).")}
         </p>
       ) : address ? (
         <div className={styles.settlementColumn}>
           <FystackSettlement merchant={merchant} isMock={isMock} />
         </div>
       ) : merchant.kind === "testnet" && merchant.ready === null && !merchant.error ? (
-        <p className={styles.loading}>Checking this desk…</p>
+        <p className={styles.loading}>{t("Checking this desk…")}</p>
       ) : (
         <p className={styles.empty} data-testid="settlement-needs-desk">
-          Set up the front desk in this tab first, then come back here.{" "}
-          <Link href="/merchant">Go to the front desk</Link>
+          {t("Set up the front desk in this tab first, then come back here.")}{" "}
+          <Link href="/merchant">{t("Go to the front desk")}</Link>
         </p>
       )}
     </div>

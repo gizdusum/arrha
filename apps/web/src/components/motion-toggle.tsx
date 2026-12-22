@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useT } from "@/lib/i18n/client.tsx";
 import {
   AUTO_STOP_MS,
   getMotion,
@@ -16,6 +17,7 @@ import {
  * under prefers-reduced-motion, where nothing moves.
  */
 export function MotionToggle() {
+  const t = useT();
   const motion = useSyncExternalStore(subscribeMotion, getMotion, getServerMotion);
   const timer = useRef<number | null>(null);
   const startedAt = useRef(0);
@@ -59,13 +61,14 @@ export function MotionToggle() {
     }
   };
 
-  const label = motion === "running" ? "Pause" : motion === "paused" ? "Play" : "Replay";
-  const name =
+  const label = t(motion === "running" ? "Pause" : motion === "paused" ? "Play" : "Replay");
+  const name = t(
     motion === "running"
       ? "Pause the animation"
       : motion === "paused"
         ? "Play the animation"
-        : "Replay the animation";
+        : "Replay the animation",
+  );
 
   return (
     <button

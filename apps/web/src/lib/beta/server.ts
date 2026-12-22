@@ -11,6 +11,7 @@ import {
   type Pass,
   type Scope,
 } from "./gate.ts";
+import { msg } from "../i18n/translate.ts";
 
 /** The gate as the process environment sets it (deployed builds: /etc/arrha/app.env). */
 export function currentGate(): GateState {
@@ -77,7 +78,7 @@ export function json(
 export function lockedResponse(): Response {
   return json(401, {
     success: false,
-    error: "Beta access required. Open the app and enter your beta code.",
+    error: msg("Beta access required. Open the app and enter your beta code."),
     code: "UNAUTHORIZED",
     reason: "BETA_LOCKED",
   });
@@ -86,7 +87,7 @@ export function lockedResponse(): Response {
 export function notConfiguredResponse(): Response {
   return json(503, {
     success: false,
-    error: "Beta access is not set up on this server.",
+    error: msg("Beta access is not set up on this server."),
     code: "UNAVAILABLE",
     reason: "BETA_NOT_CONFIGURED",
   });

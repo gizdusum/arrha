@@ -2,11 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Arri } from "@/components/arri/arri";
 import { HeroStage } from "@/components/page-hero/page-hero";
+import { rich } from "@/lib/i18n/rich";
+import { getT } from "@/lib/i18n/server";
 import { GuestQr } from "./guest-qr";
 import { RecentHolds } from "./recent-holds";
 import "./home.css";
 
-export const metadata: Metadata = { title: "Arrha: beta workspace", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Arrha: beta workspace"), robots: { index: false } };
+}
 
 /**
  * The beta home (design v4, "Two worlds"; design/v4/beta-home): where the door leads. Four
@@ -14,15 +19,18 @@ export const metadata: Metadata = { title: "Arrha: beta workspace", robots: { in
  * guest wallet by QR for a phone, the "201 of 200" limit in one picture, and this browser's
  * recent holds.
  */
-export default function BetaHome() {
+export default async function BetaHome() {
+  const t = await getT();
   return (
     <div className="home" data-testid="beta-home">
       <header className="home-intro">
         <div>
-          <p className="home-kicker">Test money only, no real dollars</p>
-          <h1>Beta workspace</h1>
+          <p className="home-kicker">{t("Test money only, no real dollars")}</p>
+          <h1>{t("Beta workspace")}</h1>
           <p className="home-lede">
-            A hotel deposit from both sides, in about two minutes. You play the desk and the guest.
+            {t(
+              "A hotel deposit from both sides, in about two minutes. You play the desk and the guest.",
+            )}
           </p>
         </div>
         <HeroStage scene="choosing" closeup />
@@ -30,61 +38,63 @@ export default function BetaHome() {
 
       <section className="home-panel home-scenario" aria-labelledby="scenario-title">
         <div className="home-scenario-main">
-          <p className="home-kicker home-kicker-amber">Try it · room 204</p>
-          <h2 id="scenario-title">Check in at Hotel Galata</h2>
-          <ol className="home-flow" aria-label="The hold, step by step">
+          <p className="home-kicker home-kicker-amber">{t("Try it · room 204")}</p>
+          <h2 id="scenario-title">{t("Check in at Hotel Galata")}</h2>
+          <ol className="home-flow" aria-label={t("The hold, step by step")}>
             <li>
               <span className="home-flow-num" aria-hidden="true">
                 1
               </span>
-              <span className="home-flow-name">Request</span>
+              <span className="home-flow-name">{t("Request##step")}</span>
               <strong>
-                $200 <small>test USDC</small>
+                {t.money("$200")} <small>{t("test USDC")}</small>
               </strong>
-              <span className="home-flow-who">The desk asks to hold the deposit.</span>
+              <span className="home-flow-who">{t("The desk asks to hold the deposit.")}</span>
             </li>
             <li>
               <span className="home-flow-num" aria-hidden="true">
                 2
               </span>
-              <span className="home-flow-name">Guest approves</span>
+              <span className="home-flow-name">{t("Guest approves")}</span>
               <strong>
-                Face ID <small>or fingerprint</small>
+                {rich(t, "Face ID <small>or fingerprint</small>", {
+                  small: (c) => <small>{c}</small>,
+                })}
               </strong>
-              <span className="home-flow-who">The money stays in the guest&apos;s wallet.</span>
+              <span className="home-flow-who">{t("The money stays in the guest's wallet.")}</span>
             </li>
             <li>
               <span className="home-flow-num" aria-hidden="true">
                 3
               </span>
-              <span className="home-flow-name">Charge</span>
-              <strong>$140</strong>
-              <span className="home-flow-who">At checkout, only what was used.</span>
+              <span className="home-flow-name">{t("Charge##step")}</span>
+              <strong>{t.money("$140")}</strong>
+              <span className="home-flow-who">{t("At checkout, only what was used.")}</span>
             </li>
             <li>
               <span className="home-flow-num" aria-hidden="true">
                 4
               </span>
-              <span className="home-flow-name">Done</span>
-              <strong>$60</strong>
-              <span className="home-flow-who">The rest is free again for the guest.</span>
+              <span className="home-flow-name">{t("Done##step")}</span>
+              <strong>{t.money("$60")}</strong>
+              <span className="home-flow-who">{t("The rest is free again for the guest.")}</span>
             </li>
           </ol>
           <div className="home-actions">
             <Link className="btn btn-primary" href="/app/demo" data-testid="start-demo">
-              Start the guided demo
+              {t("Start the guided demo")}
             </Link>
             <Link className="btn btn-ghost" href="/merchant">
-              Start at the front desk
+              {t("Start at the front desk")}
             </Link>
             {/* A computer: the guest wallet in a second window, or the QR for a phone. A phone
                 is already the guest's device: one direct button, no QR to scan with itself. */}
             <a className="btn btn-ghost home-beside" href="/wallet" target="_blank" rel="noopener">
-              Open the guest wallet beside it
-              <span className="sr-only"> (opens in a new window)</span>
+              {t("Open the guest wallet beside it")}
+              <span className="sr-only"> {t("(opens in a new window)")}</span>
             </a>
             <a className="btn btn-ghost home-phone-only" href="/wallet" data-testid="guest-direct">
-              Open the guest wallet
+              {t("Open the guest wallet")}
             </a>
           </div>
         </div>
@@ -94,7 +104,7 @@ export default function BetaHome() {
       <section className="home-panel home-limit" aria-labelledby="limit-title">
         <Arri state="refusing" size={72} />
         <div>
-          <h2 id="limit-title">Try to charge $201 of the $200</h2>
+          <h2 id="limit-title">{t("Try to charge $201 of the $200")}</h2>
           <svg
             className="home-limit-bar"
             viewBox="0 0 204 12"
@@ -107,8 +117,9 @@ export default function BetaHome() {
             <rect className="home-limit-no" x="200" y="0" width="4" height="12" />
           </svg>
           <p>
-            The guest approved $200, so the network refuses $201 and nothing moves. The limit is
-            kept by the network itself, not by this page.
+            {t(
+              "The guest approved $200, so the network refuses $201 and nothing moves. The limit is kept by the network itself, not by this page.",
+            )}
           </p>
         </div>
       </section>

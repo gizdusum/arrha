@@ -5,6 +5,7 @@
  * (`normalizeCode` in lib/beta/gate.ts) and decides.
  */
 import { CODE_LENGTH, CODE_PREFIX } from "../../lib/beta/gate.ts";
+import { en, type T } from "../../lib/i18n/translate.ts";
 
 const PREFIX = CODE_PREFIX.slice(0, -1); // "ARRHA"
 const MAX = CODE_PREFIX.length + CODE_LENGTH;
@@ -31,10 +32,13 @@ export function completeCode(value: string): string {
 }
 
 /** Why this cannot be a code, before asking the server; null when it has the right shape. */
-export function codeProblem(value: string): string | null {
+export function codeProblem(value: string, t: T = en): string | null {
   const v = completeCode(value);
-  if (v === "") return "Enter your beta code.";
+  if (v === "") return t("Enter your beta code.");
   if (!new RegExp(`^${CODE_PREFIX}[A-Z0-9]{${String(CODE_LENGTH)}}$`).test(v))
-    return `Codes look like ${CODE_PREFIX}XXXXXX: ${CODE_PREFIX} and then ${String(CODE_LENGTH)} letters or digits.`;
+    return t("Codes look like {prefix}XXXXXX: {prefix} and then {n} letters or digits.", {
+      prefix: CODE_PREFIX,
+      n: CODE_LENGTH,
+    });
   return null;
 }
