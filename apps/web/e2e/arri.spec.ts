@@ -769,3 +769,22 @@ test.describe("on the landing, without scripts", () => {
     await expect(stills.locator(".st-wordmark").first()).toHaveText("Arrha.");
   });
 });
+
+// Android QA round 2, 22 Dec: the drawing's own words ("hold(200)" on Arri's laptop, "204" on the
+// key tag, the phone props' labels) are decoration. No screen reader may read them.
+for (const path of ["/design-system/arri", "/design-system", "/"]) {
+  test(`decorative Arri text is hidden from screen readers on ${path}`, async ({ page }) => {
+    await page.goto(path);
+    await expect(page.locator("svg.arri").first()).toBeAttached({ timeout: 30_000 });
+    const loose = await page.evaluate(() =>
+      [...document.querySelectorAll("svg text")]
+        .filter((t) => !t.closest('[aria-hidden="true"]'))
+        .map((t) => t.textContent),
+    );
+    expect(loose).toEqual([]);
+    const arri = page.locator("svg.arri");
+    const n = await arri.count();
+    for (let i = 0; i < n; i++) await expect(arri.nth(i)).toHaveAttribute("aria-hidden", "true");
+    expect(await page.locator("body").ariaSnapshot()).not.toContain("hold(200)");
+  });
+}

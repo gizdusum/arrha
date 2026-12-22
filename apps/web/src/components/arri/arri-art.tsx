@@ -121,7 +121,9 @@ function Label({
   children: string;
 }) {
   return (
+    // Decorative, like the whole drawing: hidden on its own too, so no tree reads "hold(200)".
     <text
+      aria-hidden="true"
       x={x}
       y={y}
       textAnchor="middle"

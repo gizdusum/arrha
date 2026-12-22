@@ -33,7 +33,6 @@ import { CLOSED, ClosedHolds } from "./closed-holds";
 import { SendPanel } from "./send-panel";
 import { StoryGuestBar, StoryGuestFoot, useStoryHold } from "./story-guest";
 import { addDismissed, dismissedKey, parseDismissed, pickCurrent } from "./current-state";
-import { FAUCET_ALREADY_HAD } from "@/lib/passkey/faucet";
 import { useChainAction } from "./use-chain-action";
 import { Freshness } from "./freshness";
 import { WalletGhost } from "./wallet-ghost";
@@ -45,6 +44,9 @@ import {
   hasShortfall,
   shortfallWay,
   canTopUp,
+  faucetRowText,
+  TOP_UP_BELOW,
+  TOP_UP_EVERY_MS,
   noticeStillNews,
   slotsNote,
   when,
@@ -291,6 +293,18 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
   );
 }
 
+/** The approval's receipt, from the hold as the chain shows it. */
+function approvedReceipt(h: HoldRecord, mock: boolean): ReceiptProps {
+  return {
+    kind: "approve",
+    perspective: "guest",
+    amount: h.authorized,
+    counterparty: h.merchantName,
+    txHash: mock ? null : (h.events.find((e) => e.kind === "approved")?.txHash ?? null),
+    at: new Date().toISOString(),
+  };
+}
+
 function readDismissed(address: string): string[] {
   try {
     return parseDismissed(window.localStorage.getItem(dismissedKey(address)));
@@ -383,6 +397,19 @@ function SignedIn({
       : null;
   // One current state: once the approved hold is charged, released or ended, its result card
   // says what happened, so the approval's receipt goes away (owner's iPhone, 22 Dec).
+  // The request being approved. If its answer is lost (a timeout, a failed read after the hold
+  // landed) the request still leaves the screen as soon as the chain shows the hold, taking any
+  // error with it; the hold on chain is then the answer, so the receipt is shown from it
+  // (Android QA round 2, 22 Dec: approved on chain, no "Held $200").
+  const [approving, setApproving] = useState<HoldRecord | null>(null);
+  const landed =
+    approving && approval?.hold !== approving.id
+      ? mine.find((h) => h.id === approving.id && h.status === "active")
+      : undefined;
+  if (landed) {
+    setApproving(null);
+    setApproval({ hold: landed.id, receipt: approvedReceipt(landed, mock) });
+  }
   const receipt = approval && !closed.some((h) => h.id === approval.hold) ? approval.receipt : null;
   // Exactly one current state (Android QA, 22 Dec): the receipt, the request, a closed link's
   // card, or the latest result; never two of them stacked.
@@ -450,7 +477,9 @@ function SignedIn({
             free={balances?.available ?? null}
             funded={balances !== null && balances.total > 0n}
             total={balances?.total ?? null}
+            onStart={setApproving}
             onDone={(r) => {
+              setApproving(null);
               setAnswered((prev) => new Set(prev).add(request.id));
               setApproval({ hold: request.id, receipt: r });
             }}
@@ -544,12 +573,7 @@ function SignedIn({
         </h2>
         <ul className="gw-more-list">
           {session.mode === "passkey" && balances !== null && balances.total > 0n && (
-            <li className="gw-more-row" data-testid="faucet-had">
-              <div>
-                <b>Test USDC</b>
-                <small>{FAUCET_ALREADY_HAD} The faucet serves each wallet once.</small>
-              </div>
-            </li>
+            <FaucetRow wallet={wallet} address={session.address} total={balances.total} />
           )}
           {session.mode === "passkey" && balances?.total === 0n && (
             <li className="gw-more-row">
@@ -661,6 +685,43 @@ function markTopUp(address: string) {
   }
 }
 
+/**
+ * More > Test USDC for a funded passkey wallet: the top-up rule, when the next top-up is, or a
+ * top-up now (Android QA round 2, 22 Dec: it still said "The faucet serves each wallet once").
+ */
+function FaucetRow({ wallet, address, total }: { wallet: Wallet; address: string; total: bigint }) {
+  const [now] = useState(() => Date.now());
+  const [asked, setAsked] = useState(false);
+  const last = lastTopUp(address);
+  const next = last !== null && !canTopUp(total, last, now) ? last + TOP_UP_EVERY_MS : null;
+  const row = faucetRowText(
+    total,
+    next !== null && total < TOP_UP_BELOW ? when(new Date(next).toISOString()) : null,
+  );
+  const sent = asked && wallet.dripped;
+  return (
+    <li className="gw-more-row" data-testid="faucet-had">
+      <div>
+        <b>Test USDC</b>
+        <small>{sent ? "Test dollars are on their way." : row.line}</small>
+      </div>
+      {row.offer && !sent && (
+        <button
+          className="btn"
+          onClick={() => {
+            setAsked(true);
+            markTopUp(address);
+            wallet.drip();
+          }}
+          disabled={wallet.busy !== null}
+        >
+          {wallet.busy === "drip" ? "Asking the faucet…" : "Top up"}
+        </button>
+      )}
+    </li>
+  );
+}
+
 /** One request: the card, its sticky actions, and the approval sheet (audit W-02, phase 2). */
 function Approval({
   hold,
@@ -670,6 +731,7 @@ function Approval({
   funded,
   total,
   onDone,
+  onStart,
   titleRef,
 }: {
   hold: HoldRecord;
@@ -681,6 +743,8 @@ function Approval({
   /** Everything in the wallet, free and on hold: below $200 the relay may top it up. */
   total: bigint | null;
   onDone: (r: ReceiptProps) => void;
+  /** The guest asked to approve this request (before the passkey). */
+  onStart: (hold: HoldRecord) => void;
   titleRef: Ref<HTMLHeadingElement>;
 }) {
   const backend = useHoldBackend();
@@ -695,6 +759,7 @@ function Approval({
 
   const approve = () => {
     setDeclineError(null);
+    onStart(hold);
     void run(
       async (track) => {
         const b = requireBackend(backend);

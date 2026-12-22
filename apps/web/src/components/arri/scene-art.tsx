@@ -111,7 +111,15 @@ export function KeyTag() {
       <circle cx="12" cy="4" r="3" fill="none" stroke="#c9b28a" strokeWidth="2" />
       <path d="M12 7v10" stroke="#c9b28a" strokeWidth="2" />
       <rect x="3" y="17" width="18" height="26" rx="4" fill="#1f5f59" />
-      <text x="12" y="35" textAnchor="middle" fontSize="9" fontWeight="700" fill="#f5f5f5">
+      <text
+        aria-hidden="true"
+        x="12"
+        y="35"
+        textAnchor="middle"
+        fontSize="9"
+        fontWeight="700"
+        fill="#f5f5f5"
+      >
         204
       </text>
     </svg>
