@@ -19,7 +19,7 @@ export interface ReceiptProps extends ReceiptInput {
   announce?: boolean;
 }
 
-const noSubscribe = () => () => {};
+const noSubscribe = () => () => undefined;
 
 /**
  * A time in the reader's zone. The server does not know that zone, so the text is left out of
