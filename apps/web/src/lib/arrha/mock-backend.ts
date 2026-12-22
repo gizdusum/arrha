@@ -63,6 +63,9 @@ interface State {
 
 type Clock = () => Date;
 
+/** MOCK: how long an action pretends to be with the network. Default: no time at all. */
+type Latency = () => Promise<void>;
+
 const emptyState = (): State => ({
   holds: {},
   spent: {},
@@ -79,10 +82,16 @@ export class MockHoldBackend implements HoldBackend {
   private listeners = new Set<() => void>();
   private readonly store: KeyValueStore | null;
   private readonly now: Clock;
+  private readonly latency: Latency;
 
-  constructor(store: KeyValueStore | null = null, now: Clock = () => new Date()) {
+  constructor(
+    store: KeyValueStore | null = null,
+    now: Clock = () => new Date(),
+    latency: Latency = () => Promise.resolve(),
+  ) {
     this.store = store;
     this.now = now;
+    this.latency = latency;
     this.load();
   }
 
@@ -93,6 +102,7 @@ export class MockHoldBackend implements HoldBackend {
   }
 
   async createHoldRequest(input: CreateHoldRequestInput): Promise<HoldRecord> {
+    await this.latency();
     if (input.amount <= 0n)
       throw new HoldError("INVALID_AMOUNT", msg("Amount must be greater than zero"));
     if (input.expiresAt.getTime() <= this.now().getTime()) {
@@ -149,6 +159,7 @@ export class MockHoldBackend implements HoldBackend {
   }
 
   async approveHold(holdId: string, payer: PayerSigner): Promise<HoldRecord> {
+    await this.latency();
     const h = this.mustGet(holdId);
     if (h.status !== "requested") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
     const bal = await this.getBalances(payer.address, h.token);
@@ -185,6 +196,7 @@ export class MockHoldBackend implements HoldBackend {
     { holdId, amount, final = true }: CaptureInput,
     merchant: MerchantSigner,
   ): Promise<HoldRecord> {
+    await this.latency();
     const h = this.mustGet(holdId);
     if (h.status !== "active") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
     // On chain: the rule's only signer is Delegated(merchant).
@@ -214,6 +226,7 @@ export class MockHoldBackend implements HoldBackend {
   }
 
   async release(holdId: string, merchant: MerchantSigner): Promise<HoldRecord> {
+    await this.latency();
     const h = this.mustGet(holdId);
     if (h.status !== "active") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
     if (merchant.address !== h.merchant)
@@ -255,6 +268,7 @@ export class MockHoldBackend implements HoldBackend {
     to: string,
     amount: Amount,
   ): Promise<TxResult> {
+    await this.latency();
     if (amount <= 0n)
       throw new HoldError("INVALID_AMOUNT", msg("Amount must be greater than zero"));
     if (to === payer.address) throw new HoldError("INVALID_AMOUNT", msg("Cannot send to yourself"));
@@ -282,6 +296,7 @@ export class MockHoldBackend implements HoldBackend {
   }
 
   async removeClosedHold(holdId: string, payer: PayerSigner): Promise<TxResult> {
+    await this.latency();
     const h = this.mustGet(holdId);
     if (h.payer !== payer.address || h.ruleId === null || this.state.removed[h.id]) {
       throw new HoldError("NOT_FOUND", msg("No hold rule of this wallet for that hold"));

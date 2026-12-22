@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { beginArriWork, type ArriWorkHandle } from "@/components/arri/arri-work";
 import {
   ChainProgress,
   ConfirmAction,
@@ -15,6 +16,7 @@ import { useHoldBackend } from "@/lib/arrha/react";
 import { useT } from "@/lib/i18n/client";
 import { msg } from "@/lib/i18n/translate";
 import { RemoveRunError, removeEach } from "@/lib/arrha/remove-closed";
+import { reportSigned } from "./use-chain-action";
 import { actionFailure, closedOutcome, type Failure } from "./wallet-copy";
 
 /** Holds whose rule may be removed: the policy refuses it while a hold is active. */
@@ -63,19 +65,19 @@ export function ClosedHolds({
     const total = queue.length;
     let lastHash: string | null = null;
     setState({ step: "removing", done: 0, total, signed: false });
+    // One passkey per hold: Arri comes after each signature and leaves for the next prompt.
+    const arri: { work: ArriWorkHandle | null } = {
+      work: chainSigner === "passkey" ? null : beginArriWork("remove"),
+    };
     try {
       const b = requireBackend(backend);
       const s = await signer();
       if (!s) throw new Error(msg("Open your wallet first"));
       let done = 0;
-      const tracked: PayerSigner = {
-        ...s,
-        signRemoveRule: async (ruleId, expected) => {
-          const r = await s.signRemoveRule(ruleId, expected);
-          setState({ step: "removing", done, total, signed: true });
-          return r;
-        },
-      };
+      const tracked = reportSigned(s, () => {
+        arri.work ??= beginArriWork("remove");
+        setState({ step: "removing", done, total, signed: true });
+      });
       const removed = await removeEach(
         queue,
         async (id) => {
@@ -84,11 +86,17 @@ export function ClosedHolds({
         },
         (n) => {
           done = n;
+          if (chainSigner === "passkey" && n < total) {
+            arri.work?.stop();
+            arri.work = null;
+          }
           setState({ step: "removing", done: n, total, signed: false });
         },
       );
+      arri.work?.done();
       setState({ step: "finished", removed, tx: mock ? null : lastHash });
     } catch (e) {
+      arri.work?.fail();
       const removed = e instanceof RemoveRunError ? e.removed : 0;
       const cause = e instanceof RemoveRunError ? (e.cause ?? e) : e;
       const f = actionFailure(cause, {}, t);

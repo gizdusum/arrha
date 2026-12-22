@@ -14,6 +14,7 @@ import {
   type ChainStep,
 } from "@/components/ui";
 import { parseUsdc } from "@/lib/arrha/amount";
+import { ArriWorkDemo } from "./arri-work-demo";
 import { Tokens } from "./tokens";
 import { WalletGhost } from "../(app)/wallet/wallet-ghost";
 import "../(app)/wallet/wallet.css";
@@ -305,6 +306,10 @@ export function DesignSystem() {
 
       <Section id="wallet-ghost" title="WalletGhost (a wallet being made)">
         <WalletGhost kind="create" specimen />
+      </Section>
+
+      <Section id="arri-work" title="Arri at work (while an action is with the network)">
+        <ArriWorkDemo />
       </Section>
     </div>
   );

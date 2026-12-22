@@ -443,6 +443,18 @@ escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ
   `formatTime`: "22:24". `formatDate` in the kit and `when`/`until` in the wallet copy wrap
   these. Content that depends on the reader's clock renders after `useMounted()`.
 
+### ArriWorkGhost
+
+Arri as a ghost over the page while an action is with the network, with a new line every 3 s.
+Mounted once in the app shell (`components/arri/arri-work-ghost.tsx`). The code that runs an action
+calls `beginArriWork(kind)` (`arri-work.ts`) and then `done()`, `fail()` or `stop()`; wallet actions
+get this from `useChainAction`. All text is in `arri-lines.ts`.
+
+- It is decoration: no clicks, no focus, `aria-hidden`. `ChainProgress` stays the truthful status.
+- Never over the device's passkey prompt (`openPasskeyPrompt`), never over an error, and at most
+  650 ms after a success.
+- An element with `data-arri-stage` keeps Arri inside itself (the desk panel of the wide demo).
+
 ### ChainProgress
 
 The five states of an on-chain action. Put it directly under the button that started it.

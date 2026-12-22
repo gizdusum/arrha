@@ -10,6 +10,7 @@
  * Shown only with NEXT_PUBLIC_ARRHA_FYSTACK=on.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { beginArriWork } from "@/components/arri/arri-work";
 import { ActionError, Address, MockBadge, TxLink } from "@/components/ui";
 import { formatUsdc, parseTyped } from "@/lib/arrha";
 import { errorText } from "@/lib/arrha/action";
@@ -275,6 +276,7 @@ export function FystackSettlement({
       return;
     }
     setBusy(true);
+    const arri = beginArriWork("settle", { say: true });
     const step: { submitted: boolean } = { submitted: false };
     try {
       const m = isMock ? null : await loadTestnetMerchant();
@@ -313,7 +315,10 @@ export function FystackSettlement({
         setFailure((t) => t("The network refused the payment. Nothing was sent."));
       } else {
         setFailure((t) => outcomeText(out.state, out.answerLost, t));
-        if (out.state === "confirmed") setAmount("");
+        if (out.state === "confirmed") {
+          arri.done();
+          setAmount("");
+        }
       }
     } catch (e) {
       if (e instanceof SettlementBlocked) {
@@ -336,6 +341,7 @@ export function FystackSettlement({
         setFailure((t) => failedSend(t, errorText(e), step.submitted));
       }
     } finally {
+      arri.stop(); // anything but a confirmed payment: Arri leaves, the page says what happened
       setBusy(false);
       refreshChain();
     }

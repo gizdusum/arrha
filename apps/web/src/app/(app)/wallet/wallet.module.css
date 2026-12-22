@@ -5,11 +5,6 @@
   outline: none;
 }
 
-.focusTarget:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
 /*
  * Approve and Decline (A2-22). On phones they stick to the bottom of the screen while the sheet
  * is on it, so the primary action is never below the fold or under Safari's toolbar.

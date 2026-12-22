@@ -93,6 +93,7 @@ export function SendPanel({
         return res.txHash;
       },
       {
+        arri: { kind: "send", signer: chainSigner },
         hash: (h) => (mock ? null : h),
         intercept: (e) => {
           if (!isHeldRefusal(e)) return false;

@@ -10,6 +10,7 @@
  *   merchant sign-in yet (docs/LIMITATIONS.md).
  */
 import { useCallback, useEffect, useState } from "react";
+import { beginArriWork } from "@/components/arri/arri-work";
 import { errorText } from "@/lib/arrha/action";
 import { config } from "@/lib/arrha/config";
 import { mockMerchantSigner } from "@/lib/arrha/mock-merchant";
@@ -100,13 +101,16 @@ export function useMerchant(): MerchantState {
     if (!merchant) return;
     setSettingUp(true);
     setError(null);
+    const arri = beginArriWork("setup", { say: true });
     merchant
       .setup()
       .then(
         () => {
           setReady(true);
+          arri.done();
         },
         (e: unknown) => {
+          arri.fail();
           setError({ text: errorText(e), settingUp: true });
         },
       )

@@ -808,6 +808,12 @@ select:disabled {
   cursor: not-allowed;
 }
 
+/* Text that a script moves focus to (a new screen's heading, a result), so a screen reader starts
+   there. It is not a control and Tab never stops on it, so it draws no ring; controls all do. */
+:where(h1, h2, h3, p, div, section, main)[tabindex="-1"]:focus {
+  outline: none;
+}
+
 input:focus-visible,
 select:focus-visible,
 .btn:focus-visible,

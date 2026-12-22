@@ -667,12 +667,12 @@
 /* focus */
 .qrButton:focus-visible,
 .maxChip:focus-visible,
-.details summary:focus-visible,
-.focusTarget:focus-visible {
+.details summary:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
+/* Headings and receipts that focus is moved to: not controls, so no ring. */
 .focusTarget:focus {
   outline: none;
 }
