@@ -154,19 +154,19 @@
 }
 
 /* The bar's six things need room: tighter links, then the accounts move to the footer. */
-@media (min-width: 901px) and (max-width: 1500px) {
+@media (min-width: 1081px) and (max-width: 1500px) {
   .topbar .site-links a {
     padding: 0 var(--sp-2);
   }
 }
-@media (min-width: 901px) and (max-width: 1180px) {
+@media (min-width: 1081px) and (max-width: 1180px) {
   .topbar .social-bar {
     display: none;
   }
 }
 
 /* In a crowded bar: one round cell with the language it leads to. */
-@media (max-width: 900px) {
+@media (max-width: 1080px) {
   .lang-toggle-bar,
   .app-lang {
     justify-content: center;
@@ -212,7 +212,7 @@
 }
 
 /* Narrow: the site links go into the sheet. */
-@media (max-width: 900px) {
+@media (max-width: 1080px) {
   .site-links {
     display: none;
   }
@@ -623,7 +623,7 @@ body:has(.site-page) .page {
   pointer-events: none;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1080px) {
   .footer-inner {
     grid-template-columns: 1fr;
     gap: var(--sp-8);
