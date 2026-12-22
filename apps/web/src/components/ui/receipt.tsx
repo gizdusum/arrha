@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useAnnounce } from "./live-region";
 import { receiptText, type ReceiptInput } from "./receipt-model";
 import { formatTime } from "./time";
@@ -17,6 +17,25 @@ export interface ReceiptProps extends ReceiptInput {
   onDismiss?: () => void;
   /** Read the receipt out through the live region when it appears. Default true. */
   announce?: boolean;
+}
+
+const noSubscribe = () => () => {};
+
+/**
+ * A time in the reader's zone. The server does not know that zone, so the text is left out of
+ * the HTML and filled in on the client; otherwise the two differ and React rebuilds the tree.
+ */
+function LocalTime({ at }: { at: string }) {
+  const text = useSyncExternalStore(
+    noSubscribe,
+    () => formatTime(at),
+    () => "",
+  );
+  return (
+    <time dateTime={at} className="receipt-time">
+      {text}
+    </time>
+  );
 }
 
 /**
@@ -50,11 +69,7 @@ export function Receipt({
           ) : txHash ? (
             <ProofLink hash={txHash} />
           ) : null}
-          {at && (
-            <time dateTime={at} className="receipt-time">
-              {formatTime(at)}
-            </time>
-          )}
+          {at && <LocalTime at={at} />}
         </div>
       </div>
       {onDismiss && (
