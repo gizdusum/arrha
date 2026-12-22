@@ -7,19 +7,25 @@
 //   2. makes sure a testnet fee sponsor key exists: on first run `sponsor:init` creates one, funds
 //      it with friendbot and writes it to ~/.arrha/testnet.env (mode 600, outside the repo);
 //      later runs reuse it, and fund it again if a testnet reset removed the account.
-// The secret is never printed, and this script never reads it: it only checks that it is set.
+//   3. raises the relay's fee limits for this demo's own process (demo-env.ts), so testnet's rent
+//      spike of 22 Dec 2026 does not refuse the first wallet.
+// The secret is never printed or used here: this script only checks that it is set.
 //
 // --offline (`pnpm demo:offline`): the mock backend, with no network, no key and nothing on chain.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { parseEnvFile } from "../src/config.ts";
+import { demoFeeEnv } from "./demo-env.ts";
 
 const offline = process.argv.includes("--offline");
 const RPC = process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org";
 const HORIZON = process.env.STELLAR_HORIZON_URL ?? "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
 const SECRETS_FILE = join(homedir(), ".arrha", "testnet.env");
+/** Below this the sponsor may not cover one full demo at the fees of 22 Dec 2026. */
+const LOW_SPONSOR_XLM = 1_000;
 const shell = process.platform === "win32";
 
 function fail(message: string): never {
@@ -96,6 +102,17 @@ async function ensureSponsor(): Promise<void> {
     if (!fund.ok) fail(`Friendbot refused to fund the sponsor (HTTP ${fund.status}).`);
   } else if (!res.ok) {
     fail(`Stellar testnet Horizon answered HTTP ${res.status} for the sponsor account.`);
+  } else {
+    const { balances } = (await res.json()) as {
+      balances: { asset_type: string; balance: string }[];
+    };
+    const xlm = Number(balances.find((b) => b.asset_type === "native")?.balance ?? "0");
+    if (xlm < LOW_SPONSOR_XLM) {
+      console.warn(
+        `[arrha demo] The sponsor holds ${String(Math.floor(xlm))} test XLM and one full demo can cost about 450. ` +
+          `If a step is refused, remove the ARRHA_SPONSOR_ lines from ${SECRETS_FILE} and start again: a new sponsor is created.`,
+      );
+    }
   }
   console.log(`[arrha demo] Using testnet fee sponsor ${pub} from ${SECRETS_FILE}.`);
 }
@@ -111,7 +128,12 @@ console.log(
   "[arrha demo] Open http://localhost:3100 (use localhost: passkeys need a host name).\n",
 );
 
-const env = { ...process.env, ...(offline ? { NEXT_PUBLIC_ARRHA_BACKEND: "mock" } : {}) };
+const env = {
+  ...process.env,
+  ...(offline
+    ? { NEXT_PUBLIC_ARRHA_BACKEND: "mock" }
+    : demoFeeEnv({ ...parseEnvFile(secretsFile()), ...process.env })),
+};
 const child = spawn("pnpm", ["--filter", "@arrha/web", "dev"], { stdio: "inherit", env, shell });
 for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => child.kill(sig));
 child.on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
