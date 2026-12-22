@@ -96,6 +96,121 @@
   }
 }
 
+/* The language switch, beside the theme button: two cells, the current one lit. */
+.lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  height: var(--tap);
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition:
+    background var(--dur-state) ease,
+    border-color var(--dur-state) ease;
+}
+
+.lang-cell {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  transition:
+    color var(--dur-state) ease,
+    background var(--dur-state) ease,
+    box-shadow var(--dur-state) ease;
+}
+
+.lang-cell[data-on] {
+  border-color: var(--amber-line);
+  background: var(--held-bg);
+  box-shadow: 0 0 14px -4px var(--amber);
+  color: var(--amber);
+}
+
+.lang-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.lang-toggle:active {
+  transform: scale(0.96);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lang-toggle:hover {
+    background: var(--raised);
+  }
+}
+
+/* The bar's six things need room: tighter links, then the accounts move to the footer. */
+@media (min-width: 901px) and (max-width: 1500px) {
+  .topbar .site-links a {
+    padding: 0 var(--sp-2);
+  }
+}
+@media (min-width: 901px) and (max-width: 1180px) {
+  .topbar .social-bar {
+    display: none;
+  }
+}
+
+/* In a crowded bar: one round cell with the language it leads to. */
+@media (max-width: 900px) {
+  .lang-toggle-bar,
+  .app-lang {
+    justify-content: center;
+    width: var(--tap);
+    padding: 0;
+  }
+  .lang-toggle-bar .lang-cell[data-on],
+  .app-lang .lang-cell[data-on] {
+    display: none;
+  }
+  .lang-toggle-bar .lang-cell,
+  .app-lang .lang-cell {
+    color: var(--amber);
+  }
+}
+
+/* The scan line that runs down the page while its language changes. */
+.lang-scan {
+  position: fixed;
+  z-index: 2147483000;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--amber);
+  box-shadow:
+    0 0 18px 2px var(--amber-line),
+    0 -60px 90px 10px var(--amber-line);
+  pointer-events: none;
+  animation: lang-scan 900ms var(--ease-out) infinite;
+}
+
+.lang-scan[data-done] {
+  opacity: 0;
+  transition: opacity 380ms var(--ease-out);
+}
+
+@keyframes lang-scan {
+  from {
+    transform: translateY(-4px);
+  }
+  to {
+    transform: translateY(100dvh);
+  }
+}
+
 /* Narrow: the site links go into the sheet. */
 @media (max-width: 900px) {
   .site-links {
@@ -304,7 +419,7 @@ body:has(.site-page) .page {
 /* ---------- footer ---------- */
 
 .footer {
-  --display: var(--arrha-display-local, var(--sans));
+  --display: var(--arrha-display-ext, var(--sans)), var(--arrha-display-local, var(--sans));
   position: relative;
   overflow: clip;
   border-top: 1px solid var(--line);
@@ -398,6 +513,7 @@ body:has(.site-page) .page {
   column-gap: var(--sp-4);
 }
 .social-bar {
+  flex-wrap: nowrap;
   column-gap: 0;
 }
 .social-menu {

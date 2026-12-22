@@ -166,7 +166,8 @@
   .app-leave {
     justify-content: flex-start;
   }
-  .app-theme {
+  .app-theme,
+  .app-lang {
     align-self: flex-start;
   }
   .app-page {

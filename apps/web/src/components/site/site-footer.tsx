@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Arri } from "@/components/arri/arri";
 import { Mark, Wordmark } from "@/components/brand/mark";
-import { display } from "@/fonts/display";
+import { display, displayExt } from "@/fonts/display";
 import { SLOGAN } from "@/lib/slogan";
 import { FOOTER_COLUMNS } from "./links";
 import { SocialLinks } from "./x-link";
@@ -15,7 +15,7 @@ import { SupportLine } from "./support-line";
  */
 export function SiteFooter() {
   return (
-    <footer className={`footer ${display.variable}`}>
+    <footer className={`footer ${display.variable} ${displayExt.variable}`}>
       <div className="footer-signoff">
         <p className="footer-statement">
           The money stays where it is.

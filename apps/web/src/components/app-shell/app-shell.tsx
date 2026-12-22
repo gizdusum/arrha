@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Wordmark } from "@/components/brand/mark";
 import { MotionToggle } from "@/components/motion-toggle";
+import { LangToggle } from "@/components/site/lang-toggle";
 import { ThemeToggle } from "@/components/site/theme-toggle";
 import { AppMore } from "./app-more";
 import { AppNav, LeaveBeta } from "./app-nav";
@@ -25,6 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span className="badge badge-net" title="Stellar testnet. No real funds.">
             <span className="badge-net-text">Testnet</span>
           </span>
+          <LangToggle className="app-lang" />
           <ThemeToggle className="app-theme" />
           <span className="app-leave-wide">
             <LeaveBeta />

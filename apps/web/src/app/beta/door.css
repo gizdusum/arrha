@@ -2,7 +2,7 @@
    themes; the form side follows the theme. */
 
 .door-world {
-  --display: var(--arrha-display-local, var(--sans));
+  --display: var(--arrha-display-ext, var(--sans)), var(--arrha-display-local, var(--sans));
   flex: 1;
   display: grid;
   grid-template-rows: auto 1fr auto;

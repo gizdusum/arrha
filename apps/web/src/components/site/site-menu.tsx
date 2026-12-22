@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { LangToggle } from "./lang-toggle";
 import { PRIMARY_LINKS } from "./links";
 import { ThemeToggle } from "./theme-toggle";
 import { SocialLinks } from "./x-link";
@@ -46,6 +47,7 @@ export function SiteMenu() {
   return (
     <>
       <SocialLinks className="social-bar" itemClassName="x-link-bar" />
+      <LangToggle className="lang-toggle-bar" />
       <ThemeToggle className="theme-toggle-bar" />
       <button
         type="button"

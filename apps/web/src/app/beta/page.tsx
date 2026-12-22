@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Wordmark } from "@/components/brand/mark";
 import { MotionToggle } from "@/components/motion-toggle";
-import { display } from "@/fonts/display";
+import { display, displayExt } from "@/fonts/display";
 import { Door } from "./door";
 import "./door.css";
 
@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Arrha: enter the beta", robots: { in
  */
 export default function BetaPage() {
   return (
-    <div className={`door-world ${display.variable}`}>
+    <div className={`door-world ${display.variable} ${displayExt.variable}`}>
       <header className="door-mast">
         <Wordmark />
         <span className="door-mast-note">Testnet beta</span>

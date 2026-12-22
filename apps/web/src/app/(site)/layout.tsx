@@ -4,7 +4,7 @@ import { GhostLight } from "@/components/site/ghost-light";
 import { SiteChrome } from "@/components/site/site-chrome";
 import { SiteMotion } from "@/components/site/site-motion";
 import { SiteFrame } from "@/components/site/site-frame";
-import { display } from "@/fonts/display";
+import { display, displayExt } from "@/fonts/display";
 import "../site.css";
 
 /**
@@ -15,7 +15,7 @@ import "../site.css";
 export default function SiteLayout({ children }: { children: ReactNode }) {
   return (
     <SiteFrame>
-      <div className={`site-page ${display.variable}`}>
+      <div className={`site-page ${display.variable} ${displayExt.variable}`}>
         <SiteChrome />
         <SiteMotion />
         <GhostLight />
