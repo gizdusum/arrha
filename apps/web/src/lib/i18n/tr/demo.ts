@@ -153,8 +153,8 @@ export const demo: Dictionary = {
   "Each run uses test USDC from the guest's wallet. A new wallet starts with $250.":
     "Her tur misafirin cüzdanındaki test USDC'yi kullanır. Yeni bir cüzdan 250 $ ile başlar.",
   "The guest's wallet has {amount} free now.": "Misafirin kullanılabilir bakiyesi şu an {amount}.",
-  "Another $200 run needs more than that. A new guest wallet starts with $250.":
-    "200 $ ile bir tur daha için bu yetmez. Yeni bir misafir cüzdanı 250 $ ile başlar.",
+  "Another $200 run needs more than that. The wallet can top up every 6 hours, and a new one starts with $250.":
+    "200 $ ile bir tur daha için bu yetmez. Cüzdan 6 saatte bir 250 dolara tamamlanabilir, yeni bir cüzdan da 250 $ ile başlar.",
   "Try the other ending (expiry)": "Diğer sonu dene (süre dolumu)",
   "Try the charge ending": "Tahsilatlı sonu dene",
   "Back to the beta home": "Beta ana sayfasına dön",

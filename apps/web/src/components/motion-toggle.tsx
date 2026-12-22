@@ -61,8 +61,8 @@ export function MotionToggle() {
     }
   };
 
-  const label = t(motion === "running" ? "Pause" : motion === "paused" ? "Play" : "Replay");
-  const name = t(
+  // The words name the animation: a bare "Replay" at the demo's end read as "run the demo again".
+  const label = t(
     motion === "running"
       ? "Pause the animation"
       : motion === "paused"
@@ -75,7 +75,6 @@ export function MotionToggle() {
       type="button"
       className="btn btn-ghost motion-toggle"
       onClick={onClick}
-      aria-label={name}
       data-testid="motion-toggle"
       data-motion={motion}
     >

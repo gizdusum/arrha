@@ -43,6 +43,7 @@ import type { AssembledTransaction, SmartAccountKit } from "smart-account-kit";
 import { z } from "zod";
 import { config } from "@/lib/arrha/config";
 import { DeployAddressMismatch, deployThroughRelay } from "./deploy";
+import { readTwice } from "./network-trouble";
 import { plainRegistration } from "./passkey-name";
 import {
   type Assertion,
@@ -387,6 +388,11 @@ export async function connectPasskeyWallet(onPasskey?: () => void): Promise<Pass
   const kit = await getKit();
   const assertion = await signIn();
   onPasskey?.();
+  // Only reads from here on, so a dropped one is asked again without a second passkey prompt.
+  return readTwice(() => openByAssertion(kit, assertion));
+}
+
+async function openByAssertion(kit: SmartAccountKit, assertion: Assertion): Promise<PasskeyWallet> {
   const { credentialId } = assertion;
   const known = readRegistry()[credentialId];
   if (known) {
