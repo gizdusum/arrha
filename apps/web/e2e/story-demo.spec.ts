@@ -169,6 +169,25 @@ test("a guest who declines on the phone finds the way back to the desk", async (
   await expect(page.getByText("The guest said no", { exact: false }).first()).toBeVisible();
 });
 
+test("a half-finished demo does not label another hotel's request", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/app/demo");
+  await page.getByRole("button", { name: "Start at the front desk", exact: true }).click();
+  await page.getByRole("button", { name: "Ask to hold $200", exact: true }).click();
+  await page.getByTestId("switch-to-guest").click();
+  await page.getByRole("button", { name: /demo wallet/ }).click();
+  await expect(page.getByTestId("story-bar")).toBeVisible();
+
+  // A second request, from the real front desk.
+  await page.goto("/merchant");
+  await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+  await expect(page.getByTestId("share-link")).toHaveValue(/\/wallet\?/);
+  await page.goto(await page.getByTestId("share-link").inputValue());
+  await page.getByRole("button", { name: /demo wallet/ }).click();
+  await expect(page.getByRole("button", { name: "Review and approve" }).first()).toBeVisible();
+  await expect(page.getByTestId("story-bar")).toHaveCount(0);
+});
+
 test("Skip to expiry is honest: it explains the clock, then releases for real and starts a short hold", async ({
   page,
 }) => {
