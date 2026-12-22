@@ -14,6 +14,10 @@ import {
   shortfallText,
   hasShortfall,
   shortfallWay,
+  sendFreeNote,
+  noticeStillNews,
+  canTopUp,
+  TOP_UP_EVERY_MS,
   slotsNote,
   holdLimits,
   isPasskeyCancel,
@@ -432,5 +436,65 @@ test("22 Dec: after approving, the hold's own amount is no shortfall and no fauc
       funded: true,
     }),
     "stuck",
+  );
+});
+
+test("Android QA, 22 Dec: the faucet's note goes once the money arrives", () => {
+  const u = parseUsdc;
+  // Said at creation, before any balance: shown while the balance is still 0 or unknown.
+  assert.equal(noticeStillNews(true, null, null), true);
+  assert.equal(noticeStillNews(true, null, 0n), true);
+  assert.equal(noticeStillNews(true, null, u("250")), false);
+  // A top-up from $110: shown until the balance goes up.
+  assert.equal(noticeStillNews(true, u("110"), u("110")), true);
+  assert.equal(noticeStillNews(true, u("110"), u("250")), false);
+  // A failure note (nothing sent) stays.
+  assert.equal(noticeStillNews(false, null, u("250")), true);
+});
+
+test("Android QA, 22 Dec: a funded wallet below $200 is offered a top-up, at most every 6 h", () => {
+  const u = parseUsdc;
+  const t = Date.parse("2026-12-22T02:00:00Z");
+  assert.equal(canTopUp(u("110"), null, t), true);
+  assert.equal(canTopUp(u("200"), null, t), false);
+  assert.equal(canTopUp(null, null, t), false);
+  assert.equal(canTopUp(u("110"), t - 5 * 3_600_000, t), false);
+  assert.equal(canTopUp(u("110"), t - TOP_UP_EVERY_MS, t), true);
+  const way = (o: Partial<Parameters<typeof shortfallWay>[0]>) =>
+    shortfallWay({
+      onChain: true,
+      passkey: true,
+      dripped: false,
+      faucetFailed: false,
+      funded: true,
+      ...o,
+    });
+  assert.equal(way({ canTopUp: true }), "topup");
+  assert.equal(way({ canTopUp: false }), "stuck");
+  assert.equal(way({ canTopUp: true, dripped: true }), "stuck");
+  assert.match(
+    shortfallText(u("100"), u("200"), "Hotel Galata", "topup"),
+    /Top up your test dollars/,
+  );
+});
+
+test("Android QA, 22 Dec: Send speaks in $ like the rest of the wallet", () => {
+  assert.equal(sendFreeNote(parseUsdc("100")), "Up to $100 free to send. Money on hold stays put.");
+  assert.doesNotMatch(sendFreeNote(parseUsdc("12.5")), /USDC/);
+});
+
+test("after a top-up from the sheet, the money is on its way, not 'cannot cover'", () => {
+  const w = shortfallWay({
+    onChain: true,
+    passkey: true,
+    dripped: true,
+    faucetFailed: false,
+    funded: true,
+    arriving: true,
+  });
+  assert.equal(w, "arriving");
+  assert.match(
+    shortfallText(parseUsdc("110"), parseUsdc("200"), "Hotel Galata", w),
+    /on their way/,
   );
 });

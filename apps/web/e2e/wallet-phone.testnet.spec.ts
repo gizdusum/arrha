@@ -92,7 +92,13 @@ for (const phone of PHONES) {
         "Passkey wallet on Stellar testnet",
         CHAIN_STEP,
       );
-      await expect(guest.getByText(/Test USDC is on its way/)).toBeVisible(CHAIN_STEP);
+      // The faucet's note, or the money itself: the note goes once it is in (Android QA, 22 Dec).
+      await expect(
+        guest
+          .getByText(/Test USDC is on its way/)
+          .or(guest.getByText("$250 free to use"))
+          .first(),
+      ).toBeVisible(CHAIN_STEP);
       await expect
         .poll(
           async () => {

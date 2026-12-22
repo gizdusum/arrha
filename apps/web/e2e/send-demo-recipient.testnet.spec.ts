@@ -20,7 +20,13 @@ test("a guest sends $3 to the demo hotel: a real testnet transfer to Arrha's tes
   await addVirtualAuthenticator(page);
   await page.goto("/wallet");
   await page.getByRole("button", { name: /^Create wallet with / }).click();
-  await expect(page.getByText(/Test USDC is on its way/)).toBeVisible(CHAIN_STEP);
+  // The faucet's note, or the money itself: the note goes once it is in (Android QA, 22 Dec).
+  await expect(
+    page
+      .getByText(/Test USDC is on its way/)
+      .or(page.getByText("$250 free to use"))
+      .first(),
+  ).toBeVisible(CHAIN_STEP);
   await expect
     .poll(
       async () => {
@@ -42,7 +48,7 @@ test("a guest sends $3 to the demo hotel: a real testnet transfer to Arrha's tes
   expect(recipient).toMatch(/^[GC][A-Z2-7]{55}$/);
   console.log(`[testnet] demo recipient: ${recipient ?? "?"}`);
 
-  await page.getByLabel("Send amount (USDC)", { exact: true }).fill("3");
+  await page.getByLabel("Send amount ($, test USDC)", { exact: true }).fill("3");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   const receipt = page.getByTestId("receipt").filter({ hasText: "Sent $3" });
   await expect(receipt).toBeVisible(CHAIN_STEP);

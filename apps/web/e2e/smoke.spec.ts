@@ -99,22 +99,24 @@ test("full mock flow: request, approve, partial capture, remainder released", as
   // A2-32: a mistyped address is caught before any signing.
   const to = guest.getByLabel("Send to (Stellar address)", { exact: true });
   await to.fill("GFRIENDXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX");
-  await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("1");
+  await guest.getByLabel("Send amount ($, test USDC)", { exact: true }).fill("1");
   await guest.getByRole("button", { name: "Send", exact: true }).click();
   await expect(guest.getByTestId("send-to-error")).toContainText("checksum");
   await expect(to).toBeFocused();
   await expect(to).toHaveAttribute("aria-invalid", "true");
   // A2-32: pasted in lower case, it is the same address, sent upper-case.
   await to.fill(FRIEND.toLowerCase());
-  await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("51");
+  await guest.getByLabel("Send amount ($, test USDC)", { exact: true }).fill("51");
   await guest.getByRole("button", { name: "Send", exact: true }).click();
   const refused = guest.getByTestId("send-refused");
   await expect(refused).toContainText("You can send up to $50.");
   await expect(refused).toContainText("$200 for Hotel Galata");
   await expect(refused).toContainText("Nothing moved.");
   await refused.getByRole("button", { name: "Send 50.00 instead" }).click();
-  await expect(guest.getByLabel("Send amount (USDC)", { exact: true })).toHaveValue("50.00");
-  await guest.getByLabel("Send amount (USDC)", { exact: true }).fill("20");
+  await expect(guest.getByLabel("Send amount ($, test USDC)", { exact: true })).toHaveValue(
+    "50.00",
+  );
+  await guest.getByLabel("Send amount ($, test USDC)", { exact: true }).fill("20");
   await guest.getByRole("button", { name: "Send", exact: true }).click();
   await expect(guest.getByTestId("receipt").filter({ hasText: "Sent $20" })).toBeVisible();
   await expect(guest.getByTestId("balances")).toContainText("$230"); // total
@@ -253,10 +255,13 @@ test("a failed capture shows an error and moves no funds", async ({ page, contex
   await expect(hold.getByTestId("confirm-action")).toContainText("The network will refuse it");
   await hold.getByRole("button", { name: "Charge $250", exact: true }).click();
 
-  const failure = hold.getByTestId("chain-progress");
-  await expect(failure).toHaveAttribute("data-step", "failed");
-  await expect(failure).toContainText("Capture is larger than what the payer approved");
+  // One block for one refusal (Android QA, 22 Dec): the drawn refusal, the network's words
+  // under its Details, no red progress panel saying it again.
+  const failure = hold.getByTestId("over-capture-refused");
   await expect(failure).toContainText("Nothing moved.");
+  await expect(hold.getByTestId("chain-progress")).toHaveCount(0);
+  await failure.getByText("Details", { exact: true }).click();
+  await expect(failure).toContainText("Capture is larger than what the payer approved");
   // Back to the form: the typed amount survives the failed attempt.
   await hold.getByRole("button", { name: "Back", exact: true }).click();
   await expect(hold.getByLabel("Amount to charge ($, test USDC)", { exact: true })).toHaveValue(
@@ -525,4 +530,8 @@ test("an over-capture is refused and drawn: the bar stops at what is left, nothi
   await expect(refused).toContainText("Left to charge $200");
   await expect(refused).toContainText("Tried $201");
   await expect(refused.locator('[data-arri="refusing"]')).toBeVisible();
+  // One block for one refusal (Android QA, 22 Dec): no red progress panel repeating it.
+  await expect(hold.getByTestId("chain-progress")).toHaveCount(0);
+  await expect(hold.getByText("Nothing moved.", { exact: false })).toHaveCount(1);
+  await expect(refused).toBeFocused();
 });

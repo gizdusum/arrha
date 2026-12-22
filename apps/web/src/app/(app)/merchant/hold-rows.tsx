@@ -190,6 +190,9 @@ export function OpenRow({
     phase.kind === "running" ? phase.step : phase.kind === "failed" ? "failed" : "idle";
   const busy = chainBusy(step);
   const action = active ? phase.action : null;
+  // A charge above what is left, refused by the contract: drawn once, by `Refusal`.
+  const refused =
+    action?.kind === "capture" && phase.kind === "failed" && action.amount > remainingOf(hold);
 
   return (
     <li
@@ -255,13 +258,13 @@ export function OpenRow({
           {action.kind === "capture" && phase.kind === "confirm" && (
             <OverCapture hold={hold} amount={action.amount} />
           )}
-          {action.kind === "capture" &&
-            phase.kind === "failed" &&
-            action.amount > remainingOf(hold) && (
-              <Refusal tried={action.amount} limit={remainingOf(hold)} />
-            )}
+          {refused && (
+            <Refusal tried={action.amount} limit={remainingOf(hold)} detail={phase.error} />
+          )}
           <ChainProgress
-            step={step}
+            // One block for one refusal (Android QA, 22 Dec): the drawn refusal says it, so the
+            // progress panel steps aside instead of repeating it in red.
+            step={refused ? "idle" : step}
             signer={signerKind}
             mock={isMock}
             {...(phase.kind === "failed"
@@ -316,12 +319,23 @@ export function OpenRow({
  * marked as refused, and Arri sorry about it (never cross). Plain words; the network's own
  * message stays in the progress panel under it.
  */
-function Refusal({ tried, limit }: { tried: bigint; limit: bigint }) {
+function Refusal({ tried, limit, detail }: { tried: bigint; limit: bigint; detail: string }) {
   // Width as an SVG attribute: the CSP forbids style attributes.
   // At most 96 %, so even 201 of 200 shows a visible refused part.
   const pct = tried > 0n ? Math.min(96, Number((limit * 1000n) / tried) / 10) : 0;
+  const ref = useRef<HTMLDivElement>(null);
+  // It replaces the progress panel's failure, so it takes over its focus and its alert.
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
   return (
-    <div className={styles.refusal} data-testid="over-capture-refused">
+    <div
+      ref={ref}
+      tabIndex={-1}
+      role="alert"
+      className={styles.refusal}
+      data-testid="over-capture-refused"
+    >
       <Arri state="refusing" size={56} />
       <div>
         <p className={styles.refusalTitle}>The network said no. Nothing moved.</p>
@@ -343,6 +357,12 @@ function Refusal({ tried, limit }: { tried: bigint; limit: bigint }) {
           Only {formatMoney(limit)} of the approved hold is left to charge. The network itself
           refuses anything above it, not just this page.
         </p>
+        {detail && (
+          <details className="proof">
+            <summary>Details</summary>
+            <p className="fineprint">{detail}</p>
+          </details>
+        )}
       </div>
     </div>
   );

@@ -12,6 +12,7 @@ import {
   StrKey,
   TransactionBuilder,
   nativeToScVal,
+  scValToNative,
   rpc,
   type Keypair,
   type xdr,
@@ -21,7 +22,14 @@ import { runChainChecks } from "./chain.ts";
 import type { RelayConfig } from "./config.ts";
 import { deny, type Denied, type DenyReason } from "./errors.ts";
 import type { StellarNetwork } from "./network.ts";
-import { DAY_MS, hitAll, undoAll, type LimitRule, type RateLimitStore } from "./rate-limit.ts";
+import {
+  DAY_MS,
+  HOUR_MS,
+  hitAll,
+  undoAll,
+  type LimitRule,
+  type RateLimitStore,
+} from "./rate-limit.ts";
 import { failureCounter } from "./failures.ts";
 import type { WalletRegistry } from "./registry.ts";
 import {
@@ -122,13 +130,79 @@ export function faucetRules(
       reason: "FAUCET_LIMIT_TOTAL",
     },
     {
-      key: `faucet:wallet:${wallet}`,
+      key: walletKey(wallet),
       limit: 1,
       windowMs: 365 * DAY_MS,
       reason: "FAUCET_ALREADY_GIVEN",
     },
   ];
 }
+
+/** Store key of the once-per-wallet first drip. */
+export const walletKey = (wallet: string): string => `faucet:wallet:${wallet}`;
+
+/**
+ * The limits a top-up counts against: the same IP and daily total as a drip, then the wallet
+ * once per `faucet.topUpEveryHours`.
+ *
+ * @example
+ * ```ts
+ * topUpRules(config, "C…", "1.2.3.4").map((r) => r.reason);
+ * // ["FAUCET_LIMIT_IP", "FAUCET_LIMIT_TOTAL", "FAUCET_TOPUP_TOO_SOON"]
+ * ```
+ */
+export function topUpRules(
+  cfg: RelayConfig,
+  wallet: string,
+  ip: string,
+): readonly (LimitRule & { readonly reason: DenyReason })[] {
+  const [byIp, total] = faucetRules(cfg, wallet, ip);
+  if (byIp === undefined || total === undefined) throw new Error("faucet rules changed");
+  return [
+    byIp,
+    total,
+    {
+      key: `faucet:topup:${wallet}`,
+      limit: 1,
+      windowMs: cfg.faucet.topUpEveryHours * HOUR_MS,
+      reason: "FAUCET_TOPUP_TOO_SOON",
+    },
+  ];
+}
+
+/**
+ * How much a top-up sends: enough to bring `balance` back to `faucet.amount`, or null when the
+ * wallet holds `faucet.topUpBelow` or more. A top-up never leaves a wallet above
+ * `faucet.amount`, whatever it held.
+ *
+ * @example
+ * ```ts
+ * topUpAmount(config, toUnits("110")); // 1_400_000_000n (140 USDC, back to 250)
+ * topUpAmount(config, toUnits("200")); // null
+ * ```
+ */
+export function topUpAmount(cfg: RelayConfig, balance: bigint): bigint | null {
+  if (balance < 0n || balance >= toUnits(cfg.faucet.topUpBelow)) return null;
+  const amount = toUnits(cfg.faucet.amount) - balance;
+  return amount > 0n ? amount : null;
+}
+
+/** The wallet's test-USDC balance on chain (its SAC `balance`), or null if it cannot be read. */
+async function walletUsdc(deps: FaucetDeps, address: string): Promise<bigint | null> {
+  try {
+    const v: unknown = scValToNative(
+      await deps.network.read(deps.sponsor.publicKey(), deps.config.usdcSacId, "balance", [
+        Address.fromString(address).toScVal(),
+      ]),
+    );
+    return typeof v === "bigint" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "140.0000000" → "140", "12.5000000" → "12.5". */
+const plain = (units: bigint): string => fromUnits(units).replace(/\.?0+$/, "");
 
 /** Store key for the faucet's daily XLM spend on refills, in stroops. */
 export const XLM_BUDGET_KEY = "faucet:xlm:day";
@@ -248,8 +322,9 @@ export async function ensureSponsorUsdc(
 }
 
 /**
- * Refill the sponsor from the DEX if needed, then transfer `faucet.amount` USDC to
- * `address` through the SAC. No verification and no limits: {@link dripUsdc} does that.
+ * Refill the sponsor from the DEX if needed, then transfer `amount` units (by default
+ * `faucet.amount`) of USDC to `address` through the SAC. No verification and no limits:
+ * {@link dripUsdc} does that.
  * Call inside the sponsor lane.
  *
  * @example
@@ -262,10 +337,10 @@ export async function sendUsdc(
   address: string,
   deps: FaucetDeps,
   now: number = deps.now?.() ?? Date.now(),
+  amount: bigint = toUnits(deps.config.faucet.amount),
 ): Promise<FaucetResult> {
   const { config: cfg, network: net, sponsor } = deps;
   const l = lane(deps);
-  const amount = toUnits(cfg.faucet.amount);
   let refill: { ok: true; hash?: string } | Denied;
   try {
     refill = await ensureSponsorUsdc(deps, amount, now);
@@ -312,7 +387,7 @@ export async function sendUsdc(
     return {
       ok: true,
       address,
-      amount: cfg.faucet.amount,
+      amount: plain(amount),
       hash: sent.hash,
       ...(refillHash === undefined ? {} : { refillHash }),
     };
@@ -369,10 +444,38 @@ export async function dripUsdc(
   if (!recorded && !(await deps.registry.add(address)))
     return refuse(deny("FAUCET_WALLET_NOT_SPONSORED"));
 
+  // A wallet that already had its drip may get a top-up instead (topUpRules, topUpAmount).
+  if ((await deps.limits.count(walletKey(address), now)) > 0)
+    return topUp(address, meta, deps, now);
+
   const counted = await hitAll(deps.limits, faucetRules(deps.config, address, meta.ip), now);
   if (!counted.ok) return deny(counted.rule.reason);
 
   const result = await lane(deps).run(() => sendUsdc(address, deps, now));
+  if (!result.ok) await undoAll(deps.limits, counted.receipts);
+  return result;
+}
+
+/**
+ * Top a wallet that already had its drip back up to `faucet.amount`, if it holds less than
+ * `faucet.topUpBelow` and had no top-up in the last `faucet.topUpEveryHours`. Same IP and
+ * daily limits, same XLM budget and fee caps as a drip. Fails closed: a balance that cannot
+ * be read sends nothing.
+ */
+async function topUp(
+  address: string,
+  meta: RequestMeta,
+  deps: FaucetDeps,
+  now: number,
+): Promise<FaucetResult> {
+  const balance = await walletUsdc(deps, address);
+  if (balance === null) return deny("NETWORK_UNAVAILABLE");
+  const amount = topUpAmount(deps.config, balance);
+  // Enough left for the demo: the first drip stands as the wallet's one gift.
+  if (amount === null) return deny("FAUCET_ALREADY_GIVEN");
+  const counted = await hitAll(deps.limits, topUpRules(deps.config, address, meta.ip), now);
+  if (!counted.ok) return deny(counted.rule.reason);
+  const result = await lane(deps).run(() => sendUsdc(address, deps, now, amount));
   if (!result.ok) await undoAll(deps.limits, counted.receipts);
   return result;
 }

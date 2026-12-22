@@ -717,6 +717,25 @@ html:has(dialog[open]) {
   display: none;
 }
 
+/* Send keeps its own title once open: a lone Close under the balance said nothing (22 Dec). */
+.gw-more .send-head {
+  align-items: flex-start;
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--line);
+}
+
+.gw-more .send-head h2 {
+  display: block;
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.send-head-sub {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
 .gw-kind {
   margin: 0 0 var(--sp-2);
   font-size: var(--fs-sm);

@@ -215,6 +215,10 @@ export const DENY_REASONS = {
     code: "RATE_LIMITED",
     message: "This wallet already received test USDC.",
   },
+  FAUCET_TOPUP_TOO_SOON: {
+    code: "RATE_LIMITED",
+    message: "This wallet was topped up a short while ago. Try again in a few hours.",
+  },
   FAUCET_LIMIT_IP: {
     code: "RATE_LIMITED",
     message: "The faucet limit for this network is reached today.",

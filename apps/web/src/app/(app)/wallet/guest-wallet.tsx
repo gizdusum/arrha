@@ -32,6 +32,7 @@ import { ActiveHold, HoldResult, WalletBalance } from "./hold-story";
 import { CLOSED, ClosedHolds } from "./closed-holds";
 import { SendPanel } from "./send-panel";
 import { StoryGuestBar, StoryGuestFoot, useStoryHold } from "./story-guest";
+import { addDismissed, dismissedKey, parseDismissed, pickCurrent } from "./current-state";
 import { FAUCET_ALREADY_HAD } from "@/lib/passkey/faucet";
 import { useChainAction } from "./use-chain-action";
 import { Freshness } from "./freshness";
@@ -43,6 +44,8 @@ import {
   shortfallText,
   hasShortfall,
   shortfallWay,
+  canTopUp,
+  noticeStillNews,
   slotsNote,
   when,
 } from "./wallet-copy";
@@ -245,7 +248,7 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
     config.relayerUrl !== null && config.policyId !== null && config.usdcToken !== null;
   // While a wallet is made or found: the wallet about to appear, as a ghost, with Arri.
   if (wallet.busy === "create" || wallet.busy === "connect") {
-    return <WalletGhost kind={wallet.busy} />;
+    return <WalletGhost kind={wallet.busy} since={wallet.passkeyAt} />;
   }
   return (
     <Card title={title}>
@@ -288,8 +291,20 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
   );
 }
 
-/** A closed hold is shown as a result card for this long after it closed. */
-const RESULT_WINDOW_MS = 12 * 60 * 60 * 1000;
+function readDismissed(address: string): string[] {
+  try {
+    return parseDismissed(window.localStorage.getItem(dismissedKey(address)));
+  } catch {
+    return [];
+  }
+}
+function saveDismissed(address: string, ids: readonly string[]) {
+  try {
+    window.localStorage.setItem(dismissedKey(address), JSON.stringify(ids));
+  } catch {
+    // Private mode: dismissed for this page only.
+  }
+}
 const closedAt = (h: HoldRecord) => h.events.at(-1)?.at ?? h.updatedAt;
 
 function SignedIn({
@@ -320,7 +335,18 @@ function SignedIn({
   const [picked, setPicked] = useState<string | null>(null);
   // The approval's receipt, with the hold it belongs to.
   const [approval, setApproval] = useState<{ hold: string; receipt: ReceiptProps } | null>(null);
-  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
+  // Saved per wallet, so a dismissed result stays dismissed after a reload (Android QA, 22 Dec).
+  const [dismissed, setDismissedList] = useState<readonly string[]>(() =>
+    readDismissed(session.address),
+  );
+  const dismiss = useCallback((ids: readonly string[]) => {
+    setDismissedList((prev) =>
+      ids.every((id) => prev.includes(id)) ? prev : addDismissed(prev, ids),
+    );
+  }, []);
+  useEffect(() => {
+    saveDismissed(session.address, dismissed);
+  }, [session.address, dismissed]);
   const sheetRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
@@ -338,12 +364,13 @@ function SignedIn({
   // The fold stays once shown, so a removal's receipt inside it is still seen.
   const [closedSeen, setClosedSeen] = useState(false);
   if (closed.length > 0 && !closedSeen) setClosedSeen(true);
-  // The plain result of a hold that closed lately (charged, released or ended), until dismissed.
   const [now] = useState(() => Date.now());
-  const results = closed
-    .filter((h) => !dismissed.has(h.id) && now - new Date(closedAt(h)).getTime() < RESULT_WINDOW_MS)
-    .sort((a, b) => closedAt(b).localeCompare(closedAt(a)))
-    .slice(0, 2);
+  // The faucet's note, with the balance when it was said: it goes once the money is in.
+  const [said, setSaid] = useState<{ text: string; total: bigint | null } | null>(null);
+  if ((said?.text ?? null) !== wallet.notice)
+    setSaid(wallet.notice ? { text: wallet.notice, total: balances?.total ?? null } : null);
+  const notice =
+    said && noticeStillNews(wallet.dripped, said.total, balances?.total ?? null) ? said.text : null;
   // A2-25: a closed request this wallet answered is already under its holds and history; the
   // card is only for a link this wallet has no part in.
   const linkClosed =
@@ -356,7 +383,23 @@ function SignedIn({
       : null;
   // One current state: once the approved hold is charged, released or ended, its result card
   // says what happened, so the approval's receipt goes away (owner's iPhone, 22 Dec).
-  const outcome = approval && !closed.some((h) => h.id === approval.hold) ? approval.receipt : null;
+  const receipt = approval && !closed.some((h) => h.id === approval.hold) ? approval.receipt : null;
+  // Exactly one current state (Android QA, 22 Dec): the receipt, the request, a closed link's
+  // card, or the latest result; never two of them stacked.
+  const shown = pickCurrent({
+    receipt: receipt !== null,
+    request: current !== null,
+    closedLink: linkClosed !== null,
+    results: closed.map((h) => ({ id: h.id, closedAt: closedAt(h) })),
+    dismissed: new Set(dismissed),
+    now,
+  });
+  const outcome = shown.kind === "receipt" ? receipt : null;
+  const request = shown.request ? current : null;
+  const result = shown.result === null ? null : (closed.find((h) => h.id === shown.result) ?? null);
+  // A new request replaces every past result: they live in History and Closed holds from now on.
+  const replaced = current ? closed.filter((h) => !dismissed.includes(h.id)).map((h) => h.id) : [];
+  if (replaced.length > 0) dismiss(replaced);
   const slots = slotsNote(active.length + closed.length, MAX_HOLDS_PER_ACCOUNT);
   // The guided demo follows one real hold; its status says whose turn it is.
   const storyId = useStoryHold();
@@ -397,24 +440,25 @@ function SignedIn({
           <Receipt {...outcome} onDismiss={() => setApproval(null)} mock={mock} announce={false} />
         </div>
       )}
-      {current && (
+      {request && (
         <div ref={sheetRef} tabIndex={-1} className="sheet-anchor">
           <Approval
-            key={current.id}
-            hold={current}
+            key={request.id}
+            hold={request}
             wallet={wallet}
             chainSigner={chainSigner}
             free={balances?.available ?? null}
             funded={balances !== null && balances.total > 0n}
+            total={balances?.total ?? null}
             onDone={(r) => {
-              setAnswered((prev) => new Set(prev).add(current.id));
-              setApproval({ hold: current.id, receipt: r });
+              setAnswered((prev) => new Set(prev).add(request.id));
+              setApproval({ hold: request.id, receipt: r });
             }}
             titleRef={titleRef}
           />
         </div>
       )}
-      {!current && !outcome && linkClosed && <ClosedRequest hold={linkClosed} />}
+      {shown.kind === "closed-link" && linkClosed && <ClosedRequest hold={linkClosed} />}
 
       {others.length > 0 && (
         <section className="gw-card" aria-labelledby="others-title">
@@ -448,14 +492,16 @@ function SignedIn({
         </section>
       )}
 
-      {results.map((h) => (
+      {result && (
         <HoldResult
-          key={h.id}
-          hold={h}
+          key={result.id}
+          hold={result}
           mock={mock}
-          onDismiss={() => setDismissed((prev) => new Set(prev).add(h.id))}
+          onDismiss={() => {
+            dismiss([result.id]);
+          }}
         />
-      ))}
+      )}
 
       <WalletBalance
         balances={balances}
@@ -467,7 +513,11 @@ function SignedIn({
         }
       />
       {snapshot.error !== null && <Freshness updatedAt={snapshot.updatedAt} failed part="error" />}
-      {wallet.notice && <p className="success">{wallet.notice}</p>}
+      {notice && (
+        <p className="success" data-testid="wallet-notice">
+          {notice}
+        </p>
+      )}
       <ActionError message={wallet.error} />
 
       <section className="gw-holds" aria-labelledby="active-title">
@@ -593,6 +643,24 @@ function SignedIn({
   );
 }
 
+/** When this browser last asked the relay to top this wallet up (the relay keeps the real rule). */
+const topUpKey = (address: string) => `arrha.wallet.topup.${address}`;
+function lastTopUp(address: string): number | null {
+  try {
+    const v = Number(window.localStorage.getItem(topUpKey(address)));
+    return Number.isFinite(v) && v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+function markTopUp(address: string) {
+  try {
+    window.localStorage.setItem(topUpKey(address), String(Date.now()));
+  } catch {
+    // Private mode: the relay still refuses a second top-up within 6 h.
+  }
+}
+
 /** One request: the card, its sticky actions, and the approval sheet (audit W-02, phase 2). */
 function Approval({
   hold,
@@ -600,6 +668,7 @@ function Approval({
   chainSigner,
   free,
   funded,
+  total,
   onDone,
   titleRef,
 }: {
@@ -609,6 +678,8 @@ function Approval({
   free: bigint | null;
   /** The wallet holds test USDC: the faucet served it already. */
   funded: boolean;
+  /** Everything in the wallet, free and on hold: below $200 the relay may top it up. */
+  total: bigint | null;
   onDone: (r: ReceiptProps) => void;
   titleRef: Ref<HTMLHeadingElement>;
 }) {
@@ -680,29 +751,41 @@ function Approval({
   // after it sent or refused (also after a reload, when the relay refuses a second drip) the
   // honest next step is to decline or ask for less, not a button that can only fail.
   const faucetFailed = askedFaucet && wallet.busy === null && !wallet.dripped;
+  const address = wallet.session?.address ?? "";
+  const [now] = useState(() => Date.now());
   const way = shortfallWay({
     onChain: !mock,
     passkey: wallet.session?.mode === "passkey",
     dripped: wallet.dripped,
     faucetFailed,
     funded,
+    canTopUp: canTopUp(total, lastTopUp(address), now),
+    arriving: askedFaucet && wallet.dripped,
   });
   const shortfall =
     free !== null && hasShortfall(state.step, free, hold.authorized)
       ? shortfallText(free, hold.authorized, hold.merchantName, way)
       : null;
   const topUp =
-    shortfall !== null && way === "faucet"
-      ? {
-          label: wallet.busy === "drip" ? "Asking the faucet…" : "Get test USDC",
-          busy: wallet.busy !== null,
-          done: false,
-          run: () => {
-            setAskedFaucet(true);
-            wallet.drip();
-          },
-        }
-      : null;
+    shortfall !== null && way === "arriving"
+      ? { label: "Test dollars on their way…", busy: false, done: true, run: () => undefined }
+      : shortfall !== null && (way === "faucet" || way === "topup")
+        ? {
+            label:
+              wallet.busy === "drip"
+                ? "Asking the faucet…"
+                : way === "topup"
+                  ? "Top up test dollars"
+                  : "Get test USDC",
+            busy: wallet.busy !== null,
+            done: false,
+            run: () => {
+              setAskedFaucet(true);
+              if (way === "topup") markTopUp(address);
+              wallet.drip();
+            },
+          }
+        : null;
   const closeSheet = useCallback(() => setSheetOpen(false), []);
 
   return (

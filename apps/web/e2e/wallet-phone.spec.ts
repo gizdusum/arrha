@@ -132,7 +132,10 @@ test("Decline asks first; Back and Escape return focus to Decline (A2-29)", asyn
   await decline.click();
   const confirm = sheet.getByTestId("decline-confirm");
   await expect(confirm).toContainText("Decline this request?");
-  await expect(confirm).toContainText("Hotel Galata, front desk will need to send a new one.");
+  // Honest (Android QA, 22 Dec): a decline stays on this device, the desk is not told.
+  await expect(confirm).toContainText(
+    "Hotel Galata, front desk's screen is not told: it shows the request as waiting",
+  );
   await expect(confirm.getByText("Decline this request?", { exact: true })).toBeFocused();
   await confirm.getByRole("button", { name: "Back", exact: true }).click();
   await expect(decline).toBeFocused();
