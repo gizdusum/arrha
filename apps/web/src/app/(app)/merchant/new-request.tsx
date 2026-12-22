@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { beginArriWork } from "@/components/arri/arri-work";
 import { ActionError, formatEnds } from "@/components/ui";
 import { requireBackend } from "@/components/use-action";
 import { HOLD_TOKEN, parseUsdc, type HoldRecord } from "@/lib/arrha";
@@ -100,6 +101,7 @@ export function NewRequest({
           }
           setBusy(true);
           setFailure(null);
+          const arri = beginArriWork("request");
           requireBackend(backend)
             .createHoldRequest({
               merchant,
@@ -111,10 +113,12 @@ export function NewRequest({
             })
             .then(
               (h) => {
+                arri.done();
                 setReference(""); // the next guest gets their own reference (M-06)
                 onCreated(h);
               },
               (err: unknown) => {
+                arri.fail();
                 setFailure(`${errorText(err)} Nothing was sent to the guest.`);
               },
             )

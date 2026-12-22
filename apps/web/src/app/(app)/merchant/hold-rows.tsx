@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Arri } from "@/components/arri/arri";
+import { beginArriWork } from "@/components/arri/arri-work";
 import {
   Address,
   ChainProgress,
@@ -143,6 +144,9 @@ export function OpenRow({
     // ledger in one call; the desk can only see that call, so it shows "submitted" for it
     // (docs/LIMITATIONS.md). Mock: one "prepare" step.
     setPhase({ kind: "running", action, step: isMock ? "signing" : "submitted" });
+    const arri = beginArriWork(
+      action.kind === "capture" ? "charge" : action.kind === "release" ? "release" : "remove",
+    );
     void (async () => {
       let b: HoldBackend | null = null;
       try {
@@ -157,6 +161,7 @@ export function OpenRow({
           );
         }
         setPhase({ kind: "idle" });
+        arri.done();
         if (action.kind === "cancel") {
           onReceipt({ kind: "cancel", perspective: "merchant", at: new Date().toISOString() });
           return;
@@ -174,6 +179,7 @@ export function OpenRow({
         } catch {
           // Unknown: the copy says so instead of claiming nothing moved.
         }
+        arri.fail();
         const copy = failureCopy(action, errorText(e), moved);
         setPhase({
           kind: "failed",

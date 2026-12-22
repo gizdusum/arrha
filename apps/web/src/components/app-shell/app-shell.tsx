@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ArriWorkGhost } from "@/components/arri/arri-work-ghost";
 import { Wordmark } from "@/components/brand/mark";
 import { MotionToggle } from "@/components/motion-toggle";
 import { ThemeToggle } from "@/components/site/theme-toggle";
@@ -46,6 +47,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <MotionToggle />
         </p>
       </footer>
+      {/* Arri keeps the visitor company while an action is with the network. */}
+      <ArriWorkGhost />
     </div>
   );
 }

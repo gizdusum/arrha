@@ -261,7 +261,7 @@ function Connect({ wallet, afterRequest }: { wallet: Wallet; afterRequest: boole
   }
   const canCreate =
     config.relayerUrl !== null && config.policyId !== null && config.usdcToken !== null;
-  // While a wallet is made or found: the wallet about to appear, as a ghost, with Arri.
+  // While a wallet is made or found: the wallet about to appear, as a ghost, with Arri in front.
   if (wallet.busy === "create" || wallet.busy === "connect") {
     return <WalletGhost kind={wallet.busy} since={wallet.passkeyAt} />;
   }
@@ -804,6 +804,7 @@ function Approval({
         return b.approveHold(hold.id, track(s));
       },
       {
+        arri: { kind: "approve", signer: chainSigner },
         hash: approvedTx,
         failure: { free, amount: hold.authorized },
         intercept: wallet.reportStale,

@@ -5,6 +5,8 @@ import QRCode from "qrcode";
 import Image from "next/image";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Arri } from "@/components/arri/arri";
+import { beginArriWork } from "@/components/arri/arri-work";
+import { ARRI_STAGE } from "@/components/arri/arri-work-ghost";
 import { PhoneIcon, RoleBadge, StoryBar } from "@/components/story/story-bar";
 import {
   ActionError,
@@ -217,6 +219,7 @@ export function StoryDesk() {
         <section
           className={`demo-panel ${turn.role === "desk" || turn.step === 0 || turn.step === 5 ? "demo-panel-on" : ""}`}
           aria-labelledby="demo-title"
+          {...(wide ? ARRI_STAGE : {})}
         >
           {wide && (
             <div className="demo-panel-head">
@@ -350,13 +353,16 @@ function DeskScreen({
     if (!story || !deskKey) return;
     setFailure(null);
     const ms = story.ending === "expiry" ? EXPIRY_ENDING_MS : HOUR;
-    const setUp =
-      merchant.kind === "testnet" && merchant.ready !== true
-        ? (setBusy("setup"), merchant.ensureReady())
-        : Promise.resolve();
+    const needsSetup = merchant.kind === "testnet" && merchant.ready !== true;
+    let arri = beginArriWork(needsSetup ? "setup" : "request");
+    const setUp = needsSetup ? (setBusy("setup"), merchant.ensureReady()) : Promise.resolve();
     setUp
       .then(() => {
         setBusy("send");
+        if (needsSetup) {
+          arri.stop();
+          arri = beginArriWork("request");
+        }
         return requireBackend(backend).createHoldRequest({
           merchant: deskKey,
           token: HOLD_TOKEN,
@@ -369,10 +375,14 @@ function DeskScreen({
       .then(
         (h) => {
           const b = requireBackend(backend);
+          arri.done();
           saveStory({ ...story, holdId: h.id, query: b.shareQuery(h) });
           announce(`Request sent to Room 204 for ${formatMoney(h.authorized)}.`);
         },
-        (e: unknown) => setFailure(`${errorText(e)} Nothing was sent to the guest.`),
+        (e: unknown) => {
+          arri.fail();
+          setFailure(`${errorText(e)} Nothing was sent to the guest.`);
+        },
       )
       .finally(() => setBusy(null));
   };
@@ -433,7 +443,6 @@ function DeskScreen({
       const firstRun = merchant.kind === "testnet" && merchant.ready !== true;
       const progress = busy ? (
         <div className="demo-row" data-testid="demo-ask-progress">
-          <Arri state="building" size={40} />
           <p className="demo-note" role="status">
             {busy === "setup"
               ? "Setting up the front desk… a few seconds, once per tab."
@@ -830,6 +839,8 @@ function ChargeScreen({
   const confirmRef = useRef<HTMLParagraphElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const left = hold.authorized - hold.captured;
+  // One action at a time: while it is with the network nothing here can start a second one.
+  const busy = run.kind === "running" || releasing;
   const verified = isMock || hold.verification.state === "verified";
   const signer = merchant.signer;
 
@@ -850,10 +861,12 @@ function ChargeScreen({
       if (!signer) return;
       setRun({ kind: "running", amount });
       const before = hold.captured;
+      const arri = beginArriWork("charge", { say: true });
       void (async () => {
         const b = requireBackend(backend);
         try {
           await b.capture({ holdId: hold.id, amount, final: true }, signer);
+          arri.done();
           announce(`Charged ${formatMoney(amount)}.`);
           setRun({ kind: "idle" });
         } catch (e) {
@@ -865,6 +878,7 @@ function ChargeScreen({
           } catch {
             moved = null;
           }
+          arri.fail();
           const over =
             amount > left &&
             (e instanceof HoldError ? e.code === "OVER_CAPTURE" : true) &&
@@ -880,11 +894,18 @@ function ChargeScreen({
     if (!signer || !story) return;
     setReleasing(true);
     setReleaseError(null);
+    const arri = beginArriWork("release", { say: true });
     requireBackend(backend)
       .release(hold.id, signer)
       .then(
-        () => saveStory(newStory("expiry")),
-        (e: unknown) => setReleaseError(`${errorText(e)} Nothing moved.`),
+        () => {
+          arri.done();
+          saveStory(newStory("expiry"));
+        },
+        (e: unknown) => {
+          arri.fail();
+          setReleaseError(`${errorText(e)} Nothing moved.`);
+        },
       )
       .finally(() => setReleasing(false));
   };
@@ -963,10 +984,11 @@ function ChargeScreen({
             autoComplete="off"
             placeholder="0"
             value={value}
+            readOnly={busy}
             aria-describedby={`${id}-hint`}
             onChange={(e) => {
               setValue(e.target.value);
-              if (run.kind !== "running") setRun({ kind: "idle" });
+              setRun({ kind: "idle" });
             }}
           />
         </div>
@@ -979,6 +1001,7 @@ function ChargeScreen({
         <button
           type="button"
           className="demo-chip"
+          disabled={busy}
           onClick={() => {
             setValue(String(STORY_CHARGE));
             setRun({ kind: "idle" });
@@ -989,6 +1012,7 @@ function ChargeScreen({
         <button
           type="button"
           className="demo-chip"
+          disabled={busy}
           onClick={() => {
             setValue(String(STORY_OVERCHARGE));
             setRun({ kind: "idle" });
@@ -1023,7 +1047,7 @@ function ChargeScreen({
             type="button"
             className="btn"
             onClick={releaseAndExpiry}
-            disabled={releasing || !signer}
+            disabled={busy || !signer}
           >
             {releasing ? "Releasing…" : "Release and start a 3-minute hold"}
           </button>
@@ -1049,7 +1073,12 @@ function ChargeScreen({
               : "The charge is final. The rest is the guest's again at once."}
           </p>
           <div className="confirm-action-buttons">
-            <button type="button" className="btn btn-primary" onClick={() => charge(run.amount)}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={() => charge(run.amount)}
+            >
               Charge {formatMoney(run.amount)}
             </button>
             <button
@@ -1075,9 +1104,7 @@ function ChargeScreen({
           <button
             type="button"
             className="btn btn-primary btn-block gw-big-btn"
-            disabled={
-              parsed === null || parsed <= 0n || !verified || !signer || run.kind === "running"
-            }
+            disabled={parsed === null || parsed <= 0n || !verified || !signer || busy}
             onClick={() => parsed !== null && setRun({ kind: "confirm", amount: parsed })}
           >
             {run.kind === "running"
