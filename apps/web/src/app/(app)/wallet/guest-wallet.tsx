@@ -488,11 +488,13 @@ function SignedIn({
   const slots = slotsNote(active.length + closed.length, MAX_HOLDS_PER_ACCOUNT, t);
   // The guided demo follows one real hold; its status says whose turn it is.
   const storyId = useStoryHold();
-  // A link to another hold is not the story's: a half-finished demo must not label it.
-  const storyHold =
+  // A link to another hold is not the story's: a half-finished demo must not label it. And a
+  // refused story stays on its own link only, not over the wallet's daily use.
+  const storyFound =
     storyId === null || (linked !== null && linked.id !== storyId)
       ? null
       : (mine.find((h) => h.id === storyId) ?? requests.find((h) => h.id === storyId) ?? null);
+  const storyHold = storyFound?.status === "declined" && linked === null ? null : storyFound;
 
   // A2-20: after sign-in the page starts at the top with focus on the request (or the page
   // title), not at the scroll offset of the button that was tapped.
