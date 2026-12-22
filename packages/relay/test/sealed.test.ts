@@ -9,6 +9,7 @@ import {
   DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS,
   DEFAULT_FEE_CEILING_STROOPS,
   feeCeilings,
+  MAX_TX_FEE_STROOPS,
   loadConfig,
   readEnv,
 } from "../src/config.ts";
@@ -47,6 +48,25 @@ describe("sealed: fee ceilings (22 Dec, wallet creation refused at 0.6 XLM)", ()
     for (const l of lines) assert.ok(l.ok, headroomText(l));
     // The once-a-day deployment that also pays the factory's TTL catch-up must still go through.
     assert.ok(12_056_055 < c.createWallet);
+  });
+
+  it("an operator can raise a ceiling to what one transaction can carry, and no further", () => {
+    const none = "/nonexistent/testnet.env";
+    const config = (stroops: number) =>
+      loadConfig(
+        readEnv(
+          {
+            ARRHA_FEE_CEILING_CREATE_WALLET_STROOPS: String(stroops),
+            ARRHA_SPONSOR_FEE_BUDGET_STROOPS_PER_DAY: String(stroops),
+          },
+          none,
+        ),
+      );
+    // 22 Dec: testnet rent rose about 200 times, a wallet simulated at 1,367,153,840 stroops.
+    assert.equal(config(4_000_000_000).feeCeilings.createWallet, 4_000_000_000);
+    assert.throws(() => config(MAX_TX_FEE_STROOPS + 1));
+    // Raising one ceiling leaves the others at their defaults.
+    assert.equal(config(4_000_000_000).feeCeilings.capture, DEFAULT_FEE_CEILING_STROOPS);
   });
 });
 

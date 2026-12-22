@@ -54,7 +54,14 @@ export const DEFAULT_CREATE_WALLET_FEE_CEILING_STROOPS = 20_000_000;
  */
 export const DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS = 15_000_000;
 
-const feeCap = z.number().int().positive().max(100_000_000);
+/**
+ * The most one transaction can offer at all: the envelope's fee is a uint32 (about 429 XLM).
+ * The defaults above are what protects the sponsor; an operator may raise a ceiling up to here
+ * by env. On 22 Dec 2026 testnet's contract state passed its 7 GB target and rent rose about
+ * 200 times (a wallet at 137 XLM, a charge at 23), which the old 10 XLM bound could not cover.
+ */
+export const MAX_TX_FEE_STROOPS = 4_294_967_295;
+const feeCap = z.number().int().positive().max(MAX_TX_FEE_STROOPS);
 /** The kit signs auth entries for latest + 720 ledgers (~1 h); allow a little slack, no more. */
 export const DEFAULT_MAX_AUTH_LEDGERS = 1_000;
 /**
