@@ -8,6 +8,7 @@
  */
 import { formatMoney } from "../../lib/arrha/amount.ts";
 import type { Amount } from "../../lib/arrha/types.ts";
+import { en, msg, type T } from "../../lib/i18n/translate.ts";
 
 export type SegmentKind = "free" | "held" | "captured" | "released";
 
@@ -31,11 +32,20 @@ export interface Segment {
 /** Order on the bar, left to right: what the payer can use, then what is reserved, then outcomes. */
 const ORDER: SegmentKind[] = ["free", "held", "captured", "released"];
 
+/** Shown with `t(...)`. */
 export const SEGMENT_LABEL: Record<SegmentKind, string> = {
-  free: "Free",
-  held: "Held",
-  captured: "Charged",
-  released: "Released",
+  free: msg("Free##bar"),
+  held: msg("Held##bar"),
+  captured: msg("Charged##bar"),
+  released: msg("Released##bar"),
+};
+
+/** The bar read out: one phrase per segment. */
+const SEGMENT_PHRASE: Record<SegmentKind, string> = {
+  free: msg("{amount} free"),
+  held: msg("{amount} held"),
+  captured: msg("{amount} charged"),
+  released: msg("{amount} released"),
 };
 
 /** A non-zero segment never renders thinner than this, so a small hold stays visible. */
@@ -45,7 +55,7 @@ export const MIN_PERCENT = 3;
  * Segments with a non-zero amount, sized by share. Tiny segments are raised to MIN_PERCENT and the
  * extra is taken from the largest segment, so the bar always sums to 100.
  */
-export function holdBarSegments(input: HoldBarInput): Segment[] {
+export function holdBarSegments(input: HoldBarInput, t: T = en): Segment[] {
   const present = ORDER.map((kind) => ({ kind, amount: input[kind] ?? 0n })).filter(
     (s) => s.amount > 0n,
   );
@@ -65,7 +75,7 @@ export function holdBarSegments(input: HoldBarInput): Segment[] {
       amount: s.amount,
       percent,
       offset,
-      label: SEGMENT_LABEL[s.kind],
+      label: t(SEGMENT_LABEL[s.kind]),
     };
     offset = Math.round((offset + percent) * 100) / 100;
     return segment;
@@ -76,18 +86,25 @@ export function holdBarSegments(input: HoldBarInput): Segment[] {
 export function holdBarLegend(
   input: HoldBarInput,
   kinds: readonly SegmentKind[] = ORDER.filter((k) => input[k] !== undefined),
+  t: T = en,
 ): { kind: SegmentKind; label: string; value: string }[] {
   return kinds.map((kind) => ({
     kind,
-    label: SEGMENT_LABEL[kind],
-    value: formatMoney(input[kind] ?? 0n),
+    label: t(SEGMENT_LABEL[kind]),
+    value: t.money(formatMoney(input[kind] ?? 0n)),
   }));
 }
 
 /** One sentence for screen readers, the bar's accessible name. */
-export function holdBarSummary(input: HoldBarInput, unit = "test USDC"): string {
-  const parts = ORDER.filter((k) => input[k] !== undefined).map(
-    (k) => `${formatMoney(input[k] ?? 0n)} ${SEGMENT_LABEL[k].toLowerCase()}`,
+export function holdBarSummary(
+  input: HoldBarInput,
+  unit: string = msg("test USDC"),
+  t: T = en,
+): string {
+  const parts = ORDER.filter((k) => input[k] !== undefined).map((k) =>
+    t(SEGMENT_PHRASE[k], { amount: formatMoney(input[k] ?? 0n) }),
   );
-  return parts.length === 0 ? `No ${unit}` : `${parts.join(", ")} (${unit})`;
+  return parts.length === 0
+    ? t("No {unit}", { unit: t(unit) })
+    : `${parts.join(", ")} (${t(unit)})`;
 }

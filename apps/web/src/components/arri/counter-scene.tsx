@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from "react";
 import { docTop, progress, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
+import { useT } from "@/lib/i18n/client";
+import { msg, type T } from "@/lib/i18n/translate";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 import { Arri, type ArriState } from "./arri";
 import { Bell, HotelPhoto, KeyTag, SceneRing, Skyline } from "./scene-art";
@@ -61,18 +63,27 @@ interface Caption {
 /** The four moves (the lines are the plan's, lightly tightened). Step 1 is Arri's entrance. */
 export const COUNTER_CAPTIONS: (Caption | null)[] = [
   null,
-  { kicker: "Hold on", line: "That deposit? Let me show you what it really does." },
-  { kicker: "1 of 4 · Seal and hold", line: "Held, not taken. The 200 stays in your own wallet." },
-  { kicker: "2 of 4 · Keep time", line: "Until 22 Dec, 11:00. Not a minute longer." },
-  { kicker: "3 of 4 · Guard the capture", line: "Only what was used: 140 crosses to the hotel." },
-  { kicker: "3 of 4 · Guard the capture", line: "201 of 200? Never more than you approved." },
-  { kicker: "4 of 4 · Let go", line: "The rest is yours again." },
+  { kicker: msg("Hold on"), line: msg("That deposit? Let me show you what it really does.") },
+  {
+    kicker: msg("1 of 4 · Seal and hold"),
+    line: msg("Held, not taken. The 200 stays in your own wallet."),
+  },
+  { kicker: msg("2 of 4 · Keep time"), line: msg("Until 22 Dec, 11:00. Not a minute longer.") },
+  {
+    kicker: msg("3 of 4 · Guard the capture"),
+    line: msg("Only what was used: 140 crosses to the hotel."),
+  },
+  {
+    kicker: msg("3 of 4 · Guard the capture"),
+    line: msg("201 of 200? Never more than you approved."),
+  },
+  { kicker: msg("4 of 4 · Let go"), line: msg("The rest is yours again.") },
 ];
 
 /** The four still panels under reduced motion: one per move. */
 const STILLS: CounterStep[] = [2, 3, 5, 6];
 
-const money = (n: number) => n.toFixed(2);
+const money = (n: number, t: T) => t.number(n.toFixed(2));
 
 function walletFor(step: CounterStep) {
   if (step < 2) return { balance: 500, free: 500, held: 0 };
@@ -85,29 +96,30 @@ function deskStatus(step: CounterStep): { label: string; tone: string } {
   switch (step) {
     case 0:
     case 1:
-      return { label: "Deposit asked", tone: "ask" };
+      return { label: msg("Deposit asked"), tone: "ask" };
     case 2:
-      return { label: "Held", tone: "held" };
+      return { label: msg("Held"), tone: "held" };
     case 3:
-      return { label: "Held until 22 Dec, 11:00", tone: "held" };
+      return { label: msg("Held until 22 Dec, 11:00"), tone: "held" };
     case 4:
-      return { label: "Took 140.00", tone: "ok" };
+      return { label: msg("Took 140.00"), tone: "ok" };
     case 5:
-      return { label: "61.00 refused", tone: "no" };
+      return { label: msg("61.00 refused"), tone: "no" };
     case 6:
-      return { label: "Done. 60.00 released", tone: "done" };
+      return { label: msg("Done. 60.00 released"), tone: "done" };
   }
 }
 
 /** The wallet's activity, newest first; each line appears at its step. */
 const ACTIVITY: { from: CounterStep; text: string; tone: string }[] = [
-  { from: 6, text: "60.00 released to you", tone: "free" },
-  { from: 5, text: "61.00 more was refused: 201 of 200", tone: "no" },
-  { from: 4, text: "Hotel Galata took 140.00", tone: "ok" },
-  { from: 2, text: "You approved a 200.00 hold with your passkey", tone: "held" },
+  { from: 6, text: msg("60.00 released to you"), tone: "free" },
+  { from: 5, text: msg("61.00 more was refused: 201 of 200"), tone: "no" },
+  { from: 4, text: msg("Hotel Galata took 140.00"), tone: "ok" },
+  { from: 2, text: msg("You approved a 200.00 hold with your passkey"), tone: "held" },
 ];
 
 function Phone({ step }: { step: CounterStep }) {
+  const t = useT();
   const w = walletFor(step);
   return (
     <div className="cs-phone">
@@ -117,9 +129,10 @@ function Phone({ step }: { step: CounterStep }) {
         <span>5G</span>
       </div>
       <div className="cs-phone-screen">
-        <p className="cs-k">Your wallet</p>
+        <p className="cs-k">{t("Your wallet")}</p>
         <p className="cs-balance">
-          <span className="cs-num">{money(w.balance)}</span> <span className="cs-unit">USDC</span>
+          <span className="cs-num">{money(w.balance, t)}</span>{" "}
+          <span className="cs-unit">USDC</span>
         </p>
         <div className="cs-bar" data-held={w.held}>
           <span className="cs-bar-free" />
@@ -127,23 +140,23 @@ function Phone({ step }: { step: CounterStep }) {
         </div>
         <ul className="cs-rows">
           <li>
-            <span>Free</span>
-            <span className="cs-num">{money(w.free)}</span>
+            <span>{t("Free")}</span>
+            <span className="cs-num">{money(w.free, t)}</span>
           </li>
           <li className="cs-row-held" data-on={w.held > 0 ? "" : undefined}>
             <span>
-              Held for Hotel Galata
-              <small className="cs-until">until 22 Dec, 11:00</small>
+              {t("Held for Hotel Galata")}
+              <small className="cs-until">{t("until 22 Dec, 11:00")}</small>
             </span>
             <span className="cs-num cs-held-amt" data-anchor="held">
-              {step >= 2 && step < 6 ? money(w.held) : step === 6 ? "0.00" : "200.00"}
+              {step >= 2 && step < 6 ? money(w.held, t) : money(step === 6 ? 0 : 200, t)}
             </span>
           </li>
         </ul>
         <ul className="cs-activity">
           {ACTIVITY.map((a) => (
             <li key={a.from} data-tone={a.tone} data-on={step >= a.from ? "" : undefined}>
-              {a.text}
+              {t(a.text)}
             </li>
           ))}
         </ul>
@@ -153,46 +166,48 @@ function Phone({ step }: { step: CounterStep }) {
 }
 
 function Desk({ step }: { step: CounterStep }) {
+  const t = useT();
   const status = deskStatus(step);
   return (
     <div className="cs-desk">
       <div className="cs-sign">
         <span className="cs-sign-name">Hotel Galata</span>
-        <span className="cs-sign-sub">Front desk</span>
+        <span className="cs-sign-sub">{t("Front desk")}</span>
       </div>
       <div className="cs-desk-keys">
         <KeyTag />
         <KeyTag />
       </div>
       <div className="cs-desk-card">
-        <p className="cs-k">Room 204 · 2 nights</p>
+        <p className="cs-k">{t("Room 204 · 2 nights")}</p>
         <p className="cs-desk-line">
-          Deposit <span className="cs-num">200.00</span> <span className="cs-unit">USDC</span>
+          {t("Deposit")} <span className="cs-num">{money(200, t)}</span>{" "}
+          <span className="cs-unit">USDC</span>
         </p>
         <span className="cs-pill" data-tone={status.tone}>
-          {status.label}
+          {t(status.label)}
         </span>
         <dl className="cs-desk-facts">
           <div>
-            <dt>Guest</dt>
-            <dd>Passkey wallet</dd>
+            <dt>{t("Guest")}</dt>
+            <dd>{t("Passkey wallet")}</dd>
           </div>
           <div>
-            <dt>Ends</dt>
-            <dd>22 Dec, 11:00</dd>
+            <dt>{t("Ends")}</dt>
+            <dd>{t("22 Dec, 11:00")}</dd>
           </div>
           <div>
-            <dt>Can take</dt>
-            <dd>Up to 200.00</dd>
+            <dt>{t("Can take")}</dt>
+            <dd>{t("Up to {amount}", { amount: money(200, t) })}</dd>
           </div>
         </dl>
       </div>
       <div className="cs-counter">
         <Bell />
         <div className="cs-till">
-          <span className="cs-k">Received</span>
+          <span className="cs-k">{t("Received")}</span>
           <span className="cs-num" data-anchor="till">
-            {step >= 4 ? "140.00" : "0.00"}
+            {money(step >= 4 ? 140 : 0, t)}
           </span>
         </div>
       </div>
@@ -201,30 +216,31 @@ function Desk({ step }: { step: CounterStep }) {
 }
 
 function Booking() {
+  const t = useT();
   return (
     <div className="cs-booking">
       <HotelPhoto />
       <div className="cs-booking-body">
-        <p className="cs-booking-where">Karaköy, Istanbul</p>
+        <p className="cs-booking-where">{t("Karaköy, Istanbul")}</p>
         <p className="cs-booking-name">Hotel Galata</p>
-        <p className="cs-booking-room">Bosphorus view double</p>
+        <p className="cs-booking-room">{t("Bosphorus view double")}</p>
         <dl className="cs-booking-dates">
           <div>
-            <dt>Check-in</dt>
-            <dd>Sun 20 Dec</dd>
+            <dt>{t("Check-in")}</dt>
+            <dd>{t("Sun 20 Dec")}</dd>
           </div>
           <div>
-            <dt>Check-out</dt>
-            <dd>Tue 22 Dec</dd>
+            <dt>{t("Check-out")}</dt>
+            <dd>{t("Tue 22 Dec")}</dd>
           </div>
         </dl>
-        <p className="cs-booking-meta">2 nights · 2 guests · breakfast included</p>
+        <p className="cs-booking-meta">{t("2 nights · 2 guests · breakfast included")}</p>
         <ul className="cs-booking-perks">
-          <li>Free cancellation until 18 Dec</li>
-          <li>Pay at the hotel</li>
+          <li>{t("Free cancellation until 18 Dec")}</li>
+          <li>{t("Pay at the hotel")}</li>
         </ul>
-        <span className="cs-reserve">Reserve</span>
-        <p className="cs-booking-note">A deposit of 200 will be held on your card.</p>
+        <span className="cs-reserve">{t("Reserve")}</span>
+        <p className="cs-booking-note">{t("A deposit of 200 will be held on your card.")}</p>
       </div>
     </div>
   );
@@ -236,6 +252,7 @@ function Booking() {
  * amounts at every width.
  */
 export function CounterSet({ step }: { step: CounterStep }) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   // On the seal step Arri swings the ring overhead, then throws it (the flight starts at 0.7 s).
   const ring = step === 2 ? "throw" : step > 2 && step < 6 ? "away" : "wrist";
@@ -294,22 +311,23 @@ export function CounterSet({ step }: { step: CounterStep }) {
         <div className="cs-ring">
           <SceneRing />
         </div>
-        <span className="cs-chip cs-chip-140">140.00</span>
+        <span className="cs-chip cs-chip-140">{money(140, t)}</span>
         <span className="cs-chip cs-chip-141">
-          +61.00
-          <span className="cs-stamp">Refused</span>
+          +{money(61, t)}
+          <span className="cs-stamp">{t("Refused")}</span>
         </span>
-        <span className="cs-time-tag">until 22 Dec, 11:00</span>
+        <span className="cs-time-tag">{t("until 22 Dec, 11:00")}</span>
       </div>
     </div>
   );
 }
 
 function CaptionView({ caption, live }: { caption: Caption; live?: boolean }) {
+  const t = useT();
   return (
     <div className="cs-caption" aria-hidden={live ? "true" : undefined}>
-      <p className="cs-caption-kicker">{caption.kicker}</p>
-      <p className="cs-caption-line">{caption.line}</p>
+      <p className="cs-caption-kicker">{t(caption.kicker)}</p>
+      <p className="cs-caption-line">{t(caption.line)}</p>
     </div>
   );
 }
@@ -320,18 +338,21 @@ function CaptionView({ caption, live }: { caption: Caption; live?: boolean }) {
  * and the ring lifts off Yours. as it warms to dawn.
  */
 const WORD_BY_STEP: Partial<Record<CounterStep, string>> = {
-  2: "Held.",
-  3: "Until.",
-  4: "Never more.",
-  5: "Never more.",
-  6: "Yours.",
+  2: msg("Held."),
+  3: msg("Until."),
+  4: msg("Never more."),
+  5: msg("Never more."),
+  6: msg("Yours."),
 };
 
 function KineticWord({ word }: { word: string }) {
+  const t = useT();
+  const shown = t(word);
   return (
+    // The moves in the CSS are keyed on the English word, whatever language is shown.
     <div className="cs-word" data-word={word.replace(/\W/g, "").toLowerCase()}>
       <p className="cs-word-text">
-        {Array.from({ length: word.length }, (_, i) => word.charAt(i)).map((ch, i) =>
+        {Array.from({ length: shown.length }, (_, i) => shown.charAt(i)).map((ch, i) =>
           ch === " " ? (
             <span key={i} className="cs-word-gap" />
           ) : (
@@ -367,11 +388,12 @@ export interface CounterSceneProps {
 const readStill = () => !motionAllowed();
 
 export function CounterScene({
-  primary = { href: "/beta", label: "Get a beta code" },
-  secondary = { href: "#how", label: "How a hold works" },
+  primary = { href: "/beta", label: msg("Get a beta code") },
+  secondary = { href: "#how", label: msg("How a hold works") },
   children,
   embedded = false,
 }: CounterSceneProps) {
+  const t = useT();
   const trackRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState<CounterStep>(0);
@@ -449,12 +471,12 @@ export function CounterScene({
       {embedded ? null : (
         <>
           <h2 id="cs-title" className="cs-sr">
-            What happens to a hotel deposit with Arrha
+            {t("What happens to a hotel deposit with Arrha")}
           </h2>
           {/* The story as text, for screen readers and anyone reading without the pictures. */}
           <ol className="cs-sr">
             {COUNTER_CAPTIONS.slice(2).map((c, i) =>
-              c ? <li key={i}>{`${c.kicker}. ${c.line}`}</li> : null,
+              c ? <li key={i}>{`${t(c.kicker)}. ${t(c.line)}`}</li> : null,
             )}
           </ol>
         </>
@@ -481,7 +503,7 @@ export function CounterScene({
           <div className="cs-captions">
             {caption ? <CaptionView caption={caption} live key={step} /> : null}
             <p className="cs-hint" data-on={step === 0 ? "" : undefined}>
-              Scroll to see what happens to that deposit
+              {t("Scroll to see what happens to that deposit")}
             </p>
           </div>
           <ol className="cs-progress">
@@ -530,28 +552,29 @@ function CounterPromise({
    */
   full: boolean;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   return (
     <div className="cs-after">
       {full ? (
         <>
-          <p className="cs-after-kicker">Card-style holds for USDC</p>
-          <p className="cs-after-title">The deposit stays yours until the bill is final.</p>
+          <p className="cs-after-kicker">{t("Card-style holds for USDC")}</p>
+          <p className="cs-after-title">{t("The deposit stays yours until the bill is final.")}</p>
           <p className="cs-after-body">
-            The guest approves a limit with a passkey. The money stays in the guest&apos;s own
-            wallet, sealed by a contract rule. The hotel can take up to that limit before it
-            expires. Everything else is free again.
+            {t(
+              "The guest approves a limit with a passkey. The money stays in the guest's own wallet, sealed by a contract rule. The hotel can take up to that limit before it expires. Everything else is free again.",
+            )}
           </p>
           <div className="cs-after-ctas">
             <a className="btn btn-primary" href={primary.href}>
-              {primary.label}
+              {t(primary.label)}
             </a>
             <a className="btn" href={secondary.href}>
-              {secondary.label}
+              {t(secondary.label)}
             </a>
           </div>
           <p className="cs-after-note">
-            Testnet prototype. Test USDC only. Built on Stellar. Not audited.
+            {t("Testnet prototype. Test USDC only. Built on Stellar. Not audited.")}
           </p>
         </>
       ) : null}
@@ -564,16 +587,16 @@ function CounterPromise({
         onClick={() => setOpen((v) => !v)}
         data-testid="expiry-toggle"
       >
-        What if they never charge?
+        {t("What if they never charge?")}
       </button>
       <div id="cs-expiry" className="cs-expiry" hidden={!open}>
         <Arri state="dozing" size={140} ring="away" />
         <div>
-          <p className="cs-expiry-title">Then the hold simply ends.</p>
+          <p className="cs-expiry-title">{t("Then the hold simply ends.")}</p>
           <p>
-            At 22 Dec, 11:00 the sand runs out and the ring fades on its own. All 200 is free in the
-            guest&apos;s wallet again, and from then on the contract refuses any charge. Nobody has
-            to press anything.
+            {t(
+              "At 22 Dec, 11:00 the sand runs out and the ring fades on its own. All 200 is free in the guest's wallet again, and from then on the contract refuses any charge. Nobody has to press anything.",
+            )}
           </p>
         </div>
       </div>

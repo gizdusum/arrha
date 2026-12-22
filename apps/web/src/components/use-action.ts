@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { runAction } from "@/lib/arrha/action";
 import type { HoldBackend } from "@/lib/arrha";
+import { msg } from "@/lib/i18n/translate";
 
 /**
  * State for one user action (approve, capture, release, send…). `run` is safe to call straight
@@ -30,6 +31,6 @@ export function useAction() {
 
 /** Throws a readable error while the backend is still loading, instead of doing nothing. */
 export function requireBackend(backend: HoldBackend | null): HoldBackend {
-  if (!backend) throw new Error("The hold service is still loading. Try again in a moment.");
+  if (!backend) throw new Error(msg("The hold service is still loading. Try again in a moment."));
   return backend;
 }

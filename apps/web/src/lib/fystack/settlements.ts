@@ -13,6 +13,7 @@ import {
   withTimeout,
 } from "../arrha/chain/payment.ts";
 import type { FystackSettlementStatus, FystackWalletInfo } from "./types.ts";
+import { fill, msg } from "../i18n/translate.ts";
 
 /** The desk panel shows only with `NEXT_PUBLIC_ARRHA_FYSTACK=on` (read when the app is built). */
 export const FYSTACK_ON = process.env.NEXT_PUBLIC_ARRHA_FYSTACK === "on";
@@ -75,7 +76,9 @@ export class StorageUnavailable extends Error {
   override name = "StorageUnavailable";
   constructor() {
     super(
-      "This browser's storage is not available, so the desk could not find an unconfirmed payment after a reload. Sending is off; allow site storage and reload.",
+      msg(
+        "This browser's storage is not available, so the desk could not find an unconfirmed payment after a reload. Sending is off; allow site storage and reload.",
+      ),
     );
   }
 }
@@ -90,7 +93,12 @@ export class StorageCorrupt extends Error {
   readonly raw: string;
   constructor(raw: string) {
     super(
-      `This desk's record of sent settlements could not be read, so an unconfirmed payment in it might be missed. Sending is off. Its contents are kept under "${UNREADABLE_KEY}".`,
+      fill(
+        msg(
+          'This desk\'s record of sent settlements could not be read, so an unconfirmed payment in it might be missed. Sending is off. Its contents are kept under "{key}".',
+        ),
+        { key: UNREADABLE_KEY },
+      ),
     );
     this.raw = raw;
   }
@@ -148,7 +156,7 @@ export function setAsideUnreadable(
   store: Pick<Storage, "getItem" | "setItem" | "removeItem">,
   raw: string,
 ): string {
-  if (store.getItem(KEY) !== raw) throw new Error("The record changed meanwhile; reload.");
+  if (store.getItem(KEY) !== raw) throw new Error(msg("The record changed meanwhile; reload."));
   const key = keepUnreadable(store, raw);
   store.removeItem(KEY);
   return key;
@@ -249,8 +257,15 @@ export class SettlementBlocked extends Error {
   constructor(txHash: string, state: PaymentState = "pending") {
     super(
       state === "unknown"
-        ? `Payment ${txHash} may have landed (its outcome is unknown); check it before sending again.`
-        : `Payment ${txHash} is not resolved yet; wait for it before sending again.`,
+        ? fill(
+            msg(
+              "Payment {hash} may have landed (its outcome is unknown); check it before sending again.",
+            ),
+            { hash: txHash },
+          )
+        : fill(msg("Payment {hash} is not resolved yet; wait for it before sending again."), {
+            hash: txHash,
+          }),
     );
     this.txHash = txHash;
     this.state = state;
@@ -347,7 +362,7 @@ export interface LockLike {
 export class LockBusy extends Error {
   override name = "LockBusy";
   constructor() {
-    super("Another tab of this desk is sending; try again in a moment.");
+    super(msg("Another tab of this desk is sending; try again in a moment."));
   }
 }
 
@@ -514,7 +529,7 @@ async function getJson<T>(url: string): Promise<T> {
   const r = await fetch(url, { cache: "no-store" });
   const body = (await r.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!r.ok || !body) {
-    throw new Error(body?.error ?? `The server answered ${r.status}`);
+    throw new Error(body?.error ?? fill(msg("The server answered {status}"), { status: r.status }));
   }
   return body;
 }

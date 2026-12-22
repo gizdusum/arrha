@@ -4,11 +4,12 @@
  */
 import { STALE_WALLET_LINE, isStaleWalletError } from "../passkey/stale-wallet.ts";
 import { HoldError } from "./types.ts";
+import { msg } from "../i18n/translate.ts";
 
 /** Outcome of an action. Never a rejected promise: the caller always gets one of these. */
 export type ActionOutcome<T> = { ok: true; value: T } | { ok: false; error: string };
 
-const FALLBACK = "Something went wrong. Nothing was changed; please try again.";
+const FALLBACK = msg("Something went wrong. Nothing was changed; please try again.");
 
 /** The message to show a person for any thrown value. Never empty, never "[object Object]". */
 export function errorText(e: unknown): string {

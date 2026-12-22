@@ -4,6 +4,8 @@
  * the design v4 illustrations replace `UseArt` when they land.
  */
 import { HoldBar } from "@/components/ui";
+import { getT } from "@/lib/i18n/server";
+import { msg } from "@/lib/i18n/translate";
 import { formatUsdc, parseUsdc } from "@/lib/arrha/amount";
 
 type Art = "stay" | "charge" | "agent" | "weight";
@@ -17,29 +19,29 @@ const USES: readonly {
 }[] = [
   {
     art: "stay",
-    name: "A hotel stay",
-    story: "Held at check-in for the room and extras; captured at checkout.",
+    name: msg("A hotel stay"),
+    story: msg("Held at check-in for the room and extras; captured at checkout."),
     held: "200",
     used: "140",
   },
   {
     art: "charge",
-    name: "An EV charging session",
-    story: "A cap before the cable locks; the session's real kWh after.",
+    name: msg("An EV charging session"),
+    story: msg("A cap before the cable locks; the session's real kWh after."),
     held: "40",
     used: "17.85",
   },
   {
     art: "agent",
-    name: "An AI agent's budget",
-    story: "A ceiling for one job; the agent's merchant takes only what the job used.",
+    name: msg("An AI agent's budget"),
+    story: msg("A ceiling for one job; the agent's merchant takes only what the job used."),
     held: "25",
     used: "6.12",
   },
   {
     art: "weight",
-    name: "An order sold by weight",
-    story: "Held at the order; captured when the goods are weighed and packed.",
+    name: msg("An order sold by weight"),
+    story: msg("Held at the order; captured when the goods are weighed and packed."),
     held: "60",
     used: "47.30",
   },
@@ -89,7 +91,8 @@ function UseArt({ art }: { art: Art }) {
   );
 }
 
-export function UseCases() {
+export async function UseCases() {
+  const t = await getT();
   return (
     <ul className="uses">
       {USES.map((c) => {
@@ -98,20 +101,20 @@ export function UseCases() {
         return (
           <li className="use" key={c.art}>
             <UseArt art={c.art} />
-            <h3 className="use-name">{c.name}</h3>
-            <p className="use-story">{c.story}</p>
+            <h3 className="use-name">{t(c.name)}</h3>
+            <p className="use-story">{t(c.story)}</p>
             <dl className="use-figures">
               <div>
-                <dt>Held</dt>
-                <dd>{formatUsdc(held)}</dd>
+                <dt>{t("Held")}</dt>
+                <dd>{t.number(formatUsdc(held))}</dd>
               </div>
               <div>
-                <dt>Charged</dt>
-                <dd className="use-used">{formatUsdc(used)}</dd>
+                <dt>{t("Charged##label")}</dt>
+                <dd className="use-used">{t.number(formatUsdc(used))}</dd>
               </div>
               <div>
-                <dt>Freed</dt>
-                <dd className="use-freed">{formatUsdc(held - used)}</dd>
+                <dt>{t("Freed")}</dt>
+                <dd className="use-freed">{t.number(formatUsdc(held - used))}</dd>
               </div>
             </dl>
             <HoldBar captured={used} released={held - used} />

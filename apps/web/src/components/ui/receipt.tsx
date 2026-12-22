@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import { useT } from "@/lib/i18n/client";
 import { useAnnounce } from "./live-region";
 import { receiptText, type ReceiptInput } from "./receipt-model";
 import { formatTime } from "./time";
@@ -19,6 +20,26 @@ export interface ReceiptProps extends ReceiptInput {
   announce?: boolean;
 }
 
+const noSubscribe = () => () => undefined;
+
+/**
+ * A time in the reader's zone. The server does not know that zone, so the text is left out of
+ * the HTML and filled in on the client; otherwise the two differ and React rebuilds the tree.
+ */
+function LocalTime({ at }: { at: string }) {
+  const t = useT();
+  const text = useSyncExternalStore(
+    noSubscribe,
+    () => formatTime(at, { t }),
+    () => "",
+  );
+  return (
+    <time dateTime={at} className="receipt-time">
+      {text}
+    </time>
+  );
+}
+
 /**
  * The outcome of a money action, in place (audit C-02, C-03): what moved, what did not, and the
  * transaction. Use it after a `ChainProgress` reaches `confirmed`, in place of it.
@@ -31,8 +52,9 @@ export function Receipt({
   announce: speak = true,
   ...input
 }: ReceiptProps) {
+  const t = useT();
   const announce = useAnnounce();
-  const { title, detail } = receiptText(input);
+  const { title, detail } = receiptText(input, t);
 
   useEffect(() => {
     if (speak) announce(`${title} ${detail}`);
@@ -46,19 +68,15 @@ export function Receipt({
         <p className="receipt-detail">{detail}</p>
         <div className="receipt-foot">
           {mock ? (
-            <span className="mock-note">Offline demo</span>
+            <span className="mock-note">{t("Offline demo")}</span>
           ) : txHash ? (
             <ProofLink hash={txHash} />
           ) : null}
-          {at && (
-            <time dateTime={at} className="receipt-time">
-              {formatTime(at)}
-            </time>
-          )}
+          {at && <LocalTime at={at} />}
         </div>
       </div>
       {onDismiss && (
-        <button type="button" className="icon-btn" onClick={onDismiss} aria-label="Dismiss">
+        <button type="button" className="icon-btn" onClick={onDismiss} aria-label={t("Dismiss")}>
           <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
             <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" strokeWidth="1.5" />
           </svg>

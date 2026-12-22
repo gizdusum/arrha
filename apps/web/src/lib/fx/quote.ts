@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import { USDC_DECIMALS } from "../arrha/amount.ts";
+import { en, type T } from "../i18n/translate.ts";
 
 /**
  * Currencies the Reflector testnet FX oracle quotes against USD (read from its `assets()` on
@@ -54,8 +55,8 @@ export function toMinorUnits(amount: bigint, quote: FxQuote): bigint {
   return (num * 2n + den) / (den * 2n);
 }
 
-/** "€185.19". Fixed en-US formatting, so the server and the browser print the same text. */
-export function formatMinor(minor: bigint, currency: FxCurrency): string {
+/** "€185.19", in Turkish "185,19 €". Fixed locales, so server and browser print the same text. */
+export function formatMinor(minor: bigint, currency: FxCurrency, t: T = en): string {
   const fmt = new Intl.NumberFormat("en-US", {
     style: "currency",
     currency,
@@ -63,7 +64,15 @@ export function formatMinor(minor: bigint, currency: FxCurrency): string {
     maximumFractionDigits: 2,
   });
   // Cents fit a double exactly far beyond any amount a hold can carry.
-  return fmt.format(Number(minor) / 100);
+  const value = Number(minor) / 100;
+  if (t.locale === "en") return fmt.format(value);
+  // The sign after the number, as `t.money` writes dollars.
+  const sign = fmt.formatToParts(value).find((p) => p.type === "currency")?.value ?? currency;
+  const number = new Intl.NumberFormat("tr-TR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+  return `${number}\u00a0${sign}`;
 }
 
 /**
@@ -76,10 +85,11 @@ export function formatMinor(minor: bigint, currency: FxCurrency): string {
 export function estimateLine(
   amount: bigint,
   quote: FxQuote | null,
+  t: T = en,
 ): { value: string; label: string } | null {
   if (quote === null || amount <= 0n) return null;
   return {
-    value: `≈ ${formatMinor(toMinorUnits(amount, quote), quote.currency)}`,
-    label: quote.source === "demo" ? "demo rate, not live" : "Reflector, indicative",
+    value: `≈ ${formatMinor(toMinorUnits(amount, quote), quote.currency, t)}`,
+    label: quote.source === "demo" ? t("demo rate, not live") : t("Reflector, indicative"),
   };
 }

@@ -2,24 +2,32 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Arri, type PhoneScreen } from "@/components/arri/arri";
+import { useT } from "@/lib/i18n/client";
+import { msg } from "@/lib/i18n/translate";
 import { docTop, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
 import "./scroll-v2.css";
 
 const STEPS: { screen: PhoneScreen; title: string; body: string }[] = [
   {
     screen: "approve",
-    title: "Approve a hold with a passkey.",
-    body: "The hotel asks to hold up to 200. The guest checks the amount and the end date, then approves with Face ID or a fingerprint. A passkey is all it takes.",
+    title: msg("Approve a hold with a passkey."),
+    body: msg(
+      "The hotel asks to hold up to 200. The guest checks the amount and the end date, then approves with Face ID or a fingerprint. A passkey is all it takes.",
+    ),
   },
   {
     screen: "held",
-    title: "The money stays in the guest's wallet.",
-    body: "The 200 is marked held, not sent. The hotel can take up to that amount, only until the hold ends. A rule on chain stops the guest moving it away meanwhile.",
+    title: msg("The money stays in the guest's wallet."),
+    body: msg(
+      "The 200 is marked held, not sent. The hotel can take up to that amount, only until the hold ends. A rule on chain stops the guest moving it away meanwhile.",
+    ),
   },
   {
     screen: "released",
-    title: "Capture what was used. The rest is free.",
-    body: "At checkout the hotel takes 140. The other 60 is free again in the same moment, with nothing to refund and nobody to chase.",
+    title: msg("Capture what was used. The rest is free."),
+    body: msg(
+      "At checkout the hotel takes 140. The other 60 is free again in the same moment, with nothing to refund and nobody to chase.",
+    ),
   },
 ];
 
@@ -31,6 +39,7 @@ const STEPS: { screen: PhoneScreen; title: string; body: string }[] = [
  * The steps are an ordered list a screen reader reads as text; the figure is decorative.
  */
 export function CloseSteps() {
+  const t = useT();
   const listRef = useRef<HTMLOListElement>(null);
   const stickyRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
@@ -113,8 +122,8 @@ export function CloseSteps() {
             <span className="close-step-n" aria-hidden="true">
               {String(i + 1).padStart(2, "0")}
             </span>
-            <h3 className="close-step-title">{s.title}</h3>
-            <p className="close-step-body">{s.body}</p>
+            <h3 className="close-step-title">{t(s.title)}</h3>
+            <p className="close-step-body">{t(s.body)}</p>
           </li>
         ))}
       </ol>

@@ -15,8 +15,11 @@ import {
 } from "@/components/ui";
 import { FxEstimate } from "@/components/fx-estimate";
 import { formatMoney, formatUsdc, type Amount, type HoldRecord } from "@/lib/arrha";
-import type { UnlockGlyph } from "@/lib/device/unlock-words";
+import type { DevicePlatform, UnlockGlyph } from "@/lib/device/unlock-words";
 import { useUnlockWords } from "@/lib/device/use-unlock-words";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
+import { msg } from "@/lib/i18n/translate";
 import { Reassure } from "./hold-story";
 import { holdLimits, requestSentence } from "./wallet-copy";
 import type { ChainState } from "./use-chain-action";
@@ -42,8 +45,9 @@ export function RequestTerms({
   /** The wallet after approving: shown as a hold bar when the guest is signed in. */
   after?: { free: Amount; held: Amount } | null;
 }) {
+  const t = useT();
   const id = useId();
-  const limits = holdLimits(hold, onChain);
+  const limits = holdLimits(hold, onChain, undefined, t);
   return (
     <section className="sheet" aria-labelledby={`${id}-title`} data-testid="wallet-request">
       <FlowSteps current={1} className="sheet-steps" />
@@ -57,17 +61,25 @@ export function RequestTerms({
         ref={titleRef}
         tabIndex={titleRef ? -1 : undefined}
       >
-        <span className="sr-only">{requestSentence(hold)} </span>
+        <span className="sr-only">{requestSentence(hold, undefined, t)} </span>
         <span aria-hidden="true">
-          asks you to hold
-          <span className="sheet-amount">
-            {formatMoney(hold.authorized)} <TestUsdcNote className="sheet-unit" />
-          </span>
+          {rich(
+            t,
+            "asks you to hold<amount>{amount}</amount>",
+            {
+              amount: (c) => (
+                <span className="sheet-amount">
+                  {c} <TestUsdcNote className="sheet-unit" />
+                </span>
+              ),
+            },
+            { amount: t.money(formatMoney(hold.authorized)) },
+          )}
         </span>
       </h2>
       <FxEstimate amount={hold.authorized} className="sheet-fx" />
       <p className="sheet-ends" data-testid="request-ends">
-        {formatEnds(hold.expiresAt)}
+        {formatEnds(hold.expiresAt, { t })}
       </p>
 
       {after && (
@@ -76,22 +88,22 @@ export function RequestTerms({
           free={after.free}
           held={after.held}
           legend={["free", "held"]}
-          caption="Your wallet after you approve"
+          caption={t("Your wallet after you approve")}
         />
       )}
 
       <dl className="sheet-terms">
         <div>
-          <dt>They can take</dt>
+          <dt>{t("They can take")}</dt>
           <dd>{limits.cap}</dd>
         </div>
         <div>
-          <dt>Until</dt>
+          <dt>{t("Until")}</dt>
           <dd>{limits.until}</dd>
         </div>
         {hold.reference && (
           <div>
-            <dt>Reference</dt>
+            <dt>{t("Reference")}</dt>
             <dd>{hold.reference}</dd>
           </div>
         )}
@@ -99,23 +111,28 @@ export function RequestTerms({
       {/* The exact USDC and the payee's address, folded so the sheet reads in plain words
           (beta UX phase 1); the unverified-name warning goes with the address. */}
       <details className="proof sheet-details" data-testid="request-details">
-        <summary>Details</summary>
+        <summary>{t("Details")}</summary>
         <dl className="sheet-terms">
           <div>
-            <dt>Exact amount</dt>
+            <dt>{t("Exact amount")}</dt>
             <dd>
-              {formatUsdc(hold.authorized)}{" "}
-              {onChain ? "test USDC on Stellar testnet" : "USDC (offline demo)"}
+              {t(
+                onChain ? "{amount} test USDC on Stellar testnet" : "{amount} USDC (offline demo)",
+                {
+                  amount: t.number(formatUsdc(hold.authorized)),
+                },
+              )}
             </dd>
           </div>
           {onChain && (
             <div data-testid="pays-to">
-              <dt>Pays to</dt>
+              <dt>{t("Pays to")}</dt>
               <dd>
                 <Address value={hold.merchant} full />
                 <p className="sheet-unverified">
-                  The name comes from the link and is not verified. Check this address with the
-                  merchant.
+                  {t(
+                    "The name comes from the link and is not verified. Check this address with the merchant.",
+                  )}
                 </p>
               </dd>
             </div>
@@ -147,26 +164,29 @@ function MerchantChip({ name }: { name: string }) {
 
 /** The exact USDC and the payee's address, folded so the request reads in plain words. */
 function RequestDetails({ hold, onChain }: { hold: HoldRecord; onChain: boolean }) {
-  const limits = holdLimits(hold, onChain);
+  const t = useT();
+  const limits = holdLimits(hold, onChain, undefined, t);
   return (
     <details className="proof gw-details" data-testid="request-details">
-      <summary>Details</summary>
+      <summary>{t("Details")}</summary>
       <dl className="sheet-terms">
         <div>
-          <dt>Exact amount</dt>
+          <dt>{t("Exact amount")}</dt>
           <dd>
-            {formatUsdc(hold.authorized)}{" "}
-            {onChain ? "test USDC on Stellar testnet" : "USDC (offline demo)"}
+            {t(onChain ? "{amount} test USDC on Stellar testnet" : "{amount} USDC (offline demo)", {
+              amount: t.number(formatUsdc(hold.authorized)),
+            })}
           </dd>
         </div>
         {onChain && (
           <div data-testid="pays-to">
-            <dt>Pays to</dt>
+            <dt>{t("Pays to")}</dt>
             <dd>
               <Address value={hold.merchant} full />
               <p className="sheet-unverified">
-                The name comes from the link and is not verified. Check this address with the
-                merchant.
+                {t(
+                  "The name comes from the link and is not verified. Check this address with the merchant.",
+                )}
               </p>
             </dd>
           </div>
@@ -193,6 +213,7 @@ export function RequestCard({
   titleRef?: Ref<HTMLHeadingElement>;
   children?: ReactNode;
 }) {
+  const t = useT();
   const id = useId();
   return (
     <section className="gw-request" aria-labelledby={`${id}-title`} data-testid="wallet-request">
@@ -203,7 +224,7 @@ export function RequestCard({
             <p className="gw-from-name">{hold.merchantName}</p>
             <p className="gw-from-sub">
               {hold.reference && <>{hold.reference} · </>}
-              <span data-testid="request-ends">{formatEnds(hold.expiresAt)}</span>
+              <span data-testid="request-ends">{formatEnds(hold.expiresAt, { t })}</span>
             </p>
           </div>
         </div>
@@ -213,28 +234,47 @@ export function RequestCard({
           ref={titleRef}
           tabIndex={titleRef ? -1 : undefined}
         >
-          <span className="sr-only">{requestSentence(hold)} </span>
+          <span className="sr-only">{requestSentence(hold, undefined, t)} </span>
           <span aria-hidden="true">
-            Asks you to hold up to{" "}
-            <span className="gw-ask-amount">{formatMoney(hold.authorized)}</span>{" "}
-            <TestUsdcNote className="gw-unit" />
+            {rich(
+              t,
+              "Asks you to hold up to <amount>{amount}</amount>",
+              {
+                amount: (c) => (
+                  <>
+                    <span className="gw-ask-amount">{c}</span> <TestUsdcNote className="gw-unit" />
+                  </>
+                ),
+              },
+              { amount: t.money(formatMoney(hold.authorized)) },
+            )}
           </span>
         </h2>
         <FxEstimate amount={hold.authorized} className="sheet-fx" />
         <p className="gw-request-lede">
-          Like a card hold. Nothing is taken now, and you only pay the final amount.
+          {t("Like a card hold. Nothing is taken now, and you only pay the final amount.")}
         </p>
         {/* Signed out, the details sit on the card; signed in, they are in the sheet. */}
         {!titleRef && <RequestDetails hold={hold} onChain={onChain} />}
       </div>
       <Reassure>
-        The money stays in your wallet. {hold.merchantName} can take up to{" "}
-        {formatMoney(hold.authorized)}, never more.
+        {t("The money stays in your wallet. {merchant} can take up to {amount}, never more.", {
+          merchant: hold.merchantName,
+          amount: formatMoney(hold.authorized),
+        })}
       </Reassure>
       {children}
     </section>
   );
 }
+
+/** Where this device keeps the passkey (`savedIn` of unlock-words.ts, as a sentence of its own). */
+const PASSKEY_HOME: Record<DevicePlatform, string> = {
+  ios: msg("Your passkey is saved in your iCloud Keychain."),
+  mac: msg("Your passkey is saved in your iCloud Keychain."),
+  android: msg("Your passkey is saved in your Google Password Manager."),
+  other: msg("Your passkey is saved in your iCloud Keychain or Google Password Manager."),
+};
 
 /**
  * The approval as a bottom sheet (a modal dialog; centred on wide screens): who asks, up to how
@@ -267,10 +307,11 @@ export function ApprovalSheet({
   /** The testnet faucet, the primary action while there is a shortfall. */
   topUp: { label: string; busy: boolean; done: boolean; run: () => void } | null;
 }) {
+  const t = useT();
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
   const unlock = useUnlockWords();
-  const limits = holdLimits(hold, onChain);
+  const limits = holdLimits(hold, onChain, undefined, t);
   const busy = chainBusy(chain.step);
 
   useEffect(() => {
@@ -282,8 +323,10 @@ export function ApprovalSheet({
 
   // The refusal is already said in the shortfall line: the progress panel would say it twice.
   const failure = shortfall !== null && chain.step === "failed" ? null : chain.failure;
-  const label = signer === "passkey" ? `Approve with ${unlock.short}` : "Approve hold";
-  const saved = unlock.savedIn.charAt(0).toLowerCase() + unlock.savedIn.slice(1);
+  const label =
+    signer === "passkey"
+      ? t("Approve with {unlock}", { unlock: t(unlock.short) })
+      : t("Approve hold");
 
   return (
     <dialog
@@ -310,7 +353,9 @@ export function ApprovalSheet({
               {hold.merchantName}
             </p>
             <p className="gw-from-sub">
-              asks for a hold{hold.reference ? `, ${hold.reference}` : ""}
+              {hold.reference
+                ? t("asks for a hold, {reference}", { reference: hold.reference })
+                : t("asks for a hold")}
             </p>
           </div>
           <button
@@ -318,30 +363,30 @@ export function ApprovalSheet({
             className="gw-icon-btn gw-sheet-close"
             onClick={onClose}
             disabled={busy}
-            aria-label="Close"
+            aria-label={t("Close")}
           >
             <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
               <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" strokeWidth="1.5" />
             </svg>
           </button>
         </div>
-        <p className="gw-upto">Up to</p>
+        <p className="gw-upto">{t("Up to")}</p>
         <p className="gw-amount gw-amount-sheet">
-          {formatMoney(hold.authorized)} <TestUsdcNote className="gw-unit" />
+          {t.money(formatMoney(hold.authorized))} <TestUsdcNote className="gw-unit" />
         </p>
         <dl className="gw-terms">
           <div>
-            <dt>They can take</dt>
+            <dt>{t("They can take")}</dt>
             <dd>{limits.cap}</dd>
           </div>
           <div>
-            <dt>Until</dt>
+            <dt>{t("Until")}</dt>
             <dd>{limits.until}</dd>
           </div>
         </dl>
         <RequestDetails hold={hold} onChain={onChain} />
         <Reassure>
-          <b>You only pay the final amount. The rest stays yours.</b>
+          <b>{t("You only pay the final amount. The rest stays yours.")}</b>
         </Reassure>
         {shortfall && (
           <p className="sheet-shortfall" id={`${id}-short`} data-testid="sheet-shortfall">
@@ -383,12 +428,13 @@ export function ApprovalSheet({
               aria-describedby={shortfall ? `${id}-short` : undefined}
             >
               {signer === "passkey" && chain.step === "idle" && <UnlockIcon glyph={unlock.glyph} />}
-              {chainButtonLabel(chain.step, label, signer, mock, unlock.short)}
+              {chainButtonLabel(chain.step, label, signer, mock, unlock.short, t)}
             </button>
           )}
           {signer === "passkey" && !shortfall && (
             <p className="gw-saved" data-testid="sheet-hint">
-              Your {unlock.long} confirms it. Your passkey is {saved}
+              {t("Your {unlock} confirms it.", { unlock: t(unlock.long) })}{" "}
+              {t(PASSKEY_HOME[unlock.platform])}
             </p>
           )}
           <button
@@ -397,7 +443,7 @@ export function ApprovalSheet({
             onClick={onClose}
             disabled={busy}
           >
-            Cancel
+            {t("Cancel")}
           </button>
         </div>
       </div>
@@ -446,6 +492,7 @@ export function RequestActions({
   onReview: () => void;
   onDecline: () => void;
 }) {
+  const t = useT();
   const id = useId();
   const [asking, setAsking] = useState(false);
   const declineRef = useRef<HTMLButtonElement>(null);
@@ -478,11 +525,13 @@ export function RequestActions({
           }}
         >
           <p id={`${id}-q`} className="confirm-action-question" ref={questionRef} tabIndex={-1}>
-            Decline this request?
+            {t("Decline this request?")}
           </p>
           <p className="confirm-action-note">
-            Nothing is held. {merchantName}&apos;s screen is not told: it shows the request as
-            waiting until it ends, so let them know.
+            {t(
+              "Nothing is held. {merchant}'s screen is not told: it shows the request as waiting until it ends, so let them know.",
+              { merchant: merchantName },
+            )}
           </p>
           <div className="confirm-action-buttons">
             <button
@@ -491,10 +540,10 @@ export function RequestActions({
               onClick={onDecline}
               disabled={declining}
             >
-              {declining ? "Declining…" : "Decline request"}
+              {t(declining ? "Declining…" : "Decline request")}
             </button>
             <button type="button" className="btn btn-ghost" onClick={back} disabled={declining}>
-              Back
+              {t("Back")}
             </button>
           </div>
         </div>
@@ -507,7 +556,7 @@ export function RequestActions({
             disabled={busy}
             aria-haspopup="dialog"
           >
-            Review and approve
+            {t("Review and approve")}
           </button>
           <button
             type="button"
@@ -516,7 +565,7 @@ export function RequestActions({
             onClick={() => setAsking(true)}
             disabled={busy}
           >
-            Decline
+            {t("Decline")}
           </button>
         </>
       )}

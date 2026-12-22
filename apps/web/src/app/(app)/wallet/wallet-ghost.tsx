@@ -1,27 +1,27 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Arri } from "@/components/arri/arri";
+import { useT } from "@/lib/i18n/client";
 import { ghostElapsed, ghostLine, type GhostKind } from "./ghost-lines";
 
 /**
  * The wallet before it exists (beta UX phase 2, PR C): while a passkey wallet is made, or found,
- * the page shows the wallet that is about to appear as a ghost (balance, bar, a hold) with a
- * small Arri and one short line in Arri's voice. The line moves on every 4 s, and after 25 s it
- * says plainly that the network is slow and that nothing is charged. The placeholders shimmer,
- * or hold still under reduced motion. Only the line is read out (a polite status); the ghost is
- * decoration.
+ * the page shows the wallet that is about to appear as a ghost (balance, bar, a hold) under one
+ * plain status line. After 25 s the line says that the network is slow and that nothing is
+ * charged. The placeholders shimmer, or hold still under reduced motion. Only the line is read
+ * out (a polite status); the ghost is decoration. Arri keeps the guest company in front of it,
+ * once the passkey has signed (components/arri/arri-work-ghost.tsx).
  */
 function useElapsed(since: number | null): number {
   // The last tick, with the start it was measured from: a new start reads 0 until it ticks.
   const [tick, setTick] = useState<{ since: number; now: number } | null>(null);
   useEffect(() => {
     if (since === null) return;
-    const t = window.setInterval(() => {
+    const timer = window.setInterval(() => {
       setTick({ since, now: Date.now() });
     }, 1_000);
     return () => {
-      window.clearInterval(t);
+      window.clearInterval(timer);
     };
   }, [since]);
   return tick?.since === since ? ghostElapsed(since, tick.now) : 0;
@@ -33,12 +33,13 @@ export function WalletGhost({
   specimen = false,
 }: {
   kind: GhostKind;
-  /** When the passkey prompt resolved: the 4 s and 25 s lines count from here. */
+  /** When the passkey prompt resolved: the 25 s note counts from here. */
   since?: number | null;
   /** The design-system specimen: silent (no live region of its own) and never takes focus. */
   specimen?: boolean;
 }) {
-  const line = ghostLine(kind, useElapsed(since));
+  const t = useT();
+  const line = t(ghostLine(kind, useElapsed(since)));
   // The button that started the wait is gone: focus moves to the line that replaces it.
   const lineRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -47,7 +48,6 @@ export function WalletGhost({
   return (
     <section className="gw-ghost" data-testid="wallet-ghost" data-kind={kind}>
       <div className="gw-ghost-voice">
-        <Arri state={kind === "create" ? "building" : "inspecting"} size={64} />
         <p
           ref={lineRef}
           tabIndex={-1}

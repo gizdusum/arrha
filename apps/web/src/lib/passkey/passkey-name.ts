@@ -6,13 +6,19 @@
  * test runner checks it.
  */
 
+import { en, type T } from "../i18n/translate.ts";
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const AYLAR = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** "Arrha test wallet, 22 Dec 02:14" for `at` in local time. */
-export function passkeyName(at: Date): string {
-  const day = `${String(at.getDate())} ${MONTHS[at.getMonth()] ?? ""}`;
-  return `Arrha test wallet, ${day} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+export function passkeyName(at: Date, t: T = en): string {
+  const day = `${String(at.getDate())} ${(t.locale === "tr" ? AYLAR : MONTHS)[at.getMonth()] ?? ""}`;
+  return t("Arrha test wallet, {day} {time}", {
+    day,
+    time: `${pad(at.getHours())}:${pad(at.getMinutes())}`,
+  });
 }
 
 /** The kit's suffix: a dash with spaces, then its own date. */

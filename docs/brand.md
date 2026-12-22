@@ -1,7 +1,10 @@
 # Arrha brand: Bosphorus night
 
-This file is the single source of truth for how Arrha looks. `apps/web/src/app/globals.css`
-implements it, and the holding page follows it. Change a value here first, then in code.
+How Arrha looks and moves. **Colours have their own source of truth**: the
+[`arrha-colors` skill](../.claude/skills/arrha-colors/SKILL.md), implemented by
+`apps/web/src/app/globals.css`. Since 21 Dec 2026 the app is yellow on near black; the
+deep-blue night with amber `#f2a541` described in older notes is gone. Where this file still says
+"amber", read the Arrha yellow: the `--amber*` tokens kept their names and hold the new colour.
 
 ## The name
 
@@ -17,100 +20,44 @@ use "earn", "yield" or "interest". Never use the em dash.
 
 ## The look
 
-Night on the Bosphorus: deep blue-black water, a cool haze over it, and the warm amber lights of
-the far shore. Calm and minimal, with monospace accents. One warm colour (amber) marks the thing to
-act on; everything else stays cool.
+Night on the Bosphorus: near-black water and the warm yellow lights of the far shore. Calm and
+minimal, with monospace accents. One warm colour (yellow) marks the thing to act on; everything
+else is a neutral grey.
 
 ## Colour tokens
 
-Contrast is WCAG 2.1, measured against `--surface` (`#0b1621`) unless noted. Every text colour
-also passes AA on `--bg` and `--raised`.
+The full palette with contrast ratios is in the skill. The values used most:
 
-### Surfaces and lines
+| Token          | Night     | Dawn      | Role                                                     |
+| -------------- | --------- | --------- | -------------------------------------------------------- |
+| `--bg`         | `#0a0a0a` | `#fafaf7` | Page background                                          |
+| `--surface`    | `#141414` | `#ffffff` | Cards                                                    |
+| `--raised`     | `#1c1c1c` | `#efefea` | Inputs, hold rows, balance tiles                         |
+| `--text`       | `#f5f5f5` | `#0a0a0a` | Body text, headings, wordmark                            |
+| `--muted`      | `#a3a3a3` | `#525252` | Secondary text, labels, placeholders                     |
+| `--amber`      | `#ffc629` | `#6b5000` | Accent text: links, held figures, focus ring at night    |
+| `--amber-fill` | `#ffc629` | `#ffc629` | Fills only: primary button, held hatch, active chain dot |
+| `--on-amber`   | `#0a0a0a` | `#0a0a0a` | Text on a yellow fill                                    |
+| `--sea`        | `#3ddc84` | `#126b34` | Success and "Verified on chain"                          |
+| `--danger`     | `#ff6b6b` | `#b42318` | Error, refused                                           |
+| `--mock`       | `#e9a8f5` | `#87289c` | Demo-only markers, outside the palette on purpose        |
 
-| Token           | Hex       | Role                                      | Contrast                           |
-| --------------- | --------- | ----------------------------------------- | ---------------------------------- |
-| `--bg`          | `#050b12` | Page background                           |                                    |
-| `--surface`     | `#0b1621` | Cards                                     |                                    |
-| `--raised`      | `#102030` | Inputs, hold rows, balance tiles          |                                    |
-| `--line`        | `#1d2a38` | Card edges and dividers (decorative)      | 1.3:1                              |
-| `--line-strong` | `#2c3e52` | Secondary dividers (decorative only)      | 1.7:1, too low for controls        |
-| `--control`     | `#56708a` | Borders of inputs, buttons and checkboxes | 3.6:1, 3.2:1 on `--raised`, 3.8 bg |
-
-Controls need a 3:1 border (WCAG 1.4.11). `#2c3e52` reaches only 1.5 to 1.8:1, so controls use
-`--control` instead.
-
-### Text and brand
-
-| Token           | Hex           | Role                                                     | Contrast           |
-| --------------- | ------------- | -------------------------------------------------------- | ------------------ |
-| `--text`        | `#e6edf2`     | Body text, headings, wordmark                            | 15.4:1             |
-| `--muted`       | `#93a3b3`     | Secondary text, labels, placeholders                     | 7.1:1 (6.4 raised) |
-| `--amber`       | `#f2a541`     | Accent: links, eyebrows, focus ring, primary fill        | 8.9:1              |
-| `--on-amber`    | `#1a1105`     | Text on an amber fill                                    | 9.1:1 on amber     |
-| `--amber-hover` | `#f6b860`     | Primary button hover                                     |                    |
-| `--sea`         | `#4fb3a9`     | Sea-glass: success and "Verified on chain"               | 7.3:1              |
-| `--water`       | `143 184 222` | RGB of the night-water haze and ripples (alpha 3 to 10%) | decorative         |
-
-### States
-
-Each state is text in its colour, optionally on a tint of the same colour (14%, or 10% for Mock).
-Tints are composited over the surface they sit on: cards use `--surface`, hold rows and balance
-tiles use `--raised`.
-
-| State             | Text      | Tint          | On surface | On raised | Tint on surface | Tint on raised | Non-colour cue            |
-| ----------------- | --------- | ------------- | ---------- | --------- | --------------- | -------------- | ------------------------- |
-| Held              | `#f2a541` | amber 14%     | 8.9        | 8.0       | 7.0             | 6.2            | Label "Held"              |
-| Success, verified | `#4fb3a9` | sea-glass 14% | 7.3        | 6.6       | 5.8             | 5.1            | ✓ icon and label          |
-| Error             | `#f3a39a` | error 14%     | 9.1        | 8.3       | 7.1             | 6.4            | ✕ icon, `role="alert"`    |
-| Waiting for guest | `#8fb8de` | blue 14%      | 8.8        | 7.9       | 6.8             | 6.0            | Label "Waiting for guest" |
-| Mock              | `#e9a8f5` | orchid 10%    | 9.9        | 9.0       | 8.2             | 7.3            | Dashed border, "Mock"     |
-| Released          | `#93a3b3` | grey 12%      | 7.1        | 6.4       | 5.9             | 5.2            | Label "Released"          |
-| Expired           | `#c9b28a` | sand 12%      | 8.9        | 8.0       | 7.2             | 6.4            | Label "Expired"           |
-| Declined          | `#93a3b3` | none          | 7.1        | 6.4       |                 |                | Solid `--control` border  |
-| Cancelled         | `#93a3b3` | none          | 7.1        | 6.4       |                 |                | Dashed `--control` border |
-| Focus             | `#f2a541` | none          | 8.9        | 8.0       |                 |                | 2px ring, 2px offset      |
-
-**Held vs primary.** Both use amber, so they follow one rule: a **solid amber fill** with dark
-text means "act" (the primary button), and **amber text on a tint** means "state" (held funds).
+**Held vs primary.** Both use yellow, so they follow one rule: a **solid yellow fill** with dark
+text means "act" (the primary button), and **yellow text on a tint** means "state" (held funds).
 Held never uses a solid fill, and a primary button never uses a tint. Held tiles also carry a thin
-amber border and the label "Held", so they read as a state even in greyscale.
+yellow border and the label "Held", so they read as a state even in greyscale.
 
 **Terminal states** (released, expired, declined, cancelled) each look different, and none uses
-amber or sea-glass: nothing about a closed hold asks for action or reads as a success.
+yellow or green: nothing about a closed hold asks for action or reads as a success.
 
 **Mock** is orchid on purpose: it is outside the brand palette so that nothing mocked can be
 mistaken for a real state.
 
-### Dawn (light theme, v4)
+### Dawn (light theme)
 
-Night is the default. Dawn is cold first light on the same water: blue-grey paper and deep water
-ink, adopted from the design v4 token proposal (`design/v4/tokens`). The same roles with light
-values, set on `:root[data-theme="dawn"]` in `globals.css`. Contrast is WCAG 2.1, the lowest of
-`--bg`, `--surface`, `--raised` and the colour's own 10% tint on them.
-
-| Token          | Night     | Dawn      | Dawn contrast (lowest)          |
-| -------------- | --------- | --------- | ------------------------------- |
-| `--bg`         | `#050b12` | `#e7eff1` |                                 |
-| `--surface`    | `#0b1621` | `#f5f9fa` |                                 |
-| `--raised`     | `#102030` | `#dce8eb` |                                 |
-| `--line`       | `#1d2a38` | `#b9cbd1` | decorative                      |
-| `--control`    | `#56708a` | `#597680` | 3.88 on raised                  |
-| `--text`       | `#e6edf2` | `#122b37` | 9.80                            |
-| `--muted`      | `#93a3b3` | `#425e6a` | 4.83                            |
-| `--amber`      | `#f2a541` | `#804600` | 5.21 (text, links, focus)       |
-| `--amber-fill` | `#f2a541` | `#f2a541` | fills only (button, held hatch) |
-| `--on-amber`   | `#1a1105` | `#1a1105` | 9.09 on the fill                |
-| `--sea`        | `#4fb3a9` | `#1c625c` | 4.97                            |
-| `--danger`     | `#f3a39a` | `#8c372e` | 5.33                            |
-| `--info`       | `#8fb8de` | `#2c5a85` | 5.03                            |
-| `--mock`       | `#e9a8f5` | `#87289c` | 5.13                            |
-| `--expired`    | `#c9b28a` | `#695033` | 5.24                            |
-
-**Fill and ink.** `--amber` is the text amber (links, eyebrows, the focus ring, held figures) and
-`--amber-fill` the surface amber (the primary button, the skip link, the held hatch, the active
-chain dot). They are the same colour at night; at dawn the ink deepens so it stays legible, and
-the fill keeps the brand amber with dark text, so a solid amber fill still means "act".
+Night is the default. Dawn is the same identity inverted: black ink on warm paper, set on
+`:root[data-theme="dawn"]` in `globals.css`. Yellow text cannot be read on paper, so the text
+accent becomes a gold ink and the fill keeps the brand yellow with dark text.
 
 The choice is stored in `localStorage` (`arrha-theme`) and applied by `public/theme-init.js` in
 `<head>` before the first paint (a file, so the `script-src 'self'` policy allows it); the toggle
@@ -246,7 +193,7 @@ mode (`components/page-hero`; `PageHead scene="..."`).
   `theme-init.js`). It also stops the backdrop's twinkle and drift.
 - **The proof's flood** (`components/landing/proof-flood.tsx`, landing.css): as the landing's
   proof ("On chain, and open to check.") scrolls in, the page floods with Arri's star yellow
-  (#f2a541), a clean circle with a thin bright rim that grows out of the round Arrha seal as
+  (`--amber-fill`), a clean circle with a thin bright rim that grows out of the round Arrha seal as
   it rises and presses (a clip, never a blend), and shrinks back on leaving; past the midpoint
   `html[data-flood]` swaps the colour tokens for dark ink on amber (7:1, `proof-flood.spec.ts`),
   and the night comes back as the section leaves. Scroll linked; instant under reduced motion
@@ -442,6 +389,18 @@ escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ
   always as an offset (`shortOffset`, so "GMT+5:30", never "IST") (`formatDeadline`: approval terms, chain details). Receipts show the time alone,
   `formatTime`: "22:24". `formatDate` in the kit and `when`/`until` in the wallet copy wrap
   these. Content that depends on the reader's clock renders after `useMounted()`.
+
+### ArriWorkGhost
+
+Arri as a ghost over the page while an action is with the network, with a new line every 3 s.
+Mounted once in the app shell (`components/arri/arri-work-ghost.tsx`). The code that runs an action
+calls `beginArriWork(kind)` (`arri-work.ts`) and then `done()`, `fail()` or `stop()`; wallet actions
+get this from `useChainAction`. All text is in `arri-lines.ts`.
+
+- It is decoration: no clicks, no focus, `aria-hidden`. `ChainProgress` stays the truthful status.
+- Never over the device's passkey prompt (`openPasskeyPrompt`), never over an error, and at most
+  650 ms after a success.
+- An element with `data-arri-stage` keeps Arri inside itself (the desk panel of the wide demo).
 
 ### ChainProgress
 

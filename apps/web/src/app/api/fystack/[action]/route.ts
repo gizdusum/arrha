@@ -21,6 +21,7 @@ import {
   mockAdapter,
   sandboxAdapter,
 } from "@/lib/fystack/handler";
+import { msg } from "@/lib/i18n/translate.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -84,7 +85,7 @@ function deps(): Built {
 async function serve(req: Request, ctx: { params: Promise<{ action: string }> }) {
   const built = deps();
   if ("error" in built) {
-    return Response.json({ error: "Fystack settlement is not configured" }, { status: 503 });
+    return Response.json({ error: msg("Fystack settlement is not configured") }, { status: 503 });
   }
   return handleFystack((await ctx.params).action, req, built.deps);
 }

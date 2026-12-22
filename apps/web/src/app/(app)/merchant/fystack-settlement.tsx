@@ -10,8 +10,9 @@
  * Shown only with NEXT_PUBLIC_ARRHA_FYSTACK=on.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { beginArriWork } from "@/components/arri/arri-work";
 import { ActionError, Address, MockBadge, TxLink } from "@/components/ui";
-import { formatUsdc, parseUsdc } from "@/lib/arrha";
+import { formatUsdc, parseTyped } from "@/lib/arrha";
 import { errorText } from "@/lib/arrha/action";
 import { type PaymentState, recheckPayment } from "@/lib/arrha/chain/payment";
 import {
@@ -40,6 +41,8 @@ import {
   updateSettlements,
 } from "@/lib/fystack/settlements";
 import type { FystackWalletInfo } from "@/lib/fystack/types";
+import { useT } from "@/lib/i18n/client";
+import { msg, type T } from "@/lib/i18n/translate";
 import type { MerchantState } from "@/lib/merchant/use-merchant";
 import styles from "./desk.module.css";
 import own from "./fystack-settlement.module.css";
@@ -54,20 +57,38 @@ type WalletState =
 const loadTestnetMerchant = () =>
   import("@/lib/merchant/testnet-merchant").then((m) => m.testnetMerchant());
 
+/** A sentence, said when it is shown: switching the language changes it too. */
+type Say = (t: T) => string | null;
+
 /** What the desk says after following a payment it just sent. */
-function outcomeText(state: PaymentState, answerLost: boolean): string | null {
+function outcomeText(state: PaymentState, answerLost: boolean, t: T): string | null {
   switch (state) {
     case "confirmed":
       return null;
     case "failed":
-      return "The payment failed on chain; no USDC moved.";
+      return t("The payment failed on chain; no USDC moved.");
     case "expired":
-      return "The payment was not included in time; no USDC moved. You can send again.";
+      return t("The payment was not included in time; no USDC moved. You can send again.");
     case "pending":
-      return `Status unknown${answerLost ? " (the network's answer was lost)" : ""}: the payment may still land. The desk keeps checking it; sending again is off until it resolves.`;
+      return answerLost
+        ? t(
+            "Status unknown (the network's answer was lost): the payment may still land. The desk keeps checking it; sending again is off until it resolves.",
+          )
+        : t(
+            "Status unknown: the payment may still land. The desk keeps checking it; sending again is off until it resolves.",
+          );
     case "unknown":
-      return "The network no longer shows whether the payment landed. It may have; sending again is off until it is checked.";
+      return t(
+        "The network no longer shows whether the payment landed. It may have; sending again is off until it is checked.",
+      );
   }
+}
+
+/** An error while sending: after the payment left, only its outcome is unknown. */
+function failedSend(t: T, error: string, submitted: boolean): string {
+  return submitted
+    ? t("Status unknown: {error}", { error: t.message(error) })
+    : `${t.message(error)} ${t("Nothing was sent.")}`;
 }
 
 type StorageHealth =
@@ -105,12 +126,14 @@ export function FystackSettlement({
   merchant: MerchantState;
   isMock: boolean;
 }) {
+  const t = useT();
   const [wallet, setWallet] = useState<WalletState>({ kind: "loading" });
   const [trustline, setTrustline] = useState<boolean | null>(null);
   const [balance, setBalance] = useState<bigint | null>(null);
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailureState] = useState<{ say: Say } | null>(null);
+  const setFailure = (say: Say | null) => setFailureState(say && { say });
   const [checking, setChecking] = useState(false);
   /** The txHash whose double-pay risk the merchant ticked: a different open payment is unticked. */
   const [riskFor, setRiskFor] = useState<string | null>(null);
@@ -238,17 +261,22 @@ export function FystackSettlement({
     setFailure(null);
     let a: bigint;
     try {
-      a = parseUsdc(amount);
-      if (a <= 0n) throw new Error("Enter an amount above 0");
+      a = parseTyped(amount, t.locale);
+      if (a <= 0n) throw new Error(msg("Enter an amount above 0"));
     } catch (e) {
-      setFailure(errorText(e));
+      setFailure((t) => t.message(errorText(e)));
       return;
     }
     if (balance !== null && a > balance) {
-      setFailure(`The desk holds ${formatUsdc(balance)} USDC; enter that or less.`);
+      setFailure((t) =>
+        t("The desk holds {amount} USDC; enter that or less.", {
+          amount: t.number(formatUsdc(balance)),
+        }),
+      );
       return;
     }
     setBusy(true);
+    const arri = beginArriWork("settle", { say: true });
     const step: { submitted: boolean } = { submitted: false };
     try {
       const m = isMock ? null : await loadTestnetMerchant();
@@ -284,32 +312,36 @@ export function FystackSettlement({
         },
       );
       if (out.kind === "rejected") {
-        setFailure("The network refused the payment. Nothing was sent.");
+        setFailure((t) => t("The network refused the payment. Nothing was sent."));
       } else {
-        setFailure(outcomeText(out.state, out.answerLost));
-        if (out.state === "confirmed") setAmount("");
+        setFailure((t) => outcomeText(out.state, out.answerLost, t));
+        if (out.state === "confirmed") {
+          arri.done();
+          setAmount("");
+        }
       }
     } catch (e) {
       if (e instanceof SettlementBlocked) {
-        setFailure(
+        setFailure((t) =>
           e.state === "unknown"
-            ? "An earlier payment from this desk may have landed (its outcome is unknown). Check it below before sending again. Nothing was sent."
-            : "Another payment from this desk is still unconfirmed (maybe from another tab). Wait for it to resolve before sending again.",
+            ? t(
+                "An earlier payment from this desk may have landed (its outcome is unknown). Check it below before sending again. Nothing was sent.",
+              )
+            : t(
+                "Another payment from this desk is still unconfirmed (maybe from another tab). Wait for it to resolve before sending again.",
+              ),
         );
       } else if (e instanceof LockBusy) {
-        setFailure(`${e.message} Nothing was sent.`);
+        setFailure((t) => `${t.message(e.message)} ${t("Nothing was sent.")}`);
       } else if (e instanceof StorageUnavailable || e instanceof StorageCorrupt) {
         reload();
-        setFailure(
-          step.submitted ? `Status unknown: ${e.message}` : `${e.message} Nothing was sent.`,
-        );
+        setFailure((t) => failedSend(t, e.message, step.submitted));
       } else {
         // Before it was sent nothing left the desk; after that it is in the list as pending.
-        setFailure(
-          step.submitted ? `Status unknown: ${errorText(e)}` : `${errorText(e)} Nothing was sent.`,
-        );
+        setFailure((t) => failedSend(t, errorText(e), step.submitted));
       }
     } finally {
+      arri.stop(); // anything but a confirmed payment: Arri leaves, the page says what happened
       setBusy(false);
       refreshChain();
     }
@@ -339,12 +371,16 @@ export function FystackSettlement({
         return Promise.resolve();
       });
       if (next === "unknown") {
-        setFailure(
-          "Still no proof either way. Check the transaction link; if it did not land, you can allow a new payment below.",
+        setFailure((t) =>
+          t(
+            "Still no proof either way. Check the transaction link; if it did not land, you can allow a new payment below.",
+          ),
         );
       }
     } catch (e) {
-      setFailure(`Could not check the payment: ${errorText(e)}`);
+      setFailure((t) =>
+        t("Could not check the payment: {error}", { error: t.message(errorText(e)) }),
+      );
     } finally {
       setChecking(false);
     }
@@ -359,7 +395,7 @@ export function FystackSettlement({
       });
       setFailure(null);
     } catch (e) {
-      setFailure(errorText(e));
+      setFailure((t) => t.message(errorText(e)));
     } finally {
       setRiskFor(null);
     }
@@ -371,9 +407,11 @@ export function FystackSettlement({
       const key = await sendLock()(() =>
         Promise.resolve(setAsideUnreadable(window.localStorage, raw)),
       );
-      setFailure(`The unreadable record is kept under "${key}". A new list was started.`);
+      setFailure((t) =>
+        t('The unreadable record is kept under "{key}". A new list was started.', { key }),
+      );
     } catch (e) {
-      setFailure(errorText(e));
+      setFailure((t) => t.message(errorText(e)));
     } finally {
       setSetAsideRisk(false);
       reload();
@@ -389,44 +427,55 @@ export function FystackSettlement({
   return (
     <section className={styles.panel} aria-labelledby="fystack-title" data-testid="fystack-panel">
       <header className={styles.panelHead}>
-        <h2 id="fystack-title">Settlement wallet (Fystack)</h2>
-        {(isMock || info?.mode === "mock") && <MockBadge title="Mock: no Fystack account" />}
+        <h2 id="fystack-title">{t("Settlement wallet (Fystack)")}</h2>
+        {(isMock || info?.mode === "mock") && <MockBadge title={t("Mock: no Fystack account")} />}
       </header>
 
-      {wallet.kind === "loading" && <p className={styles.formNote}>Reading the Fystack wallet…</p>}
+      {wallet.kind === "loading" && (
+        <p className={styles.formNote}>{t("Reading the Fystack wallet…")}</p>
+      )}
       {wallet.kind === "error" && (
-        <p className={styles.badLine}>Fystack wallet unavailable: {wallet.message}</p>
+        <p className={styles.badLine}>
+          {t("Fystack wallet unavailable: {error}", { error: t.message(wallet.message) })}
+        </p>
       )}
       {info && (
         <div className={own.body}>
           <p className={styles.formNote}>
-            Captures land in this desk&rsquo;s account. Send them on to the merchant&rsquo;s Fystack
-            custody wallet{info.mode === "sandbox" ? " (Fystack sandbox, Stellar testnet)" : ""}.
-            The desk key signs a plain USDC payment from the desk&rsquo;s own balance; guest funds
-            are never touched.
+            {info.mode === "sandbox"
+              ? t(
+                  "Captures land in this desk’s account. Send them on to the merchant’s Fystack custody wallet (Fystack sandbox, Stellar testnet). The desk key signs a plain USDC payment from the desk’s own balance; guest funds are never touched.",
+                )
+              : t(
+                  "Captures land in this desk’s account. Send them on to the merchant’s Fystack custody wallet. The desk key signs a plain USDC payment from the desk’s own balance; guest funds are never touched.",
+                )}
           </p>
           <p className={own.addr} data-testid="fystack-address">
-            Fystack deposit address <Address value={info.address} label="Fystack address" />
+            {t("Fystack deposit address")}{" "}
+            <Address value={info.address} label={t("Fystack address")} />
           </p>
-          {info.memo && <p className={styles.meta}>Memo {info.memo}</p>}
+          {info.memo && <p className={styles.meta}>{t("Memo {memo}", { memo: info.memo })}</p>}
           {mismatch && (
             <p className={styles.badLine}>
               {isMock
-                ? "The offline demo cannot send to a real Fystack wallet."
-                : "This server runs Fystack in mock mode; sending from testnet is off."}
+                ? t("The offline demo cannot send to a real Fystack wallet.")
+                : t("This server runs Fystack in mock mode; sending from testnet is off.")}
             </p>
           )}
           {onChain && trustline === false && (
             <p className={styles.badLine}>
-              The Fystack wallet has no USDC trustline yet. Opt in to USDC for it in the Fystack
-              sandbox, then reload.
+              {t(
+                "The Fystack wallet has no USDC trustline yet. Opt in to USDC for it in the Fystack sandbox, then reload.",
+              )}
             </p>
           )}
           {onChain && trustline === true && (
-            <p className={styles.okLine}>The Fystack wallet accepts USDC.</p>
+            <p className={styles.okLine}>{t("The Fystack wallet accepts USDC.")}</p>
           )}
           {balance !== null && (
-            <p className={styles.meta}>Desk balance {formatUsdc(balance)} USDC</p>
+            <p className={styles.meta}>
+              {t("Desk balance {amount} USDC", { amount: t.number(formatUsdc(balance)) })}
+            </p>
           )}
 
           <form
@@ -439,7 +488,7 @@ export function FystackSettlement({
           >
             <div className={styles.amountField}>
               <label htmlFor="fystack-amount" className={styles.fieldLabel}>
-                Amount to settle (USDC)
+                {t("Amount to settle (USDC)")}
               </label>
               <input
                 id="fystack-amount"
@@ -451,18 +500,18 @@ export function FystackSettlement({
               />
             </div>
             <button className="btn btn-primary" type="submit" disabled={blocked || busy}>
-              {busy ? "Sending…" : "Send to Fystack wallet"}
+              {busy ? t("Sending…") : t("Send to Fystack wallet")}
             </button>
           </form>
           {storage?.kind === "unavailable" && (
             <p className={styles.badLine} data-testid="fystack-storage">
-              {new StorageUnavailable().message}
+              {t.message(new StorageUnavailable().message)}
             </p>
           )}
           {storage?.kind === "corrupt" && (
             <div className={own.unknown} data-testid="fystack-corrupt">
               <p className={styles.badLine} data-testid="fystack-storage">
-                {new StorageCorrupt(storage.raw).message}
+                {t.message(new StorageCorrupt(storage.raw).message)}
               </p>
               <label className={own.risk}>
                 <input
@@ -470,8 +519,9 @@ export function FystackSettlement({
                   checked={setAsideRisk}
                   onChange={(e) => setSetAsideRisk(e.target.checked)}
                 />
-                I checked this desk&rsquo;s recent payments to the Fystack wallet. If one is still
-                unconfirmed, a new payment may pay twice.
+                {t(
+                  "I checked this desk’s recent payments to the Fystack wallet. If one is still unconfirmed, a new payment may pay twice.",
+                )}
               </label>
               <button
                 type="button"
@@ -479,24 +529,30 @@ export function FystackSettlement({
                 disabled={!setAsideRisk}
                 onClick={() => void setAside(storage.raw)}
               >
-                Keep it aside and start a new list
+                {t("Keep it aside and start a new list")}
               </button>
             </div>
           )}
           {open?.chain === "pending" && (
             <p className={styles.waitLine} data-testid="fystack-unresolved">
-              Waiting for the network on the last payment; sending again is off until it resolves.
+              {t(
+                "Waiting for the network on the last payment; sending again is off until it resolves.",
+              )}
             </p>
           )}
           {open?.chain === "unknown" && (
             <div className={own.unknown} data-testid="fystack-unknown">
               <p className={styles.badLine} data-testid="fystack-unresolved">
-                The payment of {formatUsdc(BigInt(open.amount))} USDC may have landed: the network
-                no longer shows its outcome. Sending again is off, so it is not paid twice.
+                {t(
+                  "The payment of {amount} USDC may have landed: the network no longer shows its outcome. Sending again is off, so it is not paid twice.",
+                  { amount: t.number(formatUsdc(BigInt(open.amount))) },
+                )}
               </p>
               <p className={styles.meta}>
                 {open.mock ? (
-                  <code className={own.mockHash}>mock tx {open.txHash.slice(0, 8)}</code>
+                  <code className={own.mockHash}>
+                    {t("mock tx {hash}", { hash: open.txHash.slice(0, 8) })}
+                  </code>
                 ) : (
                   <TxLink hash={open.txHash} />
                 )}
@@ -507,7 +563,7 @@ export function FystackSettlement({
                 disabled={checking}
                 onClick={() => void recheck(open)}
               >
-                {checking ? "Checking…" : "Check again"}
+                {checking ? t("Checking…") : t("Check again")}
               </button>
               <label className={own.risk}>
                 <input
@@ -515,8 +571,9 @@ export function FystackSettlement({
                   checked={riskFor === open.txHash}
                   onChange={(e) => setRiskFor(e.target.checked ? open.txHash : null)}
                 />
-                I checked this transaction and it did not land. If it did, a new payment pays the
-                Fystack wallet twice.
+                {t(
+                  "I checked this transaction and it did not land. If it did, a new payment pays the Fystack wallet twice.",
+                )}
               </label>
               <button
                 type="button"
@@ -524,44 +581,44 @@ export function FystackSettlement({
                 disabled={riskFor !== open.txHash}
                 onClick={() => void allowAgain(open)}
               >
-                Allow a new payment
+                {t("Allow a new payment")}
               </button>
             </div>
           )}
-          <ActionError message={failure} />
+          <ActionError message={failure?.say(t) ?? null} />
         </div>
       )}
 
       {sent.length > 0 && (
-        <ul className={own.list} aria-label="Settlements to Fystack">
+        <ul className={own.list} aria-label={t("Settlements to Fystack")}>
           {sent.map((s) => (
             <li key={s.txHash} className={own.item} data-testid="fystack-settlement">
-              <span className={styles.outcome}>{formatUsdc(BigInt(s.amount))} USDC</span>
+              <span className={styles.outcome}>{t.number(formatUsdc(BigInt(s.amount)))} USDC</span>
               {s.mock ? (
                 <code className={own.mockHash} data-testid="fystack-mock-tx" data-tx={s.txHash}>
-                  mock tx {s.txHash.slice(0, 8)}
+                  {t("mock tx {hash}", { hash: s.txHash.slice(0, 8) })}
                 </code>
               ) : (
                 <TxLink hash={s.txHash} pending={s.chain === "pending"} />
               )}
               {s.chain === "pending" ? (
-                <span className={styles.waitLine}>Status unknown; checking the network</span>
+                <span className={styles.waitLine}>{t("Status unknown; checking the network")}</span>
               ) : s.chain === "failed" || s.chain === "expired" ? (
-                <span className={styles.badLine}>Not sent: no USDC moved</span>
+                <span className={styles.badLine}>{t("Not sent: no USDC moved")}</span>
               ) : s.chain === "unknown" ? (
                 <span className={styles.meta}>
                   {s.acknowledged
-                    ? "Outcome unknown; you allowed a new payment"
-                    : "Outcome unknown; it may have landed"}
+                    ? t("Outcome unknown; you allowed a new payment")
+                    : t("Outcome unknown; it may have landed")}
                 </span>
               ) : s.received ? (
                 <span className={styles.okLine} data-testid="fystack-received">
-                  Received in Fystack wallet
+                  {t("Received in Fystack wallet")}
                 </span>
               ) : toFollowUp([s], new Date()).length > 0 ? (
-                <span className={styles.waitLine}>Sent; waiting for Fystack to confirm</span>
+                <span className={styles.waitLine}>{t("Sent; waiting for Fystack to confirm")}</span>
               ) : (
-                <span className={styles.meta}>Sent; Fystack has not confirmed it</span>
+                <span className={styles.meta}>{t("Sent; Fystack has not confirmed it")}</span>
               )}
             </li>
           ))}

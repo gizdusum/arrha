@@ -21,6 +21,7 @@ import { holdRuleName } from "./encoding.ts";
 import { holdWindow } from "./ledger-time.ts";
 import { type ChainHold, chainHoldStatus } from "./reader.ts";
 import type { SharedRequest } from "./requests.ts";
+import { fill, msg } from "../../i18n/translate.ts";
 
 export class PayerOps {
   private readonly d: BackendDeps;
@@ -60,7 +61,9 @@ export class PayerOps {
     if (available < amount) {
       throw new HoldError(
         "INSUFFICIENT_FUNDS",
-        `Available balance (${formatUsdc(available)} USDC) is lower than the hold amount`,
+        fill(msg("Available balance ({amount} USDC) is lower than the hold amount"), {
+          amount: formatUsdc(available),
+        }),
       );
     }
     const window = holdWindow(
@@ -99,7 +102,9 @@ export class PayerOps {
     if (!hold) {
       throw new HoldError(
         "PENDING",
-        "The approval was confirmed but the hold does not show yet. Refresh before trying again.",
+        msg(
+          "The approval was confirmed but the hold does not show yet. Refresh before trying again.",
+        ),
       );
     }
     return { hold, txHash };
@@ -107,14 +112,18 @@ export class PayerOps {
 
   /** Spends free funds through `account.execute`; the relay refuses direct transfers. */
   async transfer(payer: PayerSigner, token: string, to: string, amount: bigint): Promise<TxResult> {
-    if (amount <= 0n) throw new HoldError("INVALID_AMOUNT", "Amount must be greater than zero");
-    if (to === payer.address) throw new HoldError("INVALID_AMOUNT", "Cannot send to yourself");
+    if (amount <= 0n)
+      throw new HoldError("INVALID_AMOUNT", msg("Amount must be greater than zero"));
+    if (to === payer.address) throw new HoldError("INVALID_AMOUNT", msg("Cannot send to yourself"));
     if (!/^[GC][A-Z2-7]{55}$/.test(to)) {
-      throw new HoldError("INVALID_AMOUNT", "That is not a Stellar address");
+      throw new HoldError("INVALID_AMOUNT", msg("That is not a Stellar address"));
     }
     const { available } = await this.balances(payer.address);
     if (amount > available) {
-      throw new HoldError("INSUFFICIENT_FUNDS", "That would dip into funds held for a merchant");
+      throw new HoldError(
+        "INSUFFICIENT_FUNDS",
+        msg("That would dip into funds held for a merchant"),
+      );
     }
     const call = buildSpend({ account: payer.address, token, to, amount });
     const res = await this.d.sender.send(() => payer.signSpend(token, to, amount, call), "payer");
@@ -145,11 +154,11 @@ export class PayerOps {
     }
     const hold = await this.d.reads.getHold(payer.address, ruleId);
     if (!hold && landed) return { txHash: landed };
-    if (!hold) throw new HoldError("NOT_FOUND", "This hold is not on the chain any more");
+    if (!hold) throw new HoldError("NOT_FOUND", msg("This hold is not on the chain any more"));
     const { latest } = await this.session.clock(true);
     const status = chainHoldStatus(hold, latest);
     if (status === "active") {
-      throw new HoldError("BAD_STATE", "An active hold cannot be removed");
+      throw new HoldError("BAD_STATE", msg("An active hold cannot be removed"));
     }
     const call = buildRemoveRule({ account: payer.address, ruleId });
     const res = await this.d.sender.send(() => payer.signRemoveRule(ruleId, call), "payer");
@@ -159,7 +168,12 @@ export class PayerOps {
     if (await this.d.reads.getHold(payer.address, ruleId)) {
       throw new HoldError(
         "PENDING",
-        `The removal (${res.hash}) is confirmed but the hold still shows. Refresh before trying again.`,
+        fill(
+          msg(
+            "The removal ({hash}) is confirmed but the hold still shows. Refresh before trying again.",
+          ),
+          { hash: res.hash },
+        ),
       );
     }
     return { txHash: res.hash };

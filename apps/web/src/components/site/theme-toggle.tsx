@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { useT } from "@/lib/i18n/client.tsx";
 import { readTheme, setTheme, subscribeTheme, type Theme } from "./theme";
 
 const serverTheme = (): Theme => "night";
@@ -11,15 +12,17 @@ const serverTheme = (): Theme => "night";
  */
 export function ThemeToggle({ className = "" }: { className?: string }) {
   const theme = useSyncExternalStore(subscribeTheme, readTheme, serverTheme);
+  const t = useT();
   const next: Theme = theme === "night" ? "dawn" : "night";
+  const name = t(next === "dawn" ? "Switch to dawn theme" : "Switch to night theme");
   return (
     <button
       type="button"
       className={`theme-toggle ${className}`.trim()}
       data-testid="theme-toggle"
       data-theme-now={theme}
-      aria-label={`Switch to ${next} theme`}
-      title={`Switch to ${next} theme`}
+      aria-label={name}
+      title={name}
       onClick={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
         setTheme(next, { x: r.left + r.width / 2, y: r.top + r.height / 2 });

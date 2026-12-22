@@ -6,24 +6,27 @@ import { TestUsdcNote } from "@/components/ui/tx-link";
 import { formatMoney } from "@/lib/arrha/amount";
 import { useHoldList } from "@/lib/arrha/react";
 import type { HoldRecord, HoldStatus } from "@/lib/arrha/types";
+import { useT } from "@/lib/i18n/client";
+import { intlTag } from "@/lib/i18n/locale";
+import { msg, type T } from "@/lib/i18n/translate";
 
 const LABEL: Record<HoldStatus, string> = {
-  requested: "Waiting for the guest",
-  declined: "Declined",
-  cancelled: "Withdrawn",
-  active: "Held",
-  captured: "Charged",
-  released: "Released",
-  expired: "Expired",
+  requested: msg("Waiting for the guest"),
+  declined: msg("Declined"),
+  cancelled: msg("Withdrawn"),
+  active: msg("Held"),
+  captured: msg("Charged"),
+  released: msg("Released"),
+  expired: msg("Expired"),
 };
 
 const SHOWN = 5;
 
-function when(iso: string): string {
+function when(iso: string, t: T): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? ""
-    : d.toLocaleString("en-GB", {
+    : d.toLocaleString(intlTag(t.locale), {
         day: "numeric",
         month: "short",
         hour: "2-digit",
@@ -42,6 +45,7 @@ function amountOf(h: HoldRecord): string {
  * shows at once, before its chain scan). Empty: Arri peeks beside a short line.
  */
 export function RecentHolds() {
+  const t = useT();
   const list = useHoldList({});
   const holds = [...list.value]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -54,19 +58,21 @@ export function RecentHolds() {
       data-testid="recent-holds"
     >
       <div className="home-recent-head">
-        <h2 id="recent-title">Recent holds {holds.length > 0 ? <TestUsdcNote /> : null}</h2>
-        {holds.length > 0 ? <Link href="/merchant">All holds at the desk</Link> : null}
+        <h2 id="recent-title">
+          {t("Recent holds")} {holds.length > 0 ? <TestUsdcNote /> : null}
+        </h2>
+        {holds.length > 0 ? <Link href="/merchant">{t("All holds at the desk")}</Link> : null}
       </div>
       {!list.loaded ? (
         <p className="home-muted" data-state="loading">
-          Reading this browser&apos;s holds…
+          {t("Reading this browser's holds…")}
         </p>
       ) : holds.length === 0 ? (
         <div className="home-empty" data-state="empty">
           <Arri state="peek" size={64} />
           <div>
-            <h3>No holds yet</h3>
-            <p className="home-muted">Your first hotel hold will show up here.</p>
+            <h3>{t("No holds yet")}</h3>
+            <p className="home-muted">{t("Your first hotel hold will show up here.")}</p>
           </div>
         </div>
       ) : (
@@ -74,14 +80,14 @@ export function RecentHolds() {
           {holds.map((h) => (
             <li key={h.id}>
               <span className="home-activity-what">
-                <strong>{h.merchantName || "Hold"}</strong>
+                <strong>{h.merchantName || t("Hold##noun")}</strong>
                 <small>
                   {h.reference ? `${h.reference} · ` : ""}
-                  {when(h.createdAt)}
+                  {when(h.createdAt, t)}
                 </small>
               </span>
-              <span className="home-activity-amount">{amountOf(h)}</span>
-              <span className={`home-activity-state is-${h.status}`}>{LABEL[h.status]}</span>
+              <span className="home-activity-amount">{t.money(amountOf(h))}</span>
+              <span className={`home-activity-state is-${h.status}`}>{t(LABEL[h.status])}</span>
             </li>
           ))}
         </ul>

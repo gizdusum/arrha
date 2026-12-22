@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import type { ChainStep } from "@/components/ui";
+import type { ArriWorkKind } from "@/components/arri/arri-lines";
+import { beginArriWork, openPasskeyPrompt, type ArriWorkHandle } from "@/components/arri/arri-work";
+import type { ChainSigner, ChainStep } from "@/components/ui";
 import type { PayerSigner } from "@/lib/arrha";
+import { useT } from "@/lib/i18n/client";
 import { actionFailure, type Failure } from "./wallet-copy";
 
 /** One guest action's progress, for `ChainProgress` (audit C-01, W-08). */
@@ -18,22 +21,31 @@ const IDLE: ChainState = { step: "idle", txHash: null };
 /**
  * The same signer, reporting when the passkey has signed: from then on the call is with the
  * relay and the network. It signs exactly what the wrapped signer signs; nothing else changes.
+ * Arri stays away until then: nothing may cover the device's passkey prompt.
  */
-function reportSigned(s: PayerSigner, signed: () => void): PayerSigner {
+export function reportSigned(s: PayerSigner, signed: () => void): PayerSigner {
+  const prompted = async <T>(sign: () => Promise<T>): Promise<T> => {
+    const closed = openPasskeyPrompt();
+    try {
+      return await sign();
+    } finally {
+      closed();
+    }
+  };
   return {
     address: s.address,
     signHoldRule: async (params, expected) => {
-      const r = await s.signHoldRule(params, expected);
+      const r = await prompted(() => s.signHoldRule(params, expected));
       signed();
       return r;
     },
     signSpend: async (token, to, amount, expected) => {
-      const r = await s.signSpend(token, to, amount, expected);
+      const r = await prompted(() => s.signSpend(token, to, amount, expected));
       signed();
       return r;
     },
     signRemoveRule: async (ruleId, expected) => {
-      const r = await s.signRemoveRule(ruleId, expected);
+      const r = await prompted(() => s.signRemoveRule(ruleId, expected));
       signed();
       return r;
     },
@@ -45,44 +57,53 @@ function reportSigned(s: PayerSigner, signed: () => void): PayerSigner {
  * `state.failure` (what happened, whether money moved, or a dismissed passkey).
  */
 export function useChainAction() {
+  const t = useT();
   const [state, setState] = useState<ChainState>(IDLE);
 
   const run = useCallback(
     async <T>(
       fn: (track: (s: PayerSigner) => PayerSigner) => Promise<T>,
       opts: {
+        /** Arri's company during the wait: the kind of action, and who signs it. */
+        arri: { kind: ArriWorkKind; signer: ChainSigner };
         /** The tx hash of the result, for the receipt. */
         hash?: (value: T) => string | null;
         /** Context for the failure text. */
         failure?: Parameters<typeof actionFailure>[1];
         /** Handle a failure yourself; return true to leave the progress idle. */
         intercept?: (e: unknown) => boolean;
-      } = {},
+      },
     ): Promise<{ ok: true; value: T } | { ok: false }> => {
       const progress = { signed: false };
+      // With a passkey, Arri starts once it has signed; with nothing to sign, at once.
+      const arri: { work: ArriWorkHandle | null } = { work: null };
+      if (opts.arri.signer !== "passkey") arri.work = beginArriWork(opts.arri.kind);
       setState({ step: "signing", txHash: null });
       const track = (s: PayerSigner) =>
         reportSigned(s, () => {
           progress.signed = true;
+          arri.work ??= beginArriWork(opts.arri.kind);
           setState({ step: "submitted", txHash: null });
         });
       try {
         const value = await fn(track);
+        arri.work?.done();
         setState({ step: "confirmed", txHash: opts.hash?.(value) ?? null });
         return { ok: true, value };
       } catch (e) {
+        arri.work?.fail();
         if (opts.intercept?.(e)) setState(IDLE);
         else
           setState({
             step: "failed",
             txHash: null,
             failedAt: progress.signed ? 1 : 0,
-            failure: actionFailure(e, opts.failure ?? {}),
+            failure: actionFailure(e, opts.failure ?? {}, t),
           });
         return { ok: false };
       }
     },
-    [],
+    [t],
   );
 
   const reset = useCallback(() => setState(IDLE), []);

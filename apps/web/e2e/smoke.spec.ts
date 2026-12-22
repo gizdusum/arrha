@@ -283,6 +283,10 @@ test("a failed capture shows an error and moves no funds", async ({ page, contex
   await expect(hold.getByLabel("Amount to charge ($, test USDC)", { exact: true })).toHaveValue(
     "250",
   );
+  // Sealed: focus returns to the button that was pressed, whatever it reads (docs/sealed-fixes.md).
+  await expect(
+    hold.getByRole("button", { name: "Try anyway (will be refused)", exact: true }),
+  ).toBeFocused();
   await expect(hold).toContainText("Held");
   await expect(hold).not.toContainText("charged");
 

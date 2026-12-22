@@ -832,7 +832,7 @@
 .rule {
   display: grid;
   gap: var(--sp-4);
-  padding: var(--sp-8) 0;
+  padding: var(--sp-8) clamp(var(--sp-4), 2.4vw, var(--sp-8));
   border-bottom: 1px solid var(--line);
 }
 

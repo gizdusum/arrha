@@ -1,4 +1,5 @@
 import type { Amount } from "./types.ts";
+import { fill, msg } from "../i18n/translate.ts";
 
 /** USDC Stellar Asset Contract uses 7 decimals. */
 export const USDC_DECIMALS = 7;
@@ -14,11 +15,25 @@ const SCALE = 10n ** BigInt(USDC_DECIMALS);
 export function parseUsdc(input: string): Amount {
   const s = input.trim().replace(/^(\d+),(\d{1,2})$/, "$1.$2");
   const m = /^(\d+)(?:\.(\d+))?$/.exec(s);
-  if (!m) throw new Error("Enter an amount like 120 or 120.50");
+  if (!m) throw new Error(msg("Enter an amount like 120 or 120.50"));
   const whole = m[1] ?? "0";
   const frac = m[2] ?? "";
-  if (frac.length > USDC_DECIMALS) throw new Error(`At most ${USDC_DECIMALS} decimals`);
+  if (frac.length > USDC_DECIMALS)
+    throw new Error(fill(msg("At most {n} decimals"), { n: USDC_DECIMALS }));
   return BigInt(whole) * SCALE + BigInt(frac.padEnd(USDC_DECIMALS, "0") || "0");
+}
+
+/**
+ * An amount a person typed, read the way their page writes numbers. In Turkish a dot groups
+ * thousands: "1.200" is 1200 and "1.200,50" is 1200.50, so reading them as 1.2 would ask for a
+ * thousandth of what was meant. "12.5" and "12.50" are still decimals: no Turkish thousands mark
+ * is followed by fewer than three digits.
+ */
+export function parseTyped(input: string, locale: "en" | "tr"): Amount {
+  if (locale !== "tr") return parseUsdc(input);
+  const s = input.trim();
+  const plain = /^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(s) ? s.replace(/\./g, "") : s;
+  return parseUsdc(plain.replace(/^(\d+),(\d+)$/, "$1.$2"));
 }
 
 /** 125000000n -> "12.50". Keeps at least 2 decimals, trims trailing zeros beyond. */

@@ -1,3 +1,5 @@
+import { msg } from "@/lib/i18n/translate.ts";
+
 /** The public site's links: the top bar's menu and the footer use the same lists. */
 
 export interface SiteLink {
@@ -7,47 +9,47 @@ export interface SiteLink {
 
 /** Pages a first-time reader looks for, in the bar (desktop) and the menu sheet (phone). */
 export const PRIMARY_LINKS: readonly SiteLink[] = [
-  { href: "/how-it-works", label: "How it works" },
-  { href: "/use-cases", label: "Use cases" },
-  { href: "/safety", label: "Safety" },
-  { href: "/ledger", label: "Ledger" },
-  { href: "/developers", label: "Developers" },
+  { href: "/how-it-works", label: msg("How it works") },
+  { href: "/use-cases", label: msg("Use cases") },
+  { href: "/safety", label: msg("Safety") },
+  { href: "/ledger", label: msg("Ledger") },
+  { href: "/developers", label: msg("Developers") },
 ];
 
 export const FOOTER_COLUMNS: readonly { title: string; links: readonly SiteLink[] }[] = [
   {
-    title: "Product",
+    title: msg("Product"),
     links: [
-      { href: "/merchant", label: "Merchant console" },
-      { href: "/wallet", label: "Guest wallet" },
-      { href: "/beta", label: "Beta access" },
+      { href: "/merchant", label: msg("Merchant console") },
+      { href: "/wallet", label: msg("Guest wallet") },
+      { href: "/beta", label: msg("Beta access") },
     ],
   },
   {
-    title: "Project",
+    title: msg("Project"),
     links: [
-      { href: "/how-it-works", label: "How it works" },
-      { href: "/use-cases", label: "Use cases" },
-      { href: "/safety", label: "Safety" },
-      { href: "/ledger", label: "Ledger" },
-      { href: "/developers", label: "Developers" },
-      { href: "/brand", label: "Brand" },
-      { href: "/roadmap", label: "Roadmap" },
+      { href: "/how-it-works", label: msg("How it works") },
+      { href: "/use-cases", label: msg("Use cases") },
+      { href: "/safety", label: msg("Safety") },
+      { href: "/ledger", label: msg("Ledger") },
+      { href: "/developers", label: msg("Developers") },
+      { href: "/brand", label: msg("Brand") },
+      { href: "/roadmap", label: msg("Roadmap") },
     ],
   },
   {
-    title: "Support",
+    title: msg("Support"),
     links: [
-      { href: "/faq", label: "Straight answers" },
-      { href: "/safety#limits", label: "Known limits" },
-      { href: "/beta", label: "Beta code help" },
+      { href: "/faq", label: msg("Straight answers") },
+      { href: "/safety#limits", label: msg("Known limits") },
+      { href: "/beta", label: msg("Beta code help") },
     ],
   },
   {
-    title: "Legal",
+    title: msg("Legal"),
     links: [
-      { href: "/privacy", label: "Privacy" },
-      { href: "/terms", label: "Terms" },
+      { href: "/privacy", label: msg("Privacy") },
+      { href: "/terms", label: msg("Terms") },
     ],
   },
 ];

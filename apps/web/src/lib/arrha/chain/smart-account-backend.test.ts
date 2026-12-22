@@ -525,6 +525,31 @@ test("the merchant lists holds found by events, verified on chain", async () => 
   });
 });
 
+test("review, 22 Dec: a hold search that keeps failing is told, and the known holds stay listed", async () => {
+  const chain = new FakeChain();
+  const deps = chain.deps(memoryStore());
+  let down = true;
+  const desk = new SmartAccountHoldBackend({
+    ...deps,
+    reads: {
+      ...deps.reads,
+      holdCreatedEvents: () =>
+        down
+          ? Promise.reject(new Error("fetch failed"))
+          : Promise.resolve({ events: [], latestLedger: chain.ledger }),
+    },
+  });
+  await requested(desk);
+  const filter = { merchant: MERCHANT };
+  for (const told of [false, false, true, true]) {
+    assert.equal((await desk.listHolds(filter)).length, 1);
+    assert.equal(desk.listWarning(filter) !== null, told);
+  }
+  down = false;
+  await desk.listHolds(filter);
+  assert.equal(desk.listWarning(filter), null);
+});
+
 test("a passed check is reused while the hold is unchanged; a failed one is checked again", async () => {
   const chain = new FakeChain();
   const guest = new SmartAccountHoldBackend(chain.deps());

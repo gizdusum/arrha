@@ -10,8 +10,11 @@ import {
   type ChainSigner,
 } from "@/components/ui";
 import { requireBackend } from "@/components/use-action";
-import { HOLD_TOKEN, formatUsdc, parseUsdc, type HoldRecord, type PayerSigner } from "@/lib/arrha";
+import { HOLD_TOKEN, formatUsdc, parseTyped, type HoldRecord, type PayerSigner } from "@/lib/arrha";
 import { useHoldBackend } from "@/lib/arrha/react";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
+import { msg } from "@/lib/i18n/translate";
 import { DEMO_RECIPIENT_COPY, recipientName } from "./demo-recipient";
 import { useChainAction } from "./use-chain-action";
 import {
@@ -45,6 +48,7 @@ export function SendPanel({
   /** Arrha's own test account behind "Send to a demo hotel"; null hides the chip. */
   demoRecipient?: string | null;
 }) {
+  const t = useT();
   const backend = useHoldBackend();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -69,7 +73,7 @@ export function SendPanel({
   }, [open]);
 
   const submit = () => {
-    const problem = addressProblem(to);
+    const problem = addressProblem(to, t);
     if (problem) {
       setToError(problem);
       toRef.current?.focus();
@@ -81,14 +85,15 @@ export function SendPanel({
     const target = normalAddress(to);
     void run(
       async (track) => {
-        value = parseUsdc(amount);
+        value = parseTyped(amount, t.locale);
         const b = requireBackend(backend);
         const s = await signer();
-        if (!s) throw new Error("Open your wallet first");
+        if (!s) throw new Error(msg("Open your wallet first"));
         const res = await b.payerTransfer(track(s), HOLD_TOKEN, target, value);
         return res.txHash;
       },
       {
+        arri: { kind: "send", signer: chainSigner },
         hash: (h) => (mock ? null : h),
         intercept: (e) => {
           if (!isHeldRefusal(e)) return false;
@@ -105,13 +110,14 @@ export function SendPanel({
     });
   };
 
-  const refusal = refused !== null && free !== null ? heldRefusal(free, active) : null;
+  const refusal =
+    refused !== null && free !== null ? heldRefusal(free, active, undefined, t) : null;
   const receipt = sent && (
     <Receipt
       kind="send"
       perspective="guest"
       amount={sent.amount}
-      counterparty={recipientName(sent.to, demoRecipient)}
+      counterparty={recipientName(sent.to, demoRecipient, t)}
       txHash={sent.tx}
       mock={mock}
       onDismiss={() => setSent(null)}
@@ -127,8 +133,8 @@ export function SendPanel({
       <header className={open ? "card-head send-head" : undefined}>
         {open && (
           <div>
-            <h2 id={`${id}-title`}>Send USDC</h2>
-            <p className="send-head-sub">$, test USDC on testnet</p>
+            <h2 id={`${id}-title`}>{t("Send USDC")}</h2>
+            <p className="send-head-sub">{t("$, test USDC on testnet")}</p>
           </div>
         )}
         <button
@@ -142,7 +148,7 @@ export function SendPanel({
           }}
           disabled={open && busy}
         >
-          {open ? "Close" : "Send USDC"}
+          {t(open ? "Close" : "Send USDC")}
         </button>
       </header>
       {!open && receipt}
@@ -169,22 +175,27 @@ export function SendPanel({
                 amountRef.current?.focus();
               }}
             >
-              {DEMO_RECIPIENT_COPY.chip}
+              {t(DEMO_RECIPIENT_COPY.chip)}
             </button>
-            <p className="fineprint">{DEMO_RECIPIENT_COPY.note}</p>
+            <p className="fineprint">{t(DEMO_RECIPIENT_COPY.note)}</p>
           </div>
         )}
         {demoPicked ? (
           <div className="send-amount" data-testid="send-demo-picked">
             <p>
-              Send to <b>{DEMO_RECIPIENT_COPY.name}</b>
+              {rich(
+                t,
+                "Send to <b>{name}</b>",
+                { b: (c) => <b>{c}</b> },
+                { name: t(DEMO_RECIPIENT_COPY.name) },
+              )}
             </p>
-            <p className="fineprint">{DEMO_RECIPIENT_COPY.note}</p>
+            <p className="fineprint">{t(DEMO_RECIPIENT_COPY.note)}</p>
             <details className="proof">
-              <summary>Details</summary>
+              <summary>{t("Details")}</summary>
               <p className="fineprint">
-                Arrha&rsquo;s test account on Stellar testnet:{" "}
-                <Address value={demoRecipient} label="demo hotel address" />
+                {t("Arrha’s test account on Stellar testnet:")}{" "}
+                <Address value={demoRecipient} label={t("demo hotel address")} />
               </p>
             </details>
             <button
@@ -196,12 +207,12 @@ export function SendPanel({
                 setToError(null);
               }}
             >
-              Use another address
+              {t("Use another address")}
             </button>
           </div>
         ) : (
           <div className="send-amount">
-            <label htmlFor={`${id}-to`}>Send to (Stellar address)</label>
+            <label htmlFor={`${id}-to`}>{t("Send to (Stellar address)")}</label>
             <input
               id={`${id}-to`}
               ref={toRef}
@@ -211,7 +222,7 @@ export function SendPanel({
                 setToError(null);
               }}
               onBlur={() => {
-                if (to.trim() !== "") setToError(addressProblem(to));
+                if (to.trim() !== "") setToError(addressProblem(to, t));
               }}
               required
               spellCheck={false}
@@ -221,7 +232,7 @@ export function SendPanel({
               aria-describedby={toError ? `${id}-to-hint ${id}-to-error` : `${id}-to-hint`}
             />
             <p className="fineprint" id={`${id}-to-hint`}>
-              Starts with G or C.
+              {t("Starts with G or C.")}
             </p>
             {toError && (
               <p className="error" id={`${id}-to-error`} data-testid="send-to-error">
@@ -231,7 +242,7 @@ export function SendPanel({
           </div>
         )}
         <div className="send-amount">
-          <label htmlFor={`${id}-amount`}>Amount ($, test USDC)</label>
+          <label htmlFor={`${id}-amount`}>{t("Amount ($, test USDC)")}</label>
           <div className="send-amount-row">
             <input
               id={`${id}-amount`}
@@ -243,7 +254,7 @@ export function SendPanel({
                 setRefused(null);
               }}
               required
-              aria-label="Send amount ($, test USDC)"
+              aria-label={t("Send amount ($, test USDC)")}
               aria-describedby={`${id}-free`}
             />
             <button
@@ -251,16 +262,16 @@ export function SendPanel({
               className="btn"
               disabled={free === null || free <= 0n || busy}
               onClick={() => {
-                if (free !== null) setAmount(formatUsdc(free).replace(/,/g, ""));
+                if (free !== null) setAmount(t.number(formatUsdc(free).replace(/,/g, "")));
                 setRefused(null);
                 amountRef.current?.focus();
               }}
             >
-              Max
+              {t("Max")}
             </button>
           </div>
           <p className="fineprint" id={`${id}-free`}>
-            {free === null ? "Loading what you can send…" : sendFreeNote(free)}
+            {free === null ? t("Loading what you can send…") : sendFreeNote(free, t)}
           </p>
         </div>
 
@@ -269,7 +280,10 @@ export function SendPanel({
             <span className="refusal-mark" aria-hidden="true" />
             <div>
               <p className="refusal-title">
-                {formatUsdc(refused ?? 0n)} USDC would reach into held funds. {refusal.title}
+                {t("{amount} USDC would reach into held funds.", {
+                  amount: t.number(formatUsdc(refused ?? 0n)),
+                })}{" "}
+                {refusal.title}
               </p>
               <p className="refusal-detail">{refusal.detail}</p>
               <p className="refusal-moved">{refusal.moved}</p>
@@ -278,12 +292,12 @@ export function SendPanel({
                   type="button"
                   className="btn"
                   onClick={() => {
-                    setAmount(formatUsdc(free).replace(/,/g, ""));
+                    setAmount(t.number(formatUsdc(free).replace(/,/g, "")));
                     setRefused(null);
                     amountRef.current?.focus();
                   }}
                 >
-                  Send {formatUsdc(free)} instead
+                  {t("Send {amount} instead", { amount: t.number(formatUsdc(free)) })}
                 </button>
               )}
             </div>
@@ -291,7 +305,7 @@ export function SendPanel({
         )}
 
         <button className="btn btn-primary btn-block" type="submit" disabled={busy}>
-          {chainButtonLabel(state.step, "Send", chainSigner)}
+          {chainButtonLabel(state.step, t("Send"), chainSigner, undefined, undefined, t)}
         </button>
         <ChainProgress
           step={state.step === "confirmed" ? "idle" : state.step}

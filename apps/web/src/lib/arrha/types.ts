@@ -268,6 +268,11 @@ export interface HoldBackend {
   release(holdId: string, merchant: MerchantSigner): Promise<HoldRecord>;
 
   listHolds(filter?: ListHoldsFilter): Promise<HoldRecord[]>;
+  /**
+   * Why the last `listHolds(filter)` may miss new holds although it resolved (the search for
+   * new ones keeps failing), or null. The holds it did list are current.
+   */
+  listWarning?(filter: ListHoldsFilter): string | null;
   getBalances(account: string, token: string): Promise<Balances>;
   /**
    * Payer spend signed with `payer.signSpend`. Fails if it would take the

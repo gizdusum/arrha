@@ -4,6 +4,9 @@ import Link from "next/link";
 import { Suspense, useEffect, useId, useRef } from "react";
 import { useMounted } from "@/components/ui";
 import { BetaForm, BetaFormFallback } from "@/app/beta/beta-form";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "@/lib/i18n/rich";
+import { msg } from "@/lib/i18n/translate";
 import { PhoneQr } from "./phone-qr";
 import { useBetaGate } from "./beta-gate";
 
@@ -19,12 +22,18 @@ import { useBetaGate } from "./beta-gate";
 const PRIVACY = "https://arrha.app/privacy/";
 
 const WAITLIST_NOTES: Record<string, { text: string; ok: boolean }> = {
-  joined: { text: "You are on the list. We will write once, when a beta place opens.", ok: true },
-  email: { text: "That email address does not look right. Check it and try again.", ok: false },
-  consent: { text: "Tick the box to agree to the privacy notice.", ok: false },
-  rate: { text: "Too many tries. Wait a few minutes and try again.", ok: false },
-  invalid: { text: "That did not come through. Try again.", ok: false },
-  server: { text: "Something went wrong on our side. Try again later.", ok: false },
+  joined: {
+    text: msg("You are on the list. We will write once, when a beta place opens."),
+    ok: true,
+  },
+  email: {
+    text: msg("That email address does not look right. Check it and try again."),
+    ok: false,
+  },
+  consent: { text: msg("Tick the box to agree to the privacy notice."), ok: false },
+  rate: { text: msg("Too many tries. Wait a few minutes and try again."), ok: false },
+  invalid: { text: msg("That did not come through. Try again."), ok: false },
+  server: { text: msg("Something went wrong on our side. Try again later."), ok: false },
 };
 
 /** The answer the waitlist service sent back in the URL, if any. */
@@ -36,6 +45,7 @@ function waitlistAnswer(search: string): string | null {
 }
 
 function RequestAccess({ primary }: { primary: boolean }) {
+  const t = useT();
   const id = useId();
   const mounted = useMounted();
   const answer = mounted ? waitlistAnswer(window.location.search) : null;
@@ -47,9 +57,11 @@ function RequestAccess({ primary }: { primary: boolean }) {
 
   return (
     <div className="beta-card" data-testid="beta-request">
-      <h3 id={`${id}-t`}>Request access</h3>
+      <h3 id={`${id}-t`}>{t("Request access")}</h3>
       <p className="beta-copy">
-        Leave an email and we will send a beta code when a place opens. One message, no newsletter.
+        {t(
+          "Leave an email and we will send a beta code when a place opens. One message, no newsletter.",
+        )}
       </p>
       {note && (
         <p
@@ -59,7 +71,7 @@ function RequestAccess({ primary }: { primary: boolean }) {
           role={note.ok ? "status" : "alert"}
           tabIndex={-1}
         >
-          {note.text}
+          {t(note.text)}
         </p>
       )}
       {answer !== "joined" && (
@@ -70,7 +82,7 @@ function RequestAccess({ primary }: { primary: boolean }) {
           aria-labelledby={`${id}-t`}
         >
           <label className="beta-field">
-            <span>Email</span>
+            <span>{t("Email")}</span>
             <input
               name="email"
               type="email"
@@ -84,20 +96,23 @@ function RequestAccess({ primary }: { primary: boolean }) {
           <label className="beta-consent">
             <input type="checkbox" name="consent" value="yes" required />
             <span>
-              I agree to the{" "}
-              <a href={PRIVACY} target="_blank" rel="noopener noreferrer">
-                privacy notice
-              </a>
-              .
+              {rich(t, "I agree to the <a>privacy notice</a>.", {
+                a: (c) => (
+                  <a href={PRIVACY} target="_blank" rel="noopener noreferrer">
+                    {c}
+                  </a>
+                ),
+              })}
             </span>
           </label>
           <div className="beta-hp" aria-hidden="true">
             <label>
-              Leave this field empty <input name="website" tabIndex={-1} autoComplete="off" />
+              {t("Leave this field empty")}{" "}
+              <input name="website" tabIndex={-1} autoComplete="off" />
             </label>
           </div>
           <button type="submit" className={primary ? "btn btn-primary" : "btn"}>
-            Request a beta code
+            {t("Request a beta code")}
           </button>
         </form>
       )}
@@ -106,20 +121,21 @@ function RequestAccess({ primary }: { primary: boolean }) {
 }
 
 function OpenBuild({ unlocked }: { unlocked: boolean }) {
+  const t = useT();
   return (
     <div className="beta-card beta-card-open" data-testid="beta-open">
-      <h3>{unlocked ? "This browser has beta access." : "This build is open."}</h3>
+      <h3>{unlocked ? t("This browser has beta access.") : t("This build is open.")}</h3>
       <p className="beta-copy">
         {unlocked
-          ? "Open the desk on a laptop and the wallet on your phone."
-          : "No code needed here. Open the desk on a laptop and the wallet on your phone."}
+          ? t("Open the desk on a laptop and the wallet on your phone.")
+          : t("No code needed here. Open the desk on a laptop and the wallet on your phone.")}
       </p>
       <div className="land-cta">
         <Link href="/merchant" className="btn btn-primary land-cta-btn">
-          Open the merchant console
+          {t("Open the merchant console")}
         </Link>
         <Link href="/wallet" className="btn land-cta-btn">
-          Open the guest wallet
+          {t("Open the guest wallet")}
         </Link>
       </div>
       {unlocked ? <PhoneQr /> : null}

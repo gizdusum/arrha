@@ -12,7 +12,7 @@ import { MockHoldBackend } from "./mock-backend.ts";
 import type { HoldBackend } from "./types.ts";
 
 export * from "./types.ts";
-export { formatMoney, formatUsdc, parseUsdc } from "./amount.ts";
+export { formatMoney, formatUsdc, parseTyped, parseUsdc } from "./amount.ts";
 export { HOLD_TOKEN } from "./config.ts";
 /** Holds an account can store at once; closed ones count until their rule is removed. */
 export { MAX_HOLDS_PER_ACCOUNT } from "@arrha/sdk/constants";
@@ -22,8 +22,17 @@ let failure: Error | null = null;
 let loading: Promise<HoldBackend> | null = null;
 const listeners = new Set<() => void>();
 
+/**
+ * MOCK: an action answers at once, unless this browser asks for a wait ("arrha.mock-latency", in
+ * ms). The e2e tests use it to look at what the page shows while a real network would work.
+ */
+function mockLatency(): Promise<void> {
+  const ms = Number(window.localStorage.getItem("arrha.mock-latency"));
+  return ms > 0 ? new Promise((done) => window.setTimeout(done, ms)) : Promise.resolve();
+}
+
 function createMockBackend(): HoldBackend {
-  const mock = new MockHoldBackend(window.localStorage);
+  const mock = new MockHoldBackend(window.localStorage, undefined, mockLatency);
   // Keep merchant and guest tabs in sync.
   window.addEventListener("storage", (e) => {
     if (e.key?.startsWith("arrha.mock-backend")) mock.reload();

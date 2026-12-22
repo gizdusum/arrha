@@ -96,8 +96,123 @@
   }
 }
 
+/* The language switch, beside the theme button: two cells, the current one lit. */
+.lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  height: var(--tap);
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition:
+    background var(--dur-state) ease,
+    border-color var(--dur-state) ease;
+}
+
+.lang-cell {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  transition:
+    color var(--dur-state) ease,
+    background var(--dur-state) ease,
+    box-shadow var(--dur-state) ease;
+}
+
+.lang-cell[data-on] {
+  border-color: var(--amber-line);
+  background: var(--held-bg);
+  box-shadow: 0 0 14px -4px var(--amber);
+  color: var(--amber);
+}
+
+.lang-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.lang-toggle:active {
+  transform: scale(0.96);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lang-toggle:hover {
+    background: var(--raised);
+  }
+}
+
+/* The bar's six things need room: tighter links, then the accounts move to the footer. */
+@media (min-width: 1081px) and (max-width: 1500px) {
+  .topbar .site-links a {
+    padding: 0 var(--sp-2);
+  }
+}
+@media (min-width: 1081px) and (max-width: 1180px) {
+  .topbar .social-bar {
+    display: none;
+  }
+}
+
+/* In a crowded bar: one round cell with the language it leads to. */
+@media (max-width: 1080px) {
+  .lang-toggle-bar,
+  .app-lang {
+    justify-content: center;
+    width: var(--tap);
+    padding: 0;
+  }
+  .lang-toggle-bar .lang-cell[data-on],
+  .app-lang .lang-cell[data-on] {
+    display: none;
+  }
+  .lang-toggle-bar .lang-cell,
+  .app-lang .lang-cell {
+    color: var(--amber);
+  }
+}
+
+/* The scan line that runs down the page while its language changes. */
+.lang-scan {
+  position: fixed;
+  z-index: 2147483000;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--amber);
+  box-shadow:
+    0 0 18px 2px var(--amber-line),
+    0 -60px 90px 10px var(--amber-line);
+  pointer-events: none;
+  animation: lang-scan 900ms var(--ease-out) infinite;
+}
+
+.lang-scan[data-done] {
+  opacity: 0;
+  transition: opacity 380ms var(--ease-out);
+}
+
+@keyframes lang-scan {
+  from {
+    transform: translateY(-4px);
+  }
+  to {
+    transform: translateY(100dvh);
+  }
+}
+
 /* Narrow: the site links go into the sheet. */
-@media (max-width: 900px) {
+@media (max-width: 1080px) {
   .site-links {
     display: none;
   }
@@ -109,14 +224,37 @@
   }
 }
 
-/* Phones: the theme switch moves into the sheet too, so the bar stays on one row. */
-@media (max-width: 560px) {
+/* Phones and small tablets: the theme switch and the accounts move into the sheet too, so the
+   bar stays on one row beside the language switch. */
+@media (max-width: 720px) {
   .theme-toggle-bar,
   .topbar .x-link-bar {
     display: none;
   }
   .menu-button {
     padding: 0 var(--sp-3);
+  }
+}
+/* The narrowest phones (360 to 400): the row gives up its arrow and a little air. */
+@media (max-width: 400px) {
+  .topbar .topbar-inner:has(.menu-button) {
+    gap: 6px;
+  }
+  .topbar .menu-button {
+    margin-left: 0;
+    padding: 0 var(--sp-2);
+  }
+  .topbar .site-enter .cta-arrow {
+    display: none;
+  }
+  .topbar .site-nav a.enter-premium {
+    padding: 0 0.75em;
+  }
+  /* Room for a phone whose system font is wide (e2e/site-v4.spec.ts). */
+  .topbar .badge-net {
+    padding: 2px 6px;
+    font-size: 10px;
+    letter-spacing: 0.02em;
   }
 }
 
@@ -304,7 +442,7 @@ body:has(.site-page) .page {
 /* ---------- footer ---------- */
 
 .footer {
-  --display: var(--arrha-display-local, var(--sans));
+  --display: var(--arrha-display-ext, var(--sans)), var(--arrha-display-local, var(--sans));
   position: relative;
   overflow: clip;
   border-top: 1px solid var(--line);
@@ -331,6 +469,12 @@ body:has(.site-page) .page {
 }
 .footer-sub {
   margin-top: var(--sp-1);
+}
+/* Turkish pages only: what this is, legally (components/site/site-footer.tsx). */
+.footer-notice {
+  max-width: var(--content-max);
+  margin: var(--sp-8) auto 0;
+  font-size: var(--fs-xs);
 }
 /* The slogan's line keeps each sentence whole (components/site/support-line.tsx): a narrow
    screen breaks only after "once.". From tablets up it is one line. */
@@ -398,6 +542,7 @@ body:has(.site-page) .page {
   column-gap: var(--sp-4);
 }
 .social-bar {
+  flex-wrap: nowrap;
   column-gap: 0;
 }
 .social-menu {
@@ -507,7 +652,7 @@ body:has(.site-page) .page {
   pointer-events: none;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1080px) {
   .footer-inner {
     grid-template-columns: 1fr;
     gap: var(--sp-8);

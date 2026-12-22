@@ -1,7 +1,14 @@
+import { useT } from "@/lib/i18n/client.tsx";
+import { msg } from "@/lib/i18n/translate.ts";
 import "./flow-steps.css";
 
 /** The four moments of a hold, in the words the beta uses everywhere. */
-export const FLOW_STEPS = ["Request", "Guest approves", "Charge", "Done"] as const;
+export const FLOW_STEPS = [
+  msg("Request##step"),
+  msg("Guest approves"),
+  msg("Charge##step"),
+  msg("Done##step"),
+] as const;
 
 export type FlowStep = 0 | 1 | 2 | 3;
 
@@ -12,17 +19,18 @@ export type FlowStep = 0 | 1 | 2 | 3;
  */
 export function FlowSteps({
   current,
-  label = "Progress",
+  label,
   className,
 }: {
   current: FlowStep;
   label?: string;
   className?: string | undefined;
 }) {
+  const t = useT();
   return (
     <ol
       className={className ? `flow-steps ${className}` : "flow-steps"}
-      aria-label={label}
+      aria-label={label ?? t("Progress")}
       data-testid="flow-steps"
       data-step={current}
     >
@@ -40,8 +48,8 @@ export function FlowSteps({
               )}
             </span>
             <span className="flow-steps-name">
-              {name}
-              {state === "done" ? <span className="sr-only"> (done)</span> : null}
+              {t(name)}
+              {state === "done" ? <span className="sr-only"> {t("(done)")}</span> : null}
             </span>
           </li>
         );

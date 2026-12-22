@@ -41,6 +41,31 @@ test("the top bar stays on one row on a phone", async ({ page }) => {
   expect(bar?.height ?? 0).toBeLessThanOrEqual(64);
 });
 
+test.describe("a reader in another time zone than the server", () => {
+  // Both ends of the clock: at least one of them is not the zone this machine's server runs in.
+  for (const timezoneId of ["Pacific/Kiritimati", "America/Los_Angeles"]) {
+    test(`times are the reader's, and the page hydrates cleanly (${timezoneId})`, async ({
+      browser,
+    }) => {
+      const context = await browser.newContext({ timezoneId });
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await openDesignSystem(page);
+      const time = page.getByTestId("ds-receipt").locator("time").first();
+      const at = (await time.getAttribute("datetime")) ?? "";
+      const local = new Intl.DateTimeFormat("en-GB", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: timezoneId,
+      }).format(new Date(at));
+      await expect(time).toHaveText(local);
+      expect(errors.filter((e) => /hydrat/i.test(e))).toEqual([]);
+      await context.close();
+    });
+  }
+});
+
 test("design system page renders every component", async ({ page }) => {
   await page.goto("/design-system");
   for (const id of [
@@ -213,19 +238,16 @@ test("a short address opens in place to the full value (G-08)", async ({ page })
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
 });
 
-test("the wallet ghost: Arri's line is the only thing read out, and it never looks angry (PR C)", async ({
-  page,
-}) => {
+test("the wallet ghost: its status line is the only thing read out (PR C)", async ({ page }) => {
   await openDesignSystem(page);
   const ghost = page.getByTestId("ds-wallet-ghost").getByTestId("wallet-ghost");
-  await expect(ghost.getByTestId("wallet-ghost-line")).toHaveText(
-    /setting up your wallet|Hang tight|Almost/,
-  );
+  await expect(ghost.getByTestId("wallet-ghost-line")).toHaveText("Setting up your wallet…");
   // The page keeps one live region: the specimen is silent (the real ghost's line is a status).
   await expect(ghost.getByRole("status")).toHaveCount(0);
   await expect(ghost.locator(".gw-ghost-wallet")).toHaveAttribute("aria-hidden", "true");
   await expect(ghost.locator("[style]")).toHaveCount(0);
-  await expect(ghost.locator("[data-arri]")).toHaveAttribute("data-arri", "building");
+  // One Arri at a time: he stands in front of it, not inside it (e2e/arri-work.spec.ts).
+  await expect(ghost.locator("[data-arri]")).toHaveCount(0);
   // The specimen does not take focus from the page.
   await expect(ghost.getByTestId("wallet-ghost-line")).not.toBeFocused();
 });

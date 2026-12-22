@@ -4,6 +4,7 @@
  */
 import { formatMoney } from "../../lib/arrha/amount.ts";
 import type { Amount } from "../../lib/arrha/types.ts";
+import { en, type T } from "../../lib/i18n/translate.ts";
 
 export type ConfirmKind = "capture" | "release" | "cancel" | "remove" | "send";
 
@@ -31,60 +32,74 @@ export interface ConfirmText {
   note: string;
 }
 
-export function confirmText(c: ConfirmInput): ConfirmText {
-  const amt = formatMoney(c.amount ?? 0n);
-  const who = c.counterparty ?? "the guest";
+export function confirmText(c: ConfirmInput, t: T = en): ConfirmText {
+  const amount = formatMoney(c.amount ?? 0n);
+  // "The guest" is worded into the Turkish sentence; a name or an address stands beside it.
+  const toGuest = c.counterparty === undefined || c.counterparty === "the guest";
+  const who = c.counterparty ?? t("the guest");
   switch (c.kind) {
     case "capture": {
+      const confirm = t("Charge {amount}", { amount });
       if (c.releaseRest !== undefined && c.releaseRest > 0n) {
+        const rest = formatMoney(c.releaseRest);
         return {
-          question: `Charge ${amt} and release ${formatMoney(c.releaseRest)} to ${who}?`,
-          confirm: `Charge ${amt}`,
-          back: "Back",
-          note: "This closes the hold. It cannot be undone.",
+          question: toGuest
+            ? t("Charge {amount} and release {rest} to the guest?", { amount, rest })
+            : t("Charge {amount} and release {rest} to {who}?", { amount, rest, who }),
+          confirm,
+          back: t("Back"),
+          note: t("This closes the hold. It cannot be undone."),
         };
       }
+      const charge = toGuest
+        ? t("Charge {amount} to the guest?", { amount })
+        : t("Charge {amount} to {who}?", { amount, who });
       const keep =
         c.keepHeld !== undefined && c.keepHeld > 0n
-          ? ` ${formatMoney(c.keepHeld)} stays held.`
+          ? ` ${t("{amount} stays held.", { amount: formatMoney(c.keepHeld) })}`
           : "";
       return {
-        question: `Charge ${amt} to ${who}?${keep}`,
-        confirm: `Charge ${amt}`,
-        back: "Back",
-        note: "A charge cannot be returned from here.",
+        question: `${charge}${keep}`,
+        confirm,
+        back: t("Back"),
+        note: t("A charge cannot be returned from here."),
       };
     }
     case "release":
       return {
-        question: `Release ${amt} to ${who} and close the hold?`,
-        confirm: `Release ${amt}`,
-        back: "Back",
-        note: "Nothing more can be charged from this hold.",
+        question: toGuest
+          ? t("Release {amount} to the guest and close the hold?", { amount })
+          : t("Release {amount} to {who} and close the hold?", { amount, who }),
+        confirm: t("Release {amount}", { amount }),
+        back: t("Back"),
+        note: t("Nothing more can be charged from this hold."),
       };
     case "cancel":
       return {
-        question: "Cancel this hold request?",
-        confirm: "Cancel request",
-        back: "Keep it",
-        note: "The link stops working. Nothing was held.",
+        question: t("Cancel this hold request?"),
+        confirm: t("Cancel request"),
+        back: t("Keep it"),
+        note: t("The link stops working. Nothing was held."),
       };
     case "remove": {
-      const n = c.count ?? 1;
-      const noun = n === 1 ? "hold" : "holds";
+      const count = c.count ?? 1;
       return {
-        question: `Remove ${String(n)} closed ${noun} from your wallet?`,
-        confirm: `Remove ${String(n)} ${noun}`,
-        back: "Keep them",
-        note: "No funds move. The merchant keeps its record.",
+        question:
+          count === 1
+            ? t("Remove {count} closed hold from your wallet?", { count })
+            : t("Remove {count} closed holds from your wallet?", { count }),
+        confirm:
+          count === 1 ? t("Remove {count} hold", { count }) : t("Remove {count} holds", { count }),
+        back: t("Keep them"),
+        note: t("No funds move. The merchant keeps its record."),
       };
     }
     case "send":
       return {
-        question: `Send ${amt} to ${who}?`,
-        confirm: `Send ${amt}`,
-        back: "Back",
-        note: "A transfer cannot be undone.",
+        question: t("Send {amount} to {who}?", { amount, who }),
+        confirm: t("Send {amount}", { amount }),
+        back: t("Back"),
+        note: t("A transfer cannot be undone."),
       };
   }
 }

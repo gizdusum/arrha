@@ -1,3 +1,4 @@
+import type { T } from "@/lib/i18n/translate.ts";
 import { shorten } from "@/lib/testnet-proof";
 
 function ExplorerIcon() {
@@ -9,14 +10,24 @@ function ExplorerIcon() {
 }
 
 /** A contract or account on stellar.expert: the short id and an explorer icon. */
-export function ExplorerLink({ href, id, name }: { href: string; id: string; name: string }) {
+export function ExplorerLink({
+  t,
+  href,
+  id,
+  name,
+}: {
+  t: T;
+  href: string;
+  id: string;
+  name: string;
+}) {
   return (
     <a
       className="tx-link"
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`${name} ${id} on stellar.expert, opens in a new tab`}
+      aria-label={t("{name} {id} on stellar.expert, opens in a new tab", { name, id })}
     >
       <code>{shorten(id)}</code>
       <ExplorerIcon />

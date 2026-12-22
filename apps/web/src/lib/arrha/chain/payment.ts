@@ -8,6 +8,8 @@
  * (`oldestLedger <= submittedLedger`); otherwise the outcome is unknown.
  */
 
+import { fill, msg } from "../../i18n/translate.ts";
+
 export interface PaymentBounds {
   /** Latest ledger when the payment was built; it cannot land before the next one. */
   submittedLedger: number;
@@ -83,7 +85,11 @@ export const PAYMENT_RPC_TIMEOUT_MS = 15_000;
 export class RpcTimeout extends Error {
   override name = "RpcTimeout";
   constructor(ms: number) {
-    super(`The network did not answer within ${String(Math.round(ms / 1000))} s.`);
+    super(
+      fill(msg("The network did not answer within {seconds} s."), {
+        seconds: Math.round(ms / 1000),
+      }),
+    );
   }
 }
 

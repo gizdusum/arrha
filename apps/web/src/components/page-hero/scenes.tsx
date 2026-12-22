@@ -1,4 +1,7 @@
 import { MARK_PATH } from "@/components/brand/mark";
+import { useT } from "@/lib/i18n/client.tsx";
+import { intlTag } from "@/lib/i18n/locale.ts";
+import { msg } from "@/lib/i18n/translate.ts";
 
 /**
  * The illustration sets behind Arri in each page hero (design v4, "Arri on every page"). Flat
@@ -90,13 +93,14 @@ function Explaining() {
 }
 
 function Guarding({ live }: { live: SceneLive }) {
+  const t = useT();
   const m = live.match;
   const chip =
     m === undefined
-      ? "Reading testnet…"
+      ? t("Reading testnet…")
       : m === null
-        ? "Testnet did not answer"
-        : `${m.ok} of ${m.of} contracts match`;
+        ? t("Testnet did not answer")
+        : t("{ok} of {of} contracts match", { ok: m.ok, of: m.of });
   return (
     <>
       <g className="hs-far">
@@ -116,7 +120,7 @@ function Guarding({ live }: { live: SceneLive }) {
         <g className="hs-in hs-d5 hs-pop">
           <rect className="hs-tag hs-tag-no" x="300" y="210" width="94" height="24" rx="12" />
           <text className="hs-t-xs hs-no" x="347" y="226" textAnchor="middle">
-            Refused
+            {t("Refused##tag")}
           </text>
         </g>
         <g className="hs-in hs-d6 hs-rise" data-live={m ? "ready" : "waiting"}>
@@ -132,13 +136,14 @@ function Guarding({ live }: { live: SceneLive }) {
 }
 
 function Inspecting({ live }: { live: SceneLive }) {
+  const t = useT();
   const e = live.event;
   const rows = [
     e
       ? { k: e.kind, w: e.what, t: e.when }
-      : { k: "HOLD", w: e === null ? "nothing new" : "reading…", t: "" },
-    { k: "CAPTURE", w: "140.00 captured", t: "" },
-    { k: "RELEASE", w: "60.00 released", t: "" },
+      : { k: t("HOLD##tag"), w: e === null ? t("nothing new") : t("reading…"), t: "" },
+    { k: t("CAPTURE##tag"), w: t("{amount} captured", { amount: t.number("140.00") }), t: "" },
+    { k: t("RELEASE##tag"), w: t("{amount} released", { amount: t.number("60.00") }), t: "" },
   ];
   return (
     <>
@@ -218,6 +223,7 @@ function Building() {
 }
 
 function Stargazing() {
+  const t = useT();
   return (
     <>
       <g className="hs-far">
@@ -232,14 +238,14 @@ function Stargazing() {
           pathLength={1}
         />
         {[
-          { x: 92, y: 132, l: "Built", c: "hs-ms-done" },
-          { x: 210, y: 84, l: "Next", c: "hs-ms-next" },
-          { x: 336, y: 120, l: "Later", c: "hs-ms-later" },
+          { x: 92, y: 132, l: msg("Built"), c: "hs-ms-done" },
+          { x: 210, y: 84, l: msg("Next##roadmap"), c: "hs-ms-next" },
+          { x: 336, y: 120, l: msg("Later"), c: "hs-ms-later" },
         ].map((m, i) => (
           <g key={m.l} className={`hs-in hs-pop hs-d${i + 3}`}>
             <circle className={`hs-ms ${m.c}`} cx={m.x} cy={m.y} r={i === 1 ? 8 : 6} />
             <text className="hs-t-xs hs-muted hs-mono" x={m.x} y={m.y + 24} textAnchor="middle">
-              {m.l.toUpperCase()}
+              {t(m.l).toLocaleUpperCase(intlTag(t.locale))}
             </text>
           </g>
         ))}
@@ -330,6 +336,7 @@ function Paper({ sign }: { sign: boolean }) {
 }
 
 function Lost() {
+  const t = useT();
   return (
     <>
       <g className="hs-far">
@@ -349,7 +356,7 @@ function Lost() {
         <g className="hs-in hs-pop hs-d7">
           <rect className="hs-chip" x="300" y="300" width="126" height="30" rx="15" />
           <text className="hs-t-xs hs-ink" x="363" y="319" textAnchor="middle">
-            Home is this way
+            {t("Home is this way")}
           </text>
         </g>
       </g>

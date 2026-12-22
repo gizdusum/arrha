@@ -8,6 +8,8 @@ import { CopyButton, TestUsdcNote, formatEnds } from "@/components/ui";
 import { formatMoney, formatUsdc, type HoldRecord } from "@/lib/arrha";
 import { useHoldBackend } from "@/lib/arrha/react";
 import { useGuestLinkPass, withGuestPass } from "@/lib/beta/use-guest-link-pass";
+import { useT } from "@/lib/i18n/client";
+import { LOCALE_HINT_PARAM } from "@/lib/i18n/locale";
 import { isOpen, outcomeLine } from "@/lib/merchant/desk";
 import styles from "./desk.module.css";
 
@@ -16,6 +18,7 @@ const QR_SIZE = 640;
 const noSubscribe = () => () => undefined;
 
 export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => void }) {
+  const t = useT();
   const backend = useHoldBackend();
   const headRef = useRef<HTMLHeadingElement>(null);
   const bigRef = useRef<HTMLDialogElement>(null);
@@ -32,7 +35,10 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
   const guestPass = useGuestLinkPass(hold.id, hold.expiresAt);
   const link =
     origin && backend && guestPass !== undefined
-      ? withGuestPass(`${origin}/wallet?${backend.shareQuery(hold)}`, guestPass)
+      ? withGuestPass(
+          `${origin}/wallet?${backend.shareQuery(hold)}${t.locale === "tr" ? `&${LOCALE_HINT_PARAM}=tr` : ""}`,
+          guestPass,
+        )
       : "";
 
   // On a phone the card replaces the form: bring it into view and move focus to it (M-05).
@@ -74,19 +80,23 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
     >
       <header className={styles.panelHead}>
         <h2 id="share-title" ref={headRef} tabIndex={-1} className={styles.focusTarget}>
-          {approved ? "The guest approved" : closed ? "Request closed" : "Guest scans this"}
+          {approved
+            ? t("The guest approved")
+            : closed
+              ? t("Request closed")
+              : t("Guest scans this")}
         </h2>
         <button
           className="btn btn-ghost"
           onClick={onDone}
           aria-describedby={approved || closed ? undefined : "share-done-note"}
         >
-          {approved || closed ? "New request" : "Done"}
+          {approved || closed ? t("New request") : t("Done##close")}
         </button>
       </header>
       {!approved && !closed && (
         <p id="share-done-note" className={styles.formNote} data-testid="share-done-note">
-          After Done, this QR stays under Open holds: tap &ldquo;Show QR&rdquo; to bring it back.
+          {t("After Done, this QR stays under Open holds: tap “Show QR” to bring it back.")}
         </p>
       )}
 
@@ -99,18 +109,18 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
           {isMock && link && <OpenAsGuest link={link} primary />}
           {qr === "failed" ? (
             <p className={`${styles.qr} ${styles.qrFailed}`} role="alert">
-              Could not draw the QR code. Share the link instead.
+              {t("Could not draw the QR code. Share the link instead.")}
             </p>
           ) : qr ? (
             <button
               type="button"
               className={styles.qrButton}
               onClick={() => bigRef.current?.showModal()}
-              aria-label="Show the QR code full screen"
+              aria-label={t("Show the QR code full screen")}
             >
               <Image
                 src={qr.dataUrl}
-                alt="QR code for the hold request link"
+                alt={t("QR code for the hold request link")}
                 className={styles.qr}
                 width={QR_SIZE}
                 height={QR_SIZE}
@@ -122,8 +132,12 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
           )}
           <p className={styles.scanHint}>
             {isMock
-              ? "The QR works on the testnet build. Here it points at this computer, which a phone cannot open."
-              : "The guest points the phone camera at it and approves with Face ID or fingerprint."}
+              ? t(
+                  "The QR works on the testnet build. Here it points at this computer, which a phone cannot open.",
+                )
+              : t(
+                  "The guest points the phone camera at it and approves with Face ID or fingerprint.",
+                )}
           </p>
           {!isMock && link && <OpenAsGuest link={link} primary={false} />}
         </>
@@ -131,12 +145,12 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
 
       <div className={styles.shareSummary}>
         <p className={styles.shareAmount}>
-          {formatMoney(hold.authorized)} <TestUsdcNote />
+          {t.money(formatMoney(hold.authorized))} <TestUsdcNote />
         </p>
         <p className={styles.shareEnds} data-testid="share-ends">
-          {formatEnds(hold.expiresAt)}
+          {formatEnds(hold.expiresAt, { t })}
         </p>
-        <p className={styles.meta}>{hold.reference || "No reference"}</p>
+        <p className={styles.meta}>{hold.reference || t("No reference")}</p>
         <div className={styles.shareStatus}>
           <Arri state={approved ? "sealing" : closed ? "releasing" : "timekeeping"} size={44} />
           <p
@@ -145,10 +159,10 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
             data-testid="share-status"
           >
             {approved
-              ? "Approved with a passkey. Charge it from Open holds."
+              ? t("Approved with a passkey. Charge it from Open holds.")
               : closed
-                ? outcomeLine(hold)
-                : "Waiting for the guest to approve."}
+                ? outcomeLine(hold, t)
+                : t("Waiting for the guest to approve.")}
           </p>
         </div>
       </div>
@@ -162,10 +176,12 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
                 type="button"
                 className="btn"
                 onClick={() => {
-                  void navigator.share({ title: "Hold request", url: link }).catch(() => undefined);
+                  void navigator
+                    .share({ title: t("Hold request"), url: link })
+                    .catch(() => undefined);
                 }}
               >
-                Send link
+                {t("Send link")}
               </button>
             )}
             {qr && qr !== "failed" && (
@@ -175,23 +191,34 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
                 onClick={() => bigRef.current?.showModal()}
                 data-testid="qr-enlarge"
               >
-                Full screen
+                {t("Full screen")}
               </button>
             )}
           </div>
           <div className={styles.linkBox}>
-            <input readOnly value={link} aria-label="Hold request link" data-testid="share-link" />
+            <input
+              readOnly
+              value={link}
+              aria-label={t("Hold request link")}
+              data-testid="share-link"
+            />
           </div>
           <details className={styles.details}>
-            <summary>Details</summary>
+            <summary>{t("Details")}</summary>
             <p className={styles.formNote}>
               {isMock
-                ? "Offline demo: the link opens only in this browser, where the request is kept."
-                : "The link carries the request itself (amount, desk address, end time). The guest opens it on any phone and approves with a passkey on Stellar testnet. The network never lets the desk take more than the guest approved."}
+                ? t("Offline demo: the link opens only in this browser, where the request is kept.")
+                : t(
+                    "The link carries the request itself (amount, desk address, end time). The guest opens it on any phone and approves with a passkey on Stellar testnet. The network never lets the desk take more than the guest approved.",
+                  )}
             </p>
             <p className={styles.formNote}>
-              Exact amount: {formatUsdc(hold.authorized)}{" "}
-              {isMock ? "USDC (offline demo)" : "test USDC"}
+              {t(
+                isMock
+                  ? "Exact amount: {amount} USDC (offline demo)"
+                  : "Exact amount: {amount} test USDC",
+                { amount: t.number(formatUsdc(hold.authorized)) },
+              )}
             </p>
           </details>
         </>
@@ -200,7 +227,7 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
       <dialog
         ref={bigRef}
         className={styles.qrDialog}
-        aria-label="Hold request QR code"
+        aria-label={t("Hold request QR code")}
         onClick={(e) => {
           // A click on the backdrop closes it.
           if (e.target === e.currentTarget) e.currentTarget.close();
@@ -211,19 +238,22 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={qr.dataUrl}
-              alt="QR code for the hold request link"
+              alt={t("QR code for the hold request link")}
               className={styles.qrBig}
             />
           )}
           <p className={styles.shareAmount}>
-            {formatMoney(hold.authorized)} <TestUsdcNote />
+            {t.money(formatMoney(hold.authorized))} <TestUsdcNote />
           </p>
           <p className={styles.meta}>
-            {hold.merchantName} · {hold.reference || "No reference"}. Scan with the phone camera.
+            {t("{merchant} · {reference}. Scan with the phone camera.", {
+              merchant: hold.merchantName,
+              reference: hold.reference || t("No reference"),
+            })}
           </p>
           <form method="dialog">
             <button className="btn btn-primary" autoFocus>
-              Close
+              {t("Close")}
             </button>
           </form>
         </div>
@@ -234,6 +264,7 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
 
 /** The guest link in a new tab of this browser: one person can play the desk and the guest. */
 function OpenAsGuest({ link, primary }: { link: string; primary: boolean }) {
+  const t = useT();
   return (
     <a
       className={`btn ${primary ? "btn-primary" : ""} ${styles.guestLink}`}
@@ -242,8 +273,8 @@ function OpenAsGuest({ link, primary }: { link: string; primary: boolean }) {
       rel="noopener"
       data-testid="open-as-guest"
     >
-      Open as guest on this device
-      <span className="sr-only"> (opens in a new tab)</span>
+      {t("Open as guest on this device")}
+      <span className="sr-only"> {t("(opens in a new tab)")}</span>
     </a>
   );
 }

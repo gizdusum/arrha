@@ -6,7 +6,7 @@
 /* Display headings in Manrope (self-hosted); body, amounts and the wordmark stay as they are.
    Resolved here, where the font's variable is set, not at :root. */
 .site-page {
-  --display: var(--arrha-display-local, var(--sans));
+  --display: var(--arrha-display-ext, var(--sans)), var(--arrha-display-local, var(--sans));
 }
 
 .site-page h1,

@@ -1,0 +1,189 @@
+/*
+ * Arri over the page while an action runs (arri-work-ghost.tsx). Tokens only, no inline styles;
+ * everything that moves is a transform or an opacity. Clicks pass through: the buttons that must
+ * not be pressed twice are disabled by the page itself.
+ */
+.arri-work {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-toast);
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: var(--sp-4);
+  border: 0;
+  overflow: hidden;
+  color: var(--text);
+  /* Darkest behind Arri, lighter at the edges, so the page and its progress stay in view. */
+  background: radial-gradient(
+    circle at 50% 50%,
+    color-mix(in srgb, var(--bg) 88%, transparent) 0,
+    color-mix(in srgb, var(--bg) 68%, transparent) 220px,
+    color-mix(in srgb, var(--bg) 48%, transparent) 520px
+  );
+  pointer-events: none;
+}
+
+/* Inside the desk's panel, in the wide guided demo. */
+.arri-work-in {
+  position: absolute;
+  z-index: 3;
+  border-radius: inherit;
+}
+
+/* It worked: the result under Arri is in the light again at once. */
+.arri-work-done {
+  background: color-mix(in srgb, var(--bg) 34%, transparent);
+}
+
+/* Arri holds the middle; the bubble grows upwards from him, so a longer line never moves him. */
+.arri-work-body {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-4);
+  margin-top: var(--sp-12);
+}
+
+.arri-work-bubble {
+  position: absolute;
+  bottom: calc(100% + var(--sp-2));
+  left: 50%;
+  width: max-content;
+  max-width: min(20.5rem, 100vw - 2 * var(--sp-4));
+  margin: 0;
+  translate: -50% 0;
+  padding: var(--sp-3) var(--sp-5);
+  border-radius: 20px;
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: var(--elev-2);
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: var(--lh-snug);
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* The bubble's tail, pointing at Arri. */
+.arri-work-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  left: calc(50% - 8px);
+  width: 16px;
+  height: 16px;
+  border-radius: 0 0 4px;
+  background: inherit;
+  rotate: 45deg;
+}
+
+/* A ghost: a little see-through, and his feet fade out. */
+.arri-work-star {
+  opacity: 0.92;
+  -webkit-mask-image: linear-gradient(#000 62%, transparent 97%);
+  mask-image: linear-gradient(#000 62%, transparent 97%);
+}
+
+.arri-work-shadow {
+  width: 96px;
+  height: 12px;
+  margin-top: calc(-1 * var(--sp-3));
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--amber-wash), transparent);
+}
+
+@media (max-height: 560px) {
+  .arri-work-star {
+    scale: 0.8;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .arri-work {
+    animation: arri-work-in 260ms var(--ease-out) both;
+  }
+  .arri-work-bubble {
+    transform-origin: 50% 120%;
+    animation: arri-work-pop 280ms var(--ease-out) both;
+  }
+  .arri-work-star {
+    animation: arri-work-float 2.8s var(--ease-in-out) infinite;
+  }
+  .arri-work-shadow {
+    animation: arri-work-shadow 2.8s var(--ease-in-out) infinite;
+  }
+  /* It worked: one hop, then the whole ghost fades (650 ms in all, ARRI_DONE_MS). */
+  .arri-work-done {
+    animation: arri-work-out 220ms ease-in 430ms both;
+  }
+  .arri-work-done .arri-work-star {
+    animation: arri-work-hop 420ms var(--ease-out) both;
+  }
+  .arri-work-done .arri-work-shadow {
+    animation: none;
+  }
+  /* The app's Pause button holds everything still (components/motion-toggle.tsx). */
+  html[data-landing-motion="paused"] .arri-work-star,
+  html[data-landing-motion="paused"] .arri-work-shadow {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes arri-work-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes arri-work-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes arri-work-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.92);
+  }
+}
+
+@keyframes arri-work-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-12px) rotate(1.5deg);
+  }
+}
+
+@keyframes arri-work-shadow {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scaleX(0.78);
+    opacity: 0.6;
+  }
+}
+
+@keyframes arri-work-hop {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  45% {
+    transform: translateY(-18px) scale(1.05);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}

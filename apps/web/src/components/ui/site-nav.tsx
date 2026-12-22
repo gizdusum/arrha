@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useT } from "@/lib/i18n/client.tsx";
+import { msg } from "@/lib/i18n/translate.ts";
 
 const LINKS = [
-  { href: "/merchant", label: "Merchant", short: "Merchant" },
-  { href: "/wallet", label: "Guest wallet", short: "Guest" },
+  { href: "/merchant", label: msg("Merchant"), short: msg("Merchant") },
+  { href: "/wallet", label: msg("Guest wallet"), short: msg("Guest") },
 ] as const;
 
 /**
@@ -15,9 +17,10 @@ const LINKS = [
  * whichever label CSS shows (audit A2-01: "Merchant" had no name on phones).
  */
 export function SiteNav() {
+  const t = useT();
   const path = usePathname();
   return (
-    <nav aria-label="Personas" className="site-nav">
+    <nav aria-label={t("Personas")} className="site-nav">
       {LINKS.map((l) => {
         const current = path === l.href || path.startsWith(`${l.href}/`);
         return (
@@ -25,11 +28,11 @@ export function SiteNav() {
             key={l.href}
             href={l.href}
             aria-current={current ? "page" : undefined}
-            aria-label={l.label}
+            aria-label={t(l.label)}
           >
-            <span className="nav-long">{l.label}</span>
+            <span className="nav-long">{t(l.label)}</span>
             <span className="nav-short" aria-hidden="true">
-              {l.short}
+              {t(l.short)}
             </span>
           </Link>
         );

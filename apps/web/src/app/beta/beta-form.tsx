@@ -5,6 +5,7 @@ import { PhoneQr } from "@/components/beta/phone-qr";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { codeProblem, completeCode, tidyCode } from "@/components/beta/code-input";
 import { ActionError, useMounted } from "@/components/ui";
+import { useT } from "@/lib/i18n/client";
 import { CODE_FORMAT } from "@/lib/beta/gate.ts";
 import { useBetaUnlock, type BetaPhase } from "./use-beta-unlock";
 
@@ -35,6 +36,7 @@ function BetaFormView({
   submit?: (code: string) => Promise<void>;
   primary: boolean;
 }) {
+  const t = useT();
   const id = useId();
   // Until React has hydrated, the form has no submit handler, and a native submit would put
   // the code in the address bar (history, logs). So the button stays disabled until then,
@@ -62,14 +64,14 @@ function BetaFormView({
   if (phase === "gate-off" || phase === "unlocked") {
     return (
       <div className="beta-card" data-testid="beta-code">
-        <h3>{phase === "gate-off" ? "No code needed here" : "You are in"}</h3>
+        <h3>{phase === "gate-off" ? t("No code needed here") : t("You are in")}</h3>
         <p className="beta-copy">
           {phase === "gate-off"
-            ? "This build is not gated: the demo is open."
-            : "This browser already has beta access."}
+            ? t("This build is not gated: the demo is open.")
+            : t("This browser already has beta access.")}
         </p>
         <Link className="btn btn-primary land-cta-btn" href={next}>
-          Continue
+          {t("Continue")}
         </Link>
         {phase === "unlocked" ? <PhoneQr /> : null}
       </div>
@@ -78,9 +80,9 @@ function BetaFormView({
   if (phase === "unconfigured") {
     return (
       <div className="beta-card" data-testid="beta-code">
-        <h3>Beta access is not available</h3>
+        <h3>{t("Beta access is not available")}</h3>
         <p className="beta-copy">
-          Beta access is not set up on this server yet. Please try again later.
+          {t("Beta access is not set up on this server yet. Please try again later.")}
         </p>
       </div>
     );
@@ -88,10 +90,11 @@ function BetaFormView({
 
   return (
     <div className="beta-card" data-testid="beta-code">
-      <h3 id={`${id}-t`}>Enter your beta code</h3>
+      <h3 id={`${id}-t`}>{t("Enter your beta code")}</h3>
       <p className="beta-copy">
-        Use the code from your invitation. It unlocks this browser for 30 days and opens the beta
-        home.
+        {t(
+          "Use the code from your invitation. It unlocks this browser for 30 days and opens the beta home.",
+        )}
       </p>
       <form
         className="beta-form"
@@ -99,7 +102,7 @@ function BetaFormView({
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          const problem = codeProblem(value);
+          const problem = codeProblem(value, t);
           setShape(problem);
           setSubmitted(true);
           if (problem) return;
@@ -109,7 +112,7 @@ function BetaFormView({
         }}
       >
         <div className="beta-field">
-          <label htmlFor={`${id}-code`}>Beta code</label>
+          <label htmlFor={`${id}-code`}>{t("Beta code")}</label>
           <input
             id={`${id}-code`}
             ref={input}
@@ -132,7 +135,7 @@ function BetaFormView({
             disabled={phase === "busy"}
           />
           <p id={`${id}-hint`} className="beta-hint">
-            ARRHA- and 6 letters or digits. Pasting the whole line from the invitation works.
+            {t("ARRHA- and 6 letters or digits. Pasting the whole line from the invitation works.")}
           </p>
         </div>
         <div id={`${id}-error`}>
@@ -143,7 +146,7 @@ function BetaFormView({
           type="submit"
           disabled={!mounted || (phase !== "locked" && phase !== "loading")}
         >
-          {phase === "busy" ? "Checking…" : "Unlock"}
+          {phase === "busy" ? t("Checking…") : t("Unlock")}
         </button>
       </form>
     </div>

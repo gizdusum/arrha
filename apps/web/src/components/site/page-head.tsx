@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { HeroStage, type ArriPose } from "@/components/page-hero/page-hero";
 import { SCENE_COPY } from "@/components/page-hero/scene-copy";
 import type { SceneName } from "@/components/page-hero/scenes";
+import { getT } from "@/lib/i18n/server";
 import { Shared } from "./page-flow";
 
 /**
@@ -26,7 +27,7 @@ const MAX_BEATS = 4;
  * Everything that moves is driven by `--p` on the track (written through the CSSOM by the
  * stage): the markup carries no style attribute, so the site's CSP leaves it whole.
  */
-export function PageHead({
+export async function PageHead({
   eyebrow,
   title,
   scene,
@@ -40,6 +41,7 @@ export function PageHead({
   beats?: readonly Beat[];
   children?: ReactNode;
 }) {
+  const t = await getT();
   const head = (
     <header className="doc-head">
       <p className="land-eyebrow">{eyebrow}</p>
@@ -48,7 +50,7 @@ export function PageHead({
     </header>
   );
   if (!scene) return head;
-  const flow = (beats ?? [{ word: SCENE_COPY[scene].word, line: "" }]).slice(0, MAX_BEATS);
+  const flow = (beats ?? [{ word: t(SCENE_COPY[scene].word), line: "" }]).slice(0, MAX_BEATS);
   return (
     <div
       className={`hero-track mf mf-n-${String(flow.length)}`}

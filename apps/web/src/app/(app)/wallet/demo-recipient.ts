@@ -4,12 +4,13 @@
  * USDC goes back into the test pool; the send itself is a real testnet transaction, signed with
  * the guest's passkey. Never a real business. Pure, so the node test runner can check it.
  */
+import { en, msg, type T } from "../../../lib/i18n/translate.ts";
 import { addressProblem, normalAddress, shortAddress } from "./wallet-copy.ts";
 
 export const DEMO_RECIPIENT_COPY = {
-  chip: "Send to a demo hotel",
-  name: "Demo Hotel, test only",
-  note: "Test money goes back to Arrha's test pool.",
+  chip: msg("Send to a demo hotel"),
+  name: msg("Demo Hotel, test only"),
+  note: msg("Test money goes back to Arrha's test pool."),
 } as const;
 
 /**
@@ -39,8 +40,8 @@ export function pickDemoRecipient(o: {
 }
 
 /** How a recipient is shown: the demo hotel by name, any other address shortened. */
-export function recipientName(address: string, demo: string | null): string {
+export function recipientName(address: string, demo: string | null, t: T = en): string {
   return demo !== null && normalAddress(address) === demo
-    ? DEMO_RECIPIENT_COPY.name
+    ? t(DEMO_RECIPIENT_COPY.name)
     : shortAddress(address);
 }

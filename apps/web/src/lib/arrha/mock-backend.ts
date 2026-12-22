@@ -35,6 +35,7 @@ import {
   type TransferRecord,
   type TxResult,
 } from "./types.ts";
+import { msg } from "../i18n/translate.ts";
 
 export { mockMerchantSigner } from "./mock-merchant.ts";
 
@@ -62,6 +63,9 @@ interface State {
 
 type Clock = () => Date;
 
+/** MOCK: how long an action pretends to be with the network. Default: no time at all. */
+type Latency = () => Promise<void>;
+
 const emptyState = (): State => ({
   holds: {},
   spent: {},
@@ -78,10 +82,16 @@ export class MockHoldBackend implements HoldBackend {
   private listeners = new Set<() => void>();
   private readonly store: KeyValueStore | null;
   private readonly now: Clock;
+  private readonly latency: Latency;
 
-  constructor(store: KeyValueStore | null = null, now: Clock = () => new Date()) {
+  constructor(
+    store: KeyValueStore | null = null,
+    now: Clock = () => new Date(),
+    latency: Latency = () => Promise.resolve(),
+  ) {
     this.store = store;
     this.now = now;
+    this.latency = latency;
     this.load();
   }
 
@@ -92,10 +102,11 @@ export class MockHoldBackend implements HoldBackend {
   }
 
   async createHoldRequest(input: CreateHoldRequestInput): Promise<HoldRecord> {
+    await this.latency();
     if (input.amount <= 0n)
-      throw new HoldError("INVALID_AMOUNT", "Amount must be greater than zero");
+      throw new HoldError("INVALID_AMOUNT", msg("Amount must be greater than zero"));
     if (input.expiresAt.getTime() <= this.now().getTime()) {
-      throw new HoldError("EXPIRED", "Expiry must be in the future");
+      throw new HoldError("EXPIRED", msg("Expiry must be in the future"));
     }
     const at = this.now().toISOString();
     const hold: HoldRecord = {
@@ -148,11 +159,15 @@ export class MockHoldBackend implements HoldBackend {
   }
 
   async approveHold(holdId: string, payer: PayerSigner): Promise<HoldRecord> {
+    await this.latency();
     const h = this.mustGet(holdId);
     if (h.status !== "requested") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
     const bal = await this.getBalances(payer.address, h.token);
     if (bal.available < h.authorized) {
-      throw new HoldError("INSUFFICIENT_FUNDS", "Available balance is lower than the hold amount");
+      throw new HoldError(
+        "INSUFFICIENT_FUNDS",
+        msg("Available balance is lower than the hold amount"),
+      );
     }
     // MOCK: the real backend has the payer sign the hold rule (payer.signHoldRule), sends it
     // through the relay and reads the new rule id back from the chain.
@@ -181,19 +196,20 @@ export class MockHoldBackend implements HoldBackend {
     { holdId, amount, final = true }: CaptureInput,
     merchant: MerchantSigner,
   ): Promise<HoldRecord> {
+    await this.latency();
     const h = this.mustGet(holdId);
     if (h.status !== "active") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
     // On chain: the rule's only signer is Delegated(merchant).
     if (merchant.address !== h.merchant)
-      throw new HoldError("WRONG_SIGNER", "Only the hold's merchant can capture");
+      throw new HoldError("WRONG_SIGNER", msg("Only the hold's merchant can capture"));
     if (amount <= 0n)
-      throw new HoldError("INVALID_AMOUNT", "Capture amount must be greater than zero");
+      throw new HoldError("INVALID_AMOUNT", msg("Capture amount must be greater than zero"));
     const remaining = h.authorized - h.captured;
     if (amount > remaining) {
-      throw new HoldError("OVER_CAPTURE", "Capture is larger than what the payer approved");
+      throw new HoldError("OVER_CAPTURE", msg("Capture is larger than what the payer approved"));
     }
     const payer = h.payer;
-    if (!payer) throw new HoldError("BAD_STATE", "Hold has no payer");
+    if (!payer) throw new HoldError("BAD_STATE", msg("Hold has no payer"));
     // MOCK: the real backend builds token.transfer(payer -> merchant, amount),
     // has the merchant sign with contextRuleIds [h.ruleId], and submits it.
     h.captured += amount;
@@ -210,10 +226,11 @@ export class MockHoldBackend implements HoldBackend {
   }
 
   async release(holdId: string, merchant: MerchantSigner): Promise<HoldRecord> {
+    await this.latency();
     const h = this.mustGet(holdId);
     if (h.status !== "active") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
     if (merchant.address !== h.merchant)
-      throw new HoldError("WRONG_SIGNER", "Only the hold's merchant can release");
+      throw new HoldError("WRONG_SIGNER", msg("Only the hold's merchant can release"));
     // MOCK: the real backend submits policy.release(account, ruleId) signed by the merchant.
     const rest = h.authorized - h.captured;
     h.status = "released";
@@ -251,12 +268,17 @@ export class MockHoldBackend implements HoldBackend {
     to: string,
     amount: Amount,
   ): Promise<TxResult> {
-    if (amount <= 0n) throw new HoldError("INVALID_AMOUNT", "Amount must be greater than zero");
-    if (to === payer.address) throw new HoldError("INVALID_AMOUNT", "Cannot send to yourself");
+    await this.latency();
+    if (amount <= 0n)
+      throw new HoldError("INVALID_AMOUNT", msg("Amount must be greater than zero"));
+    if (to === payer.address) throw new HoldError("INVALID_AMOUNT", msg("Cannot send to yourself"));
     const bal = await this.getBalances(payer.address, token);
     // On chain: the guard rejects execute(token, transfer) that leaves balance < held_total.
     if (amount > bal.available) {
-      throw new HoldError("INSUFFICIENT_FUNDS", "That would dip into funds held for a merchant");
+      throw new HoldError(
+        "INSUFFICIENT_FUNDS",
+        msg("That would dip into funds held for a merchant"),
+      );
     }
     // MOCK: the real backend calls payer.signSpend(token, to, amount).
     this.addSpent(payer.address, token, amount);
@@ -274,12 +296,14 @@ export class MockHoldBackend implements HoldBackend {
   }
 
   async removeClosedHold(holdId: string, payer: PayerSigner): Promise<TxResult> {
+    await this.latency();
     const h = this.mustGet(holdId);
     if (h.payer !== payer.address || h.ruleId === null || this.state.removed[h.id]) {
-      throw new HoldError("NOT_FOUND", "No hold rule of this wallet for that hold");
+      throw new HoldError("NOT_FOUND", msg("No hold rule of this wallet for that hold"));
     }
     // On chain the guard refuses to remove an active hold's rule (BlockedWhileHeld).
-    if (h.status === "active") throw new HoldError("BAD_STATE", "An active hold cannot be removed");
+    if (h.status === "active")
+      throw new HoldError("BAD_STATE", msg("An active hold cannot be removed"));
     // MOCK: the real backend has the payer sign account.remove_context_rule(ruleId).
     this.state.removed[h.id] = true;
     this.commit();
@@ -301,7 +325,7 @@ export class MockHoldBackend implements HoldBackend {
   private mustGet(holdId: string): HoldRecord {
     this.sweepExpired();
     const h = this.state.holds[holdId];
-    if (!h) throw new HoldError("NOT_FOUND", "Hold not found");
+    if (!h) throw new HoldError("NOT_FOUND", msg("Hold not found"));
     return h;
   }
 

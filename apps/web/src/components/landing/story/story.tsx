@@ -16,6 +16,8 @@ import {
   wakeClock,
 } from "@/components/site/scroll-clock";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
+import { useT } from "@/lib/i18n/client";
+import { msg } from "@/lib/i18n/translate";
 import { SupportLine } from "@/components/site/support-line";
 import { SLOGAN, SLOGAN_SUPPORT, sloganWords } from "@/lib/slogan";
 import {
@@ -60,7 +62,7 @@ import "./story-stage.css";
  */
 
 /** The first screen's line: the payer needs no wallet app (owner's core message). */
-const PASSKEY_LINE = "A passkey is all it takes.";
+const PASSKEY_LINE = msg("A passkey is all it takes.");
 
 /** The amounts as text, in whole test USDC. */
 function Amount({ name, value }: { name: string; value: number }) {
@@ -168,6 +170,7 @@ function StoryFrame({
   /** The landing's entrance (components/hero/arri-entrance), over the first frame. */
   entrance?: ReactNode;
 }) {
+  const t = useT();
   const a = amountsAt(p);
   const pose = POSES[beat] ?? "idle";
   // The seal sits on the amount from the hold until the release, not on Arri's wrist.
@@ -190,7 +193,7 @@ function StoryFrame({
             {WORDS.map((w, i) =>
               w ? (
                 <span key={w} className="st-word" data-w={i}>
-                  {w}
+                  {t(w)}
                 </span>
               ) : null,
             )}
@@ -207,7 +210,7 @@ function StoryFrame({
             <span className="st-dot">.</span>
           </p>
           <p className="st-slogan">
-            {SLOGAN_WORDS.map((w, i) => (
+            {sloganWords(t).map((w, i) => (
               <Fragment key={`${w.word}-${i}`}>
                 {i > 0 ? " " : null}
                 <span className={w.key ? "st-key" : undefined}>{w.word}</span>
@@ -215,26 +218,26 @@ function StoryFrame({
             ))}
           </p>
           <p className="st-support">
-            <SupportLine />
+            <SupportLine text={t(SLOGAN_SUPPORT)} />
           </p>
           <p className="st-passkey-line">
             <PasskeyGlyph />
-            <span>{PASSKEY_LINE}</span>
+            <span>{t(PASSKEY_LINE)}</span>
           </p>
         </div>
 
         {/* The problem: the final bill is a question mark until checkout. */}
         <div className="st-bill">
-          <span className="st-label">Hotel Galata, 3 nights</span>
+          <span className="st-label">{t("Hotel Galata, 3 nights")}</span>
           <span className="st-big">
             <span className="st-q">?</span> <small>USDC</small>
           </span>
-          <span className="st-bill-foot">Known at checkout</span>
+          <span className="st-bill-foot">{t("Known at checkout")}</span>
         </div>
 
         <div className="st-money">
           <div className="st-wallet">
-            <span className="st-label">Your wallet</span>
+            <span className="st-label">{t("Your wallet")}</span>
             <span className="st-big">
               <Amount name="wallet" value={a.wallet} /> <small>USDC</small>
             </span>
@@ -243,8 +246,8 @@ function StoryFrame({
           <div className="st-approve">
             <PasskeyGlyph />
             <span className="st-approve-text">
-              <span className="st-label">Hotel Galata asks for a limit</span>
-              <span className="st-approve-n">Up to 200 USDC</span>
+              <span className="st-label">{t("Hotel Galata asks for a limit")}</span>
+              <span className="st-approve-n">{t("Up to 200 USDC")}</span>
             </span>
           </div>
           <div className="st-bar">
@@ -257,13 +260,13 @@ function StoryFrame({
             <span className="st-ring st-ring-all" />
             <span className="st-ring st-ring-rest" />
             <span className="st-seal">
-              <span className="st-seal-label">Held</span>
+              <span className="st-seal-label">{t("Held")}</span>
               <Amount name="held" value={a.held} />
             </span>
           </div>
           <div className="st-legend">
             <span>
-              Free <Amount name="free" value={a.free} />
+              {t("Free")} <Amount name="free" value={a.free} />
             </span>
           </div>
           <div className="st-hotel">
@@ -274,7 +277,7 @@ function StoryFrame({
           </div>
           <div className="st-try">
             <span className="st-try-n">+{TRY}</span>
-            <span className="st-try-x">Refused</span>
+            <span className="st-try-x">{t("Refused")}</span>
           </div>
         </div>
 
@@ -301,15 +304,15 @@ function StoryFrame({
         {LINES.map((l, i) =>
           l ? (
             <p key={l} className="st-line" data-l={i}>
-              {l}
+              {t(l)}
             </p>
           ) : null,
         )}
         {CHIPS.map((c) => (
           <p key={c.v} className="st-chips" data-c={c.v}>
-            {c.chips.map((t) => (
-              <span key={t} className="st-chip">
-                {t}
+            {c.chips.map((chip) => (
+              <span key={chip} className="st-chip">
+                {t(chip)}
               </span>
             ))}
           </p>
@@ -319,16 +322,24 @@ function StoryFrame({
   );
 }
 
-const SLOGAN_WORDS = sloganWords();
-
 const TRANSCRIPT = [
-  `Arrha. ${SLOGAN} ${SLOGAN_SUPPORT} A passkey is all it takes: no wallet app to install.`,
-  "Some bills are only known at the end: a hotel stay is a question mark until checkout.",
-  "The guest approves a limit of 200 of their 500 USDC for Hotel Galata once, with Face ID. The passkey signs on Stellar: no app, no seed phrase. The 200 stays in the guest's own wallet, held by a Soroban rule on that wallet that only Hotel Galata can capture through, until a set ledger (one closes about every 5 seconds).",
-  "At checkout the hotel takes the real amount: 140 of the 200, in USDC on Stellar, settled in seconds. Only that moves.",
-  "A try at 61 more, 201 of the 200, is refused by the contract on the network itself, not by a promise.",
-  "The rest frees itself: the hotel releases the last 60, or at the latest the hold expires.",
-  "This runs as real transactions on Stellar testnet, with fees paid by a sponsor. Testnet only, not audited.",
+  msg(
+    "Arrha. Pay the real amount. Approve a limit once. Pay only for what you use. A passkey is all it takes: no wallet app to install.",
+  ),
+  msg("Some bills are only known at the end: a hotel stay is a question mark until checkout."),
+  msg(
+    "The guest approves a limit of 200 of their 500 USDC for Hotel Galata once, with Face ID. The passkey signs on Stellar: no app, no seed phrase. The 200 stays in the guest's own wallet, held by a Soroban rule on that wallet that only Hotel Galata can capture through, until a set ledger (one closes about every 5 seconds).",
+  ),
+  msg(
+    "At checkout the hotel takes the real amount: 140 of the 200, in USDC on Stellar, settled in seconds. Only that moves.",
+  ),
+  msg(
+    "A try at 61 more, 201 of the 200, is refused by the contract on the network itself, not by a promise.",
+  ),
+  msg("The rest frees itself: the hotel releases the last 60, or at the latest the hold expires."),
+  msg(
+    "This runs as real transactions on Stellar testnet, with fees paid by a sponsor. Testnet only, not audited.",
+  ),
 ] as const;
 
 /** How far the pointer moves things: -1 to 1 across the stage, softened by a spring. */
@@ -349,6 +360,7 @@ export function Story({
   /** Drawn over the first screen of the live stage and the first still (the hero's Arri). */
   entrance?: ReactNode;
 }) {
+  const t = useT();
   const trackRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [beat, setBeat] = useState(0);
@@ -493,8 +505,8 @@ export function Story({
         {title}
       </h1>
       <ol className="sr-only" data-testid="story-transcript">
-        {TRANSCRIPT.map((t) => (
-          <li key={t}>{t}</li>
+        {TRANSCRIPT.map((line) => (
+          <li key={line}>{t(line)}</li>
         ))}
       </ol>
 
@@ -503,29 +515,34 @@ export function Story({
       </div>
 
       <ol className="st-stills" data-testid="story-stills" aria-hidden="true">
-        {STILLS.map((s, i) => (
-          <li key={s.beat} className="st-still" data-still={i}>
-            <div className="st-still-frame">
-              <StoryFrame p={s.p} beat={s.beat} entrance={i === 0 ? entrance : undefined} />
-            </div>
-            <p className="st-still-line">
-              {LINES[s.beat] ?? (
-                <SupportLine text={`${SLOGAN} ${SLOGAN_SUPPORT} ${PASSKEY_LINE}`} />
-              )}
-            </p>
-            {CHIPS.some((c) => c.beat === s.beat) ? (
-              <p className="st-still-chips">
-                {CHIPS.filter((c) => c.beat === s.beat)
-                  .flatMap((c) => c.chips)
-                  .map((t) => (
-                    <span key={t} className="st-chip">
-                      {t}
-                    </span>
-                  ))}
+        {STILLS.map((s, i) => {
+          const line = LINES[s.beat];
+          return (
+            <li key={s.beat} className="st-still" data-still={i}>
+              <div className="st-still-frame">
+                <StoryFrame p={s.p} beat={s.beat} entrance={i === 0 ? entrance : undefined} />
+              </div>
+              <p className="st-still-line">
+                {line ? (
+                  t(line)
+                ) : (
+                  <SupportLine text={`${t(SLOGAN)} ${t(SLOGAN_SUPPORT)} ${t(PASSKEY_LINE)}`} />
+                )}
               </p>
-            ) : null}
-          </li>
-        ))}
+              {CHIPS.some((c) => c.beat === s.beat) ? (
+                <p className="st-still-chips">
+                  {CHIPS.filter((c) => c.beat === s.beat)
+                    .flatMap((c) => c.chips)
+                    .map((chip) => (
+                      <span key={chip} className="st-chip">
+                        {t(chip)}
+                      </span>
+                    ))}
+                </p>
+              ) : null}
+            </li>
+          );
+        })}
       </ol>
 
       {/* The story ends on the wordmark; under it only the ways in, then the page goes on. */}

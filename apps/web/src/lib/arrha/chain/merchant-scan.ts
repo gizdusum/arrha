@@ -4,6 +4,7 @@
  * request by its rule name (`arrha <request id>`).
  */
 import { requestIdFromRuleName } from "./encoding.ts";
+import { ChainError } from "./errors.ts";
 import { type HoldRef, type LocalStore, addRef } from "./local-store.ts";
 
 /** First scan looks back about one day. */
@@ -17,13 +18,26 @@ export interface ScanReads {
   ): Promise<{ events: { account: string; ruleId: number }[]; latestLedger: number }>;
 }
 
-/** Holds the merchant may have, from events since the last scan and from local approvals. */
+export interface ScanResult {
+  /** Every hold known so far, also after a failed scan. */
+  holds: HoldRef[];
+  /** Why new holds may be missing from `holds`; null when the scan reached the latest ledger. */
+  error: unknown;
+}
+
+/**
+ * Holds the merchant may have, from events since the last scan and from local approvals.
+ *
+ * The cursor moves only after every event before it is in `holds` and every rule name was read
+ * (or is gone for good), so a failed scan reads the same range again. It never throws: known
+ * holds are still listed from their records, and the caller decides what to do with `error`.
+ */
 export async function scanMerchantHolds(
   reads: ScanReads,
   store: LocalStore,
   merchant: string,
   latest: number,
-): Promise<HoldRef[]> {
+): Promise<ScanResult> {
   const scan = store.scan(merchant, Math.max(1, latest - FIRST_SCAN_LEDGERS));
   // Same-browser approvals are known before the event scan reaches them.
   for (const s of store.requests()) {
@@ -31,22 +45,26 @@ export async function scanMerchantHolds(
       addRef(scan, s.payer, s.ruleId, s.request.id);
     }
   }
+  let error: unknown = null;
   try {
     const { events, latestLedger } = await reads.holdCreatedEvents({ merchant }, scan.fromLedger);
     for (const ev of events) {
-      if (scan.holds.some((h) => h.account === ev.account && h.ruleId === ev.ruleId)) continue;
+      const known = scan.holds.find((h) => h.account === ev.account && h.ruleId === ev.ruleId);
+      if (known?.requestId) continue;
       let requestId: string | null = null;
       try {
         requestId = requestIdFromRuleName((await reads.contextRule(ev.account, ev.ruleId)).name);
-      } catch {
-        // A removed rule has no name; the hold record says the rest.
+      } catch (e) {
+        // A removed rule has no name; the hold record says the rest. Anything but the
+        // contract's answer (a dropped connection) is read again by the next scan.
+        if (!(e instanceof ChainError)) error ??= e;
       }
       addRef(scan, ev.account, ev.ruleId, requestId);
     }
-    scan.fromLedger = Math.max(scan.fromLedger, latestLedger);
-  } catch {
-    // Event scanning is best effort; known holds are still listed from their records.
+    if (error === null) scan.fromLedger = Math.max(scan.fromLedger, latestLedger);
+  } catch (e) {
+    error = e;
   }
   store.saveScan(merchant, scan);
-  return scan.holds;
+  return { holds: scan.holds, error };
 }

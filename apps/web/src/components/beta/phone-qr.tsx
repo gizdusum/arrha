@@ -2,6 +2,7 @@
 
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
+import { useT } from "@/lib/i18n/client";
 import { useBetaGate } from "./beta-gate";
 import "./phone-qr.css";
 
@@ -97,6 +98,7 @@ export function usePhoneLink(): PhoneLink | null {
  * unlock. Shows nothing until the QR carries a hand-off, so it never offers a phone a code door.
  */
 export function PhoneQr() {
+  const t = useT();
   const link = usePhoneLink();
   if (link?.personal !== true || link.qr === null) return null;
   return (
@@ -104,10 +106,11 @@ export function PhoneQr() {
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={link.qr} width={120} height={120} alt="" />
       <figcaption>
-        <strong>Continue on your phone</strong>
+        <strong>{t("Continue on your phone")}</strong>
         <span>
-          Scan with the phone camera: the wallet opens already unlocked, no code to type. This QR is
-          yours and renews itself every few minutes.
+          {t(
+            "Scan with the phone camera: the wallet opens already unlocked, no code to type. This QR is yours and renews itself every few minutes.",
+          )}
         </span>
       </figcaption>
     </figure>
@@ -120,6 +123,7 @@ export function PhoneQr() {
  * no token is asked for until it is opened.
  */
 export function PhoneQrDetails() {
+  const t = useT();
   const gate = useBetaGate();
   const [open, setOpen] = useState(false);
   if (gate !== "unlocked") return null;
@@ -129,7 +133,7 @@ export function PhoneQrDetails() {
       data-testid="phone-qr-more"
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
-      <summary>Continue on your phone</summary>
+      <summary>{t("Continue on your phone")}</summary>
       {open ? <PhoneQr /> : null}
     </details>
   );

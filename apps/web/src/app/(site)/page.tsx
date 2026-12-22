@@ -11,6 +11,7 @@ import { ExplorerLink } from "@/components/site/explorer-link";
 import { MockBadge } from "@/components/ui";
 import "../landing.css";
 import { config } from "@/lib/arrha/config";
+import { getT } from "@/lib/i18n/server";
 import { SLOGAN } from "@/lib/slogan";
 import { PROOF_CONTRACTS, contractUrl } from "@/lib/testnet-proof";
 
@@ -20,24 +21,26 @@ import { PROOF_CONTRACTS, contractUrl } from "@/lib/testnet-proof";
  * short proof, the beta. Everything else has its own page (how it works, use cases, safety,
  * ledger, developers, answers), linked from the bar and the footer. The footer is the layout's.
  */
-export default function Home() {
+export default async function Home() {
+  const t = await getT();
   const isMock = config.backend === "mock";
 
   return (
     <PageFlow>
       <div className="landing">
         {/* The opening; the floating bar appears once it has scrolled away (SiteChrome). */}
-        <Story title={SLOGAN} entrance={<ArriEntrance />}>
+        <Story title={t(SLOGAN)} entrance={<ArriEntrance />}>
           <div className="land-cta">
             <BetaCta />
             <SecondaryCta />
           </div>
-          <p className="story-hint">Testnet prototype. Built on Stellar. Not audited.</p>
+          <p className="story-hint">{t("Testnet prototype. Built on Stellar. Not audited.")}</p>
           {isMock && (
             <p className="land-mode" data-testid="landing-mode">
-              <MockBadge title="Mock backend: holds and balances are not on chain" /> This build
-              runs the mock backend: holds are simulated in your browser. The testnet records below
-              are real.
+              <MockBadge title={t("Mock backend: holds and balances are not on chain")} />{" "}
+              {t(
+                "This build runs the mock backend: holds are simulated in your browser. The testnet records below are real.",
+              )}
             </p>
           )}
         </Story>
@@ -48,14 +51,14 @@ export default function Home() {
         <section className="land-section land-trust" id="proof" aria-labelledby="proof-title">
           <ProofSeal />
           <h2 id="proof-title" className="land-h2">
-            On chain, and open to check.
+            {t("On chain, and open to check.")}
           </h2>
           <ul className="proof-facts">
             <li>
-              <Link href="/safety">The contract refuses any charge above the hold</Link>
+              <Link href="/safety">{t("The contract refuses any charge above the hold")}</Link>
             </li>
             <li>
-              <Link href="/ledger">Every hold is a public testnet record</Link>
+              <Link href="/ledger">{t("Every hold is a public testnet record")}</Link>
             </li>
           </ul>
           <LedgerFeed limit={3} compact />
@@ -64,9 +67,14 @@ export default function Home() {
               <li key={c.id}>
                 <span className="proof-main">
                   <code className="proof-name">{c.name}</code>
-                  <span className="proof-detail">{c.role}</span>
+                  <span className="proof-detail">{t(c.role)}</span>
                 </span>
-                <ExplorerLink href={contractUrl(c.id)} id={c.id} name={`${c.name} contract`} />
+                <ExplorerLink
+                  t={t}
+                  href={contractUrl(c.id)}
+                  id={c.id}
+                  name={t("{name} contract", { name: c.name })}
+                />
               </li>
             ))}
           </ul>
@@ -74,9 +82,9 @@ export default function Home() {
 
         <section className="land-section land-beta" id="beta" aria-labelledby="beta-title">
           <h2 id="beta-title" className="land-h2">
-            Join the beta.
+            {t("Join the beta.")}
           </h2>
-          <p className="land-sub">A closed beta on Stellar testnet, with test USDC.</p>
+          <p className="land-sub">{t("A closed beta on Stellar testnet, with test USDC.")}</p>
           <BetaPanel />
         </section>
       </div>

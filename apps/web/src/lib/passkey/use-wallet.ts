@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { z } from "zod";
+import { beginArriWork, openPasskeyPrompt, type ArriWorkHandle } from "@/components/arri/arri-work";
 import { walletErrorText } from "@/app/(app)/wallet/wallet-copy";
 import { errorText } from "@/lib/arrha/action";
 import { config } from "@/lib/arrha/config";
 import { FAUCET_ALREADY_HAD, isFaucetAlreadyGiven } from "./faucet";
 import { passkeyName } from "./passkey-name";
 import { isStaleWalletError } from "./stale-wallet";
+import { useT } from "@/lib/i18n/client";
+import { msg } from "@/lib/i18n/translate";
 import type { PayerSigner } from "@/lib/arrha/types";
 
 /**
@@ -21,6 +24,9 @@ const WalletSessionSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("demo"), address: z.string() }),
 ]);
 export type WalletSession = z.infer<typeof WalletSessionSchema>;
+
+/** One sign-in, told how to say that the passkey prompt has answered. */
+type RunWallet = (passkeyDone: () => void) => Promise<WalletSession | null>;
 
 type BusyKind = "create" | "connect" | "demo" | "drip";
 
@@ -88,6 +94,7 @@ function useSession(): WalletSession | null | undefined {
 }
 
 export function useWallet() {
+  const t = useT();
   const stored = useSession();
   const session = stored ?? null;
   const staleAddress = useSyncExternalStore(subscribe, readStale, () => null);
@@ -98,33 +105,49 @@ export function useWallet() {
   const [notice, setNotice] = useState<string | null>(null);
   /** When the passkey prompt of the current create or connect resolved (WalletGhost's clock). */
   const [passkeyAt, setPasskeyAt] = useState<number | null>(null);
-  const passkeyDone = useCallback(() => {
-    setPasskeyAt(Date.now());
-  }, []);
   /** The faucet served this wallet in this tab: it serves each wallet once (audit W-12). */
   const [dripped, setDripped] = useState(false);
 
   /** Never rejects: a failure ends up in `error`, which the Connect card shows. */
-  const run = useCallback((kind: BusyKind, fn: () => Promise<WalletSession | null>) => {
-    setBusy(kind);
-    setError(null);
-    setPasskeyAt(null);
-    fn()
-      .then(
-        (s) => {
-          if (s) writeSession(s);
-          else setError("No passkey wallet found on this device.");
-        },
-        (e: unknown) => {
-          setError(
-            kind === "connect" || kind === "create" ? walletErrorText(e, kind) : errorText(e),
-          );
-        },
-      )
-      .finally(() => {
-        setBusy(null);
-      });
-  }, []);
+  const run = useCallback(
+    (kind: BusyKind, fn: RunWallet) => {
+      setBusy(kind);
+      setError(null);
+      setPasskeyAt(null);
+      // The passkey prompt opens in here: Arri comes only once it has answered.
+      const promptClosed = openPasskeyPrompt();
+      const arri: { work: ArriWorkHandle | null } = { work: null };
+      fn(() => {
+        setPasskeyAt(Date.now());
+        promptClosed();
+        if (kind === "create" || kind === "connect") arri.work = beginArriWork(kind);
+      })
+        .then(
+          (s) => {
+            if (s) {
+              writeSession(s);
+              arri.work?.done();
+            } else {
+              arri.work?.fail();
+              setError(t("No passkey wallet found on this device."));
+            }
+          },
+          (e: unknown) => {
+            arri.work?.fail();
+            setError(
+              t.message(
+                kind === "connect" || kind === "create" ? walletErrorText(e, kind) : errorText(e),
+              ),
+            );
+          },
+        )
+        .finally(() => {
+          promptClosed();
+          setBusy(null);
+        });
+    },
+    [t],
+  );
 
   // On load: is the saved passkey wallet one the current factory vouches for? A read error
   // leaves the wallet shown as usual; a refusal later still lands here through `reportStale`.
@@ -165,55 +188,64 @@ export function useWallet() {
     setBusy("drip");
     setError(null);
     setNotice(null);
+    const arri = beginArriWork("topup", { say: true });
     import("@/lib/arrha/chain/instances")
       .then(({ getRelayClient }) => getRelayClient().drip(address))
       .then(
         () => {
+          arri.done();
           setDripped(true);
-          setNotice("Test USDC is on its way to your wallet.");
+          setNotice(t("Test USDC is on its way to your wallet."));
         },
         (e: unknown) => {
+          arri.fail();
           if (isStaleWalletError(e)) writeStale(address);
           else if (isFaucetAlreadyGiven(e)) {
             // Served before (another tab, a reload): not a failure, never red.
             setDripped(true);
-            setNotice(FAUCET_ALREADY_HAD);
-          } else setError(`The test USDC faucet failed: ${errorText(e)}`);
+            setNotice(t(FAUCET_ALREADY_HAD));
+          } else
+            setError(t("The test USDC faucet failed: {error}", { error: t.message(errorText(e)) }));
         },
       )
       .finally(() => {
         setBusy(null);
       });
-  }, [session]);
+  }, [session, t]);
 
   /** `forget`: the stale wallet's kit session is cleared first, so the new one is not undone. */
   const createWallet = useCallback(
     (forget = false) => {
-      run("create", async () => {
+      run("create", async (passkeyDone) => {
         const { createPasskeyWallet, disconnectPasskeyWallet } = await import("./smart-account");
         if (forget) await disconnectPasskeyWallet().catch(() => undefined);
-        const w = await createPasskeyWallet(passkeyName(new Date()), passkeyDone);
+        const w = await createPasskeyWallet(passkeyName(new Date(), t), passkeyDone);
         // Fund the new wallet with test USDC. A faucet failure must not lose the wallet.
         if (!w.registered) {
           // The relay did not record this deployment (sent elsewhere, or before a restart).
-          setNotice("Wallet created. This server's test USDC faucet cannot serve it.");
+          setNotice(t("Wallet created. This server's test USDC faucet cannot serve it."));
         } else {
           try {
             const { getRelayClient } = await import("@/lib/arrha/chain/instances");
             await getRelayClient().drip(w.contractId);
             setDripped(true);
-            setNotice("Wallet created. Test USDC is on its way.");
+            setNotice(t("Wallet created. Test USDC is on its way."));
           } catch (e) {
             if (isFaucetAlreadyGiven(e)) {
               setDripped(true);
-              setNotice(`Wallet created. ${FAUCET_ALREADY_HAD}`);
-            } else setNotice(`Wallet created, but the test USDC faucet failed: ${errorText(e)}`);
+              setNotice(`${t("Wallet created.")} ${t(FAUCET_ALREADY_HAD)}`);
+            } else
+              setNotice(
+                t("Wallet created, but the test USDC faucet failed: {error}", {
+                  error: t.message(errorText(e)),
+                }),
+              );
           }
         }
         return { mode: "passkey", address: w.contractId, credentialId: w.credentialId };
       });
     },
-    [run, passkeyDone],
+    [run, t],
   );
   const create = useCallback(() => createWallet(), [createWallet]);
 
@@ -238,12 +270,12 @@ export function useWallet() {
   }, [createWallet]);
 
   const connect = useCallback(() => {
-    run("connect", async () => {
+    run("connect", async (passkeyDone) => {
       const { connectPasskeyWallet } = await import("./smart-account");
       const w = await connectPasskeyWallet(passkeyDone);
       return { mode: "passkey", address: w.contractId, credentialId: w.credentialId };
     });
-  }, [run, passkeyDone]);
+  }, [run]);
 
   const startDemo = useCallback(() => {
     run("demo", async () => {
@@ -266,9 +298,13 @@ export function useWallet() {
     import("./smart-account")
       .then(({ disconnectPasskeyWallet }) => disconnectPasskeyWallet())
       .catch((e: unknown) => {
-        setError(`Signed out, but the saved passkey session could not be cleared: ${errorText(e)}`);
+        setError(
+          t("Signed out, but the saved passkey session could not be cleared: {error}", {
+            error: t.message(errorText(e)),
+          }),
+        );
       });
-  }, [session]);
+  }, [session, t]);
 
   const signer = useCallback(async (): Promise<PayerSigner | null> => {
     if (!session) return null;
@@ -276,7 +312,7 @@ export function useWallet() {
       const { passkeySigner } = await import("./smart-account");
       return passkeySigner(session.address, session.credentialId);
     }
-    const cannotSign = () => Promise.reject(new Error("Demo wallet cannot sign (mock)"));
+    const cannotSign = () => Promise.reject(new Error(msg("Demo wallet cannot sign (mock)")));
     return {
       address: session.address,
       signHoldRule: cannotSign,

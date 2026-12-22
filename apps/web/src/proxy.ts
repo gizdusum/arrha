@@ -27,6 +27,15 @@ import {
 import { recordUsage, touchUsage } from "@/lib/beta/usage.ts";
 import { contentSecurityPolicy, newNonce } from "@/lib/csp.ts";
 import {
+  LOCALE_COOKIE,
+  LOCALE_HEADER,
+  LOCALE_HINT_PARAM,
+  LOCALE_PARAM,
+  hintedLocale,
+  localeCookie,
+  parseLocale,
+} from "@/lib/i18n/locale.ts";
+import {
   currentGate,
   lockedResponse,
   notConfiguredResponse,
@@ -35,7 +44,35 @@ import {
   passOf,
 } from "@/lib/beta/server.ts";
 
+/**
+ * The language, around everything else: `/tr` is the Turkish front door, `?lang=` on any page is
+ * a choice and is kept in the cookie, also when the page answers with a redirect.
+ */
 export async function proxy(req: NextRequest): Promise<Response> {
+  if (req.nextUrl.pathname === "/tr" || req.nextUrl.pathname === "/tr/") {
+    const home = new URL(req.nextUrl.href);
+    home.pathname = "/";
+    home.searchParams.set(LOCALE_PARAM, "tr");
+    return NextResponse.redirect(home, 307);
+  }
+  const res = await gated(req);
+  const chosen = localeOf(req);
+  if (chosen !== null && chosen !== parseLocale(req.cookies.get(LOCALE_COOKIE)?.value)) {
+    res.headers.append("set-cookie", localeCookie(chosen, isHttps(req)));
+  }
+  return res;
+}
+
+/** What the link says, else what was chosen before, else what a hold request suggests. */
+const localeOf = (req: NextRequest) =>
+  parseLocale(req.nextUrl.searchParams.get(LOCALE_PARAM)) ??
+  parseLocale(req.cookies.get(LOCALE_COOKIE)?.value) ??
+  hintedLocale(req.nextUrl.searchParams.get(LOCALE_HINT_PARAM), req.headers.get("accept-language"));
+
+const isHttps = (req: NextRequest): boolean =>
+  req.nextUrl.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
+
+async function gated(req: NextRequest): Promise<Response> {
   const next = () => withPolicy(req);
   const gate = currentGate();
   if (!gate.on) return next();
@@ -102,11 +139,12 @@ function withPolicy(req: NextRequest): NextResponse {
   const nonce = newNonce();
   const policy = contentSecurityPolicy(nonce, {
     dev: process.env.NODE_ENV === "development",
-    https: req.nextUrl.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https",
+    https: isHttps(req),
   });
   const headers = new Headers(req.headers);
   headers.set("x-nonce", nonce);
   headers.set("content-security-policy", policy);
+  headers.set(LOCALE_HEADER, localeOf(req) ?? "en");
   const res = NextResponse.next({ request: { headers } });
   res.headers.set("content-security-policy", policy);
   return res;

@@ -798,6 +798,32 @@ test.describe("page heroes", () => {
     }
   });
 
+  test("a phone with a wide system font scrolls no page sideways", async ({ page }) => {
+    // CI, 22 Dec: Linux's wider fonts made /app 398 px on a 375 px phone; macOS hid it. These
+    // two have the same widths, so the check means the same on both.
+    test.setTimeout(120_000);
+    await mockChain(page);
+    await page.setViewportSize({ width: 375, height: 812 });
+    for (const path of ["/", "/app", "/app/demo", "/merchant", "/wallet", "/beta"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      for (const wide of [false, true]) {
+        if (wide) {
+          await page.evaluate(() => {
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync('* { font-family: Verdana, "DejaVu Sans" !important }');
+            document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+          });
+        }
+        const x = await page.evaluate(() => {
+          scrollTo({ left: 500, behavior: "instant" });
+          return { width: document.documentElement.scrollWidth, scrolled: scrollX };
+        });
+        expect(x, `${path}, ${wide ? "wide" : "own"} font`).toEqual({ width: 375, scrolled: 0 });
+      }
+    }
+  });
+
   test("under reduced motion the scenes are still: their finished frame, no animation", async ({
     page,
   }) => {

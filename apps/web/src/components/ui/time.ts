@@ -9,7 +9,12 @@
  *   details): "21 Dec, 10:00 GMT+3". A judge in another zone can then tell when a hold ends.
  */
 
+import { intlTag } from "../../lib/i18n/locale.ts";
+import { en, type T } from "../../lib/i18n/translate.ts";
+
 export interface TimeOptions {
+  /** The reader's translator: `t` from `useT()` or `getT()`. English without it. */
+  t?: T;
   /** Append the short zone name, for deadlines. */
   zone?: boolean;
   /** "Now", for the year check. Tests pin it; the UI leaves it out. */
@@ -18,10 +23,8 @@ export interface TimeOptions {
   timeZone?: string;
 }
 
-const LOCALE = "en-GB";
-
 function yearIn(date: Date, timeZone?: string): string {
-  return new Intl.DateTimeFormat(LOCALE, { year: "numeric", timeZone }).format(date);
+  return new Intl.DateTimeFormat("en-GB", { year: "numeric", timeZone }).format(date);
 }
 
 function toDate(at: string | number | Date): Date {
@@ -32,9 +35,9 @@ function toDate(at: string | number | Date): Date {
 export function formatDateTime(at: string | number | Date, opts: TimeOptions = {}): string {
   const date = toDate(at);
   if (Number.isNaN(date.getTime())) return "";
-  const { zone = false, now = new Date(), timeZone } = opts;
+  const { zone = false, now = new Date(), timeZone, t = en } = opts;
   const otherYear = yearIn(date, timeZone) !== yearIn(now, timeZone);
-  return new Intl.DateTimeFormat(LOCALE, {
+  return new Intl.DateTimeFormat(intlTag(t.locale), {
     day: "numeric",
     month: "short",
     year: otherYear ? "numeric" : undefined,
@@ -52,10 +55,13 @@ export function formatDeadline(at: string | number | Date, opts: Omit<TimeOption
 }
 
 /** The time of day alone, for receipts and "Updated at": "22:24". */
-export function formatTime(at: string | number | Date, opts: Pick<TimeOptions, "timeZone"> = {}) {
+export function formatTime(
+  at: string | number | Date,
+  opts: Pick<TimeOptions, "timeZone" | "t"> = {},
+) {
   const date = toDate(at);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(LOCALE, {
+  return new Intl.DateTimeFormat(intlTag((opts.t ?? en).locale), {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
@@ -79,25 +85,25 @@ function dayKey(date: Date, timeZone?: string): string {
  */
 export function formatEnds(
   at: string | number | Date,
-  opts: Pick<TimeOptions, "now" | "timeZone"> = {},
+  opts: Pick<TimeOptions, "now" | "timeZone" | "t"> = {},
 ): string {
   const date = toDate(at);
   if (Number.isNaN(date.getTime())) return "";
-  const { now = new Date(), timeZone } = opts;
-  const time = formatTime(date, timeZone ? { timeZone } : {});
-  if (date.getTime() <= now.getTime()) return `Ended at ${time}`;
+  const { now = new Date(), timeZone, t = en } = opts;
+  const time = formatTime(date, { t, ...(timeZone ? { timeZone } : {}) });
+  if (date.getTime() <= now.getTime()) return t("Ended at {time}", { time });
   const day = dayKey(date, timeZone);
-  if (day === dayKey(now, timeZone)) return `Ends today at ${time}`;
+  if (day === dayKey(now, timeZone)) return t("Ends today at {time}", { time });
   if (day === dayKey(new Date(now.getTime() + 86_400_000), timeZone)) {
-    return `Ends tomorrow at ${time}`;
+    return t("Ends tomorrow at {time}", { time });
   }
   const otherYear = yearIn(date, timeZone) !== yearIn(now, timeZone);
-  const label = new Intl.DateTimeFormat(LOCALE, {
+  const label = new Intl.DateTimeFormat(intlTag(t.locale), {
     weekday: "short",
     day: "numeric",
     month: "short",
     year: otherYear ? "numeric" : undefined,
     timeZone,
   }).format(date);
-  return `Ends ${label.replace(/,/g, "")} at ${time}`;
+  return t("Ends {day} at {time}", { day: label.replace(/,/g, ""), time });
 }

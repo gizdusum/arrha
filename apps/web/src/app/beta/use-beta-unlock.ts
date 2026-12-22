@@ -2,6 +2,8 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { useT } from "@/lib/i18n/client";
+import { msg } from "@/lib/i18n/translate";
 import { safeNext } from "@/lib/beta/gate.ts";
 
 /** Where the form is. `gate-off`: this build has no beta gate; `unconfigured`: on but not set up. */
@@ -22,6 +24,7 @@ export type BetaPhase =
  * `openMs`: how long the door's opening plays before that (0 for the plain form).
  */
 export function useBetaUnlock(fallback = "/", openMs = 0) {
+  const t = useT();
   const params = useSearchParams();
   const next = safeNext(params.get("next") ?? fallback);
   const [phase, setPhase] = useState<BetaPhase>("loading");
@@ -47,7 +50,9 @@ export function useBetaUnlock(fallback = "/", openMs = 0) {
           // The code can still be entered; say why this browser may look locked.
           setPhase("locked");
           setError(
-            "Could not check whether this browser already has beta access. Enter your code, or reload to try again.",
+            msg(
+              "Could not check whether this browser already has beta access. Enter your code, or reload to try again.",
+            ),
           );
         },
       );
@@ -59,7 +64,7 @@ export function useBetaUnlock(fallback = "/", openMs = 0) {
   const submit = useCallback(
     async (code: string) => {
       if (code.trim() === "") {
-        setError("Enter your beta code.");
+        setError(msg("Enter your beta code."));
         return;
       }
       setPhase("busy");
@@ -80,15 +85,18 @@ export function useBetaUnlock(fallback = "/", openMs = 0) {
         }
         const body = (await res.json().catch(() => ({}))) as { error?: unknown };
         setError(
-          typeof body.error === "string" ? body.error : "That did not work. Try again in a moment.",
+          typeof body.error === "string"
+            ? body.error
+            : msg("That did not work. Try again in a moment."),
         );
       } catch {
-        setError("The server did not answer. Check your connection and try again.");
+        setError(msg("The server did not answer. Check your connection and try again."));
       }
       setPhase("locked");
     },
     [next, openMs],
   );
 
-  return { phase, error, next, submit };
+  // Kept in English (the server answers in English) and translated here, once.
+  return { phase, error: error === null ? null : t.message(error), next, submit };
 }

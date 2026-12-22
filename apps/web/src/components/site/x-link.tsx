@@ -1,3 +1,4 @@
+import { msg, type T } from "@/lib/i18n/translate.ts";
 import { CONTACT_EMAIL, GITHUB_URL, X_URL } from "@/lib/slogan";
 
 /** The X glyph: two crossing strokes, drawn here (no brand file). */
@@ -48,17 +49,17 @@ function MailGlyph() {
 }
 
 const LINKS = {
-  x: { href: X_URL, name: "Arrha on X", text: "arrhaapp", Glyph: XGlyph, testid: "x-link" },
+  x: { href: X_URL, name: msg("Arrha on X"), text: "arrhaapp", Glyph: XGlyph, testid: "x-link" },
   github: {
     href: GITHUB_URL,
-    name: "Arrha on GitHub",
+    name: msg("Arrha on GitHub"),
     text: "gizdusum/arrha",
     Glyph: GitHubGlyph,
     testid: "github-link",
   },
   mail: {
     href: `mailto:${CONTACT_EMAIL}`,
-    name: "Email Arrha",
+    name: msg("Email Arrha"),
     text: CONTACT_EMAIL,
     Glyph: MailGlyph,
     testid: "mail-link",
@@ -70,10 +71,12 @@ const NEW_TAB = { x: true, github: true, mail: false } as const;
 
 /** One outside link, in a new tab, with its mark and (with `label`) its handle. */
 function SocialLink({
+  t,
   kind,
   className = "",
   label = false,
 }: {
+  t: T;
   kind: keyof typeof LINKS;
   className?: string;
   label?: boolean;
@@ -85,7 +88,7 @@ function SocialLink({
       className={`x-link ${className}`.trim()}
       target={NEW_TAB[kind] ? "_blank" : undefined}
       rel={NEW_TAB[kind] ? "noopener noreferrer" : undefined}
-      aria-label={name}
+      aria-label={t(name)}
       data-testid={testid}
     >
       <Glyph />
@@ -96,14 +99,16 @@ function SocialLink({
 
 /**
  * Arrha on X and on GitHub, side by side: the bar, the footer and the menu sheet. `email` adds
- * the contact address (the footer).
+ * the contact address (the footer). Used in server and client components, so `t` is a prop.
  */
 export function SocialLinks({
+  t,
   className = "",
   itemClassName = "",
   label = false,
   email = false,
 }: {
+  t: T;
   className?: string;
   itemClassName?: string;
   label?: boolean;
@@ -111,9 +116,9 @@ export function SocialLinks({
 }) {
   return (
     <span className={`social-links ${className}`.trim()}>
-      <SocialLink kind="x" className={itemClassName} label={label} />
-      <SocialLink kind="github" className={itemClassName} label={label} />
-      {email ? <SocialLink kind="mail" className={itemClassName} label={label} /> : null}
+      <SocialLink t={t} kind="x" className={itemClassName} label={label} />
+      <SocialLink t={t} kind="github" className={itemClassName} label={label} />
+      {email ? <SocialLink t={t} kind="mail" className={itemClassName} label={label} /> : null}
     </span>
   );
 }

@@ -18,6 +18,7 @@ import { ChainCallError } from "@arrha/sdk";
 import { z } from "zod";
 import { ChainError } from "./errors.ts";
 import type { LedgerClock } from "./ledger-time.ts";
+import { fill, msg } from "../../i18n/translate.ts";
 
 /**
  * Source account for simulations. Simulation does not load it, so any valid address works;
@@ -107,7 +108,7 @@ export class ChainReader {
 
   constructor(cfg: ChainConfig, server?: rpc.Server) {
     if (cfg.networkPassphrase !== TESTNET_PASSPHRASE) {
-      throw new ChainError("NOT_TESTNET", "Arrha runs on Stellar testnet only");
+      throw new ChainError("NOT_TESTNET", msg("Arrha runs on Stellar testnet only"));
     }
     this.cfg = cfg;
     this.server = server ?? new rpc.Server(cfg.rpcUrl);
@@ -156,12 +157,20 @@ export class ChainReader {
       }
       if (status === "SUCCESS") return;
       if (status === "FAILED") {
-        throw new ChainError("TX_FAILED", `Transaction ${hash} failed on the network`);
+        throw new ChainError(
+          "TX_FAILED",
+          fill(msg("Transaction {hash} failed on the network"), { hash }),
+        );
       }
       if (Date.now() >= deadline) {
         throw new ChainError(
           "NOT_CONFIRMED",
-          `Transaction ${hash} was sent but is not confirmed yet. Refresh in a minute before trying again.`,
+          fill(
+            msg(
+              "Transaction {hash} was sent but is not confirmed yet. Refresh in a minute before trying again.",
+            ),
+            { hash },
+          ),
         );
       }
       await new Promise((r) => setTimeout(r, pollMs));
@@ -211,7 +220,7 @@ export class ChainReader {
       throw new ChainError("READ_FAILED", `${fn} failed: ${sim.error.split("\n")[0] ?? sim.error}`);
     }
     const retval = sim.result?.retval;
-    if (!retval) throw new ChainError("READ_FAILED", `${fn} returned nothing`);
+    if (!retval) throw new ChainError("READ_FAILED", fill(msg("{fn} returned nothing"), { fn }));
     return scValToNative(retval);
   }
 
@@ -245,7 +254,8 @@ export class ChainReader {
 
   /**
    * `hold_created` events from `startLedger` up to now, for one merchant or one account.
-   * RPC keeps about 7 days of events; pages through until it reaches the latest ledger.
+   * RPC keeps about 7 days of events, so the start is clamped into that window. Pages through
+   * until it reaches the latest ledger; `latestLedger` is how far the read really got.
    */
   async holdCreatedEvents(
     filter: { merchant: string } | { account: string },
@@ -261,7 +271,8 @@ export class ChainReader {
       { type: "contract", contractIds: [this.cfg.policyId], topics: [topic] },
     ];
     const events: HoldCreatedEvent[] = [];
-    let page = await this.server.getEvents({ startLedger, filters, limit: 100 });
+    const start = await this.eventStart(startLedger);
+    let page = await this.server.getEvents({ startLedger: start, filters, limit: 100 });
     // An empty page does not mean the end: RPC scans a bounded ledger range per request.
     // Follow the cursor until it reaches the latest ledger.
     for (let i = 0; i < 50; i++) {
@@ -269,7 +280,16 @@ export class ChainReader {
       if (cursorLedger(page.cursor) >= page.latestLedger) break;
       page = await this.server.getEvents({ cursor: page.cursor, filters, limit: 100 });
     }
-    return { events, latestLedger: page.latestLedger };
+    return { events, latestLedger: reachedLedger(page) };
+  }
+
+  /**
+   * `startLedger` moved into the ledgers the RPC still has: it refuses any other start. The
+   * upper bound covers a node a few ledgers behind the one that served the last read.
+   */
+  private async eventStart(startLedger: number): Promise<number> {
+    const { oldestLedger, latestLedger } = await this.server.getHealth();
+    return Math.min(Math.max(startLedger, oldestLedger + 1), latestLedger);
   }
 
   /**
@@ -292,8 +312,7 @@ export class ChainReader {
         topics: [[sym("arrha").toXdr("base64"), sym("hold_captured").toXdr("base64"), who, "*"]],
       },
     ];
-    const health = await this.server.getHealth();
-    const start = Math.max(startLedger, health.oldestLedger + 1);
+    const start = await this.eventStart(startLedger);
     const transfers: OutgoingTransferEvent[] = [];
     const captureTxs: string[] = [];
     let page = await this.server.getEvents({ startLedger: start, filters, limit: 100 });
@@ -305,7 +324,7 @@ export class ChainReader {
       if (cursorLedger(page.cursor) >= page.latestLedger) break;
       page = await this.server.getEvents({ cursor: page.cursor, filters, limit: 100 });
     }
-    return { transfers, captureTxs, latestLedger: page.latestLedger };
+    return { transfers, captureTxs, latestLedger: reachedLedger(page) };
   }
 }
 
@@ -336,6 +355,11 @@ export interface OutgoingTransferEvent {
 export function cursorLedger(cursor: string): number {
   const toid = /^(\d+)-\d+$/.exec(cursor)?.[1];
   return toid === undefined ? Number.MAX_SAFE_INTEGER : Number(BigInt(toid) >> 32n);
+}
+
+/** How far a paged read got: the latest ledger, or its cursor when it stopped at the page cap. */
+function reachedLedger(page: { cursor: string; latestLedger: number }): number {
+  return Math.min(cursorLedger(page.cursor), page.latestLedger);
 }
 
 function parseHoldCreated(e: rpc.Api.EventResponse): HoldCreatedEvent {

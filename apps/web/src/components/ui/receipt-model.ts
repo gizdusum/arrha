@@ -4,6 +4,7 @@
  */
 import { formatMoney } from "../../lib/arrha/amount.ts";
 import type { Amount } from "../../lib/arrha/types.ts";
+import { en, type T } from "../../lib/i18n/translate.ts";
 
 export type ReceiptKind =
   "approve" | "decline" | "cancel" | "capture" | "release" | "send" | "remove" | "expire";
@@ -35,73 +36,89 @@ export interface ReceiptText {
 
 const usdc = (a: Amount | undefined) => formatMoney(a ?? 0n);
 
-export function receiptText(r: ReceiptInput): ReceiptText {
+export function receiptText(r: ReceiptInput, t: T = en): ReceiptText {
   const guest = r.perspective === "guest";
-  const other = r.counterparty ?? (guest ? "the merchant" : "the guest");
+  const amount = usdc(r.amount);
+  // The desk's receipts say "the guest"; Turkish words that sentence differently from a name.
+  const toGuest = r.counterparty === undefined ? !guest : r.counterparty === "the guest";
+  const who = toGuest ? t("the guest") : (r.counterparty ?? t("the merchant##subject"));
   switch (r.kind) {
     case "approve":
       return guest
         ? {
-            title: `Held ${usdc(r.amount)} for ${other}.`,
-            detail: "The money is still in your wallet. Nothing was sent.",
+            title: t("Held {amount} for {who}.", { amount, who }),
+            detail: t("The money is still in your wallet. Nothing was sent."),
           }
         : {
-            title: `The guest approved a hold of ${usdc(r.amount)}.`,
-            detail: "The money stays in the guest's wallet until you charge it.",
+            title: t("The guest approved a hold of {amount}.", { amount }),
+            detail: t("The money stays in the guest's wallet until you charge it."),
           };
     case "decline":
       return {
-        title: guest ? "You declined the request." : "The guest declined the request.",
+        title: guest ? t("You declined the request.") : t("The guest declined the request."),
         // A decline stays on the guest's device (docs/LIMITATIONS.md): the desk is not told.
         detail: guest
-          ? `Nothing was held and nothing moved. ${other}'s screen is not told: it shows the request as waiting until it ends, so let them know.`
-          : "Nothing was held and nothing moved.",
+          ? t(
+              "Nothing was held and nothing moved. {who}'s screen is not told: it shows the request as waiting until it ends, so let them know.",
+              { who },
+            )
+          : t("Nothing was held and nothing moved."),
       };
     case "cancel":
       return {
-        title: guest ? `${other} cancelled the request.` : "Request cancelled.",
-        detail: "Nothing was held and nothing moved.",
+        title: guest ? t("{who} cancelled the request.", { who }) : t("Request cancelled."),
+        detail: t("Nothing was held and nothing moved."),
       };
     case "capture": {
-      const title = guest ? `${other} charged ${usdc(r.amount)}.` : `Charged ${usdc(r.amount)}.`;
+      const title = guest
+        ? t("{who} charged {amount}.", { who, amount })
+        : t("Charged {amount}.", { amount });
       if (r.released !== undefined && r.released > 0n) {
+        const released = usdc(r.released);
         return {
           title,
           detail: guest
-            ? `${usdc(r.released)} is free again in your wallet. Nothing is held now.`
-            : `${usdc(r.released)} released to ${other}. The hold is closed.`,
+            ? t("{amount} is free again in your wallet. Nothing is held now.", { amount: released })
+            : toGuest
+              ? t("{amount} released to the guest. The hold is closed.", { amount: released })
+              : t("{amount} released to {who}. The hold is closed.", { amount: released, who }),
         };
       }
       if (r.remaining !== undefined && r.remaining > 0n) {
-        return { title, detail: `${usdc(r.remaining)} is still held.` };
+        return { title, detail: t("{amount} is still held.", { amount: usdc(r.remaining) }) };
       }
-      return { title, detail: "Nothing is held now." };
+      return { title, detail: t("Nothing is held now.") };
     }
     case "release":
       return guest
         ? {
-            title: `${other} released ${usdc(r.amount)}.`,
-            detail: "It never left your wallet and is free to use again.",
+            title: t("{who} released {amount}.", { who, amount }),
+            detail: t("It never left your wallet and is free to use again."),
           }
         : {
-            title: `Released ${usdc(r.amount)} to ${other}.`,
-            detail: "Nothing was charged in this step. The hold is closed.",
+            title: toGuest
+              ? t("Released {amount} to the guest.", { amount })
+              : t("Released {amount} to {who}.", { amount, who }),
+            detail: t("Nothing was charged in this step. The hold is closed."),
           };
     case "expire":
       return {
-        title: `The hold expired. ${usdc(r.amount)} is free again.`,
-        detail: guest ? "Nobody can charge it any more." : "It can no longer be charged.",
+        title: t("The hold expired. {amount} is free again.", { amount }),
+        detail: guest ? t("Nobody can charge it any more.") : t("It can no longer be charged."),
       };
     case "send":
       return {
-        title: `Sent ${usdc(r.amount)} to ${other}.`,
-        detail: "Held funds were not touched.",
+        title: t("Sent {amount} to {who}.", { amount, who }),
+        detail: t("Held funds were not touched."),
       };
     case "remove": {
-      const n = r.count ?? 1;
+      const count = r.count ?? 1;
       return {
-        title: `Removed ${String(n)} closed ${n === 1 ? "hold" : "holds"}.`,
-        detail: "No funds moved. The merchant keeps its record.",
+        title:
+          count === 1
+            ? t("Removed {count} closed hold.", { count })
+            : t("Removed {count} closed holds.", { count }),
+        detail: t("No funds moved. The merchant keeps its record."),
       };
     }
   }

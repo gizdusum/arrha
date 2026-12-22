@@ -32,6 +32,7 @@ import type { CaptureAuthInput, MerchantSigner, SignedCall } from "../types.ts";
 import { ChainError } from "./errors.ts";
 import { type PaymentBounds, type TxLookup, withTimeout } from "./payment.ts";
 import type { ChainReader } from "./reader.ts";
+import { fill, msg } from "../../i18n/translate.ts";
 
 /** How long merchant signatures stay valid, in ledgers (about 5 minutes; the relay wants > 5). */
 const AUTH_LEDGERS = 60;
@@ -55,10 +56,11 @@ export function keypairMerchantSigner(kp: Keypair, networkPassphrase: string): M
     async signAuthEntry(entryB64: string): Promise<string> {
       const entry = xdr.SorobanAuthorizationEntry.fromXdr(entryB64, "base64");
       const creds = addressCredentials(entry.credentials);
-      if (!creds) throw new ChainError("WRONG_SIGNER", "Only address credentials can be signed");
+      if (!creds)
+        throw new ChainError("WRONG_SIGNER", msg("Only address credentials can be signed"));
       const signer = Address.fromScAddress(creds.address).toString();
       if (signer !== kp.publicKey())
-        throw new ChainError("WRONG_SIGNER", "This entry is for another signer");
+        throw new ChainError("WRONG_SIGNER", msg("This entry is for another signer"));
       const signed = await authorizeEntry(
         entry,
         kp,
@@ -129,7 +131,10 @@ export class MerchantCalls {
         Address.fromScAddress(creds.address).toString() !== signer.address ||
         !isExactly(entry.rootInvocation, call)
       ) {
-        throw new ChainError("UNEXPECTED_SHAPE", "Release needs only the merchant's authorization");
+        throw new ChainError(
+          "UNEXPECTED_SHAPE",
+          msg("Release needs only the merchant's authorization"),
+        );
       }
       const withExpiry = new xdr.SorobanAuthorizationEntry({
         credentials:
@@ -157,7 +162,7 @@ export class MerchantCalls {
     if (out.length !== 1)
       throw new ChainError(
         "UNEXPECTED_SHAPE",
-        "Release needs exactly the merchant's authorization",
+        msg("Release needs exactly the merchant's authorization"),
       );
     return { func: call.hostFunction, auth: out };
   }
@@ -175,7 +180,7 @@ export async function setupMerchantAccount(
 ): Promise<void> {
   const a = new Asset(asset.code, asset.issuer);
   if (a.contractId(reader.cfg.networkPassphrase) !== reader.cfg.token) {
-    throw new ChainError("SETUP_FAILED", "The configured token is not this asset's contract");
+    throw new ChainError("SETUP_FAILED", msg("The configured token is not this asset's contract"));
   }
   let account: Account;
   try {
@@ -184,7 +189,11 @@ export async function setupMerchantAccount(
     const r = await fetch(
       `https://friendbot.stellar.org?addr=${encodeURIComponent(kp.publicKey())}`,
     );
-    if (!r.ok) throw new ChainError("SETUP_FAILED", `Testnet friendbot answered ${r.status}`);
+    if (!r.ok)
+      throw new ChainError(
+        "SETUP_FAILED",
+        fill(msg("Testnet friendbot answered {status}"), { status: r.status }),
+      );
     account = await reader.server.getAccount(kp.publicKey());
   }
   const tx = new TransactionBuilder(account, {
@@ -197,10 +206,13 @@ export async function setupMerchantAccount(
   tx.sign(kp);
   const sent = await reader.server.sendTransaction(tx);
   if (sent.status === "ERROR")
-    throw new ChainError("SETUP_FAILED", "The trustline transaction was rejected");
+    throw new ChainError("SETUP_FAILED", msg("The trustline transaction was rejected"));
   const res = await reader.server.pollTransaction(sent.hash, { attempts: 30 });
   if (res.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
-    throw new ChainError("SETUP_FAILED", `The trustline transaction ${res.status.toLowerCase()}`);
+    throw new ChainError(
+      "SETUP_FAILED",
+      fill(msg("The trustline transaction {status}"), { status: res.status.toLowerCase() }),
+    );
   }
 }
 
@@ -236,9 +248,9 @@ export async function prepareUsdcPayment(
   amount: bigint,
   memo: string | null,
 ): Promise<PreparedPayment> {
-  if (amount <= 0n) throw new ChainError("PAYMENT_FAILED", "Amount must be greater than zero");
+  if (amount <= 0n) throw new ChainError("PAYMENT_FAILED", msg("Amount must be greater than zero"));
   if (!/^G[A-Z2-7]{55}$/.test(to) || to === kp.publicKey()) {
-    throw new ChainError("PAYMENT_FAILED", "Not a settlement account");
+    throw new ChainError("PAYMENT_FAILED", msg("Not a settlement account"));
   }
   const [account, latest] = await Promise.all([
     reader.server.getAccount(kp.publicKey()),

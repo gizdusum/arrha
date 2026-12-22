@@ -7,6 +7,7 @@ import { Arri } from "@/components/arri/arri";
 import { Mark } from "@/components/brand/mark";
 import { codeProblem, completeCode, tidyCode } from "@/components/beta/code-input";
 import { ActionError, useMounted } from "@/components/ui";
+import { useT } from "@/lib/i18n/client";
 import { CODE_FORMAT, CODE_LENGTH, CODE_PREFIX } from "@/lib/beta/gate.ts";
 import { useBetaUnlock } from "./use-beta-unlock";
 
@@ -28,6 +29,7 @@ function suffixOf(value: string): string {
  * natively, and the button stays disabled until React has hydrated.
  */
 export function Door() {
+  const t = useT();
   const { phase, error, next, submit } = useBetaUnlock("/app", OPEN_MS);
   const mounted = useMounted();
   const input = useRef<HTMLInputElement>(null);
@@ -121,9 +123,17 @@ export function Door() {
 
       <section className="door-side" aria-labelledby="door-title">
         <div className="door-intro">
-          <p className="door-kicker">Closed beta · Stellar testnet</p>
-          <h1 id="door-title">Enter the beta.</h1>
-          <p>Try an Arrha hold from the front desk and the guest wallet, with test USDC.</p>
+          <p className="door-kicker">{t("Closed beta · Stellar testnet")}</p>
+          <h1 id="door-title">{t("Enter the beta.")}</h1>
+          <p>{t("Try an Arrha hold from the front desk and the guest wallet, with test USDC.")}</p>
+          {/* Turkish page only (owner's rule): what this is not, said before the code field. */}
+          {t.locale === "tr" ? (
+            <p className="door-notice">
+              {t(
+                "A technology demo on a test network, with test money. Not a payment service offered in Türkiye.",
+              )}
+            </p>
+          ) : null}
         </div>
 
         {entering ? (
@@ -134,7 +144,7 @@ export function Door() {
             onSubmit={(e) => {
               e.preventDefault();
               if (phase !== "locked" && phase !== "loading") return;
-              const problem = codeProblem(value);
+              const problem = codeProblem(value, t);
               setShape(problem);
               setSubmitted(true);
               if (problem) return;
@@ -143,7 +153,7 @@ export function Door() {
               void submit(code);
             }}
           >
-            <label htmlFor="door-code">Beta code</label>
+            <label htmlFor="door-code">{t("Beta code")}</label>
             <div className="door-keyway" data-invalid={invalid ? "" : undefined}>
               <span className="door-lock" aria-hidden="true">
                 <Mark size={18} />
@@ -185,12 +195,12 @@ export function Door() {
               />
             </div>
             <p id="door-hint" className="door-hint">
-              Enter or paste the code from your invitation. Pasting the whole line works.
+              {t("Enter or paste the code from your invitation. Pasting the whole line works.")}
             </p>
             <div id="door-error" className="door-feedback">
               {opening ? (
                 <p className="door-ok" role="status" tabIndex={-1} ref={status}>
-                  Access unlocked. Opening the beta.
+                  {t("Access unlocked. Opening the beta.")}
                 </p>
               ) : (
                 <ActionError message={message} />
@@ -204,21 +214,21 @@ export function Door() {
               disabled={!mounted}
               aria-disabled={phase !== "locked" && phase !== "loading"}
             >
-              {phase === "busy" ? "Checking…" : opening ? "Opening…" : "Unlock"}
+              {phase === "busy" ? t("Checking…") : opening ? t("Opening…") : t("Unlock")}
             </button>
           </form>
         ) : (
           <div className="door-form" data-testid="beta-code">
             <p className="door-state">
               {phase === "gate-off"
-                ? "This build is not gated: the beta is open."
+                ? t("This build is not gated: the beta is open.")
                 : phase === "unlocked"
-                  ? "This browser already has beta access."
-                  : "Beta access is not set up on this server yet. Please try again later."}
+                  ? t("This browser already has beta access.")
+                  : t("Beta access is not set up on this server yet. Please try again later.")}
             </p>
             {phase !== "unconfigured" ? (
               <Link className="btn btn-primary door-submit" href={next}>
-                Continue
+                {t("Continue")}
               </Link>
             ) : null}
             {phase === "unlocked" ? <PhoneQr /> : null}
@@ -226,17 +236,18 @@ export function Door() {
         )}
 
         <details className="door-nocode">
-          <summary>No code yet?</summary>
+          <summary>{t("No code yet?")}</summary>
           <p>
-            Join the waitlist with your email and we will send a code when a place opens. One
-            message, no newsletter.
+            {t(
+              "Join the waitlist with your email and we will send a code when a place opens. One message, no newsletter.",
+            )}
           </p>
           <Link href="/#beta" data-testid="door-waitlist">
-            Go to the waitlist
+            {t("Go to the waitlist")}
           </Link>
         </details>
         <noscript>
-          <p className="door-hint">Turn on JavaScript to enter the beta.</p>
+          <p className="door-hint">{t("Turn on JavaScript to enter the beta.")}</p>
         </noscript>
       </section>
     </div>

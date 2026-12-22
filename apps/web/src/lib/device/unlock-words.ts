@@ -7,13 +7,15 @@
  * - Android: fingerprint or screen lock, saved in Google Password Manager.
  * - Anything else, and the server render: neutral words that name both.
  */
+import { en, msg, type T } from "../i18n/translate.ts";
+
 export type DevicePlatform = "ios" | "mac" | "android" | "other";
 
 export interface UnlockWords {
   platform: DevicePlatform;
   /** For short labels: "Approve with Face ID", "Waiting for fingerprint…". */
   short: string;
-  /** For sentences and buttons: "fingerprint or screen lock". */
+  /** For sentences and buttons: msg("fingerprint or screen lock"). */
   long: string;
   /** Where the passkey is kept, one sentence. */
   savedIn: string;
@@ -39,34 +41,36 @@ const WORDS: Record<DevicePlatform, UnlockWords> = {
     platform: "ios",
     short: "Face ID",
     long: "Face ID",
-    savedIn: "Saved in your iCloud Keychain.",
+    savedIn: msg("Saved in your iCloud Keychain."),
     glyph: "face",
   },
   mac: {
     platform: "mac",
     short: "Touch ID",
     long: "Touch ID",
-    savedIn: "Saved in your iCloud Keychain.",
+    savedIn: msg("Saved in your iCloud Keychain."),
     glyph: "fingerprint",
   },
   android: {
     platform: "android",
-    short: "fingerprint",
-    long: "fingerprint or screen lock",
-    savedIn: "Saved in your Google Password Manager.",
+    short: msg("fingerprint"),
+    long: msg("fingerprint or screen lock"),
+    savedIn: msg("Saved in your Google Password Manager."),
     glyph: "fingerprint",
   },
   other: {
     platform: "other",
-    short: "Face ID or fingerprint",
-    long: "Face ID or fingerprint",
-    savedIn: "Saved in your iCloud Keychain or Google Password Manager.",
+    short: msg("Face ID or fingerprint"),
+    long: msg("Face ID or fingerprint"),
+    savedIn: msg("Saved in your iCloud Keychain or Google Password Manager."),
     glyph: "lock",
   },
 };
 
-export function unlockWords(platform: DevicePlatform): UnlockWords {
-  return WORDS[platform];
+export function unlockWords(platform: DevicePlatform, t: T = en): UnlockWords {
+  const w = WORDS[platform];
+  if (t.locale === "en") return w;
+  return { ...w, short: t(w.short), long: t(w.long), savedIn: t(w.savedIn) };
 }
 
 /** The neutral words: the server render, and any device we cannot tell. */

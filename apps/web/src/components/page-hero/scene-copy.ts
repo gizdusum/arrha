@@ -1,3 +1,4 @@
+import { msg } from "@/lib/i18n/translate.ts";
 import type { SceneName } from "./scenes";
 
 /**
@@ -7,21 +8,21 @@ import type { SceneName } from "./scenes";
  */
 export const SCENE_COPY: Record<SceneName, { word: string }> = {
   explaining: {
-    word: "Approve.",
+    word: msg("Approve."),
   },
-  guarding: { word: "Never more." },
+  guarding: { word: msg("Never more.") },
   inspecting: {
-    word: "On chain.",
+    word: msg("On chain."),
   },
-  building: { word: "Build." },
+  building: { word: msg("Build.") },
   stargazing: {
-    word: "Next.",
+    word: msg("Next."),
   },
-  posing: { word: "Arrha." },
+  posing: { word: msg("Arrha.") },
   reading: {
-    word: "Yours.",
+    word: msg("Yours."),
   },
-  signing: { word: "Agreed." },
-  lost: { word: "Lost." },
-  choosing: { word: "Choose." },
+  signing: { word: msg("Agreed.") },
+  lost: { word: msg("Lost.") },
+  choosing: { word: msg("Choose.") },
 };

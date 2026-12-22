@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { useT } from "@/lib/i18n/client";
 import {
   holdBarLegend,
   holdBarSegments,
@@ -26,14 +27,15 @@ const HEIGHT = { md: 12, lg: 28 } as const;
  * `style` attributes, and the bar still renders on the server. Colours come from CSS classes.
  */
 export function HoldBar({ legend = false, size = "md", caption, ...input }: HoldBarProps) {
+  const t = useT();
   const id = useId();
-  const segments = holdBarSegments(input);
-  const summary = holdBarSummary(input);
+  const segments = holdBarSegments(input, t);
+  const summary = holdBarSummary(input, undefined, t);
   const h = HEIGHT[size];
   const radius = size === "lg" ? 8 : 6;
   const boundaries = segments.slice(1).map((s) => s.offset);
   const entries =
-    legend === false ? [] : holdBarLegend(input, legend === true ? undefined : legend);
+    legend === false ? [] : holdBarLegend(input, legend === true ? undefined : legend, t);
 
   return (
     <figure className={`hold-bar hold-bar-${size}`} data-testid="hold-bar">

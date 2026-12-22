@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { formatDateTime } from "@/components/ui";
+import { useT } from "@/lib/i18n/client.tsx";
+import type { T } from "@/lib/i18n/translate.ts";
 import { formatUsdc } from "@/lib/arrha/amount";
 import type { ContractsReport } from "@/lib/public-chain/contracts";
-import type { Feed } from "@/lib/public-chain/feed";
+import type { Feed, FeedItem } from "@/lib/public-chain/feed";
 import { Arri, type ArriMode, type ArriState, type PhoneScreen } from "@/components/arri";
 import { Scene, type SceneLive, type SceneName } from "./scenes";
 import { docTop, subscribeClock, wakeClock } from "@/components/site/scroll-clock";
@@ -43,8 +45,21 @@ const MODE: Record<SceneName, ArriMode> = {
   lost: "lost",
 };
 
+/** The newest record as the scene shows it: "HOLD", "20.00 held", and when. */
+function newest(i: FeedItem, t: T) {
+  const amount = t.number(formatUsdc(BigInt(i.amount)));
+  const when = formatDateTime(i.at, { t });
+  if (i.kind === "hold")
+    return { kind: t("HOLD##tag"), what: t("{amount} held", { amount }), when };
+  if (i.kind === "capture") {
+    return { kind: t("CAPTURE##tag"), what: t("{amount} captured", { amount }), when };
+  }
+  return { kind: t("RELEASE##tag"), what: t("{amount} released", { amount }), when };
+}
+
 /** Live reads for the scenes that show one, through this app's cached GET routes (no relay). */
 function useLive(name: SceneName): SceneLive {
+  const t = useT();
   const [live, setLive] = useState<SceneLive>({});
   useEffect(() => {
     const ctl = new AbortController();
@@ -57,11 +72,7 @@ function useLive(name: SceneName): SceneLive {
             setLive({ event: null });
             return;
           }
-          const n = formatUsdc(BigInt(i.amount));
-          const what = i.kind === "hold" ? "held" : i.kind === "capture" ? "captured" : "released";
-          setLive({
-            event: { kind: i.kind.toUpperCase(), what: `${n} ${what}`, when: formatDateTime(i.at) },
-          });
+          setLive({ event: newest(i, t) });
         })
         .catch(() => {
           if (!ctl.signal.aborted) setLive({ event: null });
@@ -83,7 +94,7 @@ function useLive(name: SceneName): SceneLive {
         });
     }
     return () => ctl.abort();
-  }, [name]);
+  }, [name, t]);
   return live;
 }
 

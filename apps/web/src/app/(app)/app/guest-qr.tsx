@@ -1,6 +1,7 @@
 "use client";
 
 import { usePhoneLink } from "@/components/beta/phone-qr";
+import { useT } from "@/lib/i18n/client";
 
 /**
  * The guest wallet on a phone: this visitor's own QR of this site's `/wallet`
@@ -9,6 +10,7 @@ import { usePhoneLink } from "@/components/beta/phone-qr";
  * it renews itself while the page is open.
  */
 export function GuestQr() {
+  const t = useT();
   const link = usePhoneLink();
   const qr = link ? (link.qr ?? "failed") : null;
   const target = link ? `${new URL(link.url).origin}/wallet` : null;
@@ -22,13 +24,17 @@ export function GuestQr() {
         ) : null}
       </div>
       <figcaption>
-        <strong>Guest wallet on your phone</strong>
+        <strong>{t("Guest wallet on your phone")}</strong>
         <span>
           {link?.personal
-            ? "Your own QR: scan it to open the wallet on your phone, already unlocked, no beta code to type. It renews itself every few minutes."
-            : "Scan to open the wallet on your phone."}
+            ? t(
+                "Your own QR: scan it to open the wallet on your phone, already unlocked, no beta code to type. It renews itself every few minutes.",
+              )
+            : t("Scan to open the wallet on your phone.")}
         </span>
-        {qr === "failed" ? <span>Could not draw the QR code. Use the link instead.</span> : null}
+        {qr === "failed" ? (
+          <span>{t("Could not draw the QR code. Use the link instead.")}</span>
+        ) : null}
         {target ? <a href="/wallet">{target.replace(/^https?:\/\//, "")}</a> : null}
       </figcaption>
     </figure>
