@@ -327,14 +327,14 @@ that CI compares with the page.
 
 ## Tests and quality
 
-Counted on 20 Dec 2026 on this branch:
+Each command prints its own count:
 
-| Suite                 | Count | Runs on                                                                                     |
-| --------------------- | ----: | ------------------------------------------------------------------------------------------- |
-| Contract tests        |   164 | Soroban test environment: arrha-policy 123, arrha-factory 11, spike (frozen) 30             |
-| TypeScript unit tests |   737 | fakes, no network: web 315, relay 244, sdk 146, waitlist 21, holding page 11                |
-| Playwright end-to-end |   231 | mock backend in Chromium: main 215, beta gate 10, Fystack mock adapter 6                    |
-| Testnet runs (opt-in) |     3 | the web flow, the contracts with factory-made wallets, the relay against deployed contracts |
+| Suite                 | Command                              | Runs on                                                                                     |
+| --------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Contract tests        | `pnpm contracts:test`                | Soroban test environment: arrha-policy, arrha-factory and the frozen spike                  |
+| TypeScript unit tests | `pnpm test`                          | fakes, no network: web, relay, sdk, waitlist, holding page                                  |
+| Playwright end-to-end | `pnpm test:e2e`                      | mock backend in Chromium: the app, the beta gate, the Fystack mock adapter                  |
+| Testnet runs (opt-in) | [`docs/testnet.md`](docs/testnet.md) | the web flow, the contracts with factory-made wallets, the relay against deployed contracts |
 
 The contract tests include the adversarial cases: over-capture and the sum of partials, capture
 on the last valid ledger and one ledger later, replayed captures, the wrong merchant, the payer
