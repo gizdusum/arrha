@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { ChainCallError } from "@arrha/sdk";
 import type { ExpectedCall, HoldRuleParams, MerchantSigner, PayerSigner } from "../types.ts";
 import { ChainError } from "./errors.ts";
+import { LocalStore, STORAGE_KEY, type StoredRequest } from "./local-store.ts";
+import type { SharedRequest } from "./requests.ts";
 import type { ChainHold, OutgoingTransferEvent } from "./reader.ts";
 import {
   type BackendDeps,
@@ -56,6 +58,8 @@ class FakeChain {
   /** `outgoingTransfers` fails, like an RPC that does not answer. */
   transfersDown = false;
   transferReads: number[] = [];
+  /** Runs once the next hold is on chain, before the approval's answer comes back. */
+  onHoldLanded: (() => Promise<unknown>) | null = null;
 
   held(): bigint {
     let t = 0n;
@@ -165,7 +169,10 @@ class FakeChain {
         this.loseNextAnswer = false;
         return Promise.reject(new Error("fetch failed: connection reset"));
       }
-      return Promise.resolve({ hash: `approve-${id}`, status: "SUCCESS" });
+      const landed = this.onHoldLanded;
+      this.onHoldLanded = null;
+      const answer = { hash: `approve-${id}`, status: "SUCCESS" as const };
+      return landed ? landed().then(() => answer) : Promise.resolve(answer);
     }
     if (kind === "remove") {
       const id = Number(rest[0]);
@@ -679,6 +686,98 @@ test("two tabs of one browser do not overwrite each other", async () => {
   assert.ok(h);
   assert.equal(h.status, "active");
   assert.equal(h.ruleId, 1);
+});
+
+/** The request's "approved" events, as a fresh tab of the browser reads them. */
+function approvedEvents(store: KeyValueStore, id: string) {
+  const state = JSON.parse(store.getItem(STORAGE_KEY) ?? "{}") as {
+    requests?: Record<string, StoredRequest>;
+  };
+  return (state.requests?.[id]?.events ?? []).filter((e) => e.kind === "approved");
+}
+
+test("live, 22 Dec: another tab adopts the hold before the approval answers; the hash still lands", async () => {
+  const chain = new FakeChain();
+  const store = memoryStore();
+  const merchantTab = new SmartAccountHoldBackend(chain.deps(store));
+  const walletTab = new SmartAccountHoldBackend(chain.deps(store));
+  const otherTab = new SmartAccountHoldBackend(chain.deps(store));
+  const req = await requested(merchantTab);
+  walletTab.reload();
+  otherTab.reload();
+  // The hold is on chain; another tab's read adopts it (no hash), and its storage event reaches
+  // the wallet tab before the wallet's own approval answers.
+  chain.onHoldLanded = async () => {
+    await otherTab.listHolds({ payer: PAYER });
+    walletTab.reload();
+  };
+  const done = await walletTab.approveHold(req.id, chain.payer());
+  const approved = done.events.filter((e) => e.kind === "approved");
+  assert.equal(approved.length, 1, "one approval");
+  assert.equal(approved[0]?.txHash, "approve-1", "the result carries the hash");
+  assert.deepEqual(
+    approvedEvents(store, req.id).map((e) => e.txHash),
+    ["approve-1"],
+    "storage keeps one approval, with its hash",
+  );
+  // The tab that adopted first writes again without reloading: it must not drop the hash.
+  await requested(otherTab);
+  const fresh = new SmartAccountHoldBackend(chain.deps(store));
+  const h = await fresh.getHold(req.id);
+  assert.deepEqual(
+    h?.events.filter((e) => e.kind === "approved").map((e) => e.txHash),
+    ["approve-1"],
+  );
+});
+
+test("live, 22 Dec: the wallet tab's own read adopts the hold first; one approval, with its hash", async () => {
+  const chain = new FakeChain();
+  const store = memoryStore();
+  const merchantTab = new SmartAccountHoldBackend(chain.deps(store));
+  const walletTab = new SmartAccountHoldBackend(chain.deps(store));
+  const req = await requested(merchantTab);
+  walletTab.reload();
+  chain.onHoldLanded = () => walletTab.listHolds({ payer: PAYER });
+  const done = await walletTab.approveHold(req.id, chain.payer());
+  assert.deepEqual(
+    done.events.filter((e) => e.kind === "approved").map((e) => e.txHash),
+    ["approve-1"],
+  );
+  assert.deepEqual(
+    approvedEvents(store, req.id).map((e) => e.txHash),
+    ["approve-1"],
+  );
+});
+
+test("two tabs that each logged the approval keep its hash, whichever writes last", () => {
+  const ours = memoryStore();
+  const req = {
+    id: "r1",
+    amount: "20",
+  } as unknown as SharedRequest;
+  const a = new LocalStore(ours, () => NOW);
+  const sa = a.addRequest(req);
+  const b = new LocalStore(ours, () => NOW);
+  const sb = b.request("r1");
+  assert.ok(sb);
+  // Both tabs saw the request at rev 0; each logs the approval once, one with the hash.
+  a.update(sa, { status: "approved" }, { kind: "approved", amount: "20", txHash: "tx-a" });
+  b.update(sb, { status: "approved" }, { kind: "approved", amount: "20" });
+  for (const tab of [new LocalStore(ours, () => NOW), a, b]) {
+    tab.reload();
+    assert.deepEqual(
+      tab
+        .request("r1")
+        ?.events.filter((e) => e.kind === "approved")
+        .map((e) => e.txHash),
+      ["tx-a"],
+    );
+  }
+  // A hash is never invented: an approval nobody saw the hash of stays without one.
+  const c = new LocalStore(memoryStore(), () => NOW);
+  const sc = c.addRequest({ ...req, id: "r2" });
+  c.update(sc, { status: "approved" }, { kind: "approved", amount: "20" });
+  assert.equal(c.request("r2")?.events.find((e) => e.kind === "approved")?.txHash, undefined);
 });
 
 test("a capture the relay only sent is not logged, and nothing is released, until confirmed", async () => {

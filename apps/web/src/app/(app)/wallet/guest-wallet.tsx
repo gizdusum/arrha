@@ -313,9 +313,14 @@ function approvedReceipt(h: HoldRecord, mock: boolean): ReceiptProps {
     perspective: "guest",
     amount: h.authorized,
     counterparty: h.merchantName,
-    txHash: mock ? null : (h.events.find((e) => e.kind === "approved")?.txHash ?? null),
+    txHash: mock ? null : approvalTx(h),
     at: new Date().toISOString(),
   };
+}
+
+/** The approval's transaction hash, if this browser saw it; never made up. */
+function approvalTx(h: HoldRecord): string | null {
+  return h.events.find((e) => e.kind === "approved" && e.txHash)?.txHash ?? null;
 }
 
 function readDismissed(address: string): string[] {
@@ -425,6 +430,14 @@ function SignedIn({
   if (landed) {
     setApproving(null);
     setApproval({ hold: landed.id, receipt: approvedReceipt(landed, mock) });
+  }
+  // A receipt shown before its hash was known gains the link once a read has it (live, 22 Dec).
+  const hashed =
+    approval?.receipt.kind === "approve" && !approval.receipt.txHash && !mock
+      ? mine.find((h) => h.id === approval.hold && approvalTx(h) !== null)
+      : undefined;
+  if (approval && hashed) {
+    setApproval({ ...approval, receipt: { ...approval.receipt, txHash: approvalTx(hashed) } });
   }
   const receipt = approval && !closed.some((h) => h.id === approval.hold) ? approval.receipt : null;
   // Exactly one current state (Android QA, 22 Dec): the receipt, the request, a closed link's
@@ -778,8 +791,7 @@ function Approval({
   const [declining, setDeclining] = useState(false);
   const [declineError, setDeclineError] = useState<string | null>(null);
   const [askedFaucet, setAskedFaucet] = useState(false);
-  const approvedTx = (rec: HoldRecord) =>
-    mock ? null : (rec.events.find((e) => e.kind === "approved")?.txHash ?? null);
+  const approvedTx = (rec: HoldRecord) => (mock ? null : approvalTx(rec));
 
   const approve = () => {
     setDeclineError(null);
