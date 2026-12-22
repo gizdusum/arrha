@@ -57,14 +57,20 @@ import styles from "./wallet.module.css";
  * Opens the request a shared link points to (`?hold=` on the mock, `?req=` on testnet), so it
  * can be shown first, before sign-in too (audit W-01).
  */
-function useSharedRequest(): { hold: HoldRecord | null; error: string | null } {
+function useSharedRequest(): {
+  hold: HoldRecord | null;
+  error: string | null;
+  /** The page has a link whose request is not opened yet. */
+  opening: boolean;
+} {
   const backend = useHoldBackend();
   const params = useSearchParams();
   const query = params.toString();
-  const [state, setState] = useState<{ hold: HoldRecord | null; error: string | null }>({
-    hold: null,
-    error: null,
-  });
+  const [state, setState] = useState<{
+    hold: HoldRecord | null;
+    error: string | null;
+    query: string | null;
+  }>({ hold: null, error: null, query: null });
   useEffect(() => {
     if (!backend || query === "") return;
     let live = true;
@@ -73,24 +79,30 @@ function useSharedRequest(): { hold: HoldRecord | null; error: string | null } {
         if (live) {
           setState(
             h
-              ? { hold: h, error: null }
+              ? { hold: h, error: null, query }
               : {
                   hold: null,
                   error:
                     "This hold request link is not valid. Ask the merchant for a new link or QR code.",
+                  query,
                 },
           );
         }
       },
       (e: unknown) => {
-        if (live) setState({ hold: null, error: errorText(e) });
+        if (live) setState({ hold: null, error: errorText(e), query });
       },
     );
     return () => {
       live = false;
     };
   }, [backend, query]);
-  return state;
+  return {
+    hold: state.hold,
+    error: state.error,
+    // Only a link the page can open: the hold (mock) or the request (testnet) parameter.
+    opening: (params.has("req") || params.has("hold")) && state.query !== query,
+  };
 }
 
 /** The page head and, while the session is not known yet, a card of the right size (A2-30). */
@@ -136,6 +148,7 @@ export function GuestWallet({
           session={wallet.session}
           wallet={wallet}
           linked={shared.hold}
+          opening={shared.opening}
           arrived={sawSignedOut}
           demoRecipient={demoRecipient}
         />
@@ -325,6 +338,7 @@ function SignedIn({
   session,
   wallet,
   linked,
+  opening,
   arrived,
   demoRecipient,
 }: {
@@ -332,6 +346,8 @@ function SignedIn({
   wallet: Wallet;
   /** The request the page's link points to, if any. */
   linked: HoldRecord | null;
+  /** The link's request is still being opened: no past result may stand in for it. */
+  opening: boolean;
   /** The guest just signed in on this page (not a reload with a saved session). */
   arrived: boolean;
   demoRecipient: string | null;
@@ -417,6 +433,14 @@ function SignedIn({
     receipt: receipt !== null,
     request: current !== null,
     closedLink: linkClosed !== null,
+    // A link that is opening, or opened but not yet in the wallet's read (live, 22 Dec).
+    opening:
+      opening ||
+      (linked?.status === "requested" &&
+        Date.parse(linked.expiresAt) > now &&
+        !answered.has(linked.id) &&
+        !requests.some((h) => h.id === linked.id) &&
+        !mine.some((h) => h.id === linked.id)),
     results: closed.map((h) => ({ id: h.id, closedAt: closedAt(h) })),
     dismissed: new Set(dismissed),
     now,

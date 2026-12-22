@@ -147,7 +147,12 @@ export class SmartAccountHoldBackend implements HoldBackend {
   async openSharedRequest(query: URLSearchParams): Promise<HoldRecord | null> {
     const request = decodeRequest(query.get("req"));
     if (request?.token !== this.token) return null;
+    // A new request tells the wallet at once: its first read may have run before the request
+    // was stored, and the next poll is 15 s away (live, 22 Dec: the last result stayed on screen
+    // as the current state). A link opened before is no change, so no extra reads.
+    const known = this.local.request(request.id) !== undefined;
     this.local.addRequest(request);
+    if (!known) this.emit();
     return this.getHold(request.id);
   }
 

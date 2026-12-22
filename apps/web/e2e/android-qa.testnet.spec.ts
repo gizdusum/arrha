@@ -1,6 +1,6 @@
 import { devices, expect, test, type Page } from "@playwright/test";
 import { addVirtualAuthenticator } from "./helpers/webauthn";
-import { openApprovalSheet, pageSettled } from "./helpers/wallet";
+import { openApprovalSheet, pageSettled, watchForTestId } from "./helpers/wallet";
 
 /**
  * The Android QA run of 22 Dec, on Stellar TESTNET at Android's 412 px: after one demo ($140
@@ -82,8 +82,12 @@ test("the same wallet twice: only the new request, then a top-up to $250 and app
 
   // --- A: a second request on the same wallet shows only the new request.
   const second = await request(page, "Room 305", "200");
+  // Live, 22 Dec: the request shows as soon as it is stored, well before the 15 s poll, and the
+  // past "$140 charged" result never stands in for it meanwhile.
+  const watch = await watchForTestId(guest, "hold-result");
   await guest.goto(second);
-  await expect(guest.getByTestId("wallet-request")).toContainText("$200", CHAIN_STEP);
+  await expect(guest.getByTestId("wallet-request")).toContainText("$200", { timeout: 10_000 });
+  expect(await watch.everShown()).toBe(false);
   await expect(guest.getByTestId("balance-total")).toContainText("$110", CHAIN_STEP);
   await expect(guest.getByTestId("hold-result")).toHaveCount(0);
   await expect(guest.getByTestId("wallet-receipt")).toHaveCount(0);

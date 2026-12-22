@@ -42,3 +42,24 @@ export async function pageSettled(page: Page) {
     ),
   );
 }
+
+/**
+ * Records, from the very start of every page load, whether an element with this test id ever
+ * appears; `everShown` reads it. A plain count check can pass between two flashes; this cannot
+ * (live, 22 Dec: a past result stood in for a request link that was still opening).
+ */
+export async function watchForTestId(page: Page, testId: string) {
+  await page.addInitScript((id) => {
+    const w = window as unknown as Record<string, boolean>;
+    const key = `__seen_${id}`;
+    w[key] = false;
+    const look = () => {
+      if (document.querySelector(`[data-testid="${id}"]`)) w[key] = true;
+    };
+    new MutationObserver(look).observe(document, { childList: true, subtree: true });
+  }, testId);
+  return {
+    everShown: () =>
+      page.evaluate((id) => (window as unknown as Record<string, boolean>)[`__seen_${id}`], testId),
+  };
+}

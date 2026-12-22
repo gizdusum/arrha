@@ -454,6 +454,27 @@ test("a request travels in the link and opens on another device", async () => {
   assert.equal(await guestSide.openSharedRequest(new URLSearchParams("req=garbage")), null);
 });
 
+test("a newly opened request link tells subscribers at once; a known one does not", async () => {
+  // Live, 22 Dec: the wallet's first read ran before the link's request was stored, and nothing
+  // read again until the 15 s poll, so the last result stayed on screen as the current state.
+  const chain = new FakeChain();
+  const merchantSide = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(merchantSide);
+  const query = new URLSearchParams(merchantSide.shareQuery(req));
+  const guestSide = new SmartAccountHoldBackend(chain.deps());
+  let told = 0;
+  const off = guestSide.subscribe(() => {
+    told++;
+  });
+  await guestSide.openSharedRequest(query);
+  assert.equal(told, 1, "a new request notifies");
+  await guestSide.openSharedRequest(query);
+  assert.equal(told, 1, "re-opening a known link causes no extra reads");
+  await guestSide.openSharedRequest(new URLSearchParams("req=garbage"));
+  assert.equal(told, 1, "a bad link notifies nobody");
+  off();
+});
+
 test("the merchant lists holds found by events, verified on chain", async () => {
   const chain = new FakeChain();
   const guest = new SmartAccountHoldBackend(chain.deps());
