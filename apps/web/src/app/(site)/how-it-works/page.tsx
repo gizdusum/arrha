@@ -39,17 +39,17 @@ const COMPARISON = [
   },
   {
     topic: msg("What the merchant can take"),
-    escrow: msg("What the escrow terms release."),
+    escrow: msg("Up to the approved amount too, in escrows built for holds."),
     arrha: msg("Up to the approved amount, never more. The rest stays free in the payer's wallet."),
   },
   {
     topic: msg("Who approves"),
-    escrow: msg("The payer, once, to fund it."),
+    escrow: msg("The payer, for every payment."),
     arrha: msg("The payer's passkey, for every hold. There are no automatic payments."),
   },
   {
     topic: msg("When it ends"),
-    escrow: msg("When the escrow is settled."),
+    escrow: msg("At the deadline too, but someone must send a transaction to return the money."),
     arrha: msg(
       "At expiry the chain refuses any capture and the money is free again, with nobody needing to act.",
     ),

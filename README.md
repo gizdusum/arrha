@@ -47,12 +47,12 @@ session, an hour of consulting, an AI agent's job. Cards solve this with a hold:
 limit now, capture the real amount later, release the rest.
 
 A plain stablecoin payment has no such step. The merchant either takes the full amount up front
-and refunds the difference later, or trusts the customer to pay at the end. Escrow moves the
-customer's money into someone else's contract for the whole stay.
+and refunds the difference later, or trusts the customer to pay at the end. Escrow works too, but
+the money leaves the customer's wallet for the whole stay.
 
-Arrha adds the missing step. The funds stay in the payer's own wallet, reserved for one merchant,
-up to one amount, until one deadline. The merchant can take any part of it, never more, never
-later.
+Arrha adds that step without moving the money. The funds stay in the payer's own wallet, reserved
+for one merchant, up to one amount, until one deadline. The merchant can take any part of it,
+never more, never later.
 
 Where this fits (only the hotel stay is built; the rest are examples):
 

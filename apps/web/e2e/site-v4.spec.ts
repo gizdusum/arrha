@@ -1117,3 +1117,37 @@ test.describe("page heroes", () => {
     }
   });
 });
+
+/** Escrows built for holds cap a capture and expire too; the page must not suggest otherwise. */
+for (const [lang, lines] of [
+  [
+    "en",
+    [
+      "Up to the approved amount too, in escrows built for holds.",
+      "The payer, for every payment.",
+      "At the deadline too, but someone must send a transaction to return the money.",
+    ],
+  ],
+  [
+    "tr",
+    [
+      "Ön provizyon için yapılmış emanetlerde o da onaylanan tutara kadar.",
+      "Ödeyen, her ödemede.",
+      "O da süre dolunca, ama paranın dönmesi için birinin işlem göndermesi gerekir.",
+    ],
+  ],
+] as const) {
+  test(`the escrow comparison is fair to escrow, ${lang}`, async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await page.goto(`/how-it-works?lang=${lang}`);
+    for (const line of lines) {
+      const cell = page.getByText(line, { exact: true });
+      await cell.scrollIntoViewIfNeeded();
+      await expect(cell).toBeVisible();
+    }
+    const wider = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(wider).toBe(0);
+  });
+}

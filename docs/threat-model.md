@@ -82,16 +82,16 @@ With all seven, the account's own code enforces the guard and the hold, and the 
 
 There are three ways to promise a merchant money that has not been charged yet. Arrha chose the first.
 
-|                                       | In-wallet hold (Arrha)                                                       | Escrow                                            | Allowance (`approve`)                    |
-| ------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------- | ---------------------------------------- |
-| Where the money is until capture      | In the payer's own wallet                                                    | In a contract                                     | In the payer's own wallet                |
-| Can the payer spend it meanwhile?     | No: the wallet's own guard refuses                                           | No: it has left the wallet                        | Yes: the merchant may find nothing left  |
-| Can the payer cancel early?           | No, only the merchant can release                                            | Depends on the contract                           | Yes, at any time                         |
-| At expiry, if nobody acts             | The money is spendable again, with no transaction                            | Someone must send a refund transaction            | The allowance ends; nothing was reserved |
-| Which wallets can pay                 | Only wallets made by the Arrha factory                                       | Any wallet                                        | Any wallet                               |
-| What the merchant must check          | The wallet and its rules (`verifyHold`, seven steps)                         | The escrow contract, once, and its record         | Nothing makes it safe                    |
-| What a bug in the contract can expose | One wallet's guarantee at a time, but every wallet uses the same policy code | The pooled deposits of everyone in it             | The approved amount                      |
-| Issuer freeze or clawback             | Hits the payer's wallet; the hold is then not covered                        | Hits the escrow contract, and with it every payer | Hits the payer's wallet                  |
+|                                       | In-wallet hold (Arrha)                                                       | Escrow                                                                                                                  | Allowance (`approve`)                    |
+| ------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Where the money is until capture      | In the payer's own wallet                                                    | In a contract                                                                                                           | In the payer's own wallet                |
+| Can the payer spend it meanwhile?     | No: the wallet's own guard refuses                                           | No: it has left the wallet                                                                                              | Yes: the merchant may find nothing left  |
+| Can the payer cancel early?           | No, only the merchant can release                                            | Depends on the contract                                                                                                 | Yes, at any time                         |
+| At expiry, if nobody acts             | The money is spendable again, with no transaction                            | Someone must send a refund transaction                                                                                  | The allowance ends; nothing was reserved |
+| Which wallets can pay                 | Only wallets made by the Arrha factory                                       | Any wallet                                                                                                              | Any wallet                               |
+| What the merchant must check          | The wallet and its rules (`verifyHold`, seven steps)                         | The escrow contract, once, and its record                                                                               | Nothing makes it safe                    |
+| What a bug in the contract can expose | One wallet's guarantee at a time, but every wallet uses the same policy code | The deposits held in that contract: everyone's in a shared pool, or one operator's or one deal's where each has its own | The approved amount                      |
+| Issuer freeze or clawback             | Hits the payer's wallet; the hold is then not covered                        | Hits the escrow contract, and with it every payer                                                                       | Hits the payer's wallet                  |
 
 **What Arrha gives up.** Escrow is the stronger and simpler guarantee for a merchant: the money is already out of the payer's reach, any wallet can pay, and there is one contract to check. Arrha's guarantee depends on more code being right: the kit wallet's authorization, the guard on rule 0 and the factory that put it there. It is only as good as the merchant's check, it works only with Arrha wallets, and while money is held the wallet can spend only through `execute`.
 
@@ -101,7 +101,7 @@ There are three ways to promise a merchant money that has not been charged yet. 
 
 ## Random sequences
 
-`contracts/arrha-policy/tests/lifecycle_model.rs` checks M1, M2, M3, M5, M6, M7 and M7b, and the guard's rules on spending and removal, in orders nobody chose: `random_sequences_match_the_model` compares every outcome, balance and record with a small model, and `random_batches_keep_every_hold_funded` puts random spends, holds and captures under one auth entry. Undoing the M6, M7 or F1 (M7b) fix makes both fail.
+`contracts/arrha-policy/tests/lifecycle_model.rs` checks M1, M2, M3, M5, M6, M7 and M7b, and the guard's rules on spending and removal, in orders nobody chose: `random_sequences_match_the_model` compares every outcome, balance and record with a small model, and `random_batches_keep_every_hold_funded` puts random spends, holds and captures under one auth entry. Undoing the M6, M7 or M7b fix makes both fail. `random_batches_with_rule_changes_keep_every_rule_guarded` (M8, M10, M11, M11b, M14) adds rule changes to such entries, on existing, about-to-exist and unknown rule, policy and signer ids; after each entry every rule but the guard's must be a hold with this policy, its merchant as the only signer and its own expiry. It fails on the guard from before audit 4, F1.
 
 ## Not closed (see `docs/LIMITATIONS.md`)
 
