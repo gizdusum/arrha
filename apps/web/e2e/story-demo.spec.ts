@@ -173,24 +173,42 @@ test("a guest who declines on the phone finds the way back to the desk", async (
   await expect(page.getByText("The guest said no", { exact: false }).first()).toBeVisible();
 });
 
-test("a half-finished demo does not label another hotel's request", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/app/demo");
-  await page.getByRole("button", { name: "Start at the front desk", exact: true }).click();
-  await page.getByRole("button", { name: "Ask to hold $200", exact: true }).click();
-  await page.getByTestId("switch-to-guest").click();
-  await page.getByRole("button", { name: /demo wallet/ }).click();
-  await expect(page.getByTestId("story-bar")).toBeVisible();
+/**
+ * Both ways a guest can arrive. Opening the demo wallet saves its session a moment after the tap
+ * (it loads code first), so the wallet is waited for: leaving at once made the next page signed
+ * in or signed out by chance (docs/sealed-fixes.md).
+ */
+for (const guest of ["wallet already open", "wallet not open yet"] as const) {
+  test(`a half-finished demo does not label another hotel's request, ${guest}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/app/demo");
+    await page.getByRole("button", { name: "Start at the front desk", exact: true }).click();
+    await page.getByRole("button", { name: "Ask to hold $200", exact: true }).click();
+    await page.getByTestId("switch-to-guest").click();
+    const openWallet = page.getByRole("button", { name: /demo wallet/ });
+    if (guest === "wallet already open") {
+      await openWallet.click();
+      await expect(page.getByTestId("balances")).toContainText("$250");
+    }
+    await expect(page.getByTestId("story-bar")).toBeVisible();
 
-  // A second request, from the real front desk.
-  await page.goto("/merchant");
-  await page.getByRole("button", { name: "Create hold request", exact: true }).click();
-  await expect(page.getByTestId("share-link")).toHaveValue(/\/wallet\?/);
-  await page.goto(await page.getByTestId("share-link").inputValue());
-  await page.getByRole("button", { name: /demo wallet/ }).click();
-  await expect(page.getByRole("button", { name: "Review and approve" }).first()).toBeVisible();
-  await expect(page.getByTestId("story-bar")).toHaveCount(0);
-});
+    // A second request, from the real front desk.
+    await page.goto("/merchant");
+    await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+    await expect(page.getByTestId("share-link")).toHaveValue(/\/wallet\?/);
+    await page.goto(await page.getByTestId("share-link").inputValue());
+    if (guest === "wallet not open yet") {
+      await expect(page.getByTestId("wallet-request")).toBeVisible();
+      await expect(page.getByTestId("story-bar")).toHaveCount(0);
+      await openWallet.click();
+    }
+    await expect(page.getByTestId("balances")).toContainText("$250");
+    await expect(page.getByRole("button", { name: "Review and approve" }).first()).toBeVisible();
+    await expect(page.getByTestId("story-bar")).toHaveCount(0);
+  });
+}
 
 test("Skip to expiry is honest: it explains the clock, then releases for real and starts a short hold", async ({
   page,

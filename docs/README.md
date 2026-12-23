@@ -14,13 +14,14 @@ Start with the [README](../README.md); this page lists everything else.
 
 ## Check it
 
-| Document                                        | What it covers                                                     |
-| ----------------------------------------------- | ------------------------------------------------------------------ |
-| [Testnet deployment](testnet.md)                | Contract IDs, wasm hashes, every recorded run and its transactions |
-| [Adversarial test coverage](test-coverage.md)   | Each required attack case mapped to the exact tests                |
-| [Submission readiness](submission-readiness.md) | A clean-clone run of "How to run" and the pre-public sweep         |
-| [Quality report](quality-report.md)             | The state of every merge gate                                      |
-| [Scroll performance](performance.md)            | Frame-time measurements of the public site                         |
+| Document                                        | What it covers                                                         |
+| ----------------------------------------------- | ---------------------------------------------------------------------- |
+| [Testnet deployment](testnet.md)                | Contract IDs, wasm hashes, every recorded run and its transactions     |
+| [Adversarial test coverage](test-coverage.md)   | Each required attack case mapped to the exact tests                    |
+| [Mainnet readiness](mainnet-readiness.md)       | Not ready: the gates before any mainnet deployment, each with evidence |
+| [Submission readiness](submission-readiness.md) | A clean-clone run of "How to run" and the pre-public sweep             |
+| [Quality report](quality-report.md)             | The state of every merge gate                                          |
+| [Scroll performance](performance.md)            | Frame-time measurements of the public site                             |
 
 ## Build with it
 

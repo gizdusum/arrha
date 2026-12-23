@@ -7,6 +7,7 @@ Audit of 18 Dec 2026 against the project rules in `docs/ENGINEERING.md`, the pro
 - **adversarial**: `contracts/arrha-policy/src/test/adversarial.rs`, same harness as integration; added in this audit.
 - **batch**: `contracts/arrha-policy/src/test/batch.rs`, several spends or holds in one transaction.
 - **factory (policy)**: `contracts/arrha-policy/src/test/factory.rs`, holds on wallets made by `arrha-factory`.
+- **model**: `contracts/arrha-policy/tests/lifecycle_model.rs`, random sequences and batches against a small model.
 - **factory**: `contracts/arrha-factory/src/test/mod.rs`.
 - **sdk**: `packages/sdk/test/verify.test.ts` (unit) and `packages/sdk/test/testnet.e2e.ts` (opt-in testnet).
 
@@ -68,11 +69,48 @@ All five tests below were added in `adversarial.rs`. They pass against the contr
 - **Replay**: the existing test covered only an immediate replay. Now `replayed_capture_auth_rejected_later_and_rebound` adds a replay 500 ledgers later and a re-paired signer entry, each with a control.
 - **Fourteen holds**: they were only captured in a single pass. Now `fourteen_holds_with_interleaved_captures` adds partial captures across holds, payer spends, and wrong-merchant and over-capture attempts on every step.
 
-## Counts (18 Dec 2026)
+## Every path that moves money (24 Dec 2026)
 
-- `contracts`, `cargo test`: 156 passed, 0 failed.
+One row per way funds can move or stop being protected, through every layer it crosses. The invariants are in `docs/threat-model.md`; the contract column names only what is new or central, the tables above have the rest.
+
+| Path                         | Contract                                                                             | Fee sponsor (`packages/relay/test`)                                                                 | SDK (`packages/sdk/test`)                                                   | Web app (`apps/web`)                                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Approve a hold               | "Many concurrent holds" above; model `random_sequences_match_the_model`              | `allowlist.test.ts`, `deny-matrix.test.ts`; `randomized.test.ts` "one flipped bit"                  | builders `buildHoldRule`, install params against testnet encoding           | `smart-account-backend.test.ts` "approve installs exactly the requested hold rule", "never installed twice", "beyond the free balance" |
+| Capture                      | "Over-capture", "Capture after expiry", "Replay", "Wrong merchant" above; model      | same, plus the hold and wallet chain checks in `deny-matrix.test.ts`                                | `verify.test.ts` (seven steps), `authorizeForRule` checks the expected call | same file "capture verifies the hold first", "a capture the relay only sent is not logged"                                             |
+| Release                      | unit `release_needs_merchant_auth`; integration `non_merchant_cannot_release`; model | same                                                                                                | builders `buildRelease`                                                     | same file "only the hold's merchant can release"                                                                                       |
+| Payer spend                  | "Payer draining funds during a hold" above; model, batches                           | same                                                                                                | builders `buildSpend`                                                       | same file "never dip into held funds"                                                                                                  |
+| Several calls, one signature | `batch.rs`; `random_batches_keep_every_hold_funded`                                  | one call a request; `allowlist.test.ts`                                                             | none needed: builders make one call                                         | none needed: the app signs one call                                                                                                    |
+| Remove a closed hold         | "Removal" above; model                                                               | `HOLD_ACTIVE`, `REMOVAL_IN_FLIGHT` in `deny-matrix.test.ts`                                         | builders `buildRemoveRule`                                                  | `remove-closed.test.ts`; same file "an active hold is never offered"                                                                   |
+| New wallet                   | factory tests above                                                                  | `sponsor.test.ts` (exists, in flight, untrusted factory)                                            | `wallet.test.ts`                                                            | `lib/passkey/deploy.test.ts`                                                                                                           |
+| Sponsor's fees               | not applicable                                                                       | ceilings in `sponsor.test.ts`; `randomized.test.ts` "daily fee budget under random network answers" | not applicable                                                              | `lib/beta/guest-budget.test.ts`                                                                                                        |
+| Faucet (test money)          | not applicable                                                                       | `faucet-handlers.test.ts`                                                                           | not applicable                                                              | `e2e/stale-wallet.spec.ts`                                                                                                             |
+| Staying on testnet           | not applicable                                                                       | `faucet-handlers.test.ts` (mainnet passphrase refused)                                              | none, see below                                                             | `lib/testnet-only.test.ts`                                                                                                             |
+
+## Added on 24 Dec 2026
+
+Each was checked by planting the fault it is meant to catch and seeing it fail.
+
+- **`contracts/arrha-policy/tests/lifecycle_model.rs`.** All earlier tests tried orders somebody chose, and both Critical flaws were in an order nobody had. Two seeded tests now make random sequences and random batches. Planted faults caught: the F1, M6 and M7 fixes undone, over-capture by one unit, expiry one ledger early, closed holds still counted. A failure prints its seed and steps; `ARRHA_MODEL_RUNS=600` looks further.
+- **`packages/relay/test/randomized.test.ts`.** Every single bit of an allowed request is flipped: no other call passes under the same authorization. The daily fee budget equals the fees of accepted transactions after any mix of network answers. Planted faults caught: authorization not compared with the call, a missing refund, a fee not charged.
+- **`apps/web/src/lib/testnet-only.test.ts`.** No other network in the relay's settings, the web app's network name, the chain reader, the code, the scripts or the deploy files.
+- **`apps/web/e2e/story-demo.spec.ts`.** One flaky test became two that do not race (`docs/sealed-fixes.md`).
+
+## Gaps still open
+
+Two are written as `todo` tests: they run, show the fault and do not fail the suite. Drop the `todo` with the fix.
+
+- **The web app's config takes any passphrase** (`apps/web/src/lib/arrha/config.ts`). Holds cannot reach another network, because the chain reader and the relay refuse; the config itself should.
+- **A send whose answer is lost is refunded to the fee budget** (`packages/relay/src/sponsor.ts`), although the transaction may land and be paid.
+- **Frozen USDC.** No test captures from a wallet the issuer froze, and `verifyHold` does not look.
+- **SDK.** No random or damaged-response testing of `verifyHold` beyond the listed cases, and no test or rule about which network the SDK may be pointed at.
+- **The wallet's own archived entries.** No test captures from a wallet whose instance was archived (`docs/LIMITATIONS.md`, "Storage TTL").
+- **Merchant key.** Nothing tests what a stolen demo key can do beyond the contract's own limits.
+
+## Counts (24 Dec 2026)
+
+- `contracts`, `cargo test`: 166 passed, 0 failed.
   - `arrha-factory`: 11.
-  - `arrha-policy`: 115 (unit 57, integration 42, batch 8, adversarial 5, factory 3).
+  - `arrha-policy`: 125 (unit 57, integration 43, batch 14, adversarial 6, factory 3, lifecycle model 2).
   - `spike`: 30.
 - `fourteen_holds_budget_with_release_wasm` and `back_door_is_refused_by_the_release_wasm` run the release wasm and fail when it has not been built. CI and `pnpm contracts:test` build it first. (Until 24 Dec 2026 the budget test passed without running when the wasm was missing.)
 - 24 Dec 2026, after audit 4: 180 passed, 0 failed (`arrha-factory` 11, `arrha-policy` 139, `spike` 30). New: `contracts/arrha-policy/src/test/same_entry.rs`, rule changes in the auth entry that creates the rule.
