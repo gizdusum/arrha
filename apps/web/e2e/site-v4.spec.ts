@@ -258,6 +258,46 @@ test.describe("footer", () => {
     }
   });
 
+  test("the slogan is one line on every screen, in both languages", async ({ page }) => {
+    for (const path of ["/privacy", "/privacy?lang=tr"]) {
+      await page.goto(path);
+      for (const width of [320, 360, 390, 412, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 860 });
+        const m = await page.getByTestId("footer-tag").evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const text = range.getBoundingClientRect();
+          const next = document.querySelector(".footer-cols")?.getBoundingClientRect();
+          if (!next) throw new Error("the footer's lists");
+          const beside = next.top < text.bottom;
+          return {
+            lines: text.height / parseFloat(getComputedStyle(el).lineHeight),
+            left: text.left,
+            right: text.right,
+            limit: beside ? next.left : document.documentElement.clientWidth,
+          };
+        });
+        expect(m.lines, `${path} at ${width}`).toBeLessThan(1.5);
+        expect(m.left).toBeGreaterThanOrEqual(0);
+        expect(m.right, `${path} at ${width}`).toBeLessThanOrEqual(m.limit - 8);
+      }
+    }
+  });
+
+  test("on a 320 px phone the whole top bar is on the screen", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    for (const path of ["/", "/privacy", "/privacy?lang=tr"]) {
+      await page.goto(path);
+      const menu = page.locator(".topbar .menu-button");
+      await expect(menu).toBeVisible();
+      const right = await menu.evaluate((el) => el.getBoundingClientRect().right);
+      expect(right, path).toBeLessThanOrEqual(312);
+      await expect(page.locator(".topbar .badge-net")).toBeVisible();
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      expect(over, path).toBeLessThanOrEqual(0);
+    }
+  });
+
   test("every link leads to a page that exists", async ({ page, request }) => {
     await page.goto("/privacy");
     const footer = page.locator("footer");
