@@ -8,10 +8,15 @@
 //!   exact outcome (allowed, or which error) and every balance and record is compared after
 //!   each step.
 //! - `random_batches_keep_every_hold_funded`: several calls under one auth entry, where the
-//!   account checks all of them before any runs. Both Critical findings so far (M6, M7b in
-//!   `docs/threat-model.md`) lived there. The promise checked is the merchant's: whatever
+//!   account checks all of them before any runs. The Critical findings so far (M6, M7b, M11b
+//!   in `docs/threat-model.md`) lived there. The promise checked is the merchant's: whatever
 //!   goes through, the balance still covers every active hold, and each merchant can then
 //!   capture all of it.
+//! - `random_batches_with_rule_changes_keep_every_rule_guarded`: the same, with rule changes
+//!   among the calls, on rule, policy and signer ids that exist, are about to exist or never
+//!   will. After each batch every rule but the guard's must still be a hold with the policy.
+//! - `two_cleanups_and_a_new_hold_in_one_entry`: an honest flow that aborts the test host
+//!   unless `contracts/Cargo.toml` turns off one overflow check in it.
 //!
 //! The generator is seeded, so a run is the same everywhere. A failure prints its seed:
 //! `ARRHA_MODEL_SEED=<seed> cargo test -p arrha-policy --test lifecycle_model` runs only that
@@ -59,6 +64,9 @@ const OZ_UNAUTHORIZED_SIGNER: u32 = 3016;
 const SAC_BALANCE: u32 = 10;
 /// A host auth rejection, which carries no contract error.
 const HOST_AUTH: u32 = 0;
+/// The test host itself crashed. That says nothing about the contract, so it must never be
+/// counted as a refusal (see `two_cleanups_and_a_new_hold_in_one_entry`).
+const HOST_CRASH: u32 = u32::MAX;
 
 /// `Ok`, or the code of the contract error behind the failure.
 type Outcome = Result<(), u32>;
@@ -153,6 +161,17 @@ impl Batcher {
     }
 }
 
+/// A policy that allows everything, for the payer to add to a rule.
+#[contract]
+pub struct Lenient;
+
+#[contractimpl]
+impl Lenient {
+    pub fn install(_e: Env, _p: Val, _r: Val, _a: Address) {}
+    pub fn enforce(_e: Env, _c: Val, _s: Val, _r: Val, _a: Address) {}
+    pub fn uninstall(_e: Env, _r: Val, _a: Address) {}
+}
+
 /// A contract call, with the account rule that authorizes it.
 #[derive(Clone)]
 struct Call {
@@ -167,6 +186,9 @@ struct Wallet {
     account: Address,
     payer: Address,
     merchants: [Address; 2],
+    /// Another signer the payer may put on their own rule, and a policy that allows anything.
+    device: Address,
+    lenient: Address,
     shop: Address,
     token: Address,
     policy: Address,
@@ -207,6 +229,12 @@ fn outcome(f: impl FnOnce()) -> Outcome {
                 .map(|s| std::string::String::from(*s))
         })
         .unwrap_or_default();
+    // Every refusal the host reports is a `HostError`; anything else is a Rust panic (or, for
+    // some crashes, an abort of the whole process).
+    if !text.contains("HostError") {
+        std::println!("the test host crashed: {text}");
+        return Err(HOST_CRASH);
+    }
     Err(text
         .split("Error(Contract, #")
         .nth(1)
@@ -222,6 +250,8 @@ impl Wallet {
         e.cost_estimate().budget().reset_unlimited();
         let payer = e.register(Approver, ());
         let merchants = [e.register(Approver, ()), e.register(Approver, ())];
+        let device = e.register(Approver, ());
+        let lenient = e.register(Lenient, ());
         let policy = e.register(ArrhaPolicy, ());
         let batcher = e.register(Batcher, ());
         let token = e
@@ -242,6 +272,8 @@ impl Wallet {
             account,
             payer,
             merchants,
+            device,
+            lenient,
             shop,
             token,
             policy,
@@ -325,8 +357,8 @@ impl Wallet {
         })
     }
 
-    /// Every call under one auth entry, signed by the payer and the merchants in `with`.
-    fn submit_together(&self, calls: &[Call], with: &[&Address]) -> Outcome {
+    /// Every call under one auth entry, signed by all of `signers`.
+    fn submit_together(&self, calls: &[Call], signers: &[&Address]) -> Outcome {
         let e = &self.e;
         let mut list: Vec<(Address, Symbol, Vec<Val>)> = Vec::new(e);
         for c in calls {
@@ -342,10 +374,7 @@ impl Wallet {
         let rules: std::vec::Vec<u32> = std::iter::once(0)
             .chain(calls.iter().map(|c| c.rule))
             .collect();
-        let signers: std::vec::Vec<&Address> = std::iter::once(&self.payer)
-            .chain(with.iter().copied())
-            .collect();
-        self.sign(&signers, &rules, root);
+        self.sign(signers, &rules, root);
         outcome(|| BatcherClient::new(e, &self.batcher).run(&self.account, &list))
     }
 
@@ -413,6 +442,28 @@ impl Wallet {
             args: vec![e, rule.into_val(e)],
             rule: 0,
         }
+    }
+    /// One of the account's own functions, through rule 0. `args[0]` is a rule id.
+    fn manage(&self, f: &'static str, args: Vec<Val>) -> Call {
+        Call {
+            target: self.account.clone(),
+            f,
+            args,
+            rule: 0,
+        }
+    }
+    /// Every rule on the wallet, looking at each id up to `last`.
+    fn rules(&self, last: u32) -> std::vec::Vec<kit::ContextRule> {
+        let acct = kit::Client::new(&self.e, &self.account);
+        let found: std::vec::Vec<_> = (0..=last)
+            .filter_map(|id| acct.try_get_context_rule(&id).ok().and_then(Result::ok))
+            .collect();
+        assert_eq!(
+            found.len(),
+            usize::try_from(acct.get_context_rules_count()).unwrap(),
+            "a rule id was missed"
+        );
+        found
     }
     /// `policy.release`, authorized by `who` directly (no account auth in it).
     fn release(&self, who: &Address, rule: u32) -> Outcome {
@@ -771,26 +822,166 @@ fn random_sequences_match_the_model() {
     }
 }
 
-#[test]
-fn random_batches_keep_every_hold_funded() {
-    let (mut through, mut refused) = (0u32, 0u32);
-    for seed in seeds(60) {
-        let mut r = Rng(seed ^ 0xA44A_0000);
+/// A change to the account's rules. The ids are existing ones, the ones the next rule,
+/// policy or signer is about to get, and ones that never existed.
+fn some_rule_change(
+    r: &mut Rng,
+    w: &Wallet,
+    next_rule: u32,
+    now: u32,
+) -> (Call, std::string::String) {
+    let e = &w.e;
+    let rules = w.rules(next_rule);
+    let ids = |all: std::vec::Vec<u32>| {
+        let next = all.iter().max().map_or(0, |m| m + 1);
+        [all, std::vec![next, next + 1]].concat()
+    };
+    if r.below(2) == 0 {
+        // What an honest payer does: tidy up a closed hold, or make rule 0 stricter or
+        // simpler with ids that are really there.
+        let closed: std::vec::Vec<u32> = w
+            .policy()
+            .get_holds(&w.account)
+            .iter()
+            .filter(|h| h.released || h.captured == h.authorized)
+            .map(|h| h.rule_id)
+            .collect();
+        if !closed.is_empty() && r.below(3) > 0 {
+            let rule = r.pick(&closed);
+            let what = std::format!("remove closed rule {rule}");
+            return (w.remove(rule), what);
+        }
+        let zero = &rules[0];
+        let id: Val = 0u32.into_val(e);
+        let mine: std::vec::Vec<u32> = zero.signer_ids.iter().collect();
+        let mut policies = zero.policies.iter().zip(zero.policy_ids.iter());
+        let device = kit::Signer::Delegated(w.device.clone());
+        let lenient = policies.find(|(p, _)| *p == w.lenient);
+        let (f, args) = match (r.below(2), lenient) {
+            (0, Some((_, policy_id))) => ("remove_policy", vec![e, id, policy_id.into_val(e)]),
+            (0, None) => (
+                "add_policy",
+                vec![e, id, w.lenient.into_val(e), 0u32.into_val(e)],
+            ),
+            _ if mine.len() > 1 => ("remove_signer", vec![e, id, r.pick(&mine).into_val(e)]),
+            _ => ("add_signer", vec![e, id, device.into_val(e)]),
+        };
+        return (w.manage(f, args), std::format!("{f} on rule 0"));
+    }
+    let policy_ids = ids(rules.iter().flat_map(|x| x.policy_ids.iter()).collect());
+    let signer_ids = ids(rules.iter().flat_map(|x| x.signer_ids.iter()).collect());
+    let (policy_id, signer_id) = (r.pick(&policy_ids), r.pick(&signer_ids));
+    let existing = r.pick(&rules).id;
+    let rule = r.pick(&[
+        0,
+        existing,
+        existing,
+        next_rule,
+        next_rule,
+        next_rule + 1,
+        next_rule + 9,
+    ]);
+    let id: Val = rule.into_val(e);
+    let who = r.pick(&[&w.device, &w.payer, &w.merchants[0]]);
+    let signer = kit::Signer::Delegated(who.clone());
+    let until = r.pick(&[None, Some(now), Some(now + 5_000)]);
+    let (f, args, extra) = match r.below(10) {
+        0 | 1 => ("remove_context_rule", vec![e, id], 0),
+        2..=4 => (
+            "remove_policy",
+            vec![e, id, policy_id.into_val(e)],
+            policy_id,
+        ),
+        5 => (
+            "remove_signer",
+            vec![e, id, signer_id.into_val(e)],
+            signer_id,
+        ),
+        6 => ("add_signer", vec![e, id, signer.into_val(e)], 0),
+        7 => (
+            "batch_add_signer",
+            vec![e, id, vec![e, signer].into_val(e)],
+            0,
+        ),
+        8 => (
+            "add_policy",
+            vec![e, id, w.lenient.into_val(e), 0u32.into_val(e)],
+            0,
+        ),
+        _ => (
+            "update_context_rule_valid_until",
+            vec![e, id, until.into_val(e)],
+            0,
+        ),
+    };
+    (
+        w.manage(f, args),
+        std::format!("{f} on rule {rule} (id {extra})"),
+    )
+}
+
+/// Rule 0 is still guarded and usable, and every other rule is a hold exactly as the policy
+/// recorded it: its token, its merchant as the only signer, its expiry, and the policy.
+fn assert_rules_guarded(w: &Wallet, rules: &[kit::ContextRule], trace: &str) {
+    let e = &w.e;
+    let holds = w.policy().get_holds(&w.account);
+    for rule in rules {
+        let id = rule.id;
+        assert!(
+            rule.policies.contains(&w.policy),
+            "rule {id} is not guarded{trace}"
+        );
+        if id == 0 {
+            assert!(!rule.signers.is_empty(), "nobody can sign{trace}");
+            assert_eq!(rule.valid_until, None, "rule 0 expires{trace}");
+            continue;
+        }
+        let hold = holds.iter().find(|h| h.rule_id == id);
+        let hold = hold.unwrap_or_else(|| panic!("rule {id} has no hold{trace}"));
+        let token = kit::ContextRuleType::CallContract(w.token.clone());
+        assert_eq!(rule.context_type, token, "rule {id}{trace}");
+        assert_eq!(rule.policies, vec![e, w.policy.clone()], "rule {id}{trace}");
+        let merchant = kit::Signer::Delegated(hold.merchant.clone());
+        assert_eq!(rule.signers, vec![e, merchant], "rule {id}{trace}");
+        assert_eq!(rule.valid_until, Some(hold.valid_until), "rule {id}{trace}");
+    }
+    assert_eq!(
+        rules.len(),
+        holds.iter().count() + 1,
+        "rules and holds{trace}"
+    );
+}
+
+/// Several calls in one auth entry. With `changes`, some of them change the account's rules:
+/// the third Critical finding (audit 4, F1) was a rule change next to the call that made the
+/// rule, which left it without the policy.
+fn random_batches(runs: u64, salt: u64, changes: bool) {
+    let mut seen = std::collections::BTreeMap::<Outcome, u32>::new();
+    let mut changed = 0u32;
+    for seed in seeds(runs) {
+        let mut r = Rng(seed ^ salt);
         let w = Wallet::new();
         let e = &w.e;
         let mut trace = std::format!("\nseed {seed}");
         // The payer controls merchant 0 (the accomplice); merchant 1 is honest.
         let mut now = START;
-        let mut rules = std::vec![];
-        for (who, share) in [(0usize, 700), (1, 250)] {
-            let amount = 1 + r.upto(share);
-            assert_eq!(
-                w.submit(&w.payer, &w.hold(&w.merchants[who], amount, START + 900)),
-                Ok(()),
-                "setup{trace}"
-            );
-            rules.push(u32::try_from(rules.len() + 1).unwrap());
-            write!(trace, "\nhold of {amount} for merchant {who}").unwrap();
+        let mut next_rule = 1;
+        let mut open = |who: usize, amount: i128, trace: &mut std::string::String| {
+            let call = w.hold(&w.merchants[who], amount, START + 900);
+            assert_eq!(w.submit(&w.payer, &call), Ok(()), "setup{trace}");
+            write!(trace, "\nhold {next_rule} of {amount} for merchant {who}").unwrap();
+            next_rule += 1;
+            next_rule - 1
+        };
+        let accomplices = open(0, 1 + r.upto(700), &mut trace);
+        open(1, 1 + r.upto(250), &mut trace);
+        if changes {
+            // Closed holds, whose rules an honest payer cleans up.
+            for _ in 0..r.below(3) {
+                let rule = open(0, 1, &mut trace);
+                assert_eq!(w.release(&w.merchants[0], rule), Ok(()), "setup{trace}");
+                write!(trace, ", released").unwrap();
+            }
         }
         for _ in 0..3 {
             // Often in the same ledger as the batch before it.
@@ -799,13 +990,27 @@ fn random_batches_keep_every_hold_funded() {
             let free = w.balance(&w.account) - w.policy().held_total(&w.account);
             let left = w
                 .policy()
-                .get_hold(&w.account, &rules[0])
+                .get_hold(&w.account, &accomplices)
                 .map_or(0, |h| h.authorized - h.captured);
             let mut calls = std::vec![];
-            for _ in 0..2 + r.below(3) {
+            let size = if changes {
+                1 + r.below(3)
+            } else {
+                2 + r.below(3)
+            };
+            for _ in 0..size {
                 // Amounts near what is free, and near what the accomplice's capture frees.
                 let edge = r.pick(&[free, left, free + left, free / 2]);
                 let amount = r.around(edge).max(1);
+                if changes && r.below(2) == 0 {
+                    let (call, what) = some_rule_change(&mut r, &w, next_rule, now);
+                    write!(trace, "\n  {what}").unwrap();
+                    calls.push(call);
+                    continue;
+                }
+                // Mostly small when rules change too, so that the amounts are rarely the
+                // reason for a refusal.
+                let amount = if changes { 1 + r.upto(3) } else { amount };
                 calls.push(match r.below(4) {
                     0 => {
                         write!(trace, "\n  spend {amount}").unwrap();
@@ -816,32 +1021,58 @@ fn random_batches_keep_every_hold_funded() {
                         write!(trace, "\n  new hold of {amount} for merchant {who}").unwrap();
                         w.hold(&w.merchants[who], amount, now + 500)
                     }
+                    2 if changes => {
+                        write!(trace, "\n  new hold of {amount} for merchant 0").unwrap();
+                        w.hold(&w.merchants[0], amount, now + 500)
+                    }
                     _ => {
-                        let amount = r.around(left).max(1);
+                        let amount = if changes {
+                            amount
+                        } else {
+                            r.around(left).max(1)
+                        };
                         write!(trace, "\n  accomplice captures {amount}").unwrap();
-                        w.transfer(&w.merchants[0], amount, rules[0])
+                        w.transfer(&w.merchants[0], amount, accomplices)
                     }
                 });
             }
+            let rules = w.rules(next_rule);
             let before = (w.balance(&w.account), w.policy().get_holds(&w.account));
-            let accomplice = [&w.merchants[0]];
-            // An extra signer that no rule in the batch needs is refused by the account.
-            let captures = calls.iter().any(|c| c.rule == rules[0]);
-            let result = w.submit_together(&calls, if captures { &accomplice } else { &[] });
+            // Whoever is on rule 0 signs, and the accomplice when a call needs it: the account
+            // refuses a signature that none of the rules asks for.
+            let mut signers = std::vec![];
+            for known in [&w.payer, &w.device, &w.merchants[0]] {
+                let on_rule_zero = rules[0]
+                    .signers
+                    .contains(kit::Signer::Delegated(known.clone()));
+                let captures = calls.iter().any(|c| c.rule == accomplices);
+                if on_rule_zero || (captures && *known == w.merchants[0]) {
+                    signers.push(known);
+                }
+            }
+            let result = w.submit_together(&calls, &signers);
             write!(trace, "\nledger {now}: together -> {result:?}").unwrap();
+            assert_ne!(result, Err(HOST_CRASH), "{trace}");
+            *seen.entry(result).or_default() += 1;
 
             let balance = w.balance(&w.account);
             let holds = w.policy().get_holds(&w.account);
+            if result.is_ok() {
+                let added = calls.iter().filter(|c| c.f == "add_context_rule").count();
+                next_rule += u32::try_from(added).unwrap();
+            }
+            let rules_after = w.rules(next_rule);
             if result.is_err() {
-                refused += 1;
                 assert_eq!(
                     (balance, holds.clone()),
                     before,
                     "a refusal moved something{trace}"
                 );
-            } else {
-                through += 1;
+                assert_eq!(rules_after, rules, "a refusal changed a rule{trace}");
+            } else if rules_after.len() < rules.len() || rules_after[0] != rules[0] {
+                changed += 1;
             }
+            assert_rules_guarded(&w, &rules_after, &trace);
             let held = w.policy().held_total(&w.account);
             assert!(balance >= held, "held {held}, balance {balance}{trace}");
             for h in holds.iter() {
@@ -853,16 +1084,57 @@ fn random_batches_keep_every_hold_funded() {
         e.ledger().set_sequence_number(now);
         for h in w.policy().get_holds(&w.account).iter() {
             let rest = h.authorized - h.captured;
-            if rest > 0 {
+            if rest > 0 && !h.released {
                 let capture = w.transfer(&h.merchant, rest, h.rule_id);
                 assert_eq!(w.submit(&h.merchant, &capture), Ok(()), "{h:?}{trace}");
             }
         }
         assert_eq!(w.policy().held_total(&w.account), 0, "{trace}");
     }
-    std::println!("batches: {through} went through, {refused} refused");
+    std::println!("batches by outcome, rule changes {changes}: {seen:?}; {changed} changed a rule");
+    if std::env::var("ARRHA_MODEL_SEED").is_ok() {
+        return;
+    }
+    let through = seen.get(&Ok(())).copied().unwrap_or(0);
+    let refused = seen.values().sum::<u32>() - through;
     assert!(
-        through >= 20 && refused >= 20 || std::env::var("ARRHA_MODEL_SEED").is_ok(),
-        "{through} batches went through, {refused} were refused"
+        through >= 20 && refused >= 20 && (!changes || changed >= 10),
+        "{through} batches went through, {refused} were refused, {changed} changed a rule"
     );
+}
+
+#[test]
+fn random_batches_keep_every_hold_funded() {
+    random_batches(60, 0xA44A_0000, false);
+}
+
+#[test]
+fn random_batches_with_rule_changes_keep_every_rule_guarded() {
+    random_batches(60, 0xA44A_0001, true);
+}
+
+/// A payer tidies up two closed holds and opens a new one for the same merchant with one
+/// signature. An honest flow, and the contracts are fine with it, but the test host's resource
+/// estimator overflows on it and aborts the process (not a panic a test could catch). The
+/// override for `soroban-env-host` in `contracts/Cargo.toml` is there for this; without it
+/// this test takes the whole run down.
+#[test]
+fn two_cleanups_and_a_new_hold_in_one_entry() {
+    let w = Wallet::new();
+    for _ in 0..2 {
+        let hold = w.hold(&w.merchants[0], 1, START + 900);
+        assert_eq!(w.submit(&w.payer, &hold), Ok(()));
+    }
+    for rule in [1, 2] {
+        assert_eq!(w.release(&w.merchants[0], rule), Ok(()));
+    }
+    w.e.ledger().set_sequence_number(START + 1);
+    let calls = [
+        w.remove(1),
+        w.remove(2),
+        w.hold(&w.merchants[0], 900, START + 900),
+    ];
+    assert_eq!(w.submit_together(&calls, &[&w.payer]), Ok(()));
+    assert_rules_guarded(&w, &w.rules(3), "");
+    assert_eq!(w.policy().held_total(&w.account), 900);
 }

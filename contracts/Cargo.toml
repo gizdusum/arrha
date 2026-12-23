@@ -53,3 +53,13 @@ debug-assertions = false
 panic = "abort"
 codegen-units = 1
 lto = true
+
+# Tests only; the release wasm does not contain the host. soroban-env-host 28.0.2 aborts the
+# whole test process on a u32 subtraction in its resource estimator
+# (`try_snapshot_storage_and_event_resources`, `new_live_until - init_live_until_ledger`) when
+# one transaction deletes an entry and writes it again with a shorter TTL. A payer who removes
+# two closed holds and opens a new one for the same merchant does that. The estimate is wrong
+# in that case; nothing the contracts see is. Our own crates keep the check. Remove this once
+# the host is fixed: `two_cleanups_and_a_new_hold_in_one_entry` then passes without it.
+[profile.dev.package.soroban-env-host]
+overflow-checks = false
