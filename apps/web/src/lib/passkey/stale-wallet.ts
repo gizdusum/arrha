@@ -1,5 +1,5 @@
 /**
- * A saved wallet from an older Arrha factory. The 21 Dec redeploy retired the old factory, and
+ * A saved wallet from an older Arrha factory. Each redeploy (21 and 24 Dec) retires the old factory, and
  * the relay serves only wallets the current factory vouches for (`NOT_ARRHA_WALLET`, audit F2),
  * so such a wallet can no longer get test USDC, approve or send. The relay check stays: the app
  * recognises the refusal and offers a new wallet instead of printing the code.

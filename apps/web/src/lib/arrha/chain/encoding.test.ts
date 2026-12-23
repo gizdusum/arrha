@@ -10,7 +10,7 @@ import { holdRuleName, requestIdFromRuleName } from "./encoding.ts";
 import { POLICY_SPEC_ENTRIES, POLICY_WASM_HASH } from "./policy-spec.ts";
 
 // The deployed policy (docs/testnet.md). The spec entries come from this exact wasm.
-const DEPLOYED_POLICY_WASM = "e0005409cf59363c6811cd585ef5471b07ed4076a63d94213acacb3451c8db50";
+const DEPLOYED_POLICY_WASM = "356f330280768deff5765fecad3775b27e6323b421d3b583e78e893c7770d48f";
 
 const spec = new contract.Spec(
   POLICY_SPEC_ENTRIES.map((e) => xdr.ScSpecEntry.fromXdr(e, "base64")),

@@ -30,10 +30,10 @@ import { MemoryRateLimitStore } from "../src/rate-limit.ts";
 import { MemoryWalletRegistry } from "../src/registry.ts";
 
 /**
- * Current `arrha-policy` deployment on testnet, the one the USDC factory pins (21 Dec 2026).
- * Earlier deployments (CAU4OLZJ…, CBSNMFRG…, CDAH5MCI…, CAT7WERE…) are superseded; see docs/testnet.md.
+ * Current `arrha-policy` deployment on testnet, the one the USDC factory pins (24 Dec 2026).
+ * Earlier deployments (CAU4OLZJ…, the one of 21 Dec, CBSNMFRG…, CDAH5MCI…, CAT7WERE…) are superseded; see docs/testnet.md.
  */
-const TESTNET_POLICY = "CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE644IMMKTPCO";
+const TESTNET_POLICY = "CDO56TTNYVURFM4VZB2ASQHKHXYGGVUC7LNPSCNRNFPZMLH54XTHST3V";
 const enabled = process.env.ARRHA_TESTNET === "1";
 
 const RelayOk = z.object({

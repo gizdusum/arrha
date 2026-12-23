@@ -9,6 +9,10 @@ import { defineConfig, devices } from "@playwright/test";
  * The relay reads the sponsor key from ~/.arrha/testnet.env (or ARRHA_SPONSOR_SECRET in the
  * environment) on the server. Nothing secret is passed to the browser.
  *
+ * All specs together need more test USDC than the faucet gives in a day (5 drips per address, and
+ * a cap on the sponsor's XLM). Run them in two parts, naming the files; each part starts a new
+ * server. The refusals are FAUCET_LIMIT_IP and FAUCET_XLM_BUDGET in the server's log.
+ *
  * With E2E_BASE_URL set (for example http://localhost:3100 while `pnpm demo` runs), the run uses
  * that server as it is instead of starting its own: this checks the app a reader starts.
  */
@@ -24,7 +28,7 @@ const PORT = Number(process.env.E2E_PORT ?? 3102);
 const EXTERNAL = process.env.E2E_BASE_URL;
 const POLICY =
   process.env.NEXT_PUBLIC_ARRHA_POLICY_ID ??
-  "CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE644IMMKTPCO";
+  "CDO56TTNYVURFM4VZB2ASQHKHXYGGVUC7LNPSCNRNFPZMLH54XTHST3V";
 const USDC =
   process.env.NEXT_PUBLIC_USDC_SAC_ID ?? "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
 

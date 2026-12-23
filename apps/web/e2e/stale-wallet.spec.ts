@@ -1,7 +1,7 @@
 import { devices, expect, test, type Page } from "@playwright/test";
 
 /**
- * A wallet saved before the 21 Dec redeploy belongs to the retired factory, and the relay
+ * A wallet saved before the last redeploy (24 Dec) belongs to a retired factory, and the relay
  * refuses it (NOT_ARRHA_WALLET). The wallet page shows one calm card instead of the account,
  * with the code only under Details. The offline build cannot ask the chain, so the verdict the
  * live check saves (`arrha.wallet-stale.v1`) is seeded here; the check and the refusal mapping

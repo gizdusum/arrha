@@ -7,7 +7,7 @@ import { PROOF_CONTRACTS } from "../testnet-proof.ts";
 
 /** docs/testnet.md: the release wasm each deployment was built from. */
 export const EXPECTED_WASM: Readonly<Record<string, string>> = {
-  "arrha-policy": "e0005409cf59363c6811cd585ef5471b07ed4076a63d94213acacb3451c8db50",
+  "arrha-policy": "356f330280768deff5765fecad3775b27e6323b421d3b583e78e893c7770d48f",
   "arrha-factory": "1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8",
 };
 

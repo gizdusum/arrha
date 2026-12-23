@@ -111,7 +111,7 @@ the book quoted ~0.44 on 17 Dec), and sets `sendMax` to the quote + 1 % (never a
 The budget is charged `sendMax`, and given back only if the network never accepted the
 transaction (a refill whose confirmation timed out may still land). Then it sends the USDC with
 a SAC `transfer` (a C-address cannot receive a classic payment). A drip that fails on our side
-gives every allowance back.
+gives every allowance back, except when the transfer was sent and its answer was lost.
 
 ## How it fails closed
 
@@ -154,9 +154,10 @@ gives every allowance back.
 ## Testnet evidence (opt-in test, 17 Dec 2026)
 
 Through the USDC `arrha-factory` `CCDOAQUI…RH5B` and `arrha-policy` `CAU4OLZJ…II3FY`, current on
-17 Dec and superseded on 21 Dec by policy `CAZ3BY4S…KTPCO` and factory `CAAXCL6R…LAEA4` (the audit F1
-fix; same factory wasm). The relay's defaults now name the new pair; this opt-in run has not been
-repeated against it yet. The test first checks that the factory's pinned wasm, policy and token match
+17 Dec and superseded on 21 Dec and again on 24 Dec, now policy `CDO56TTN…HST3V` and factory
+`CAZIOK6I…PJID` (same factory wasm). The relay's defaults name the current pair; this opt-in run has
+not been repeated against it, but the web app's testnet run of 24 Dec went through the relay
+(`docs/testnet.md`). The test first checks that the factory's pinned wasm, policy and token match
 the relay's config:
 
 - Sponsored `factory.deploy`: wallet `CCFF7PBQKJ4RBJ6G5AWWCHL37NWXR7ZQA6WWXEHKPACOZVUZ7UOKJ54U`, tx

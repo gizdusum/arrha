@@ -12,14 +12,22 @@ the payer's approval, captures, releases and reads status, all by **your own res
 id**. Your key, your database and the way transactions are sent are passed in; the SDK never sees a
 key. The low-level functions it is built on stay public (see [Low-level calls](#low-level-calls)).
 
-**Status:** unit-tested against a chain in memory. The client, the feed and the submitters have
-**not been run on testnet yet**. The low-level calls underneath have (`test/testnet.e2e.ts`).
+**Status:** unit-tested against a chain in memory, and **run once on testnet** on 24 Dec 2026
+(`examples/hotel-testnet.ts`, hashes in `docs/testnet.md`): request, accept from the feed, capture,
+the same capture again after a lost answer, release, with `createRpcSubmitter`. Not run there: the
+relay submitter, a passkey wallet with this client, USDC and a durable store.
 
 Two examples run offline, with the chain and the payer simulated:
 
 ```bash
 pnpm --filter @arrha/sdk example:hotel     # check-in, two charges, release, with lost answers
 pnpm --filter @arrha/sdk example:provider  # three merchants, one store, one event feed
+```
+
+The same hotel stay with real transactions on testnet, about a minute, throwaway keys:
+
+```bash
+pnpm --filter @arrha/sdk example:hotel:testnet
 ```
 
 ### Install
@@ -212,7 +220,7 @@ Everything the client and the feed throw is an `ArrhaClientError` with a stable 
 
 ### What is not done
 
-- Not run on testnet, not audited, not on npm. The public API may still change.
+- One run on testnet, not audited, not on npm. The public API may still change.
 - **Mainnet is refused**: by the client and the feed (config and the RPC's own answer), and by
   `createRpcReader`, `authorizeForRule` and `authorizeAsMerchant` (the public passphrase).
 - The merchant must be a `G...` account with a USDC trustline. The client does not check the

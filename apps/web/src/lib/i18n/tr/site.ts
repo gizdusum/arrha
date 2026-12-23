@@ -164,9 +164,9 @@ export const site: Dictionary = {
   "A real run on testnet": "Test ağında gerçek bir deneme",
   "{run}. The same flow with test amounts: 20 held, 5 captured, 15 released.":
     "{run}. Aynı akış, test tutarlarıyla: 20 USDC bloke edildi, 5'i tahsil edildi, 15'i serbest bırakıldı.",
-  "Automated run, 21 Dec 2026, on the current contracts: a passkey wallet in Chromium, fees paid by the relay":
-    "21 Aralık 2026, güncel sözleşmelerle otomatik deneme: Chromium tarayıcısında geçiş anahtarlı bir cüzdan, işlem ücretini Arrha karşıladı",
-  "The passkey was Chromium's virtual authenticator. The runs with a real iPhone passkey (18 and 20 Dec) used the earlier contract deployment; they are listed in docs/testnet.md.":
+  "Automated run, 24 Dec 2026, on the current contracts: a passkey wallet in Chromium, fees paid by the relay":
+    "24 Aralık 2026, güncel sözleşmelerle otomatik deneme: Chromium tarayıcısında geçiş anahtarlı bir cüzdan, işlem ücretini Arrha karşıladı",
+  "The passkey was Chromium's virtual authenticator. The runs with a real iPhone passkey (18 and 20 Dec) used an earlier contract deployment; they are listed in docs/testnet.md.":
     "Bu denemede Chromium'un sanal geçiş anahtarı kullanıldı. Gerçek iPhone geçiş anahtarıyla yapılan denemelerde (18 ve 20 Aralık) sözleşmelerin önceki sürümü vardı; onlar docs/testnet.md dosyasında.",
   Wallet: "Cüzdan",
   "Factory deploys the guest's passkey wallet with the guard":

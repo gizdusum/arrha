@@ -162,7 +162,7 @@ jobs:
           cd "$RUNNER_TEMP/release/apps/web"
           env -i PATH="$PATH" HOME="$RUNNER_TEMP" NODE_ENV=production HOSTNAME=127.0.0.1 PORT=8791 \
             ARRHA_RELAY_DB="$RUNNER_TEMP/app-data/relay.db" ARRHA_SPONSOR_SECRET="$key" \
-            ARRHA_POLICY_ID=CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE644IMMKTPCO \
+            ARRHA_POLICY_ID=CDO56TTNYVURFM4VZB2ASQHKHXYGGVUC7LNPSCNRNFPZMLH54XTHST3V \
             ARRHA_TRUSTED_PROXY_HOPS=1 node server.js > "$RUNNER_TEMP/app.log" 2>&1 &
           for _ in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:8791/ && break; sleep 1; done
           "$GITHUB_WORKSPACE/deploy/app/smoke.sh" http://127.0.0.1:8791
