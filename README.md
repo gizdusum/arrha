@@ -127,23 +127,23 @@ A refusal is the product working: an over-capture stops at step 6 and nothing mo
 
 ## On-chain evidence (Stellar testnet)
 
-**The current contracts, 21 Dec 2026** (policy `CAZ3BY4S…KTPCO`, factory `CAAXCL6R…AEA4`,
-deployed after the audit 3 fix). An automated run of the web app
-(`pnpm --filter @arrha/web test:e2e:testnet`, Chromium's virtual passkey, the relay paying fees,
-Circle testnet USDC):
+**The current contracts, 24 Dec 2026** (policy `CDO56TTN…HST3V`, factory `CAZIOK6I…PJID`).
+An automated run of the web app (`pnpm --filter @arrha/web test:e2e:testnet`, Chromium's virtual
+passkey, the relay paying fees, Circle testnet USDC):
 
 | Step            | Transaction                                                                                                                    | What the chain shows                                                                 |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Wallet created  | [`a0fe773e…c3a9`](https://stellar.expert/explorer/testnet/tx/a0fe773e17a1cf66b9c524193e70c562740052bb70d9dac23250b55e8d20c3a9) | `factory.deploy` on `CAAXCL6R…AEA4`: wallet `CCZCVYWS…VXNP` with the guard on rule 0 |
-| Faucet          | [`49c0c8af…fdf4`](https://stellar.expert/explorer/testnet/tx/49c0c8afa341c3a8c761347fa17f0cf082c45d36099633f9d7a92ecbac8cfdf4) | 50 USDC `transfer` to the wallet                                                     |
-| Hold approved   | [`73dc5e34…74fa`](https://stellar.expert/explorer/testnet/tx/73dc5e34ee988bcb3883dc7670c8f68af7a93e8cdbb00935a73533059d6e74fa) | `add_context_rule` signed by the passkey; `hold_created`: 20 USDC                    |
-| Send while held | [`8d0a97e8…7e06`](https://stellar.expert/explorer/testnet/tx/8d0a97e826206963987a12c4e14df93d3cc1311d22c808c565cf73548afe7e06) | 1 USDC from the free balance through `execute`                                       |
-| Capture         | [`c11ca04b…28d5`](https://stellar.expert/explorer/testnet/tx/c11ca04b9f3a936639c631abd01b4bc975a4271dfd5aa6eb652b587c445b28d5) | `hold_captured`: 5 USDC to merchant `GA4BDXLL…BRUW`, 15 left; 16 more was refused    |
-| Release         | [`940feed9…a684`](https://stellar.expert/explorer/testnet/tx/940feed95f0ca4d1c91ff8c2bd9c0df814008610c63ee5bc17a79c46409da684) | `hold_released`: the remaining 15 USDC are free again                                |
+| Wallet created  | [`7f4133c7…69e1`](https://stellar.expert/explorer/testnet/tx/7f4133c75dfddaa93af8ed55a11ea427ea97064151fa04b1afc7eb17ec1c69e1) | `factory.deploy` on `CAZIOK6I…PJID`: wallet `CDOTA2EY…JPWT` with the guard on rule 0 |
+| Faucet          | [`fc09e7fe…c8bd`](https://stellar.expert/explorer/testnet/tx/fc09e7fe7f59dda7c163b043ae1d9929a65b88893453feef884009310f28c8bd) | 250 USDC `transfer` to the wallet                                                    |
+| Hold approved   | [`9757ec23…489d`](https://stellar.expert/explorer/testnet/tx/9757ec232d8b760907553e9a5863ec0c24c4140e081938a7a0250f253572489d) | `add_context_rule` signed by the passkey; `hold_created`: 20 USDC                    |
+| Send while held | [`bac7f812…4b6d`](https://stellar.expert/explorer/testnet/tx/bac7f812123023020c71c611fbf7f508fd9aaffcdffaf96039f5561505664b6d) | 1 USDC from the free balance through `execute`                                       |
+| Capture         | [`c145a6ef…d7ff`](https://stellar.expert/explorer/testnet/tx/c145a6ef1b0062808f4f47f5b2dd021d1a159dfdc0d066e1d219d24ca15cd7ff) | `hold_captured`: 5 USDC to merchant `GDBTU3M5…FTY7`, 15 left; 16 more was refused    |
+| Release         | [`07597168…2900`](https://stellar.expert/explorer/testnet/tx/07597168fc4c4f381cd7c15635dc03cff6e1baaa344150a77adeb3d0399f2900) | `hold_released`: the remaining 15 USDC are free again                                |
 
-The runs below used the earlier deployment (policy `CAU4OLZJ…II3FY`, factory `CCDOAQUI…RH5B`),
-replaced on 21 Dec 2026 because of audit finding F1 ([`DEPLOYMENT.md`](DEPLOYMENT.md)). They show
-the same flow with a real phone.
+The runs below used the first deployment (policy `CAU4OLZJ…II3FY`, factory `CCDOAQUI…RH5B`). It
+was replaced on 21 Dec 2026 because of an audit finding, and that second deployment was replaced
+on 24 Dec 2026 because of another ([`DEPLOYMENT.md`](DEPLOYMENT.md)). They show the same flow with
+a real phone.
 
 **A real passkey on an iPhone, 20 Dec 2026 (16:18 to 16:20 Istanbul).** The guest approved a
 20 USDC hold on staging.arrha.app with Face ID; the desk captured 14 and released 6. The approval
@@ -183,7 +183,7 @@ after which a 16 USDC capture (1 more than the 15 left) was refused by the netwo
 release of 15
 ([`531e7b8b…a1a1`](https://stellar.expert/explorer/testnet/tx/531e7b8bc42a450cb93610f138e3e55557f381b6ab94523183cb9d807b56a1a1)).
 
-Every transaction above was checked on Horizon testnet as successful (the 21 Dec run on 21 Dec,
+Every transaction above was checked on Horizon testnet as successful (the 24 Dec run on 24 Dec,
 the others on 20 Dec 2026). Contract
 IDs and wasm hashes: [`DEPLOYMENT.md`](DEPLOYMENT.md). Every run, step by step:
 [`docs/testnet.md`](docs/testnet.md).
@@ -319,9 +319,9 @@ badge. The install itself still needs the npm registry.
 ### Merchant integration
 
 `ArrhaMerchant` in `@arrha/sdk` requests, checks, captures and releases holds by the merchant's own
-booking or payment id, with retries that do not capture twice after a timeout. Two offline examples show
-a hotel stay and a payment provider ([SDK README](packages/sdk/README.md#merchant-client)); the
-client has not been run on testnet yet.
+booking or payment id, with retries that do not capture twice after a timeout. Two offline examples
+show a hotel stay and a payment provider, and a third runs the hotel stay on testnet
+([SDK README](packages/sdk/README.md#merchant-client)).
 
 A server that builds the flow by hand needs four calls: `verifyHold` before trusting a hold,
 `buildCapture` and `buildRelease` with `authorizeForRule` for the merchant's key, and

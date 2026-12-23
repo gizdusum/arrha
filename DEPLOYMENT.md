@@ -5,20 +5,20 @@ contracts are not audited.
 
 ## Contracts on testnet
 
-Built from this repository and deployed on 21 Dec 2026, after the audit 3 fix (F1: a merchant
-capture now counts as an outflow, so it cannot free funds for a new hold in the same auth entry).
-The deployed policy wasm is a fresh `pnpm contracts:build` of this branch (sha256 checked before
-upload, 21 Dec 2026).
+Built from this repository and deployed on 24 Dec 2026, after the audit 4 fix (F1: one signature can
+no longer add a hold and strip the policy from its rule). The deployed policy wasm is a fresh
+`pnpm contracts:build` of this branch; both contracts were fetched back from testnet and their sha256
+compared, 24 Dec 2026.
 
 | Contract        | ID                                                         | Wasm hash (sha256)                                                 | Size (bytes) |
 | --------------- | ---------------------------------------------------------- | ------------------------------------------------------------------ | -----------: |
-| `arrha-policy`  | `CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE644IMMKTPCO` | `e0005409cf59363c6811cd585ef5471b07ed4076a63d94213acacb3451c8db50` |       27 249 |
-| `arrha-factory` | `CAAXCL6R3ITX4MZ7DQAWI3PVWENQVUVROGBJ2OSXA2VJWAALHC7LAEA4` | `1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8` |        5 696 |
+| `arrha-policy`  | `CDO56TTNYVURFM4VZB2ASQHKHXYGGVUC7LNPSCNRNFPZMLH54XTHST3V` | `356f330280768deff5765fecad3775b27e6323b421d3b583e78e893c7770d48f` |       27 423 |
+| `arrha-factory` | `CAZIOK6IKD7X6CAIHIDUGI5DLCW44ZKKRNIRI2Q3UVRCC7O4M54UPJID` | `1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8` |        5 696 |
 
-- **Policy:** upload tx `6224e2e7…5008`, deploy tx `064bf138…cba9`. One deployment serves every
+- **Policy:** upload tx `9c4f9f1d…a32f`, deploy tx `b77e452a…0d88`. One deployment serves every
   Arrha wallet; entries are keyed by account.
 - **Factory:** the factory wasm did not change (uploaded 17 Dec, tx `573637bd…8eef`); a new
-  instance was deployed for the new policy, deploy tx `210126db…41cd`. Its wallet wasm, policy and
+  instance was deployed for the new policy, deploy tx `04befd3e…7a47`. Its wallet wasm, policy and
   token are fixed at construction: Smart Account Kit 0.11.1 account wasm
   `c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1`, the policy above, and
   Circle testnet USDC.
@@ -28,6 +28,12 @@ upload, 21 Dec 2026).
 
 Full transaction hashes, superseded deployments (which must not be used) and the worst-case CPU
 budget: [`docs/testnet.md`](docs/testnet.md).
+
+**Superseded on 24 Dec 2026:** policy `CAZ3BY4S…KTPCO` (wasm `e0005409…db50`) and factory
+`CAAXCL6R…AEA4`, deployed 21 Dec. They have a Critical flaw (audit 4, F1): with one signature a payer
+could plant an unguarded rule and later spend money held for another merchant, even after the
+merchant had verified the hold. They must not be used. The contracts cannot be upgraded, so every
+wallet from that factory keeps the flaw and a guest makes a new wallet.
 
 **Superseded on 21 Dec 2026:** policy `CAU4OLZJ…II3FY` (wasm `48bd8427…8cda`) and factory
 `CCDOAQUI…RH5B`, deployed 17 Dec. They have the F1 flaw and must not be used. Wallets made by the

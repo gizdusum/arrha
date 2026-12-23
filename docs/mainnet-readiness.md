@@ -7,8 +7,7 @@ repository can switch mainnet on: `apps/web/src/lib/testnet-only.test.ts` fails 
 network is written into the code, the scripts or the deploy files, or if the fee sponsor or the
 chain reader accepts one.
 
-State of 24 Dec 2026. **The policy live on testnet (`CAZ3BY4S…KTPCO`) still has a Critical flaw** that
-is fixed in the code but not yet deployed (audit 4, F1; `docs/LIMITATIONS.md`).
+State of 24 Dec 2026, with the policy `CDO56TTN…HST3V` that fixes audit 4's Critical flaw (F1).
 
 ## How to read it
 
@@ -87,9 +86,9 @@ each needs its evidence linked here first.
   pause (`grep -rnE "update_current_contract|fn (upgrade|admin|pause)" contracts/arrha-*/src`
   finds nothing). A flaw therefore cannot be patched in place. A guarded wallet cannot change its
   policy either.
-- **Evidence:** on 21 Dec 2026 the F1 fix needed a new policy and a new factory, and every wallet
+- **Evidence:** on 21 and on 24 Dec 2026 a Critical fix needed a new policy and a new factory, and every wallet
   of the old factory was left behind: "a guest makes a new wallet" (`DEPLOYMENT.md`,
-  "Superseded on 21 Dec 2026"). On testnet that cost nothing. On mainnet the money is in it.
+  "Superseded on 24 Dec 2026"). On testnet that cost nothing. On mainnet the money is in it.
 - **Done means:**
   - a written decision: stay immutable, or accept a time-locked upgrade and the trust it asks for;
   - a tested way for a payer to move free funds to a wallet of a new factory, and to let running
