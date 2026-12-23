@@ -318,9 +318,14 @@ badge. The install itself still needs the npm registry.
 
 ### Merchant integration
 
-A merchant server needs four calls from `@arrha/sdk`: `verifyHold` before trusting a hold,
+`ArrhaMerchant` in `@arrha/sdk` requests, checks, captures and releases holds by the merchant's own
+booking or payment id, with retries that do not capture twice after a timeout. Two offline examples show
+a hotel stay and a payment provider ([SDK README](packages/sdk/README.md#merchant-client)); the
+client has not been run on testnet yet.
+
+A server that builds the flow by hand needs four calls: `verifyHold` before trusting a hold,
 `buildCapture` and `buildRelease` with `authorizeForRule` for the merchant's key, and
-`decodeArrhaError` for failures. The [SDK quickstart](packages/sdk/README.md#quickstart) walks
+`decodeArrhaError` for failures. The [low-level guide](packages/sdk/README.md#low-level-calls) walks
 through them with the testnet IDs. Its code is a typechecked file,
 [`packages/sdk/examples/merchant-quickstart.ts`](packages/sdk/examples/merchant-quickstart.ts),
 that CI compares with the page.

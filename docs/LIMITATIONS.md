@@ -25,6 +25,14 @@ Everything unfinished, mocked or known to be weak is listed here. Updated as the
 - **Auth rejections are opaque on chain.** A policy panic inside `__check_auth` reaches the client as `Error(Auth, InvalidAction)`; the specific `ArrhaError` is only visible in diagnostic events. Install errors keep their code.
 - **Rule ids** come from the account's counter; the policy keys holds by `(account, rule_id)` and deletes the entry when the rule is removed.
 
+## Merchant SDK (`packages/sdk`)
+
+- **The merchant client has not run on testnet.** `ArrhaMerchant`, `createHoldFeed` and the two submitters are unit-tested against a chain in memory and a local RPC stand-in, and the two example flows run offline. The low-level calls they use (`verifyHold`, the builders, `authorizeForRule`) have run on testnet.
+- **No second capture, given one durable store.** The client stores a signed capture before sending it, repeats only that same signed call, and signs a new one only after the old signature is void. This fails if two stores serve one merchant key, a store is rolled back, or the key captures outside the client.
+- **An unclear outcome blocks the hold for about 5 minutes** (the signature's lifetime) for any other capture or a release. Two cases need a person (`OUTCOME_UNKNOWN`): the key captured elsewhere, or the payer deleted the used-up hold before the retry.
+- **The feed depends on the RPC's events** (about 7 days). An older cursor is an error (`EVENTS_GAP`), and an approval whose event is gone needs its ids from the payer. Expiry has no event.
+- **Not on npm.** `pnpm --filter @arrha/sdk pack` makes a package for plain Node. `G...` merchants only, no refunds, no webhooks; mainnet is refused.
+
 ## Web app (`apps/web`)
 
 The app has two hold backends behind one interface (`HoldBackend` in `apps/web/src/lib/arrha/types.ts`). `NEXT_PUBLIC_ARRHA_BACKEND` picks one. **The smart-account backend on Stellar testnet is the default** (`pnpm demo`, `pnpm dev`, staging). The mock is the offline demo (`pnpm demo:offline` or `NEXT_PUBLIC_ARRHA_BACKEND=mock`), and the CI e2e run uses it: CI has no sponsor key, so the testnet flow (`e2e/hold-flow.testnet.spec.ts`) runs by hand, not in CI.
