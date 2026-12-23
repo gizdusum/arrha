@@ -280,6 +280,12 @@ body:has(.st-track) {
 .st-slogan .st-key {
   color: var(--amber);
 }
+/* Beside the glass Arri (arri-entrance.css) the line leaves its arm room. */
+@container story (min-aspect-ratio: 21/20) {
+  .st-slogan {
+    font-size: max(1rem, min(2.6cqw, 2.1rem));
+  }
+}
 .st-support {
   max-width: 34ch;
   margin: calc(var(--F) * 0.06) 0 0;
