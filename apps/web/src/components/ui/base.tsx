@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { formatMoney } from "@/lib/arrha/amount";
+import { chargedAndClosed } from "@/lib/arrha/hold-state";
 import type { HoldStatus } from "@/lib/arrha/types";
 import { useT } from "@/lib/i18n/client";
 import { msg } from "@/lib/i18n/translate";
@@ -38,8 +40,26 @@ const STATUS_LABEL: Record<HoldStatus, string> = {
   expired: msg("Expired"),
 };
 
-export function StatusPill({ status }: { status: HoldStatus }) {
+/**
+ * How a hold stands. Once it has ended, what was charged is the news, however the rest went back
+ * (the chain calls "charged, then the rest released" released): "Charged $140", never "Released"
+ * (beta tester, 23 Dec). `captured` is left out only where no hold record is behind the pill.
+ */
+export function StatusPill({
+  status,
+  captured = 0n,
+}: {
+  status: HoldStatus;
+  captured?: bigint | undefined;
+}) {
   const t = useT();
+  if (chargedAndClosed({ status, captured })) {
+    return (
+      <span className="pill pill-captured">
+        {t("Charged {amount}", { amount: formatMoney(captured) })}
+      </span>
+    );
+  }
   return <span className={`pill pill-${status}`}>{t(STATUS_LABEL[status])}</span>;
 }
 

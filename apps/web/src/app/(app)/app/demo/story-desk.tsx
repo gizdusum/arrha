@@ -487,6 +487,13 @@ function DeskScreen({
               : t("Sending the request to Room 204…")}
           </p>
         </div>
+      ) : merchant.kind === "testnet" && merchant.interrupted ? (
+        <Status
+          tone="wait"
+          title={t("The page was reloaded before the front desk was ready.")}
+          sub={t("Nothing is lost. The button below finishes the setup and sends the request.")}
+          testId="setup-interrupted"
+        />
       ) : firstRun ? (
         <p className="demo-note">
           {t(

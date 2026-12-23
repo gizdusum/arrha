@@ -31,6 +31,8 @@ export type MerchantState =
       /** null while checking, then whether the account can receive captures. */
       ready: boolean | null;
       settingUp: boolean;
+      /** The page was reloaded in the middle of the setup, and it is not finished yet. */
+      interrupted: boolean;
       error: string | null;
       setup: () => void;
       /**
@@ -64,6 +66,10 @@ if (config.backend === "smart-account" && typeof window !== "undefined") {
   early.ready.catch(() => undefined);
 }
 
+/** After a reload in the middle of a setup: looks again, since the first try may still land. */
+const RECHECK_MS = 3_000;
+const RECHECKS = 10;
+
 export function useMerchant(): MerchantState {
   const t = useT();
   const onChain = config.backend === "smart-account";
@@ -80,7 +86,24 @@ export function useMerchant(): MerchantState {
     early = null;
     check.merchant.then(
       (m) => {
-        if (live) setMerchant(m);
+        if (!live) return;
+        setMerchant(m);
+        // A setup begun on another screen of this page goes on; this one shows it and waits.
+        const running = m.running();
+        if (!running) return;
+        setSettingUp(true);
+        running
+          .then(
+            () => {
+              if (live) setReady(true);
+            },
+            (e: unknown) => {
+              if (live) setError({ text: errorText(e), settingUp: true });
+            },
+          )
+          .finally(() => {
+            if (live) setSettingUp(false);
+          });
       },
       () => undefined, // reported through `ready`
     );
@@ -96,6 +119,23 @@ export function useMerchant(): MerchantState {
       live = false;
     };
   }, [onChain]);
+
+  const interrupted = merchant?.interrupted === true && ready === false && !settingUp;
+  useEffect(() => {
+    if (!merchant || !interrupted) return;
+    let looks = 0;
+    const timer = window.setInterval(() => {
+      looks += 1;
+      if (looks >= RECHECKS) window.clearInterval(timer);
+      merchant.checkReady().then(
+        (ok) => {
+          if (ok) setReady(true);
+        },
+        () => undefined, // the next look, or the button, tells
+      );
+    }, RECHECK_MS);
+    return () => window.clearInterval(timer);
+  }, [merchant, interrupted]);
 
   const setup = useCallback(() => {
     if (!merchant) return;
@@ -145,6 +185,7 @@ export function useMerchant(): MerchantState {
     signer: merchant?.signer ?? null,
     ready,
     settingUp,
+    interrupted: interrupted && error === null,
     error:
       error === null
         ? null

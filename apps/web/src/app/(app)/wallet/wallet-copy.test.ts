@@ -314,7 +314,7 @@ test("timeline: an active hold waits on the charge; a charged one is done", () =
     active.map((s) => [s.title, s.state, s.note]),
     [
       ["Approved", "done", "$200 set aside"],
-      ["Charged", "now", "Only the final amount"],
+      ["Charged", "now", "The merchant sets the amount"],
       ["Released", "todo", "The rest comes back"],
     ],
   );
@@ -352,6 +352,11 @@ test("result lines: charged and back, expired, released in full", () => {
     "Nothing charged, $200 back in your balance",
   );
   assert.equal(holdResult(hold({ status: "captured", captured: u("200") })).title, "$200 charged");
+  // Part charged, then run out: the charge is said, and "all of it is back" never is.
+  assert.deepEqual(holdResult(hold({ status: "expired", captured: u("140") })), {
+    title: "$140 charged, $60 back in your balance",
+    detail: "The rest came back by itself when the hold ended.",
+  });
 });
 
 test("expiry line and wallet legend", () => {

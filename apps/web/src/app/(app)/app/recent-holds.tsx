@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Arri } from "@/components/arri/arri";
 import { TestUsdcNote } from "@/components/ui/tx-link";
 import { formatMoney } from "@/lib/arrha/amount";
+import { chargedAndClosed } from "@/lib/arrha/hold-state";
 import { useHoldList } from "@/lib/arrha/react";
 import type { HoldRecord, HoldStatus } from "@/lib/arrha/types";
 import { useT } from "@/lib/i18n/client";
@@ -34,10 +35,16 @@ function when(iso: string, t: T): string {
       });
 }
 
-/** The amount that tells the hold's story: what was charged once closed, else what is held. */
+/** What is still held while the hold is open, else what was asked; the state says what was charged. */
 function amountOf(h: HoldRecord): string {
-  const value = h.captured > 0n ? h.captured : h.authorized;
-  return formatMoney(value);
+  return formatMoney(h.status === "active" ? h.authorized - h.captured : h.authorized);
+}
+
+/** "Charged $140" once a charged hold has ended, however the rest went back; else its state. */
+function stateOf(h: HoldRecord, t: T): { text: string; tone: HoldStatus } {
+  return chargedAndClosed(h)
+    ? { text: t("Charged {amount}", { amount: formatMoney(h.captured) }), tone: "captured" }
+    : { text: t(LABEL[h.status]), tone: h.status };
 }
 
 /**
@@ -87,7 +94,9 @@ export function RecentHolds() {
                 </small>
               </span>
               <span className="home-activity-amount">{t.money(amountOf(h))}</span>
-              <span className={`home-activity-state is-${h.status}`}>{t(LABEL[h.status])}</span>
+              <span className={`home-activity-state is-${stateOf(h, t).tone}`}>
+                {stateOf(h, t).text}
+              </span>
             </li>
           ))}
         </ul>

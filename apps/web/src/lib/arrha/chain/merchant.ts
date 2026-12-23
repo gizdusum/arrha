@@ -168,6 +168,22 @@ export class MerchantCalls {
   }
 }
 
+/** The account, looked for up to `tries` times, a second apart; null when it is not there. */
+async function findAccount(
+  reader: ChainReader,
+  address: string,
+  tries: number,
+): Promise<Account | null> {
+  for (let i = 1; ; i += 1) {
+    try {
+      return await reader.server.getAccount(address);
+    } catch {
+      if (i >= tries) return null;
+      await new Promise((r) => setTimeout(r, 1_000));
+    }
+  }
+}
+
 /**
  * Testnet merchant account setup: friendbot XLM, then a trustline to the held token's asset so
  * captures can be paid to it (a Stellar Asset Contract cannot credit a G-address without one).
@@ -189,12 +205,15 @@ export async function setupMerchantAccount(
     const r = await fetch(
       `https://friendbot.stellar.org?addr=${encodeURIComponent(kp.publicKey())}`,
     );
-    if (!r.ok)
+    // Friendbot funds an address once. It refuses when an earlier request for this same desk just
+    // landed (a page reloaded during its setup): then the account is there, only a moment late.
+    const found = await findAccount(reader, kp.publicKey(), r.ok ? 1 : 3);
+    if (!found)
       throw new ChainError(
         "SETUP_FAILED",
         fill(msg("Testnet friendbot answered {status}"), { status: r.status }),
       );
-    account = await reader.server.getAccount(kp.publicKey());
+    account = found;
   }
   const tx = new TransactionBuilder(account, {
     fee: "1000",

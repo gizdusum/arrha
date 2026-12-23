@@ -134,7 +134,7 @@ export function ClosedHolds({
                     <p className="muted small">{h.reference}</p>
                   </div>
                   <div className="hold-figs">
-                    <StatusPill status={h.status} />
+                    <StatusPill status={h.status} captured={h.captured} />
                   </div>
                 </div>
                 <p className="small">{closedOutcome(h, t)}</p>

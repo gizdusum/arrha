@@ -95,7 +95,10 @@ for (const phone of PHONES) {
       const sheet = await openApprovalSheet(guest);
       await expect(sheet).toContainText("asks for a hold, Room 204");
       await expect(sheet).toContainText("Up to");
-      await expect(sheet).toContainText("You only pay the final amount. The rest stays yours.");
+      // The merchant decides the amount, and says so (beta tester, 23 Dec).
+      await expect(sheet).toContainText(
+        "The merchant sets the final amount, never more than $200. The rest stays yours.",
+      );
       const s = await box(sheet);
       const cancel = await box(sheet.getByRole("button", { name: "Cancel", exact: true }));
       // A bottom sheet: it meets the bottom of the screen, Cancel inside it.

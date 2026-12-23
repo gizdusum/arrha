@@ -164,6 +164,23 @@
   text-wrap: pretty;
 }
 
+.interrupted {
+  max-width: 60ch;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-chip);
+  background: var(--raised);
+}
+
+.interrupted p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.interrupted p:first-child {
+  font-weight: 650;
+}
+
 .firstRunAddr {
   margin: 0;
   display: inline-flex;

@@ -727,7 +727,7 @@ export function holdTimeline(
             key: "charged",
             title: t("Charged##step"),
             state: "now",
-            note: t("Only the final amount"),
+            note: t("The merchant sets the amount"),
           },
       {
         key: "released",
@@ -767,7 +767,7 @@ export function holdResult(
   t: T = en,
 ): { title: string; detail: string } {
   const back = releasedOf(h);
-  if (h.status === "expired") {
+  if (h.status === "expired" && h.captured === 0n) {
     return {
       title: t("The hold ended. All {amount} is back in your balance", { amount: usdc(back) }),
       detail: t("Nobody had to press anything. Once the time was up, nobody could charge it."),
@@ -794,9 +794,12 @@ export function holdResult(
       amount: usdc(h.captured),
       back: usdc(back),
     }),
-    detail: t("Released the moment {merchant} charged. No waiting days for a refund.", {
-      merchant: h.merchantName,
-    }),
+    detail:
+      h.status === "expired"
+        ? t("The rest came back by itself when the hold ended.")
+        : t("Released the moment {merchant} charged. No waiting days for a refund.", {
+            merchant: h.merchantName,
+          }),
   };
 }
 

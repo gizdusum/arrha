@@ -28,14 +28,15 @@ export const wallet: Dictionary = {
     "İşletme tahsilat yapana kadar paranız cüzdanınızda kalır. Tahsil edilmeyen kısım, işletme serbest bıraktığında ya da süre dolduğunda yeniden kullanılabilir. Ağ kendi saatine göre çalışır, bu yüzden süre birkaç saniye erken dolabilir.",
   "The money stays in your wallet until the merchant takes some of it. Whatever they do not take is free again when they release it or the hold ends.":
     "İşletme tahsilat yapana kadar paranız cüzdanınızda kalır. Tahsil edilmeyen kısım, işletme serbest bıraktığında ya da süre dolduğunda yeniden kullanılabilir.",
-  "Like a card hold. Nothing is taken now, and you only pay the final amount.":
-    "Karttan alınan ön provizyon gibi. Şimdi para çekilmez, yalnızca kesin tutarı ödersiniz.",
+  "Like a card hold. Nothing is taken now. The merchant sets the final amount, never above the limit.":
+    "Karttan alınan ön provizyon gibi. Şimdi para çekilmez. Kesin tutarı işletme belirler, limiti aşamaz.",
+  "Name not verified": "Ad doğrulanmadı",
   "The money stays in your wallet. {merchant} can take up to {amount}, never more.":
     "Paranız cüzdanınızda kalır. {merchant} en fazla {amount} tahsil edebilir, fazlasını alamaz.",
   "asks for a hold": "Ön provizyon istiyor",
   "asks for a hold, {reference}": "Ön provizyon istiyor, {reference}",
-  "You only pay the final amount. The rest stays yours.":
-    "Yalnızca kesin tutarı ödersiniz. Kalanı sizde kalır.",
+  "The merchant sets the final amount, never more than {amount}. The rest stays yours.":
+    "Kesin tutarı işletme belirler, en fazla {amount} olabilir. Kalanı sizde kalır.",
   "Approve with {unlock}": "İsteği {unlock} ile onayla",
   "Approve hold": "Ön provizyonu onayla",
   "Your {unlock} confirms it.": "Onayı {unlock} ile verirsiniz.",
@@ -204,7 +205,9 @@ export const wallet: Dictionary = {
   "{amount} set aside": "{amount} ayrıldı",
   "{amount} paid so far": "Şimdiye dek {amount} ödendi",
   "{amount} paid": "{amount} ödendi",
-  "Only the final amount": "Yalnızca kesin tutar",
+  "The merchant sets the amount": "Tutarı işletme belirler",
+  "The rest came back by itself when the hold ended.":
+    "Kalanı, süre dolunca kendiliğinden geri döndü.",
   "The rest comes back": "Kalanı serbest kalır",
   "Nothing charged": "Tahsilat yok",
   "{amount} back on its own": "{amount} kendiliğinden serbest",
