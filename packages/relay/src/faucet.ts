@@ -34,8 +34,12 @@ import {
 import { failureCounter } from "./failures.ts";
 import type { WalletRegistry } from "./registry.ts";
 import {
+  SUBMIT_WAIT_MS,
   TX_TIMEOUT_S,
+  buildAgain,
   chargeFee,
+  pollAttempts,
+  sendWhenFree,
   sponsorQueue,
   type RequestMeta,
   type SponsorLane,
@@ -56,6 +60,8 @@ export interface FaucetDeps {
   readonly registry: WalletRegistry;
   readonly queue?: SponsorLane;
   readonly now?: () => number;
+  /** Waits between sends while the network is busy (tests replace it). */
+  readonly sleep?: (ms: number) => Promise<void>;
 }
 
 /** Test USDC sent. */
@@ -215,6 +221,16 @@ function lane(deps: FaucetDeps): SponsorLane {
   return deps.queue ?? sponsorQueue;
 }
 
+/** Runs a transfer in the sponsor's lane, or refuses if its turn does not come in time. */
+function inLane(
+  deps: FaucetDeps,
+  arrived: number,
+  task: () => Promise<FaucetResult>,
+): Promise<FaucetResult> {
+  const waited = (deps.now ?? Date.now)() - arrived;
+  return lane(deps).runWithin(SUBMIT_WAIT_MS - waited, task, () => deny("NETWORK_BUSY"));
+}
+
 /**
  * A classic transaction's outcome. `spent` is true once the network accepted it: from
  * then on it may land (even if polling timed out), so budgets must not be given back.
@@ -228,10 +244,12 @@ async function submitClassic(
   deps: FaucetDeps,
   ops: readonly xdr.Operation[],
   now: number,
+  tries = 0,
 ): Promise<ClassicResult> {
   const { network: net, sponsor, config: cfg } = deps;
   const l = lane(deps);
-  const builder = new TransactionBuilder(await l.account(net, sponsor.publicKey(), now), {
+  const clock = deps.now ?? Date.now;
+  const builder = new TransactionBuilder(await l.account(net, sponsor.publicKey(), clock()), {
     fee: String(CLASSIC_FEE_PER_OP),
     networkPassphrase: cfg.networkPassphrase,
   }).setTimeout(TX_TIMEOUT_S);
@@ -240,14 +258,16 @@ async function submitClassic(
   const charged = await chargeFee(deps, tx.fee, now);
   if (!charged.ok) return failed(charged, false);
   tx.sign(sponsor);
-  const sent = await net.send(tx);
+  const sent = await sendWhenFree(deps, tx, now + SUBMIT_WAIT_MS);
   if (sent.status !== "PENDING" && sent.status !== "DUPLICATE") {
-    if (sent.status === "ERROR") l.resync();
     await deps.limits.undo(charged.receipt);
+    if (sent.error === "txBadSeq" && (await buildAgain(deps, l, tries, now + SUBMIT_WAIT_MS)))
+      return submitClassic(deps, ops, now, tries + 1);
+    if (sent.status === "ERROR") l.resync();
     return failed(deny("FAUCET_REFILL_FAILED", sent.status), false);
   }
-  l.sent(tx, now);
-  const polled = await net.poll(sent.hash);
+  l.sent(tx, clock());
+  const polled = await net.poll(sent.hash, pollAttempts(now, clock()));
   return polled.status === "SUCCESS"
     ? { ok: true, hash: sent.hash }
     : failed(deny("FAUCET_REFILL_FAILED", polled.status), true);
@@ -340,8 +360,6 @@ export async function sendUsdc(
   now: number = deps.now?.() ?? Date.now(),
   amount: bigint = toUnits(deps.config.faucet.amount),
 ): Promise<FaucetResult> {
-  const { config: cfg, network: net, sponsor } = deps;
-  const l = lane(deps);
   let refill: { ok: true; hash?: string } | Denied;
   try {
     refill = await ensureSponsorUsdc(deps, amount, now);
@@ -349,10 +367,23 @@ export async function sendUsdc(
     return deny("FAUCET_REFILL_FAILED");
   }
   if (!refill.ok) return refill;
-  const refillHash = refill.hash;
+  return transfer(address, deps, now, amount, refill.hash);
+}
 
+/** The transfer itself, built again after a refused sequence number ({@link buildAgain}). */
+async function transfer(
+  address: string,
+  deps: FaucetDeps,
+  now: number,
+  amount: bigint,
+  refillHash: string | undefined,
+  tries = 0,
+): Promise<FaucetResult> {
+  const { config: cfg, network: net, sponsor } = deps;
+  const l = lane(deps);
+  const clock = deps.now ?? Date.now;
   try {
-    const acc = await l.account(net, sponsor.publicKey(), now);
+    const acc = await l.account(net, sponsor.publicKey(), clock());
     const tx = new TransactionBuilder(acc, { fee: "100", networkPassphrase: cfg.networkPassphrase })
       .addOperation(
         Operation.invokeContractFunction({
@@ -375,14 +406,20 @@ export async function sendUsdc(
       return deny("FEE_OVER_CEILING", `fee ${assembled.fee}`);
     const charged = await chargeFee(deps, assembled.fee, now);
     if (!charged.ok) return charged;
-    const sent = await net.send(signAssembled(assembled, sponsor, cfg.networkPassphrase));
+    const sent = await sendWhenFree(
+      deps,
+      signAssembled(assembled, sponsor, cfg.networkPassphrase),
+      now + SUBMIT_WAIT_MS,
+    );
     if (sent.status === "TRY_AGAIN_LATER" || sent.status === "ERROR") {
-      if (sent.status === "ERROR") l.resync();
       await deps.limits.undo(charged.receipt);
+      if (sent.error === "txBadSeq" && (await buildAgain(deps, l, tries, now + SUBMIT_WAIT_MS)))
+        return await transfer(address, deps, now, amount, refillHash, tries + 1);
+      if (sent.status === "ERROR") l.resync();
       return sent.status === "ERROR" ? deny("SUBMIT_REJECTED", sent.error) : deny("NETWORK_BUSY");
     }
-    l.sent(assembled.tx, now);
-    const polled = await net.poll(sent.hash);
+    l.sent(assembled.tx, clock());
+    const polled = await net.poll(sent.hash, pollAttempts(now, clock()));
     if (polled.status === "FAILED") return deny("TX_FAILED", sent.hash);
     return {
       ok: true,
@@ -455,7 +492,7 @@ export async function dripUsdc(
   const counted = await hitAll(deps.limits, rules, now);
   if (!counted.ok) return deny(counted.rule.reason);
 
-  const result = await lane(deps).run(() => sendUsdc(address, deps, now));
+  const result = await inLane(deps, now, () => sendUsdc(address, deps, now));
   if (!result.ok) await undoAll(deps.limits, counted.receipts);
   return result;
 }
@@ -480,7 +517,7 @@ async function topUp(
   const rules = meta.unmetered === true ? [] : topUpRules(deps.config, address, meta.ip);
   const counted = await hitAll(deps.limits, rules, now);
   if (!counted.ok) return deny(counted.rule.reason);
-  const result = await lane(deps).run(() => sendUsdc(address, deps, now, amount));
+  const result = await inLane(deps, now, () => sendUsdc(address, deps, now, amount));
   if (!result.ok) await undoAll(deps.limits, counted.receipts);
   return result;
 }

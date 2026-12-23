@@ -43,7 +43,7 @@ export interface StellarNetwork {
    */
   simulate(tx: Transaction, mode: SimulationAuthMode): Promise<rpc.Api.SimulateTransactionResponse>;
   send(tx: Transaction | FeeBumpTransaction): Promise<SendResult>;
-  poll(hash: string): Promise<PollResult>;
+  poll(hash: string, attempts?: number): Promise<PollResult>;
   /** Hex wasm hash of a deployed contract, or null if it is not a wasm contract or not found. */
   contractWasmHash(contract: string): Promise<string | null>;
   /** Read-only contract call (simulation). Throws if the call fails. */
@@ -68,7 +68,7 @@ const PathRecordsSchema = z.object({
 });
 
 /** Poll for up to ~30 s, once a second. */
-const POLL_ATTEMPTS = 30;
+export const POLL_ATTEMPTS = 30;
 const POLL_INTERVAL_MS = 1_000;
 
 /**
@@ -118,14 +118,19 @@ export class RpcNetwork implements StellarNetwork {
   /** @example `const { hash, status } = await network.send(signedTx)` */
   async send(tx: Transaction | FeeBumpTransaction): Promise<SendResult> {
     const r = await this.server.sendTransaction(tx);
-    const error = r.status === "ERROR" ? r.errorResult?.result.type : undefined;
+    const result = r.status === "ERROR" ? r.errorResult?.result : undefined;
+    // A fee bump hides why its inner transaction was refused (a used sequence number, say).
+    const error =
+      result?.type === "txFeeBumpInnerFailed"
+        ? result.innerResultPair.result.result.type
+        : result?.type;
     return { hash: r.hash, status: r.status, ...(error === undefined ? {} : { error }) };
   }
 
   /** @example `(await network.poll(hash)).status // "SUCCESS"` */
-  async poll(hash: string): Promise<PollResult> {
+  async poll(hash: string, attempts = POLL_ATTEMPTS): Promise<PollResult> {
     const r = await this.server.pollTransaction(hash, {
-      attempts: POLL_ATTEMPTS,
+      attempts,
       sleepStrategy: () => POLL_INTERVAL_MS,
     });
     return { status: r.status };

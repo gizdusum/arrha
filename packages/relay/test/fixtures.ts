@@ -371,6 +371,8 @@ export class FakeNetwork implements StellarNetwork {
   simArchived: number[] = [];
   readFails = false;
   sendStatus: SendResult["status"] = "PENDING";
+  /** Answers for the next sends, before `sendStatus` applies again. */
+  readonly sendScript: (SendResult["status"] | "txBadSeq")[] = [];
   pollStatus: PollResult["status"] = "SUCCESS";
   usdcBalance: string | null = null;
   /** XLM per USDC the order book asks (null: no liquidity). Testnet quoted ~0.44 on 17 Dec. */
@@ -470,7 +472,9 @@ export class FakeNetwork implements StellarNetwork {
   send(tx: Transaction | FeeBumpTransaction): Promise<SendResult> {
     this.sent.push(tx);
     const hash = Buffer.from(tx.hash()).toString("hex");
-    if (this.sendStatus !== "PENDING") return Promise.resolve({ hash, status: this.sendStatus });
+    const status = this.sendScript.shift() ?? this.sendStatus;
+    if (status === "txBadSeq") return Promise.resolve({ hash, status: "ERROR", error: status });
+    if (status !== "PENDING") return Promise.resolve({ hash, status });
     const seq = "sequence" in tx ? BigInt(tx.sequence) : this.accepted + 1n;
     if (seq !== this.accepted + 1n) {
       return Promise.resolve({ hash, status: "ERROR", error: "txBadSeq" });

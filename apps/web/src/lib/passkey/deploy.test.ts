@@ -86,3 +86,28 @@ test("a relay that names another wallet is never trusted", async () => {
   ]);
   await assert.rejects(deployThroughRelay(second.deps), DeployAddressMismatch);
 });
+
+/** What the relay client throws when no readable answer came back. */
+const unanswered = (reason: string) =>
+  Object.assign(new Error(`Could not reach the fee sponsor (${reason})`), { reason });
+
+test("an answer lost on the way is asked for again, so a late success is not a failure", async () => {
+  for (const reason of ["NETWORK", "BAD_RESPONSE"]) {
+    const { deps, log } = setup([
+      unanswered(reason),
+      { status: "IN_FLIGHT", account: W },
+      { status: "EXISTS", account: W, registered: true },
+    ]);
+    assert.deepEqual(await deployThroughRelay(deps), { registered: true });
+    assert.deepEqual(log, { sends: 3, waits: 1 });
+  }
+});
+
+test("no connection at all fails after the one repeat; a relay's own refusal is not repeated", async () => {
+  const offline = setup([unanswered("NETWORK"), unanswered("NETWORK")]);
+  await assert.rejects(deployThroughRelay(offline.deps), /NETWORK/);
+  assert.equal(offline.log.sends, 2);
+  const busy = setup([unanswered("NETWORK_BUSY")]);
+  await assert.rejects(deployThroughRelay(busy.deps), /NETWORK_BUSY/);
+  assert.equal(busy.log.sends, 1);
+});
