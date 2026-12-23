@@ -4,12 +4,12 @@
  * component only turns a scroll position into CSS custom properties.
  *
  * The story (owner brief, 20 Dec: "understandable at first sight"): the wordmark, a tiny star in
- * the air, the star grows into Arri, who meets the problem (a hotel bill that is a question mark
- * until checkout). Then one hold plays out in full-bleed motion: approve a limit of 200 once with
- * a passkey (the money stays in the guest's wallet, under a rule on it), the hotel takes the real
+ * the air, the star grows into Arri, who meets the problem (a stay, a rental, a charge: the bill is
+ * a question mark until the end). Then one hold plays out in full-bleed motion: approve a limit of 200 once with
+ * a passkey (the money stays in the guest's wallet, under a rule on it), the merchant takes the real
  * 140, a try at 61 more (201 of the 200) is refused by the contract, and the last 60 frees itself.
  * Arri ends as the small star again over the wordmark, with the proof that it runs on testnet.
- * The money moves between the wallet and the hotel only; it never goes to Arri. Small mono chips
+ * The money moves between the wallet and the merchant only; it never goes to Arri. Small mono chips
  * name the technology at each step; every one matches the README and the contract.
  */
 
@@ -18,8 +18,12 @@ import { msg } from "../../../lib/i18n/translate.ts";
 export const BEATS = ["mark", "arri", "hold", "capture", "refuse", "release", "return"] as const;
 export type Beat = (typeof BEATS)[number];
 
+/** Screens of scroll at the end in which the finished story stands still while the night
+    (components/landing/night) opens over it. story.css and night.css hold the same number. */
+export const STORY_TAIL = 0.5;
+
 /** Where each beat starts, as a share of the story's scroll. The last one ends at 1. */
-export const BEAT_STARTS: readonly number[] = [0, 0.05, 0.21, 0.39, 0.55, 0.7, 0.85];
+export const BEAT_STARTS: readonly number[] = [0, 0.05, 0.25, 0.42, 0.57, 0.71, 0.85];
 
 export function beatAt(p: number): number {
   let b = 0;
@@ -87,7 +91,7 @@ export interface Amounts {
   free: number;
   /** Still under the hold. */
   held: number;
-  /** Received by the hotel. */
+  /** Received by the merchant. */
   hotel: number;
 }
 
@@ -100,7 +104,7 @@ function skip404(n: number, base: number): number {
 export function amountsAt(p: number): Amounts {
   // Counted figures skip 404, which reads as an error page; a count steps one over it.
   const hold = skip404(Math.round(HOLD * span(local(p, 2), 0.36, 0.72)), WALLET);
-  // The capture is one move, not a count: the 140 flies to the hotel and every figure changes
+  // The capture is one move, not a count: the 140 flies to the merchant and every figure changes
   // once, as it lands. (A counted wallet total would pass through figures like 404.)
   const cap = local(p, 3) >= 0.75 ? CAPTURE : 0;
   const rel = Math.round(RELEASE * span(local(p, 5), 0.2, 0.7));
@@ -279,8 +283,8 @@ export const LINES: readonly (string | null)[] = [
   null,
   msg("Some bills are only known at the end."),
   msg("Approve a limit once, with Face ID. The money stays in your wallet."),
-  msg("Checkout: the hotel takes the real amount."),
-  msg("201 of 200? Refused by the network, not by a promise."),
+  msg("At the end, the merchant takes only the real amount."),
+  msg("201 of 200? The contract refuses it."),
   msg("The rest frees itself."),
   msg("Real transactions on Stellar testnet."),
 ];
@@ -307,7 +311,7 @@ export const CHIPS: readonly { v: string; beat: number; chips: readonly string[]
     beat: 2,
     chips: [
       msg("Soroban rule on your wallet"),
-      msg("Only Hotel Galata"),
+      msg("Only this merchant"),
       msg("Until a set ledger, about 5 s each"),
     ],
   },
@@ -321,7 +325,7 @@ export const CHIPS: readonly { v: string; beat: number; chips: readonly string[]
     beat: 4,
     chips: [msg("OverCapture: 201 > 200"), msg("Checked by the contract, every call")],
   },
-  { v: "c5", beat: 5, chips: [msg("Released by the hotel"), msg("Or by itself at expiry")] },
+  { v: "c5", beat: 5, chips: [msg("Released by the merchant"), msg("Or by itself at expiry")] },
   {
     v: "c6",
     beat: 6,

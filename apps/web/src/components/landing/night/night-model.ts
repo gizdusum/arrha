@@ -1,5 +1,6 @@
 /**
- * "One night with Arri", as numbers: five scenes from check-in to checkout, where each sits on the
+ * "One night with Arri", as numbers: five scenes from the promise at dusk to the
+ * final amount at sunrise, where each sits on the
  * scroll, when the gold ring opens the next one, and what the clock and the figures show. Pure, so
  * it is unit tested (night-model.test.ts); night.tsx only turns a scroll position into pixels.
  */
@@ -25,18 +26,18 @@ export const SCENES: readonly Scene[] = [
   {
     id: "arrive",
     clock: 19 * 60 + 40,
-    phase: msg("Check-in"),
-    line: msg("Check in. The bill can wait."),
-    sub: msg("A hotel only knows the real total at checkout."),
-    wide: [0.69, 0.47],
-    tall: [0.52, 0.29],
+    phase: msg("The promise"),
+    line: msg("It starts with a promise."),
+    sub: msg("A stay, a rental, a charge, a basket: the final amount comes later."),
+    wide: [0.664, 0.49],
+    tall: [0.385, 0.383],
   },
   {
     id: "promise",
     clock: 19 * 60 + 52,
     phase: msg("The limit"),
-    line: msg("You set the limit."),
-    sub: msg("Held inside your own wallet. The hotel does not have it."),
+    line: msg("Secure the promise."),
+    sub: msg("You approve a limit. The money stays in your own wallet."),
     wide: [0.535, 0.56],
     tall: [0.31, 0.34],
   },
@@ -44,8 +45,8 @@ export const SCENES: readonly Scene[] = [
     id: "guard",
     clock: 26 * 60 + 10,
     phase: msg("The guard"),
-    line: msg("200 means 200."),
-    sub: msg("Ask for one more, and the contract itself refuses."),
+    line: msg("200 promised. 201 refused."),
+    sub: msg("The contract itself checks every charge."),
     wide: [0.583, 0.73],
     tall: [0.37, 0.48],
   },
@@ -53,7 +54,7 @@ export const SCENES: readonly Scene[] = [
     id: "ledger",
     clock: 27 * 60 + 58,
     phase: msg("The record"),
-    line: msg("Every hold leaves a light."),
+    line: msg("Every promise is on record."),
     sub: msg("Each one is a public testnet record that anyone can open."),
     wide: [0.81, 0.68],
     tall: [0.58, 0.41],
@@ -61,9 +62,9 @@ export const SCENES: readonly Scene[] = [
   {
     id: "morning",
     clock: 32 * 60 + 30,
-    phase: msg("Checkout"),
-    line: msg("Morning. Pay for what you used."),
-    sub: msg("The hotel takes the real amount. The rest is free again."),
+    phase: msg("The final amount"),
+    line: msg("Morning. Pay only for what you used."),
+    sub: msg("The merchant takes the real amount. The rest is free again."),
     wide: [0.577, 0.67],
     tall: [0.31, 0.42],
   },
@@ -83,7 +84,7 @@ const span = (x: number, a: number, b: number) => smooth((x - a) / Math.max(1e-6
 
 const SHARE = 1 / SCENES.length;
 /** The ring opens scene `i` (1 and up) over this stretch of the scroll. */
-const OPEN = 0.075;
+const OPEN = 0.1;
 
 /** How far the ring has opened scene `i`, 0 to 1. The first scene has the section's own opening. */
 export function opened(p: number, i: number): number {
@@ -127,11 +128,11 @@ export function frameAt(p: number): Frame {
     dolly: SCENES.map((_, i) => clamp01((local(i) + 0.25) / 1.5)),
     copy: SCENES.map((_, i) => {
       const l = local(i);
-      const into = i === 0 ? 1 : span(l, 0.1, 0.28);
-      const out = i === n - 1 ? 1 : 1 - span(l, 0.68, 0.82);
+      const into = i === 0 ? 1 : span(l, 0.18, 0.34);
+      const out = i === n - 1 ? 1 : 1 - span(l, 0.66, 0.79);
       return Math.min(into, out);
     }),
-    figure: SCENES.map((_, i) => span(local(i), 0.22, 0.58)),
+    figure: SCENES.map((_, i) => span(local(i), 0.26, 0.6)),
     clock,
     active: ring >= 0.5 ? next : base,
   };

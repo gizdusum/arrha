@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * One night with Arri (components/landing/night): five full-screen scenes from check-in to
- * checkout. The scroll tells it both ways, the figures end on the true numbers, 201 is always
+ * One night with Arri (components/landing/night): five full-screen scenes from a promise at dusk to the
+ * final amount at sunrise. The scroll tells it both ways, the figures end on the true numbers, 201 is always
  * refused, and the same five scenes stand still, complete and readable without motion or scripts.
  */
 const FEED = {
@@ -35,9 +35,9 @@ async function read(page: Page, i: number, extra = 0) {
       const t = document.querySelector<HTMLElement>("[data-testid=night-track]");
       if (!t) throw new Error("no night");
       const vh = innerHeight;
-      const top = t.getBoundingClientRect().top + scrollY + vh * 0.4;
+      const top = t.getBoundingClientRect().top + scrollY + vh * 0.5;
       const p = ((k ?? 0) + 0.5) / 5 + (e ?? 0);
-      window.scrollTo(0, top + p * (t.offsetHeight - vh * 2.12));
+      window.scrollTo(0, top + p * (t.offsetHeight - vh * 2.22));
     },
     [i, extra],
   );
@@ -190,6 +190,53 @@ test.describe("one night with Arri", () => {
     await expect(page.locator("[data-n=used]")).toHaveText("140");
     await expect(words(page, 4)).toHaveCSS("opacity", "1");
     await expect(page.locator("html")).not.toHaveAttribute("data-night", /.*/);
+  });
+
+  // Regression (owner, 23 Dec): a still screen with only the two buttons stood between the story
+  // and the night, and read as the end of the page.
+  for (const [w, h] of [
+    [1440, 900],
+    [390, 844],
+  ] as const)
+    test(`no empty screen before, between or after the scenes at ${String(w)} px`, async ({
+      page,
+    }) => {
+      await chain(page);
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto("/");
+      const at = await page.evaluate(() => {
+        const box = (sel: string) => {
+          const r = document.querySelector(sel)?.getBoundingClientRect();
+          if (!r) throw new Error(`no ${sel}`);
+          return { top: r.top + scrollY, bottom: r.bottom + scrollY };
+        };
+        return { story: box(".st-track"), night: box(".nt-track"), end: box(".land-final") };
+      });
+      // The site's rise-in never hides or shifts them: it swallowed the ring's first moment.
+      for (const sel of [".night", ".land-beta"])
+        await expect(page.locator(sel)).not.toHaveClass(/reveal/);
+      // The story still stands, finished, while the first ring opens over it...
+      expect(at.story.bottom - at.night.top).toBeCloseTo(h * 1.5, -1);
+      // ...and the finale fills the screen at the moment the last ring has closed.
+      expect(at.end.top).toBeCloseTo(at.night.bottom - h, -1);
+      await page.evaluate((y) => window.scrollTo(0, y), at.night.bottom - h);
+      await expect(page.locator(".final-slogan")).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(".land-final").getByTestId("beta-cta")).toBeInViewport({
+        ratio: 1,
+      });
+      // Nothing of the night lies over the way in.
+      await page.locator(".land-final").getByTestId("beta-cta").click();
+      await expect(page).not.toHaveURL(/\/$/);
+    });
+
+  test("the page speaks of any bill known later, and says which use is the working demo", async ({
+    page,
+  }) => {
+    await chain(page);
+    await page.goto("/");
+    for (const sel of [".st-track", ".night"])
+      await expect(page.locator(sel)).not.toContainText(/hotel/i);
+    await expect(page.locator(".land-final")).toContainText("The working demo is a hotel stay.");
   });
 
   test("the yellow flood is gone for good", async ({ page }) => {

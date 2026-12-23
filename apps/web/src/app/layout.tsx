@@ -12,7 +12,10 @@ import "./brand.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
-  return { title: t("Arrha - Pay the real amount."), description: t(SITE_DESCRIPTION) };
+  return {
+    title: t("Arrha - Secure the promise, not the money."),
+    description: t(SITE_DESCRIPTION),
+  };
 }
 
 export const viewport: Viewport = {

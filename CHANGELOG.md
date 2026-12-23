@@ -3,6 +3,17 @@
 Notable changes, newest first. Arrha has no tagged releases yet: everything below is on `main`
 and runs on Stellar testnet only. Dates are Istanbul time.
 
+## 23 Dec 2026
+
+### Changed
+
+- The slogan is now "Secure the promise, not the money." The money stays in the payer's own wallet;
+  what is secured is the approved limit.
+- The landing speaks of any payment whose final amount comes later (a stay, a rental, a charging
+  session, a basket sold by weight). The working demo is still a hotel stay, and the page says so.
+- Five full-screen scenes, "One night", open straight out of the landing's first story and close
+  into its finale, with no empty screen in between.
+
 ## 20 Dec 2026
 
 ### Added

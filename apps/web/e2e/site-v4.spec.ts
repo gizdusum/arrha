@@ -290,7 +290,7 @@ test.describe("footer", () => {
       lh: parseFloat(getComputedStyle(el).lineHeight),
     }));
     expect(h).toBeLessThan(lh * 1.5);
-    await expect(footer.getByTestId("footer-tag")).toHaveText("Pay the real amount.");
+    await expect(footer.getByTestId("footer-tag")).toHaveText("Secure the promise, not the money.");
     const hrefs = await footer
       .locator("a")
       .evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
@@ -416,7 +416,9 @@ test.describe("the landing, v4", () => {
     await mockChain(page);
     await page.goto("/");
     const story = page.getByTestId("story");
-    await expect(story.getByRole("heading", { level: 1 })).toHaveText("Pay the real amount.");
+    await expect(story.getByRole("heading", { level: 1 })).toHaveText(
+      "Secure the promise, not the money.",
+    );
     // The story opens on the wordmark (e2e/arri.spec.ts plays the beats).
     const stage = story.locator("[data-testid=story-track] .st-stage");
     await expect(stage.locator(".st-wordmark")).toHaveText("Arrha.");
@@ -434,7 +436,7 @@ test.describe("the landing, v4", () => {
     await expect(page.getByTestId("story-transcript")).toContainText(
       "201 of the 200, is refused by the contract",
     );
-    await expect(story.locator(".story-promise")).toContainText("Testnet prototype");
+    await expect(page.locator(".land-final")).toContainText("Testnet prototype");
     // The answers page and /how-it-works answer the wallet question the same way.
     const answer = "Your wallet is a smart account you open with a passkey";
     await page.goto("/faq");
@@ -528,9 +530,11 @@ test.describe("without scripts", () => {
     page,
   }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pay the real amount.");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Secure the promise, not the money.",
+    );
     // The story is its stills; the transcript tells it in words.
-    await expect(page.getByTestId("story-stills")).toContainText("Hotel Galata");
+    await expect(page.getByTestId("story-stills")).toContainText("Known at the end");
     await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(7);
     // The stay's slider lives on How it works.
     await page.goto("/how-it-works");

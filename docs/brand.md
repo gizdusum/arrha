@@ -191,10 +191,13 @@ mode (`components/page-hero`; `PageHead scene="..."`).
   page in the site frame, the landing included: one control for everything that moves
   (`components/site/motion-switch.tsx`, `lib/motion/pause.ts`; applied before the first paint by
   `theme-init.js`). It also stops the backdrop's twinkle and drift.
-- **One night with Arri** (`components/landing/night`): the landing's second movement, one hotel
-  night from check-in (19:40) to checkout (08:30) in five full-screen pictures, on why a hold can
-  be trusted: the bill comes later, the limit is yours, 201 is refused, every hold is a public
-  record, the rest is free. The next scene opens inside a gold ring, the hold's own ring, from
+- **One night with Arri** (`components/landing/night`): the landing's second movement, one night
+  from a promise at dusk (19:40) to the final amount in the morning (08:30) in five full-screen
+  pictures, for any payment whose final amount comes later: it starts with a promise, you secure
+  the promise and the money stays in your wallet, 201 is refused, every promise is on record, you
+  pay only for what you used. There is no empty screen on either side: the first ring opens out of
+  the finished story's small star, the last one closes into the full stop of the slogan in the
+  finale (`#beta` follows it). The working demo is a hotel stay; the finale says so. The next scene opens inside a gold ring, the hold's own ring, from
   where Arri stands. Each scene plays one figure; the record is the newest real one on testnet.
   A small WebGL shader moves the camera through each picture with its depth map; without a GPU,
   on weak devices and before it has loaded, the plain pictures do the same. The section is night
@@ -342,7 +345,7 @@ escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ
   rise in on load over a short amber horizon line.
 - **Footer** on every page: a sign-off ("The money stays where it is. Only what was used ever
   moves.") over a horizon line with the seal, then Arri waving at the far left (where the companion lands), the wordmark, the slogan
-  and its line (`lib/slogan.ts`: "Pay the real amount." / "Approve a limit once. Pay only
+  and its line (`lib/slogan.ts`: "Secure the promise, not the money." / "Approve a limit once. Pay only
   for what you use.") and Arrha on X, four columns (Product, Project, Support, Legal), and the name
   set large and faint as the last line (decorative). The plain facts (testnet, not audited, test
   USDC only) are on the landing's proof, Safety and Known limits.

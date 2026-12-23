@@ -1113,3 +1113,58 @@
   letter-spacing: var(--tracking-tight);
   text-wrap: balance;
 }
+
+/* ------------------------------------------------------------------ the finale */
+
+/* The landing's last scene: the slogan again, the ways in, then the beta. A whole screen, under
+   the night's closing ring (components/landing/night). */
+.landing > .land-beta {
+  padding-top: 0;
+}
+.landing > .land-beta::before,
+.landing > .land-beta::after {
+  display: none;
+}
+.land-final {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100svh;
+  padding: calc(var(--bar-h) + var(--sp-6)) 0 var(--sp-8);
+  text-align: center;
+}
+.final-slogan {
+  max-width: 13em;
+  margin: 0;
+  font: 700 clamp(2.5rem, 7vw, 6.4rem) / 1.02 var(--display);
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.final-slogan .st-key {
+  color: var(--amber);
+}
+.final-support {
+  margin: var(--sp-6) 0 0;
+  color: var(--muted);
+  font-size: clamp(1.05rem, 1.6vw, 1.4rem);
+}
+.land-final .land-cta {
+  justify-content: center;
+  margin: var(--sp-8) 0 var(--sp-5);
+}
+.final-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.land-join {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  scroll-margin-top: calc(var(--bar-h) + var(--sp-10, 2.5rem));
+}
+.land-join .beta-panel {
+  text-align: left;
+}

@@ -11,7 +11,7 @@ import {
   readAt,
 } from "./night-model.ts";
 
-test("the night only runs forward, from check-in to checkout", () => {
+test("the night only runs forward, from dusk to sunrise", () => {
   let last = 0;
   for (let p = 0; p <= 1; p += 0.001) {
     const { clock } = frameAt(p);

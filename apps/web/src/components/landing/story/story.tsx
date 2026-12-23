@@ -28,6 +28,7 @@ import {
   TRY,
   WIDE,
   STILLS,
+  STORY_TAIL,
   WORDS,
   amountsAt,
   beatAt,
@@ -42,7 +43,7 @@ import "./story-stage.css";
  * "Arrha." wordmark with a tiny star in the air and one line: a passkey is all it takes.
  * Scrolling pushes the camera in while the star flies to the middle, grows, winds up and turns
  * into Arri in a burst of light. Then one hold plays out in large, full-bleed motion
- * (a bill that is a question mark, approve a limit of 200 of 500 with a passkey, the hotel takes 140,
+ * (a bill that is a question mark, approve a limit of 200 of 500 with a passkey, the merchant takes 140,
  * 61 more refused as 201 of 200, the last 60 freed) with small chips naming the technology, and
  * Arri turns back into the small star over the wordmark.
  *
@@ -63,6 +64,14 @@ import "./story-stage.css";
 
 /** The first screen's line: the payer needs no wallet app (owner's core message). */
 const PASSKEY_LINE = msg("A passkey is all it takes.");
+
+/** Example uses, one after the other over the same open bill (the working demo is the stay). */
+const USES = [
+  msg("A stay, 3 nights"),
+  msg("A rental, 2 days"),
+  msg("A charging session"),
+  msg("A basket sold by weight"),
+] as const;
 
 /** The amounts as text, in whole test USDC. */
 function Amount({ name, value }: { name: string; value: number }) {
@@ -226,13 +235,17 @@ function StoryFrame({
           </p>
         </div>
 
-        {/* The problem: the final bill is a question mark until checkout. */}
+        {/* The problem: the final bill is a question mark until the end. */}
         <div className="st-bill">
-          <span className="st-label">{t("Hotel Galata, 3 nights")}</span>
+          <span className="st-label st-uses">
+            {USES.map((u) => (
+              <span key={u}>{t(u)}</span>
+            ))}
+          </span>
           <span className="st-big">
             <span className="st-q">?</span> <small>USDC</small>
           </span>
-          <span className="st-bill-foot">{t("Known at checkout")}</span>
+          <span className="st-bill-foot">{t("Known at the end")}</span>
         </div>
 
         <div className="st-money">
@@ -246,7 +259,7 @@ function StoryFrame({
           <div className="st-approve">
             <PasskeyGlyph />
             <span className="st-approve-text">
-              <span className="st-label">{t("Hotel Galata asks for a limit")}</span>
+              <span className="st-label">{t("The merchant asks for a limit")}</span>
               <span className="st-approve-n">{t("Up to 200 USDC")}</span>
             </span>
           </div>
@@ -270,7 +283,7 @@ function StoryFrame({
             </span>
           </div>
           <div className="st-hotel">
-            <span className="st-label">Hotel Galata</span>
+            <span className="st-label">{t("Merchant")}</span>
             <span className="st-big">
               <Amount name="hotel" value={a.hotel} /> <small>USDC</small>
             </span>
@@ -324,19 +337,21 @@ function StoryFrame({
 
 const TRANSCRIPT = [
   msg(
-    "Arrha. Pay the real amount. Approve a limit once. Pay only for what you use. A passkey is all it takes: no wallet app to install.",
-  ),
-  msg("Some bills are only known at the end: a hotel stay is a question mark until checkout."),
-  msg(
-    "The guest approves a limit of 200 of their 500 USDC for Hotel Galata once, with Face ID. The passkey signs on Stellar: no app, no seed phrase. The 200 stays in the guest's own wallet, held by a Soroban rule on that wallet that only Hotel Galata can capture through, until a set ledger (one closes about every 5 seconds).",
+    "Arrha. Secure the promise, not the money. Approve a limit once. Pay only for what you use. A passkey is all it takes: no wallet app to install.",
   ),
   msg(
-    "At checkout the hotel takes the real amount: 140 of the 200, in USDC on Stellar, settled in seconds. Only that moves.",
+    "Some bills are only known at the end: a stay, a rental, a charging session, a basket sold by weight.",
   ),
   msg(
-    "A try at 61 more, 201 of the 200, is refused by the contract on the network itself, not by a promise.",
+    "The customer approves a limit of 200 of their 500 USDC for one merchant once, with Face ID. The passkey signs on Stellar: no app, no seed phrase. The 200 stays in the customer's own wallet, held by a Soroban rule on that wallet that only this merchant can capture through, until a set ledger (one closes about every 5 seconds).",
   ),
-  msg("The rest frees itself: the hotel releases the last 60, or at the latest the hold expires."),
+  msg(
+    "At the end the merchant takes the real amount: 140 of the 200, in USDC on Stellar, settled in seconds. Only that moves.",
+  ),
+  msg("A try at 61 more, 201 of the 200, is refused by the contract on the network itself."),
+  msg(
+    "The rest frees itself: the merchant releases the last 60, or at the latest the hold expires.",
+  ),
   msg(
     "This runs as real transactions on Stellar testnet, with fees paid by a sponsor. Testnet only, not audited.",
   ),
@@ -352,11 +367,9 @@ interface Pointer {
 
 export function Story({
   title,
-  children,
   entrance,
 }: {
   title: string;
-  children: ReactNode;
   /** Drawn over the first screen of the live stage and the first still (the hero's Arri). */
   entrance?: ReactNode;
 }) {
@@ -447,7 +460,8 @@ export function Story({
       if (!active || !motionAllowed()) return;
       // A track no taller than the screen has nothing to scrub: keep the first frame.
       if (length - vh < vh) return;
-      const target = progress(y, top, length - vh);
+      // The last stretch belongs to the night: its ring opens over the finished story.
+      const target = progress(y, top, length - vh * (1 + STORY_TAIL));
       if (!snapped) {
         // The first frame after load (or a return from far away) lands at once.
         spring.x = target;
@@ -544,9 +558,6 @@ export function Story({
           );
         })}
       </ol>
-
-      {/* The story ends on the wordmark; under it only the ways in, then the page goes on. */}
-      <div className="story-promise">{children}</div>
     </section>
   );
 }

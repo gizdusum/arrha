@@ -86,7 +86,7 @@ function Screen({ screen }: { screen: PhoneScreen }) {
       return (
         <g className="arri-screen" data-screen="approve">
           <text x="-15" y="-23" fontSize="4.2" fill={P.muted} {...ui}>
-            Hotel Galata
+            Arrha
           </text>
           <text x="-15" y="-13" fontSize="8" fill={P.text} {...ui}>
             {t.number("200.00")}

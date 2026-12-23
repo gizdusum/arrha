@@ -23,6 +23,7 @@ import { weakDevice } from "@/lib/motion/weak-device";
 import type { Feed, FeedItem } from "@/lib/public-chain/feed";
 import { txUrl } from "@/lib/testnet-proof";
 import { createNight, type NightGl } from "./night-gl";
+import { STORY_TAIL } from "../story/story-model";
 import {
   LIMIT,
   OVER,
@@ -41,12 +42,15 @@ import {
 import "./night.css";
 
 /**
- * "One night with Arri" (owner, 23 Dec): the landing's second movement. One night at the hotel,
- * from check-in to checkout, in five full-screen pictures; each says one thing that is true of
+ * "One night with Arri" (owner, 23 Dec): the landing's second movement. One night,
+ * from a promise at dusk to the final amount at sunrise, in five full-screen pictures; each says one thing that is true of
  * Arrha and plays its figure (the limit, the refused 201, the newest public record, 140 of 200).
  *
  * - One sticky stage over a tall track. The scroll is never taken over: no snap, no pull back.
  *   The next scene opens inside a gold ring, the hold's own ring, from where Arri stands.
+ * - No empty screen on either side: the first ring opens over the finished story, out of its small
+ *   star (story-model.ts, STORY_TAIL), and the last one closes over the finale, into the full stop
+ *   of the slogan (`[data-night-end]`).
  * - The pictures are plain <img>s and work alone. Where WebGL runs on a GPU, night-gl.ts draws
  *   the same files with their depth maps, so the camera moves into them and the pointer looks
  *   around; it fades in only once it has drawn.
@@ -58,7 +62,7 @@ import "./night.css";
 const TALL = "(max-aspect-ratio: 4/5)";
 const RATIO = { wide: 1672 / 941, tall: 941 / 1672 } as const;
 /** Screens of scroll before the first scene is read, and for the ring to close at the end. */
-const LEAD = 0.4;
+const LEAD = STORY_TAIL;
 const CLOSE = 0.72;
 const MAX_DPR = 1.75;
 const MAX_PIXELS = 2.6e6;
@@ -213,12 +217,24 @@ export function Night() {
     const n3 = (v: number) => String(Math.round(v * 1000) / 1000);
     const shape = () => (tallQ.matches ? "tall" : "wide");
 
+    /** Where the story's small star stands: followed while the ring opens there, because after a
+        fast scroll the star is still on its way. */
+    let star: [number, number] | null = null;
+    const starPoint = (): [number, number] | null => {
+      const r = document
+        .querySelector("[data-testid=story-track] .st-star")
+        ?.getBoundingClientRect();
+      return r && r.width > 0 ? [r.left + r.width / 2, r.top + r.height / 2] : null;
+    };
+    /** The slogan's full stop in the finale, in document pixels: the last ring closes there. */
+    let stop: [number, number] | null = null;
+
     /** One frame. The numbers come from the scroll's spring, so it plays back as it played on. */
     const paint = () => {
       const s = scroll.x;
-      const end = top + length - vh;
-      const open = smooth((s - (top - vh * 0.4)) / (vh * (0.4 + LEAD)));
-      const shut = smooth((s - (end - vh * CLOSE)) / (vh * (CLOSE + 0.05)));
+      const end = top + length - h;
+      const open = smooth((s - top) / (vh * LEAD));
+      const shut = smooth((s - (end - vh * CLOSE)) / (vh * CLOSE));
       const from = top + vh * LEAD;
       const p = clamp01((s - from) / Math.max(1, end - vh * CLOSE - from));
       const f = frameAt(p);
@@ -229,7 +245,16 @@ export function Night() {
       };
 
       // The section's own ring: it opens the night on the way in and closes it on the way out.
-      const [ix, iy] = shut > 0 ? spot(SCENES.length - 1) : spot(0);
+      if (open <= 0) star = null;
+      else if (open < 1) star = starPoint() ?? star;
+      const mix = (a: [number, number], b: [number, number], k: number): [number, number] => [
+        a[0] + (b[0] - a[0]) * k,
+        a[1] + (b[1] - a[1]) * k,
+      ];
+      const [ix, iy] =
+        shut > 0 && stop
+          ? mix(spot(SCENES.length - 1), [stop[0], stop[1] - s - Math.min(0, end - s)], shut)
+          : mix(star ?? spot(0), spot(0), open);
       const iris = Math.min(open, 1 - shut);
       const whole = iris >= 0.999;
       const ir = whole ? reach(ix, iy, w, h) * 2 : iris * reach(ix, iy, w, h);
@@ -338,6 +363,13 @@ export function Night() {
     const measure = () => {
       top = docTop(track);
       length = track.offsetHeight;
+      const mark = document.querySelector<HTMLElement>("[data-night-end]");
+      stop = mark
+        ? [
+            mark.getBoundingClientRect().left + mark.offsetWidth / 2,
+            docTop(mark) + mark.offsetHeight * 0.8,
+          ]
+        : null;
       const cw = stage.clientWidth || 1;
       const ch = stage.clientHeight || 1;
       if (cw !== w || ch !== h) {
@@ -443,7 +475,7 @@ export function Night() {
           wake();
         } else root.removeAttribute("data-night");
       },
-      { rootMargin: "100% 0px" },
+      { rootMargin: "200% 0px" },
     );
     io.observe(track);
     const ro = new ResizeObserver(measure);
@@ -508,12 +540,18 @@ export function Night() {
     if (!track || !motionAllowed() || stageRef.current?.dataset.scene === String(i)) return;
     const vh = window.innerHeight;
     const from = docTop(track) + vh * LEAD;
-    const span = track.offsetHeight - vh * (1 + LEAD + CLOSE);
+    const span = track.offsetHeight - (stageRef.current?.offsetHeight ?? vh) - vh * (LEAD + CLOSE);
     window.scrollTo({ top: from + readAt(i) * span, behavior: "instant" });
   };
 
   return (
-    <section className="night" id="proof" aria-labelledby="night-title" data-testid="night">
+    <section
+      data-no-reveal=""
+      className="night"
+      id="proof"
+      aria-labelledby="night-title"
+      data-testid="night"
+    >
       <h2 id="night-title" className="sr-only">
         {t("One night with Arri")}
       </h2>

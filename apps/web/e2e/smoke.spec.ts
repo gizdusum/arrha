@@ -5,7 +5,9 @@ import { holdScripts } from "./helpers/slow-scripts";
 
 test("landing links to both personas", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Pay the real amount.");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "Secure the promise, not the money.",
+  );
   // Without a beta gate the hero opens the beta home; the beta section links both personas.
   await expect(page.getByTestId("beta-cta")).toHaveText("Open the app");
   await expect(page.getByTestId("beta-cta")).toHaveAttribute("href", "/app");

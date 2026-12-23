@@ -75,5 +75,5 @@ service: it is a testnet prototype with test money.
 | confirmed (by the network)                       | doğrulandı; "onaylandı" is only for a person's approval               |
 | testnet                                          | testnet (test ağı)                                                    |
 | test USDC, Face ID, Arri, Arrha, Stellar         | unchanged                                                             |
-| Pay the real amount.                             | Gerçek tutarı ödeyin.                                                 |
+| Secure the promise, not the money.               | Parayı değil, sözü güvenceye alın.                                    |
 | Approve a limit once. Pay only for what you use. | Limiti bir kez onaylayın. Yalnızca kullandığınız kadar ödeyin.        |

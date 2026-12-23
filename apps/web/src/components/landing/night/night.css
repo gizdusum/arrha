@@ -311,17 +311,25 @@
 /* ------------------------------------------------------------------ live */
 
 @media (prefers-reduced-motion: no-preference) {
+  /* It starts over the story's last, still stretch (STORY_TAIL) and ends over the finale's first
+     screen, so there is a scene on every screen of the way. */
+  html[data-js]:not([data-motion="paused"]) .night {
+    z-index: 1;
+    margin-top: -150svh;
+    margin-bottom: -100vh;
+    margin-bottom: -100lvh;
+    pointer-events: none;
+  }
   html[data-js]:not([data-motion="paused"]) {
     .nt-track {
-      height: 750svh;
-      /* The ring has closed: what follows is already on its way up. */
-      margin-bottom: -42svh;
+      height: 650svh;
     }
     .nt-stage {
       position: sticky;
       top: 0;
+      /* The tallest the screen gets, so a phone's folding address bar never bares a strip. */
       height: 100vh;
-      height: 100svh;
+      height: 100lvh;
       overflow: hidden;
       contain: paint;
     }
@@ -479,7 +487,10 @@
 @media (prefers-reduced-motion: no-preference) and (max-aspect-ratio: 4/5) {
   html[data-js]:not([data-motion="paused"]) {
     .nt-track {
-      height: 670svh;
+      height: 610svh;
+    }
+    .nt-copy {
+      padding-bottom: calc(100lvh - 100svh + var(--sp-8) + env(safe-area-inset-bottom));
     }
     .nt-shade {
       background: linear-gradient(
