@@ -98,6 +98,10 @@ There are three ways to promise a merchant money that has not been charged yet. 
 
 **When escrow is the better tool.** When payers bring their own wallets, when a third party must decide a dispute, or when the sum is large enough that the merchant should not depend on a wallet's rules. An allowance alone is never enough for a hold, which is why the guard forbids `approve`.
 
+## Random sequences
+
+`contracts/arrha-policy/tests/lifecycle_model.rs` checks M1, M2, M3, M5, M6, M7 and M7b, and the guard's rules on spending and removal, in orders nobody chose: `random_sequences_match_the_model` compares every outcome, balance and record with a small model, and `random_batches_keep_every_hold_funded` puts random spends, holds and captures under one auth entry. Undoing the M6, M7 or F1 (M7b) fix makes both fail.
+
 ## Not closed (see `docs/LIMITATIONS.md`)
 
 - Hold records are self-reported by the account; merchants must run the check above (`verifyHold`); one that skips it can be shown a fake hold.
@@ -106,4 +110,4 @@ There are three ways to promise a merchant money that has not been charged yet. 
 - Token issuer clawback or freeze.
 - Accounts where the guard was added after creation (pre-existing allowances or rules): the policy accepts such a guard. Merchants are protected only by checking `factory.is_arrha_account` (`verifyHold` does); allowances or rules from before the guard cannot exist on a factory wallet.
 - The fee sponsor is not part of this contract. It is built (`packages/relay`: an allowlist of Arrha calls, a fee ceiling per action, daily budgets and rate limits, all fail-closed), and it can refuse or delay a call but not change a hold. Its own limits are in `docs/LIMITATIONS.md`, "Fee sponsor and faucet".
-- No external audit.
+- No external audit ([mainnet-readiness.md](mainnet-readiness.md) lists every gate before mainnet).
