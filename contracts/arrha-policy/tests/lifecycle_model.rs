@@ -615,7 +615,10 @@ impl Model {
         if rule == 0 {
             return no(ArrhaError::Forbidden);
         }
-        let i = self.at(rule).ok_or(OZ_RULE_NOT_FOUND)?;
+        // The guard refuses a rule id it does not know, before the account looks for it (M11b).
+        let Some(i) = self.at(rule) else {
+            return no(ArrhaError::Forbidden);
+        };
         if self.active(&self.holds[i]) {
             return no(ArrhaError::BlockedWhileHeld);
         }
@@ -809,7 +812,6 @@ fn random_sequences_match_the_model() {
         Ok(()),
         no(ArrhaError::BlockedWhileHeld),
         no(ArrhaError::Forbidden),
-        Err(OZ_RULE_NOT_FOUND),
     ];
     let expected: [&[Outcome]; 6] = [&approve, &capture, &release, &execute, &direct, &remove];
     for (kind, outcomes) in expected.iter().enumerate() {
