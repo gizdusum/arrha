@@ -35,9 +35,9 @@ async function read(page: Page, i: number, extra = 0) {
       const t = document.querySelector<HTMLElement>("[data-testid=night-track]");
       if (!t) throw new Error("no night");
       const vh = innerHeight;
-      const top = t.getBoundingClientRect().top + scrollY + vh * 0.5;
+      const top = t.getBoundingClientRect().top + scrollY + vh * 0.6;
       const p = ((k ?? 0) + 0.5) / 5 + (e ?? 0);
-      window.scrollTo(0, top + p * (t.offsetHeight - vh * 2.22));
+      window.scrollTo(0, top + p * (t.offsetHeight - vh * 2.4));
     },
     [i, extra],
   );
@@ -216,7 +216,7 @@ test.describe("one night with Arri", () => {
       for (const sel of [".night", ".land-beta"])
         await expect(page.locator(sel)).not.toHaveClass(/reveal/);
       // The story still stands, finished, while the first ring opens over it...
-      expect(at.story.bottom - at.night.top).toBeCloseTo(h * 1.5, -1);
+      expect(at.story.bottom - at.night.top).toBeCloseTo(h * 1.6, -1);
       // ...and the finale fills the screen at the moment the last ring has closed.
       expect(at.end.top).toBeCloseTo(at.night.bottom - h, -1);
       await page.evaluate((y) => window.scrollTo(0, y), at.night.bottom - h);
@@ -228,6 +228,60 @@ test.describe("one night with Arri", () => {
       await page.locator(".land-final").getByTestId("beta-cta").click();
       await expect(page).not.toHaveURL(/\/$/);
     });
+
+  // Regression (owner, 23 Dec): "a small move of the mouse skips the scene before I can read it".
+  test("a hard flick of the wheel has a top speed, and a calm one moves freely", async ({
+    page,
+  }) => {
+    await chain(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveClass(/lenis/);
+    const stage = page.locator(".nt-stage");
+    await read(page, 1);
+    await expect(stage).toHaveAttribute("data-scene", "1");
+    await page.mouse.move(700, 450);
+    const y = () => page.evaluate(() => scrollY);
+    const from = await y();
+    const t0 = Date.now();
+    // About 7,000 px of wheel within half a second: a hard flick with its inertia.
+    for (let i = 0; i < 30; i++) {
+      await page.mouse.wheel(0, 240);
+      await page.waitForTimeout(16);
+    }
+    // By the clock, not a fixed distance: a busy machine spreads the same ticks over more time.
+    const seconds = (Date.now() - t0) / 1000;
+    const went = (await y()) - from;
+    expect(went).toBeGreaterThan(200);
+    expect(went).toBeLessThan(900 * (0.5 + 2.6 * seconds));
+    await page.waitForTimeout(900);
+    // A single calm tick arrives whole.
+    const calm = await y();
+    await page.mouse.wheel(0, 120);
+    await expect.poll(async () => Math.abs((await y()) - calm - 120)).toBeLessThanOrEqual(2);
+  });
+
+  // Regression (owner, 23 Dec): the ungated local copy said "this version is open to everyone",
+  // and the headings stood left of the box.
+  test("the beta section is an application on an ungated copy too, under centred headings", async ({
+    page,
+  }) => {
+    await chain(page);
+    await page.route("**/api/beta/status", (r) => r.fulfill({ json: { gate: false } }));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await expect(page.getByTestId("beta-panel")).toHaveAttribute("data-gate", "open");
+    await expect(page.getByTestId("beta-open")).toHaveCount(0);
+    await expect(page.locator(".land-join")).toContainText("only people with a beta code");
+    await expect(page.getByTestId("beta-request").locator("form")).toBeVisible();
+    await expect(page.getByTestId("beta-code").getByRole("textbox")).toBeVisible();
+    const mids = await page
+      .locator(".land-join > *")
+      .evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect()).map((r) => r.left + r.width / 2),
+      );
+    for (const m of mids) expect(Math.abs(m - (mids[0] ?? 0))).toBeLessThan(2);
+  });
 
   test("the page speaks of any bill known later, and says which use is the working demo", async ({
     page,

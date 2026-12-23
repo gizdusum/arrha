@@ -315,14 +315,14 @@
      screen, so there is a scene on every screen of the way. */
   html[data-js]:not([data-motion="paused"]) .night {
     z-index: 1;
-    margin-top: -150svh;
+    margin-top: -160svh;
     margin-bottom: -100vh;
     margin-bottom: -100lvh;
     pointer-events: none;
   }
   html[data-js]:not([data-motion="paused"]) {
     .nt-track {
-      height: 650svh;
+      height: 790svh;
     }
     .nt-stage {
       position: sticky;
@@ -487,7 +487,7 @@
 @media (prefers-reduced-motion: no-preference) and (max-aspect-ratio: 4/5) {
   html[data-js]:not([data-motion="paused"]) {
     .nt-track {
-      height: 610svh;
+      height: 840svh;
     }
     .nt-copy {
       padding-bottom: calc(100lvh - 100svh + var(--sp-8) + env(safe-area-inset-bottom));

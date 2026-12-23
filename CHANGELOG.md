@@ -12,7 +12,8 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 - The landing speaks of any payment whose final amount comes later (a stay, a rental, a charging
   session, a basket sold by weight). The working demo is still a hotel stay, and the page says so.
 - Five full-screen scenes, "One night", open straight out of the landing's first story and close
-  into its finale, with no empty screen in between.
+  into its finale, with no empty screen in between and a calm pace: a hard flick moves about one scene.
+- The landing's beta section is the application to the closed beta, on local copies too.
 
 ## 20 Dec 2026
 

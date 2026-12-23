@@ -49,9 +49,9 @@ export const landing: Dictionary = {
     "Çalışan demo bir otel konaklamasıdır. Bu sayfadaki diğer kullanımlar örnektir.",
   "free again": "yeniden serbest",
   "{name} contract": "{name} sözleşmesi",
-  "Join the beta.": "Betayı deneyin.",
-  "A closed beta on Stellar testnet, with test USDC.":
-    "Stellar test ağında, test USDC ile kapalı beta.",
+  "Apply for the beta.": "Betaya başvurun.",
+  "Arrha is in a closed beta: only people with a beta code can use it. It runs on Stellar testnet, with test USDC.":
+    "Arrha kapalı betada: yalnızca beta kodu olanlar kullanabilir. Stellar test ağında, test USDC ile çalışır.",
 
   // The scroll story.
   "Held.": "Bloke.",

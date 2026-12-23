@@ -63,7 +63,7 @@ const TALL = "(max-aspect-ratio: 4/5)";
 const RATIO = { wide: 1672 / 941, tall: 941 / 1672 } as const;
 /** Screens of scroll before the first scene is read, and for the ring to close at the end. */
 const LEAD = STORY_TAIL;
-const CLOSE = 0.72;
+const CLOSE = 0.8;
 const MAX_DPR = 1.75;
 const MAX_PIXELS = 2.6e6;
 
@@ -555,7 +555,7 @@ export function Night() {
       <h2 id="night-title" className="sr-only">
         {t("One night with Arri")}
       </h2>
-      <div className="nt-track" ref={trackRef} data-testid="night-track">
+      <div className="nt-track" ref={trackRef} data-paced="" data-testid="night-track">
         <div className="nt-stage" ref={stageRef} data-scene="0">
           <canvas className="nt-canvas" ref={canvasRef} aria-hidden="true" />
           <span className="nt-rim" aria-hidden="true" />

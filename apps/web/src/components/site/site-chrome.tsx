@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { paced } from "@/lib/motion/pace";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
 
 /**
@@ -14,7 +15,8 @@ import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
  *   changes, never the bar's size, so nothing below it moves.
  * - **Smooth scrolling** with Lenis, loaded on demand from this app's own bundle. Off under
  *   `prefers-reduced-motion: reduce`, and switched off if that preference changes. Never on a
- *   touch-only device, which scrolls natively.
+ *   touch-only device, which scrolls natively. Over the landing's pinned scenes (`[data-paced]`)
+ *   a wheel has a top speed, so one flick never skips a scene (lib/motion/pace.ts).
  */
 /** The live smooth scroller, if any: a jump must go through it, or it glides back. */
 let scroller: { scrollTo(target: number, options: { immediate: boolean }): void } | null = null;
@@ -71,6 +73,16 @@ export function SiteChrome() {
       cancelled: false,
     };
 
+    // Where the pinned scenes lie, read when the page's layout changes, never per wheel event.
+    let paces: [number, number][] = [];
+    const ro = new ResizeObserver(() => {
+      paces = Array.from(document.querySelectorAll<HTMLElement>("[data-paced]"), (el) => {
+        const r = el.getBoundingClientRect();
+        return [r.top + window.scrollY, r.bottom + window.scrollY - window.innerHeight];
+      });
+    });
+    ro.observe(document.body);
+
     // Touch only (a phone, a tablet without a trackpad): Lenis would leave touch scrolling
     // native anyway (syncTouch off) and only add a handler to every scroll event, so the
     // platform's own scrolling runs alone. A tablet with a trackpad or mouse keeps it.
@@ -82,14 +94,22 @@ export function SiteChrome() {
       if (unwanted()) return;
       const { default: Lenis } = await import("lenis");
       if (unwanted()) return;
-      live.lenis = new Lenis({
+      const lenis = new Lenis({
         autoRaf: true,
         // In-page links glide too; the offset keeps targets clear of the floating bar.
         anchors: { offset: -72 },
         // Touch keeps the platform's own scrolling (momentum and rubber band on iPhone).
         syncTouch: false,
+        virtualScroll: (data) => {
+          if (!data.event.type.includes("wheel") || data.event.ctrlKey) return true;
+          const at = lenis.animatedScroll;
+          if (!paces.some(([from, to]) => at >= from && at < to)) return true;
+          data.deltaY = paced(data.deltaY, lenis.targetScroll - at, window.innerHeight);
+          return true;
+        },
       });
-      scroller = live.lenis;
+      live.lenis = lenis;
+      scroller = lenis;
     }
     function stop() {
       live.lenis?.destroy();
@@ -103,6 +123,7 @@ export function SiteChrome() {
     const off = subscribeMotion(onChange);
     return () => {
       live.cancelled = true;
+      ro.disconnect();
       off();
       stop();
     };

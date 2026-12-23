@@ -221,7 +221,7 @@ export function Door() {
           <div className="door-form" data-testid="beta-code">
             <p className="door-state">
               {phase === "gate-off"
-                ? t("This build is not gated: the beta is open.")
+                ? t("This is a local copy: codes are checked on arrha.app only.")
                 : phase === "unlocked"
                   ? t("This browser already has beta access.")
                   : t("Beta access is not set up on this server yet. Please try again later.")}

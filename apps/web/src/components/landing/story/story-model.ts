@@ -20,7 +20,7 @@ export type Beat = (typeof BEATS)[number];
 
 /** Screens of scroll at the end in which the finished story stands still while the night
     (components/landing/night) opens over it. story.css and night.css hold the same number. */
-export const STORY_TAIL = 0.5;
+export const STORY_TAIL = 0.6;
 
 /** Where each beat starts, as a share of the story's scroll. The last one ends at 1. */
 export const BEAT_STARTS: readonly number[] = [0, 0.05, 0.25, 0.42, 0.57, 0.71, 0.85];

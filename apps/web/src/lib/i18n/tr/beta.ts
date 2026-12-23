@@ -1,9 +1,7 @@
 import type { Dictionary } from "../translate.ts";
 
 export const beta: Dictionary = {
-  "No code needed here": "Burada kod gerekmiyor",
   "You are in": "Giriş yaptınız",
-  "This build is not gated: the demo is open.": "Bu sürümde kod istenmiyor: demo herkese açık.",
   "This browser already has beta access.": "Bu tarayıcının beta erişimi zaten var.",
   "Beta access is not available": "Beta erişimi şu an kapalı",
   "Beta access is not set up on this server yet. Please try again later.":
@@ -23,7 +21,10 @@ export const beta: Dictionary = {
     "Davetinizdeki kodu yazın veya yapıştırın. Satırın tamamını da yapıştırabilirsiniz.",
   "Access unlocked. Opening the beta.": "Kod doğru. Beta açılıyor.",
   "Opening…": "Açılıyor…",
-  "This build is not gated: the beta is open.": "Bu sürümde kod istenmiyor: beta herkese açık.",
+  "This is a local copy: codes are checked on arrha.app only.":
+    "Bu yerel bir kopya: kodlar yalnızca arrha.app'te denetlenir.",
+  "Local copy: codes are checked on arrha.app only.":
+    "Yerel kopya: kodlar yalnızca arrha.app'te denetlenir.",
   "No code yet?": "Kodunuz yok mu?",
   "Join the waitlist with your email and we will send a code when a place opens. One message, no newsletter.":
     "E-postanızla bekleme listesine katılın, yer açılınca size kod gönderelim. Yalnızca bir mesaj, bülten yok.",
@@ -50,7 +51,7 @@ export const beta: Dictionary = {
   "That did not come through. Try again.": "İsteğiniz bize ulaşmadı. Tekrar deneyin.",
   "Something went wrong on our side. Try again later.":
     "Bizim tarafımızda bir sorun çıktı. Daha sonra tekrar deneyin.",
-  "Request access": "Erişim isteyin",
+  "Request access": "Beta başvurusu",
   "Leave an email and we will send a beta code when a place opens. One message, no newsletter.":
     "E-postanızı bırakın, yer açılınca size beta kodu gönderelim. Yalnızca bir mesaj, bülten yok.",
   Email: "E-posta",
@@ -58,11 +59,8 @@ export const beta: Dictionary = {
   "Leave this field empty": "Bu alanı boş bırakın",
   "Request a beta code": "Beta kodu iste",
   "This browser has beta access.": "Bu tarayıcının beta erişimi var.",
-  "This build is open.": "Bu sürüm herkese açık.",
   "Open the desk on a laptop and the wallet on your phone.":
     "Resepsiyonu bilgisayarda, cüzdanı telefonunuzda açın.",
-  "No code needed here. Open the desk on a laptop and the wallet on your phone.":
-    "Burada kod gerekmiyor. Resepsiyonu bilgisayarda, cüzdanı telefonunuzda açın.",
   "Open the merchant console": "İşletme panelini aç",
   "Codes look like {prefix}XXXXXX: {prefix} and then {n} letters or digits.":
     "Kodlar {prefix}XXXXXX biçimindedir: {prefix} ve ardından {n} harf ya da rakam.",

@@ -61,19 +61,15 @@ function BetaFormView({
     if (input.current?.value) setValue(tidyCode(input.current.value));
   }, []);
 
-  if (phase === "gate-off" || phase === "unlocked") {
+  if (phase === "unlocked") {
     return (
       <div className="beta-card" data-testid="beta-code">
-        <h3>{phase === "gate-off" ? t("No code needed here") : t("You are in")}</h3>
-        <p className="beta-copy">
-          {phase === "gate-off"
-            ? t("This build is not gated: the demo is open.")
-            : t("This browser already has beta access.")}
-        </p>
+        <h3>{t("You are in")}</h3>
+        <p className="beta-copy">{t("This browser already has beta access.")}</p>
         <Link className="btn btn-primary land-cta-btn" href={next}>
           {t("Continue")}
         </Link>
-        {phase === "unlocked" ? <PhoneQr /> : null}
+        <PhoneQr />
       </div>
     );
   }
@@ -144,10 +140,13 @@ function BetaFormView({
         <button
           className={primary ? "btn btn-primary" : "btn"}
           type="submit"
-          disabled={!mounted || (phase !== "locked" && phase !== "loading")}
+          disabled={!mounted || phase === "busy" || phase === "opening"}
         >
           {phase === "busy" ? t("Checking…") : t("Unlock")}
         </button>
+        {phase === "gate-off" ? (
+          <p className="beta-hint">{t("Local copy: codes are checked on arrha.app only.")}</p>
+        ) : null}
       </form>
     </div>
   );

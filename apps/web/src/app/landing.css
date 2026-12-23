@@ -1026,7 +1026,7 @@
 }
 
 @media (min-width: 880px) {
-  .beta-panel[data-gate="locked"] {
+  .beta-panel:not([data-gate="unlocked"]) {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
     align-items: start;
   }
@@ -1165,6 +1165,11 @@
   text-align: center;
   scroll-margin-top: calc(var(--bar-h) + var(--sp-10, 2.5rem));
 }
-.land-join .beta-panel {
+/* The section's own headings are narrower than the panel: centred with it, not at its left. */
+.land-join > * {
+  align-self: center;
+}
+.land-join > .beta-panel {
+  align-self: stretch;
   text-align: left;
 }

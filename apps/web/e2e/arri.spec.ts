@@ -20,13 +20,13 @@ async function scrollTrack(page: Page, p: number) {
 }
 
 /** Scrolls the landing's story track to a share of its length. */
-/** To share `p` of the story. Its last half screen belongs to the night (STORY_TAIL). */
+/** To share `p` of the story. Its last 0.6 screens belong to the night (STORY_TAIL). */
 async function scrollStory(page: Page, p: number) {
   await page.evaluate((share) => {
     const t = document.querySelector<HTMLElement>("[data-testid=story-track]");
     if (!t) throw new Error("no story track");
     const top = t.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo(0, top + share * (t.offsetHeight - window.innerHeight * 1.5));
+    window.scrollTo(0, top + share * (t.offsetHeight - window.innerHeight * 1.6));
   }, p);
 }
 

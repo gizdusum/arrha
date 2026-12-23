@@ -42,7 +42,7 @@ body:has(.st-track) {
 @media (prefers-reduced-motion: no-preference) {
   html[data-js]:not([data-motion="paused"]) .st-track {
     display: block;
-    height: 750svh;
+    height: 880svh;
   }
   html[data-js]:not([data-motion="paused"]) .st-stills {
     display: none;
@@ -50,7 +50,7 @@ body:has(.st-track) {
 }
 @media (max-width: 720px) {
   html[data-js]:not([data-motion="paused"]) .st-track {
-    height: 660svh;
+    height: 810svh;
   }
 }
 

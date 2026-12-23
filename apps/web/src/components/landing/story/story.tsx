@@ -524,7 +524,13 @@ export function Story({
         ))}
       </ol>
 
-      <div className="st-track" ref={trackRef} data-testid="story-track" data-demo-shot="arri">
+      <div
+        className="st-track"
+        data-paced=""
+        ref={trackRef}
+        data-testid="story-track"
+        data-demo-shot="arri"
+      >
         <StoryFrame p={0} beat={beat} live stageRef={stageRef} entrance={entrance} />
       </div>
 

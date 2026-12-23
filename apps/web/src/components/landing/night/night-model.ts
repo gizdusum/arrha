@@ -84,7 +84,7 @@ const span = (x: number, a: number, b: number) => smooth((x - a) / Math.max(1e-6
 
 const SHARE = 1 / SCENES.length;
 /** The ring opens scene `i` (1 and up) over this stretch of the scroll. */
-const OPEN = 0.1;
+const OPEN = 0.084;
 
 /** How far the ring has opened scene `i`, 0 to 1. The first scene has the section's own opening. */
 export function opened(p: number, i: number): number {
@@ -128,11 +128,11 @@ export function frameAt(p: number): Frame {
     dolly: SCENES.map((_, i) => clamp01((local(i) + 0.25) / 1.5)),
     copy: SCENES.map((_, i) => {
       const l = local(i);
-      const into = i === 0 ? 1 : span(l, 0.18, 0.34);
-      const out = i === n - 1 ? 1 : 1 - span(l, 0.66, 0.79);
+      const into = i === 0 ? 1 : span(l, 0.15, 0.27);
+      const out = i === n - 1 ? 1 : 1 - span(l, 0.76, 0.87);
       return Math.min(into, out);
     }),
-    figure: SCENES.map((_, i) => span(local(i), 0.26, 0.6)),
+    figure: SCENES.map((_, i) => span(local(i), 0.22, 0.52)),
     clock,
     active: ring >= 0.5 ? next : base,
   };

@@ -70,9 +70,13 @@ export default async function Home() {
           </div>
           <div className="land-join" id="beta">
             <h2 id="beta-title" className="land-h2">
-              {t("Join the beta.")}
+              {t("Apply for the beta.")}
             </h2>
-            <p className="land-sub">{t("A closed beta on Stellar testnet, with test USDC.")}</p>
+            <p className="land-sub">
+              {t(
+                "Arrha is in a closed beta: only people with a beta code can use it. It runs on Stellar testnet, with test USDC.",
+              )}
+            </p>
             <BetaPanel />
           </div>
         </section>

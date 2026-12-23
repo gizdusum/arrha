@@ -628,7 +628,7 @@ test.describe("inside the beta (gate off here)", () => {
 
   test("the door without a gate says so and continues to the beta home", async ({ page }) => {
     await page.goto("/beta");
-    await expect(page.getByTestId("beta-code")).toContainText("not gated");
+    await expect(page.getByTestId("beta-code")).toContainText("local copy");
     await page.getByRole("link", { name: "Continue" }).click();
     await expect(page).toHaveURL(/\/app$/);
   });
