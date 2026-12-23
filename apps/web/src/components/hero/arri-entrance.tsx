@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { BEAT_STARTS } from "@/components/landing/story/story-model";
+import { BEAT_STARTS, STORY_TAIL } from "@/components/landing/story/story-model";
 import { docTop, subscribeClock } from "@/components/site/scroll-clock";
 import "./arri-entrance.css";
 
@@ -36,7 +36,7 @@ export function ArriEntrance() {
     let last = -1;
     const measure = () => {
       top = docTop(track);
-      span = Math.max(1, (track.offsetHeight - window.innerHeight) * HANDOFF);
+      span = Math.max(1, (track.offsetHeight - window.innerHeight * (1 + STORY_TAIL)) * HANDOFF);
       last = -1;
     };
     measure();

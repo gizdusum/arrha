@@ -56,8 +56,6 @@ export const landing: Dictionary = {
   // The scroll story.
   "Held.": "Bloke.",
   "140.": "140",
-  "No.": "Olmaz.",
-  "Free.": "Serbest.",
   "A passkey is all it takes.": "Bir geçiş anahtarı yeter.",
   "A stay, 3 nights": "Konaklama, 3 gece",
   "A rental, 2 days": "Araç kiralama, 2 gün",
@@ -75,24 +73,6 @@ export const landing: Dictionary = {
     "Limiti Face ID ile bir kez onaylayın. Para cüzdanınızda kalır.",
   "At the end, the merchant takes only the real amount.":
     "Sonunda işletme yalnızca gerçek tutarı tahsil eder.",
-  "201 of 200? The contract refuses it.": "200 yerine 201 mi? Sözleşme reddeder.",
-  "The rest frees itself.": "Kalanı kendiliğinden serbest kalır.",
-  "Real transactions on Stellar testnet.": "Stellar test ağında gerçek işlemler.",
-  "Passkey signature": "Geçiş anahtarıyla imza",
-  "Your phone is the wallet": "Cüzdanınız telefonunuzda",
-  "No app, no seed phrase": "Uygulama yok, kurtarma kelimesi yok",
-  "Soroban rule on your wallet": "Cüzdanınızda bir Soroban kuralı",
-  "Only this merchant": "Yalnızca bu işletme",
-  "Until a set ledger, about 5 s each": "Belirli bir ledger'a kadar (~5 sn'de bir)",
-  "Merchant signs the capture": "Tahsilatı işletme imzalar",
-  "USDC on Stellar": "Stellar üzerinde USDC",
-  "Settles in seconds": "Saniyeler içinde kesinleşir",
-  "OverCapture: 201 > 200": "OverCapture: 201 > 200",
-  "Checked by the contract, every call": "Sözleşme her çağrıyı denetler",
-  "Released by the merchant": "İşletme serbest bırakır",
-  "Or by itself at expiry": "Ya da süre dolunca kendiliğinden",
-  "Fees paid by a sponsor": "İşlem ücretini Arrha karşılar",
-  "Testnet only, not audited": "Yalnızca test ağı, denetlenmedi",
   "Arrha. Secure the promise, not the money. Approve a limit once. Pay only for what you use. A passkey is all it takes: no wallet app to install.":
     "Arrha. Parayı değil, sözü güvenceye alın. Limiti bir kez onaylayın. Yalnızca kullandığınız kadar ödeyin. Bir geçiş anahtarı yeter: cüzdan uygulaması kurmak gerekmez.",
   "Some bills are only known at the end: a stay, a rental, a charging session, a basket sold by weight.":

@@ -110,7 +110,7 @@ test.describe("landing scroll", () => {
     const track = (pg: Page) =>
       pg.locator("[data-testid=story-track]").evaluate((el: HTMLElement) => el.offsetHeight);
     expect(await track(broken)).toBe(await track(page));
-    expect(await track(broken)).toBeGreaterThan(DESKTOP.height * 5);
+    expect(await track(broken)).toBeGreaterThan(DESKTOP.height * 4);
     expect(Math.abs((await docHeight(broken)) - normal)).toBeLessThan(DESKTOP.height);
     const ys = await wheelDown(broken, 20);
     expectContinuous(ys, 20, 100);

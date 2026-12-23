@@ -8,8 +8,7 @@
    --sp --morph    the star's way to Arri's place; the star turning into Arri
    --mark --marks  the wordmark's presence and scale
    --money --hold --ring --ring-open --cap --tight --hotel --rel
-   --try --tryOn --hit --refused
-   --w2..--w5 --l1..--l5  the giant word and the one line of each beat */
+   --w2 --w3 --l1..--l3  the giant word and the one line of each beat */
 
 .story {
   position: relative;
@@ -42,7 +41,7 @@ body:has(.st-track) {
 @media (prefers-reduced-motion: no-preference) {
   html[data-js]:not([data-motion="paused"]) .st-track {
     display: block;
-    height: 880svh;
+    height: 420svh;
   }
   html[data-js]:not([data-motion="paused"]) .st-stills {
     display: none;
@@ -50,7 +49,7 @@ body:has(.st-track) {
 }
 @media (max-width: 720px) {
   html[data-js]:not([data-motion="paused"]) .st-track {
-    height: 810svh;
+    height: 400svh;
   }
 }
 
@@ -687,8 +686,7 @@ body:has(.st-track) {
   left: calc(88% - 0.8cqw);
   right: -0.8cqw;
   opacity: calc(var(--ring) * var(--tight));
-  transform: translate3d(calc(var(--hit) * -0.9cqw), 0, 0)
-    scale(calc(1.5 - var(--tight) * 0.5 + var(--ringOpen) * 0.5 + var(--hit) * 0.12));
+  transform: scale(calc(1.5 - var(--tight) * 0.5 + var(--ringOpen) * 0.5));
 }
 .st-seal {
   position: absolute;
@@ -799,46 +797,7 @@ body:has(.st-track) {
   font: 600 max(0.6875rem, min(1.2cqw, 0.85rem)) / 1.2 var(--mono);
 }
 
-/* The 61 try: from the hotel up to the seal, a knock, and back, refused. */
-.st-try {
-  position: absolute;
-  right: 6%;
-  top: calc(100% + 7cqh);
-  display: grid;
-  place-items: center;
-  padding: 0.4em 0.8em;
-  border-radius: 999px;
-  font: 800 min(3.2cqw, 4.4cqh) / 1 var(--wordmark);
-  letter-spacing: -0.03em;
-  color: var(--text);
-  background: var(--st-card);
-  box-shadow: inset 0 0 0 1.5px rgb(var(--water) / 0.4);
-  opacity: var(--tryOn);
-  transform: translate3d(calc(var(--try) * -16cqw), calc(var(--try) * -15cqh), 0)
-    rotate(calc(var(--hit) * -8deg));
-}
-.st-try > span {
-  grid-area: 1 / 1;
-}
-.st-try-x {
-  color: var(--danger);
-  font-size: 0.62em;
-  letter-spacing: 0;
-  opacity: var(--refused);
-}
-.st-try-n {
-  opacity: calc(1 - var(--refused));
-}
-.st-try::after {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1.5px var(--danger);
-  opacity: var(--refused);
-  content: "";
-}
-
-/* ------------------------------------------------------------------ lines and cue */
+/* ------------------------------------------------------------------ lines */
 
 .st-lines {
   position: absolute;
@@ -860,47 +819,6 @@ body:has(.st-track) {
   transform: translate3d(0, calc((1 - var(--li, 0)) * 1.4rem), 0);
 }
 
-/* The technology, as tiny mono chips under each beat's line: one set at a time. */
-.st-chips {
-  grid-area: 2 / 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5em;
-  max-width: min(46rem, 92cqw);
-  margin: max(1.4cqh, 0.7rem) 0 0;
-  opacity: var(--ci, 0);
-}
-.st-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5em;
-  padding: 0.38em 0.8em;
-  border: 1px solid rgb(255 198 41 / 0.26);
-  border-radius: 999px;
-  background: var(--st-card);
-  color: var(--text);
-  font: 600 max(0.6875rem, min(1.05cqw, 0.8rem)) / 1.2 var(--mono);
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  transform: translate3d(0, calc((1 - var(--ci, 0)) * 0.5rem * var(--k, 1)), 0);
-}
-.st-chip::before {
-  width: 0.42em;
-  height: 0.42em;
-  border-radius: 50%;
-  background: var(--amber);
-  content: "";
-}
-.st-chip:nth-child(2) {
-  --k: 1.8;
-}
-.st-chip:nth-child(3) {
-  --k: 2.6;
-}
-
 /* ------------------------------------------------------------------ phones and tall screens */
 
 @container story (max-aspect-ratio: 21/20) {
@@ -915,9 +833,10 @@ body:has(.st-track) {
     left: 50%;
     bottom: auto;
     top: calc(100% + 3cqh);
+    width: max-content;
     translate: -50% 0;
   }
-  /* Higher than the middle, so the line and its chips fit under the hotel's card. */
+  /* Higher than the middle, so the line fits under the merchant's card. */
   .st-money {
     transform: translate3d(0, -12cqh, 0) scale(calc(0.94 + var(--money) * 0.06));
   }
@@ -941,12 +860,6 @@ body:has(.st-track) {
     transform: translate3d(calc(var(--cap) * 22cqw), calc(var(--cap) * 11cqh), 0)
       scale(calc(1 - var(--cap) * 0.5));
   }
-  .st-try {
-    top: calc(100% + 6cqh);
-    font-size: min(5.6cqw, 3.6cqh);
-    transform: translate3d(calc(var(--try) * -20cqw), calc(var(--try) * -10cqh), 0)
-      rotate(calc(var(--hit) * -8deg));
-  }
   .st-word {
     font-size: min(34cqw, 30cqh);
   }
@@ -954,7 +867,7 @@ body:has(.st-track) {
     font-size: min(25cqw, 30cqh);
   }
   .st-lines {
-    inset: auto 0 max(7cqh, 2.5rem);
+    inset: auto 0 max(13cqh, 2.5rem);
   }
   .st-bill {
     width: min(64cqw, 18rem);
@@ -979,11 +892,7 @@ body:has(.st-track) {
     padding-block: 1.6cqh;
   }
   .st-lines {
-    inset: auto 0 0.75rem;
-  }
-  .st-chips {
-    row-gap: 0.3em;
-    margin-top: 0.4rem;
+    inset: auto 0 6.5cqh;
   }
 }
 
@@ -1030,19 +939,6 @@ body:has(.st-track) {
 .st-still .st-lines {
   display: none;
 }
-.st-still-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin: 0;
-}
-.st-still-chips .st-chip {
-  border-color: var(--line);
-  background: none;
-  font-size: 0.72rem;
-  transform: none;
-}
-
 /* The opening paints from the top edge (under the clear bar). */
 body:has(.story) .page {
   padding-top: 0;
@@ -1076,44 +972,11 @@ html[data-landing-motion="stopped"]
 .st-line[data-l="3"] {
   --li: var(--l3, 0);
 }
-.st-line[data-l="4"] {
-  --li: var(--l4, 0);
-}
-.st-line[data-l="5"] {
-  --li: var(--l5, 0);
-}
-.st-line[data-l="6"] {
-  --li: var(--l6, 0);
-}
-.st-chips[data-c="c2a"] {
-  --ci: var(--c2a, 0);
-}
-.st-chips[data-c="c2b"] {
-  --ci: var(--c2b, 0);
-}
-.st-chips[data-c="c3"] {
-  --ci: var(--c3, 0);
-}
-.st-chips[data-c="c4"] {
-  --ci: var(--c4, 0);
-}
-.st-chips[data-c="c5"] {
-  --ci: var(--c5, 0);
-}
-.st-chips[data-c="c6"] {
-  --ci: var(--c6, 0);
-}
 .st-word[data-w="2"] {
   --wi: var(--w2, 0);
 }
 .st-word[data-w="3"] {
   --wi: var(--w3, 0);
-}
-.st-word[data-w="4"] {
-  --wi: var(--w4, 0);
-}
-.st-word[data-w="5"] {
-  --wi: var(--w5, 0);
 }
 .st-letter:nth-child(1) {
   --i: -2.5;
