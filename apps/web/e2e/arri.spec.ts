@@ -346,8 +346,11 @@ test.describe("on the landing", () => {
 
   for (const size of [
     { width: 375, height: 812 },
+    { width: 844, height: 390 },
+    { width: 1100, height: 720 },
     { width: 1280, height: 720 },
     { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
   ]) {
     test(`at ${String(size.width)} px the first screen is the wordmark with the glass Arri`, async ({
       page,
@@ -386,18 +389,30 @@ test.describe("on the landing", () => {
           expect((g?.y ?? 0) + (g?.height ?? 0), `the glass covers ${sel}`).toBeLessThan(t?.y ?? 0);
         }
       }
-      // On a wide window the near arm's tip (0.41 of the glass from its middle) clears the slogan.
+      // On a wide window the near arm's tip (0.41 of the glass from its middle) clears the slogan,
+      // in this system's font and in the widest ones (Linux; these two have the same widths).
       if (size.width > size.height) {
-        const gap = await first.evaluate((el) => {
-          const img = el.querySelector<HTMLElement>(".ha-glass");
-          if (!img) throw new Error("no glass");
-          const r = img.getBoundingClientRect();
-          const ends = [...el.querySelectorAll(".st-slogan span")].map(
-            (w) => w.getBoundingClientRect().right,
-          );
-          return (r.left + r.right) / 2 - 0.41 * img.offsetWidth - Math.max(...ends);
-        });
-        expect(gap, `Arri's arm at ${size.width} px`).toBeGreaterThan(12);
+        for (const wide of [false, true]) {
+          const { gap, eye } = await first.evaluate((el, w) => {
+            const line = el.querySelector<HTMLElement>(".st-slogan");
+            const img = el.querySelector<HTMLElement>(".ha-glass");
+            if (!line || !img) throw new Error("no slogan or no glass");
+            if (w) line.style.setProperty("font-family", 'Verdana, "DejaVu Sans"', "important");
+            const r = img.getBoundingClientRect();
+            const middle = (r.left + r.right) / 2;
+            const ends = [...line.querySelectorAll("span")].map(
+              (x) => x.getBoundingClientRect().right,
+            );
+            return {
+              gap: middle - 0.41 * img.offsetWidth - Math.max(...ends),
+              // The far eye's outer edge: the face stays on the screen.
+              eye: middle + 0.125 * img.offsetWidth,
+            };
+          }, wide);
+          const at = `${String(size.width)} px${wide ? ", wide font" : ""}`;
+          expect(gap, `Arri's arm at ${at}`).toBeGreaterThan(8);
+          expect(eye, `Arri's face at ${at}`).toBeLessThan(size.width);
+        }
       }
       // No scroll cue: the first screen is the wordmark, the slogan and the passkey line.
       await expect(first.locator(".st-cue")).toHaveCount(0);

@@ -11,10 +11,11 @@
 .hero-arri {
   --hp: 0;
   --e: calc(var(--hp) * var(--hp) * (3 - 2 * var(--hp)));
-  --hw: calc(var(--A) * 1.46);
+  --hw: min(calc(var(--A) * 1.4), 42cqw);
   /* Far enough right that the near arm's tip (0.41 of the glass from its middle) clears the end
-     of the slogan (half its line is under 8 of its own ems; story.css, .st-slogan). */
-  --hx: max(40cqw, calc(var(--hw) * 0.41 + 8.8 * min(3.4cqw, 2.1rem)));
+     of the slogan: half its line is under 8 of its own ems on Apple's font, 9.7 on the widest
+     system fonts (Linux). story.css, .st-slogan, holds the same size. */
+  --hx: max(40cqw, calc(var(--hw) * 0.41 + 10.2 * min(2.6cqw, 2.1rem)));
   --hy: 3cqh;
   --rot: -13deg;
   --end: 0.055;
