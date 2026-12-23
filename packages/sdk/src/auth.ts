@@ -5,15 +5,18 @@
  */
 import {
   Address,
+  authorizeEntry,
   authorizeInvocation,
   buildAuthorizationEntryPreimage,
   hash,
   xdr,
   type Keypair,
+  type SigningCallback,
 } from "@stellar/stellar-sdk";
 import { z } from "zod";
 import type { Invocation } from "./builders.ts";
 import { ArrhaSdkError } from "./errors.ts";
+import { refuseMainnet } from "./network.ts";
 import { addr, delegated, map, sym, u32 } from "./scval.ts";
 import { ContractSchema, U32Schema } from "./schemas.ts";
 
@@ -46,6 +49,53 @@ export const DEFAULT_AUTH_LEDGERS = 60;
 /** Largest signature lifetime {@link authorizeForRule} accepts: about one hour. */
 export const MAX_AUTH_LEDGERS = 720;
 
+/** What a {@link MerchantSigner} is asked to sign. */
+export interface SignRequest {
+  /**
+   * Base64 `HashIdPreimage`: the network, nonce, expiry ledger and the exact call. A signer
+   * that enforces its own rules (an HSM policy, an approval step) can decode and check it.
+   */
+  readonly preimage: string;
+  /** The 32 bytes to sign: SHA-256 of the preimage. */
+  readonly payload: Uint8Array;
+}
+
+/**
+ * A merchant key the SDK never sees: an HSM, a KMS or your own signing service.
+ *
+ * @example
+ * ```ts
+ * const signer: MerchantSigner = {
+ *   address: "G...",
+ *   sign: ({ payload }) => kms.signEd25519("merchant-key", payload),
+ * };
+ * ```
+ */
+export interface MerchantSigner {
+  /** The `G...` address the hold names as merchant. */
+  readonly address: string;
+  /** Ed25519 signature (64 bytes) of `payload`. */
+  sign(request: SignRequest): Promise<Uint8Array>;
+}
+
+/** The address and stellar-sdk signer behind a `Keypair` or a {@link MerchantSigner}. */
+function signingParts(s: Keypair | MerchantSigner): {
+  address: string;
+  signer: Keypair | SigningCallback;
+} {
+  if (!("address" in s)) return { address: s.publicKey(), signer: s };
+  return {
+    address: s.address,
+    // Only a raw signature gets through, which stellar-sdk then verifies against `address`.
+    signer: async (preimage, payload) => {
+      const signature: unknown = await s.sign({ preimage: preimage.toXdr("base64"), payload });
+      if (!(signature instanceof Uint8Array) || signature.length !== 64)
+        throw new ArrhaSdkError("UNEXPECTED_AUTH", "the signer must return a 64-byte signature");
+      return signature;
+    },
+  };
+}
+
 /** Parameters of {@link authorizeForRule}. */
 export interface AuthorizeForRuleParams {
   /** Auth entries from simulation (recording mode), base64. */
@@ -60,7 +110,7 @@ export interface AuthorizeForRuleParams {
   /** Context rule the signer acts through (0 = payer, hold rule = merchant). */
   readonly ruleId: number;
   /** The rule's `Delegated` signer, or null to send no signer (only useful in tests). */
-  readonly signer: Keypair | null;
+  readonly signer: Keypair | MerchantSigner | null;
   /** The latest ledger, from a reader you trust. */
   readonly latestLedger: number;
   /** Signatures expire this many ledgers after `latestLedger`. Default 60, max 720. */
@@ -126,6 +176,8 @@ export async function authorizeForRule(p: AuthorizeForRuleParams): Promise<strin
   if (!parsed.success)
     throw new ArrhaSdkError("INVALID_PARAMS", parsed.error.issues.map((i) => i.message).join("; "));
   const { account, ruleId, networkPassphrase } = parsed.data;
+  refuseMainnet(networkPassphrase);
+  const by = p.signer === null ? null : signingParts(p.signer);
   const validUntilLedger = parsed.data.latestLedger + parsed.data.ledgersValid;
   const ruleIds = xdr.ScVal.scvVec([u32(ruleId)]);
   const out: xdr.SorobanAuthorizationEntry[] = [];
@@ -143,8 +195,8 @@ export async function authorizeForRule(p: AuthorizeForRuleParams): Promise<strin
     const payloadHash = hash(
       buildAuthorizationEntryPreimage(entry, validUntilLedger, networkPassphrase).toXdr(),
     );
-    const signers: [xdr.ScVal, xdr.ScVal][] = p.signer
-      ? [[delegated(p.signer.publicKey()), xdr.ScVal.scvBytes(new Uint8Array())]]
+    const signers: [xdr.ScVal, xdr.ScVal][] = by
+      ? [[delegated(by.address), xdr.ScVal.scvBytes(new Uint8Array())]]
       : [];
     const signed = new xdr.SorobanAddressCredentials({
       address: creds.address,
@@ -164,7 +216,7 @@ export async function authorizeForRule(p: AuthorizeForRuleParams): Promise<strin
         rootInvocation: entry.rootInvocation,
       }),
     );
-    if (p.signer === null) continue;
+    if (by === null) continue;
     const digest = map([
       [sym("account"), addr(account)],
       [sym("context_rule_ids"), ruleIds],
@@ -172,7 +224,8 @@ export async function authorizeForRule(p: AuthorizeForRuleParams): Promise<strin
     ]);
     out.push(
       await authorizeInvocation({
-        signer: p.signer,
+        signer: by.signer,
+        publicKey: by.address,
         validUntilLedgerSeq: validUntilLedger,
         invocation: new xdr.SorobanAuthorizedInvocation({
           function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
@@ -190,4 +243,46 @@ export async function authorizeForRule(p: AuthorizeForRuleParams): Promise<strin
   }
   if (!found) throw new ArrhaSdkError("INVALID_PARAMS", "no auth entry for the account");
   return out.map((e) => e.toXdr("base64"));
+}
+
+/** Parameters of {@link authorizeAsMerchant}. */
+export type AuthorizeAsMerchantParams = Pick<
+  AuthorizeForRuleParams,
+  "entries" | "expected" | "latestLedger" | "ledgersValid" | "networkPassphrase"
+> & { readonly signer: Keypair | MerchantSigner };
+
+/**
+ * Signs a call that needs only the merchant's own authorization, such as a release. There
+ * must be exactly one entry, for the signer's address, and it must be exactly `expected` with
+ * no sub-invocations; anything else throws {@link ArrhaSdkError} `UNEXPECTED_AUTH`.
+ *
+ * @example
+ * ```ts
+ * const call = buildRelease({ policy, account, ruleId });
+ * const auth = await authorizeAsMerchant({ entries, expected: call, signer,
+ *   latestLedger: await reader.latestLedger(), networkPassphrase: Networks.TESTNET });
+ * ```
+ */
+export async function authorizeAsMerchant(p: AuthorizeAsMerchantParams): Promise<string[]> {
+  const parsed = ParamsSchema.omit({ account: true, ruleId: true }).safeParse(p);
+  if (!parsed.success)
+    throw new ArrhaSdkError("INVALID_PARAMS", parsed.error.issues.map((i) => i.message).join("; "));
+  const { entries, latestLedger, ledgersValid, networkPassphrase } = parsed.data;
+  refuseMainnet(networkPassphrase);
+  const by = signingParts(p.signer);
+  const [first] = entries;
+  if (first === undefined || entries.length !== 1)
+    throw new ArrhaSdkError("UNEXPECTED_AUTH", "expected exactly one auth entry");
+  const entry = parseEntry(first);
+  const creds = addressCredentials(entry.credentials);
+  if (creds === null || Address.fromScAddress(creds.address).toString() !== by.address)
+    throw new ArrhaSdkError("UNEXPECTED_AUTH", "the auth entry is not for the signer");
+  assertExpectedRoot(entry.rootInvocation, p.expected);
+  const signed = await authorizeEntry(
+    entry,
+    by.signer,
+    latestLedger + ledgersValid,
+    networkPassphrase,
+  );
+  return [signed.toXdr("base64")];
 }

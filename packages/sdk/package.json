@@ -9,12 +9,34 @@
     ".": "./src/index.ts",
     "./constants": "./src/constants.ts"
   },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "./constants": {
+        "types": "./dist/esm/constants.d.ts",
+        "default": "./dist/esm/constants.js"
+      }
+    }
+  },
+  "files": [
+    "dist/esm"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
+    "build": "node -e \"fs.rmSync('dist/esm',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --experimental-strip-types --no-warnings --test 'test/**/*.test.ts'",
     "test:testnet": "ARRHA_TESTNET=1 node --experimental-strip-types --no-warnings --test test/testnet.e2e.ts",
-    "docs": "typedoc"
+    "docs": "typedoc",
+    "example:hotel": "node --experimental-strip-types --no-warnings examples/hotel-stay.ts",
+    "example:provider": "node --experimental-strip-types --no-warnings examples/payment-provider.ts"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0",

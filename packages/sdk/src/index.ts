@@ -1,6 +1,9 @@
 /**
  * @arrha/sdk: merchant-side SDK for Arrha holds. Built on Stellar.
  *
+ * - {@link ArrhaMerchant}: the merchant client. Request, accept, check, capture, release and
+ *   read holds by your own reference, with safe retries. Start here.
+ * - {@link createHoldFeed}: hold events for one or more merchants, with a resumable cursor.
  * - {@link verifyHold}: the fail-closed check a merchant runs before trusting a hold.
  * - Builders ({@link buildHoldRule}, {@link buildCapture}, {@link buildRelease},
  *   {@link buildSpend}, {@link buildRemoveRule}): unsigned invocations with the exact contract encoding.
@@ -25,13 +28,17 @@ export {
 export {
   ACCOUNT_ERRORS,
   ARRHA_ERRORS,
+  ArrhaClientError,
   ArrhaSdkError,
+  CLIENT_ERRORS,
   ChainCallError,
+  SubmissionRefusedError,
   decodeArrhaError,
   errorText,
   type DecodeContext,
   type AccountErrorName,
   type ArrhaErrorName,
+  type ClientErrorCode,
   type DecodedError,
   type SdkErrorCode,
 } from "./errors.ts";
@@ -72,8 +79,12 @@ export {
   DEFAULT_AUTH_LEDGERS,
   MAX_AUTH_LEDGERS,
   addressCredentials,
+  authorizeAsMerchant,
   authorizeForRule,
+  type AuthorizeAsMerchantParams,
   type AuthorizeForRuleParams,
+  type MerchantSigner,
+  type SignRequest,
 } from "./auth.ts";
 export { withNextLedgerRetry, type RetryAttempt, type RetryOptions } from "./retry.ts";
 export {
@@ -96,3 +107,42 @@ export {
   type WalletSigner,
   type WalletStatus,
 } from "./wallet.ts";
+export {
+  createRpcChain,
+  type ArrhaChain,
+  type ChainEvent,
+  type EventPage,
+  type EventQuery,
+} from "./chain.ts";
+export {
+  ArrhaMerchant,
+  type AcceptedHold,
+  type CaptureParams,
+  type CaptureResult,
+  type HoldRequest,
+  type HoldRequestParams,
+  type HoldStatus,
+  type MerchantConfig,
+  type OpenOperation,
+  type ReleaseResult,
+} from "./client.ts";
+export {
+  createHoldFeed,
+  type FeedPosition,
+  type FollowOptions,
+  type HoldEvent,
+  type HoldEventBatch,
+  type HoldFeed,
+  type HoldFeedOptions,
+} from "./feed.ts";
+export { createMemoryStore, type StateStore } from "./store.ts";
+export {
+  createRelaySubmitter,
+  createRpcSubmitter,
+  type FeePayer,
+  type RelaySubmitterOptions,
+  type RpcSubmitterOptions,
+  type SignedCall,
+  type Submission,
+  type Submitter,
+} from "./submitters.ts";
