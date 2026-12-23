@@ -100,6 +100,7 @@ function world(): { net: FakeNetwork; deps: SponsorDeps & FaucetDeps } {
       registry: new MemoryWalletRegistry(),
       queue: new SponsorLane(),
       now: () => 1,
+      sleep: () => Promise.resolve(),
     },
   };
 }

@@ -25,6 +25,7 @@ import { MemoryRateLimitStore } from "../src/rate-limit.ts";
 import { MemoryWalletRegistry } from "../src/registry.ts";
 import {
   FEE_BUDGET_KEY,
+  SUBMIT_WAIT_MS,
   SponsorLane,
   TX_TIMEOUT_S,
   sponsorCall,
@@ -243,8 +244,8 @@ describe("sponsorCall", () => {
       // Another rule of the same wallet is not held up.
       net.closedHold(account, 6);
       assert.ok((await sponsorCall(dec(removeRule(account, 6)), meta, d)).ok);
-      // Past the transaction's time bound the first one has landed or never will.
-      t += TX_TIMEOUT_S * 1000;
+      // Past the longest wait and the time bound the first one has landed or never will.
+      t += SUBMIT_WAIT_MS + TX_TIMEOUT_S * 1000;
       net.settleInFlight(false);
       assert.ok((await sponsorCall(dec(removeRule(account, 5)), meta, d)).ok);
     });
@@ -773,7 +774,10 @@ describe("wallet deployments the relay already knows about", () => {
     assert.ok(soon.ok && soon.status === "IN_FLIGHT");
     net.pollStatus = "SUCCESS";
     net.settleInFlight(false); // it never landed
-    const later = await sponsorCall(call, meta, { ...deps, now: () => 1 + 61_000 });
+    const later = await sponsorCall(call, meta, {
+      ...deps,
+      now: () => 1 + SUBMIT_WAIT_MS + 61_000,
+    });
     assert.ok(later.ok && later.status === "SUCCESS", JSON.stringify(later));
     assert.equal(net.sent.length, 2);
   });

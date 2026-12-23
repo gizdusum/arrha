@@ -8,6 +8,7 @@ import {
   Operation,
   TransactionBuilder,
   rpc,
+  type FeeBumpTransaction,
   type Keypair,
   type Transaction,
 } from "@stellar/stellar-sdk";
@@ -20,9 +21,9 @@ import {
 } from "./allowlist.ts";
 import { assembleCall, signAssembled, type Assembled } from "./assemble.ts";
 import { isArrhaAccount, runChainChecks } from "./chain.ts";
-import type { RelayConfig } from "./config.ts";
+import { MIN_AUTH_MARGIN_LEDGERS, type RelayConfig } from "./config.ts";
 import { deny, isDenied, type Denied, type DenyReason } from "./errors.ts";
-import type { SendResult, StellarNetwork } from "./network.ts";
+import { POLL_ATTEMPTS, type SendResult, type StellarNetwork } from "./network.ts";
 import { failureCounter } from "./failures.ts";
 import {
   DAY_MS,
@@ -34,7 +35,7 @@ import {
   type RateLimitStore,
 } from "./rate-limit.ts";
 import type { WalletRegistry } from "./registry.ts";
-import { sameXdr } from "./xdr.ts";
+import { addressCredentials, sameXdr } from "./xdr.ts";
 
 /**
  * Runs tasks one after another. The relay and faucet share one so the sponsor's
@@ -62,10 +63,130 @@ export class SerialQueue {
     this.tail = result.catch(() => undefined);
     return result;
   }
+
+  /**
+   * Like {@link SerialQueue.run}, but a task whose turn has not come within `waitMs` never
+   * starts: its caller gets `late()` at that moment. A task that has started always finishes.
+   *
+   * @example
+   * ```ts
+   * const r = await queue.runWithin(25_000, () => submit(tx), () => deny("NETWORK_BUSY"));
+   * ```
+   */
+  runWithin<T>(waitMs: number, task: () => Promise<T>, late: () => T): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      let gone = false;
+      const timer = setTimeout(
+        () => {
+          gone = true;
+          resolve(late());
+        },
+        Math.max(0, waitMs),
+      );
+      void this.run(async () => {
+        if (gone) return;
+        clearTimeout(timer);
+        await task().then(resolve, reject);
+      });
+    });
+  }
 }
 
 /** Seconds a sponsor transaction stays valid (its time bound). */
 export const TX_TIMEOUT_S = 60;
+
+/**
+ * How long a request may wait for the sponsor's turn, counted from its arrival: in the queue
+ * and then for the network. Stellar keeps one pending transaction per source account and
+ * answers TRY_AGAIN_LATER to the next until a ledger closes (about 5 s), so people who act at
+ * the same moment go one ledger after another. Well inside {@link TX_TIMEOUT_S}.
+ */
+export const SUBMIT_WAIT_MS = 25_000;
+
+/** Pause between two sends of the same transaction while the network is busy with another. */
+export const BUSY_RETRY_MS = 1_000;
+
+/**
+ * A request is answered within about this long, confirmed or PENDING: nginx cuts a relay
+ * request at 60 s (deploy/app/nginx-arrha-app.conf), and a cut answer reads as a failure.
+ */
+export const ANSWER_WITHIN_MS = 52_000;
+
+/** One confirmation attempt: a second's pause and the lookup itself. */
+const POLL_STEP_MS = 1_250;
+
+/** Confirmation attempts that still fit, for a request that arrived at `arrived`. */
+export function pollAttempts(arrived: number, now: number): number {
+  const fit = Math.floor((arrived + ANSWER_WITHIN_MS - now) / POLL_STEP_MS);
+  return Math.min(POLL_ATTEMPTS, Math.max(1, fit));
+}
+
+const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Send a signed transaction, and send the very same one again while the network answers
+ * TRY_AGAIN_LATER (nothing was accepted), until `until`. The same bytes have the same hash and
+ * sequence number, so it can never land twice. Call inside the lane.
+ *
+ * @example
+ * ```ts
+ * const sent = await sendWhenFree(deps, signedTx, arrived + SUBMIT_WAIT_MS);
+ * if (sent.status === "TRY_AGAIN_LATER") return deny("NETWORK_BUSY"); // never accepted
+ * ```
+ */
+export async function sendWhenFree(
+  deps: Pick<SponsorDeps, "network" | "now" | "sleep">,
+  tx: Transaction | FeeBumpTransaction,
+  until: number,
+): Promise<SendResult> {
+  const clock = deps.now ?? Date.now;
+  // Counted as well as timed, so a clock that stands still cannot make this endless.
+  for (let left = SUBMIT_WAIT_MS / BUSY_RETRY_MS; ; left -= 1) {
+    const sent = await deps.network.send(tx);
+    if (sent.status !== "TRY_AGAIN_LATER") return sent;
+    if (left <= 0 || clock() + BUSY_RETRY_MS > until) return sent;
+    await (deps.sleep ?? pause)(BUSY_RETRY_MS);
+  }
+}
+
+/** Rebuilds that still count on the lane's own sequence number before the network's is taken. */
+const TRUST_LANE_TRIES = 3;
+
+/**
+ * After `txBadSeq` (the transaction was never accepted): waits a second and says whether to
+ * build it again, until `until`. Right after a ledger closes, an RPC node that is a moment
+ * behind refuses the right number and reports an old one (seen on testnet, 23 Dec), so the
+ * lane's own count is kept for the first tries. Only then is it dropped for the network's,
+ * for the case that the transaction before this one never landed.
+ */
+export async function buildAgain(
+  deps: Pick<SponsorDeps, "now" | "sleep">,
+  lane: SponsorLane,
+  tries: number,
+  until: number,
+): Promise<boolean> {
+  const clock = deps.now ?? Date.now;
+  if (tries >= SUBMIT_WAIT_MS / BUSY_RETRY_MS || clock() + BUSY_RETRY_MS > until) return false;
+  if (tries >= TRUST_LANE_TRIES) lane.resync();
+  await (deps.sleep ?? pause)(BUSY_RETRY_MS);
+  return true;
+}
+
+/**
+ * How long a call may wait: {@link SUBMIT_WAIT_MS}, or less when a signature in it runs out
+ * sooner (a ledger takes about 5 s). A call that lands with an expired signature fails and
+ * still costs the sponsor its fee.
+ */
+export function submitWaitMs(auth: Allowed["auth"], latestLedger: number): number {
+  let wait = SUBMIT_WAIT_MS;
+  for (const e of auth) {
+    const creds = addressCredentials(e.credentials);
+    if (creds === null) continue;
+    const spare = creds.signatureExpirationLedger - latestLedger - MIN_AUTH_MARGIN_LEDGERS;
+    wait = Math.min(wait, Math.max(0, spare) * 5_000);
+  }
+  return wait;
+}
 
 /**
  * The sponsor's submission lane: a {@link SerialQueue} that also tracks the sequence
@@ -182,6 +303,8 @@ export interface SponsorDeps {
   readonly registry: WalletRegistry;
   readonly queue?: SponsorLane;
   readonly now?: () => number;
+  /** Waits between sends while the network is busy (tests replace it). */
+  readonly sleep?: (ms: number) => Promise<void>;
 }
 
 /** A sponsored, submitted call. */
@@ -271,14 +394,20 @@ export function matchesCheckedCall(
 /**
  * Rebuild the allowed call with the sponsor as source, simulate with the given auth
  * enforced, cap the fee, check nothing changed, sign and send. Runs inside the queue.
+ * Waits for the network no later than `until`. A transaction refused for its sequence number
+ * (never accepted) is built again through all the same checks ({@link buildAgain}); `tries`
+ * counts those.
  */
 async function prepareAndSend(
   allowed: Allowed,
   deps: SponsorDeps,
   lane: SponsorLane,
-  now: number,
+  until: number,
+  tries = 0,
 ): Promise<{ ok: true; sent: SendResult; fee: string } | Denied> {
   const { config: cfg, network: net, sponsor } = deps;
+  const clock = deps.now ?? Date.now;
+  const now = clock();
   let tx: Transaction;
   let sim: rpc.Api.SimulateTransactionResponse;
   try {
@@ -318,21 +447,27 @@ async function prepareAndSend(
 
   let sent: SendResult;
   try {
-    sent = await net.send(signAssembled(assembled, sponsor, cfg.networkPassphrase));
+    sent = await sendWhenFree(
+      deps,
+      signAssembled(assembled, sponsor, cfg.networkPassphrase),
+      until,
+    );
   } catch {
     await refund();
     return deny("NETWORK_UNAVAILABLE");
   }
   if (sent.status === "ERROR") {
-    lane.resync();
     await refund();
+    if (sent.error === "txBadSeq" && (await buildAgain(deps, lane, tries, until)))
+      return prepareAndSend(allowed, deps, lane, until, tries + 1);
+    lane.resync();
     return deny("SUBMIT_REJECTED", sent.error);
   }
   if (sent.status === "TRY_AGAIN_LATER") {
     await refund();
     return deny("NETWORK_BUSY");
   }
-  lane.sent(prepared, now);
+  lane.sent(prepared, clock());
   return { ok: true, sent, fee };
 }
 
@@ -430,16 +565,17 @@ export async function sponsorCall(
   if (bad) return refuse(bad);
 
   // One removal per rule in flight: a second one (a retry after a timeout, another tab)
-  // would fail on chain and still cost the sponsor its fee. A sponsored transaction lands
-  // within TX_TIMEOUT_S or never, so the claim lasts that long; after it, a landed removal
-  // fails the chain check (`HOLD_NOT_FOUND`) and a lost one may be sent again.
+  // would fail on chain and still cost the sponsor its fee. A sponsored transaction is built
+  // within SUBMIT_WAIT_MS and lands within TX_TIMEOUT_S of that or never, so the claim lasts
+  // that long; after it, a landed removal fails the chain check (`HOLD_NOT_FOUND`) and a lost
+  // one may be sent again.
   const removal = allowed.checks.find(
     (c): c is Extract<ChainCheck, { kind: "closedHold" }> => c.kind === "closedHold",
   );
   let removalClaim: HitReceipt | null = null;
   if (removal) {
     const key = `relay:removal:${removal.account}:${String(removal.ruleId)}`;
-    const claim = await deps.limits.hit(key, 1, TX_TIMEOUT_S * 1000, now);
+    const claim = await deps.limits.hit(key, 1, TX_TIMEOUT_S * 1000 + SUBMIT_WAIT_MS, now);
     if (!claim.allowed) return refuse(deny("REMOVAL_IN_FLIGHT"));
     removalClaim = claim.receipt;
   }
@@ -470,7 +606,7 @@ export async function sponsorCall(
         ((await registry.sentByRelay(account)) && (await registry.add(account)));
       return { ok: true, action: "createWallet", account, status: "EXISTS", registered };
     }
-    const claim = await registry.claim(account, now, now + TX_TIMEOUT_S * 1000);
+    const claim = await registry.claim(account, now, now + SUBMIT_WAIT_MS + TX_TIMEOUT_S * 1000);
     if (claim.kind === "full") return refuse(deny("INTERNAL"));
     if (claim.kind === "inFlight") {
       await answered();
@@ -479,19 +615,25 @@ export async function sponsorCall(
   }
 
   const lane = deps.queue ?? sponsorQueue;
-  const submitted = await lane.run(() => prepareAndSend(allowed, deps, lane, now));
+  const clock = deps.now ?? Date.now;
+  const until = now + submitWaitMs(allowed.auth, latestLedger);
+  const submitted = await lane.runWithin<Awaited<ReturnType<typeof prepareAndSend>>>(
+    until - clock(),
+    () => prepareAndSend(allowed, deps, lane, until),
+    () => deny("NETWORK_BUSY"),
+  );
   if (!submitted.ok) {
     if (deploying) await registry.release(allowed.account);
     await unclaim();
     return refuse(submitted);
   }
   if (deploying) {
-    const sentAt = deps.now?.() ?? Date.now();
+    const sentAt = clock();
     await registry.submitted(allowed.account, submitted.sent.hash, sentAt + TX_TIMEOUT_S * 1000);
   }
 
   const polled = await net
-    .poll(submitted.sent.hash)
+    .poll(submitted.sent.hash, pollAttempts(now, clock()))
     .catch(() => ({ status: "NOT_FOUND" as const }));
   if (polled.status === "FAILED") {
     if (deploying) await registry.release(allowed.account);
