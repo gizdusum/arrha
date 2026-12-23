@@ -73,8 +73,8 @@ it never appears on a command line, on the screen or in the shell history:
 sudo install -o root -g arrha -m 0640 deploy/app/app.env.example /etc/arrha/app.env
 sudo sed -i '/^ARRHA_SPONSOR_SECRET=$/d' /etc/arrha/app.env
 grep '^ARRHA_SPONSOR_SECRET=' ~/.arrha/testnet.env | sudo tee -a /etc/arrha/app.env > /dev/null
-sudo sed -i 's|^ARRHA_POLICY_ID=.*|ARRHA_POLICY_ID=CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE644IMMKTPCO|' /etc/arrha/app.env
-sudo sed -i 's|^ARRHA_FACTORY_ID=.*|ARRHA_FACTORY_ID=CAAXCL6R3ITX4MZ7DQAWI3PVWENQVUVROGBJ2OSXA2VJWAALHC7LAEA4|' /etc/arrha/app.env
+sudo sed -i 's|^ARRHA_POLICY_ID=.*|ARRHA_POLICY_ID=CDO56TTNYVURFM4VZB2ASQHKHXYGGVUC7LNPSCNRNFPZMLH54XTHST3V|' /etc/arrha/app.env
+sudo sed -i 's|^ARRHA_FACTORY_ID=.*|ARRHA_FACTORY_ID=CAZIOK6IKD7X6CAIHIDUGI5DLCW44ZKKRNIRI2Q3UVRCC7O4M54UPJID|' /etc/arrha/app.env
 sudo grep -c '^ARRHA_SPONSOR_SECRET=S' /etc/arrha/app.env   # expect: 1
 rm ~/.arrha/testnet.env
 ```

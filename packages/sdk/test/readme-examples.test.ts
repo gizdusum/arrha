@@ -1,14 +1,20 @@
 /**
- * The README quickstart must show the code of `examples/merchant-quickstart.ts`, which the
- * typecheck compiles. Each README block marked `<!-- example: name -->` must equal the
- * file's `// #region name` ... `// #endregion name`, and every region must be shown.
+ * The README must show the code of the files in `examples`, which the typecheck compiles. Each README block marked `<!-- example: name -->` must equal the
+ * `// #region name` ... `// #endregion name`, and every region must be shown.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 const read = (rel: string): string => readFileSync(new URL(rel, import.meta.url), "utf8");
-const example = read("../examples/merchant-quickstart.ts");
+const example = [
+  "merchant-quickstart.ts",
+  "testnet-setup.ts",
+  "hotel-stay.ts",
+  "payment-provider.ts",
+]
+  .map((file) => read(`../examples/${file}`))
+  .join("\n");
 const readme = read("../README.md");
 
 const normalize = (code: string): string => code.trim().replace(/\r\n/g, "\n");
@@ -26,7 +32,7 @@ const blocks = new Map(
   ]),
 );
 
-describe("README quickstart", () => {
+describe("README examples", () => {
   it("has regions and blocks to compare", () => {
     assert.ok(regions.size >= 5, "example regions");
     assert.ok(blocks.size >= 5, "README blocks");

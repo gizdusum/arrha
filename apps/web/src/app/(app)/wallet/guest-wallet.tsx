@@ -167,7 +167,7 @@ export function GuestWallet({
 type Wallet = ReturnType<typeof useWallet>;
 
 /**
- * The saved wallet is from the factory the 21 Dec redeploy retired: the relay refuses it
+ * The saved wallet is from a factory a redeploy (21 or 24 Dec) retired: the relay refuses it
  * (`NOT_ARRHA_WALLET`), so the account would only fail. One calm card instead, with the code
  * kept under Details.
  */

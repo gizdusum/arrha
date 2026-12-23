@@ -182,10 +182,10 @@ fn self_call(
     let name = fn_name.clone();
     let is = |s: &str| name == Symbol::new(e, s);
 
-    if is("upgrade") {
-        // New account code might not run policies at all.
-        panic_with_error!(e, ArrhaError::Forbidden);
-    }
+    // An allowlist of the kit account's entry points that need its own authorization
+    // (OZ stellar-accounts 0.8.0). Whatever is not named below is refused: `upgrade` (new
+    // code might not run policies at all), and any function this policy does not know.
+    // Read-only getters never ask for the account's authorization, so they never get here.
     if is("add_context_rule") {
         // An extra rule without this policy would be a way around the guard. With it,
         // `install` accepts only a well-formed hold (a second guard is rejected).
@@ -211,20 +211,25 @@ fn self_call(
         );
         return;
     }
-    let targets_rule = is("remove_context_rule")
+    let rename = is("update_context_rule_name");
+    let changes_rule = rename
+        || is("remove_context_rule")
         || is("update_context_rule_valid_until")
         || is("remove_policy")
         || is("add_policy")
         || is("remove_signer")
         || is("add_signer")
         || is("batch_add_signer");
-    if !targets_rule {
-        // Rule names and read-only getters cannot weaken a hold.
-        return;
+    if !changes_rule {
+        panic_with_error!(e, ArrhaError::Forbidden);
     }
     let rule_id: u32 = arg(e, args, 0);
 
     if let Some(h) = storage::get_hold(e, account, rule_id) {
+        if rename {
+            // A name cannot weaken a hold.
+            return;
+        }
         if h.status(e) == HoldStatus::Active {
             // No changes at all to an active hold rule: an added policy could block
             // capture, a removed signer could lock the merchant out.
@@ -238,50 +243,55 @@ fn self_call(
         return;
     }
 
-    if rule_id == guard.rule_id {
-        // The guard is permanent: if it could be removed while nothing is held, the
-        // payer could add unguarded rules, reinstall the guard and later open holds
-        // that a merchant would wrongly trust.
-        if is("remove_context_rule") {
-            panic_with_error!(e, ArrhaError::Forbidden);
-        }
-        if is("remove_policy") {
-            let policy_id: u32 = arg(e, args, 1);
-            if policy_id_is_self(e, rule, policy_id) {
-                panic_with_error!(e, ArrhaError::Forbidden);
-            }
-        }
-        if is("remove_signer") && rule.signers.len() <= 1 {
-            // Without a signer, the guard would lock the account for good.
-            panic_with_error!(e, ArrhaError::Forbidden);
-        }
-        if is("update_context_rule_valid_until") {
-            // An expiry on the payer's rule would lock the account once it passes, and
-            // while anything is held it could block the payer's own release flows.
-            // The rule never needs one, so it can never get one.
-            panic_with_error!(e, ArrhaError::Forbidden);
-        }
-        // add_signer / batch_add_signer / add_policy on the payer's rule only make it
-        // stricter.
+    // A rule id that is neither the guard nor a stored hold is refused, even though no
+    // such rule exists right now. Every context of an auth entry is checked before any of
+    // them runs, and rule ids are predictable: an earlier call of the same entry may be
+    // about to create that very rule. Letting it through would strip the policy from a
+    // fresh hold rule and leave an unguarded one (audit 4, F1).
+    if rule_id != guard.rule_id {
+        panic_with_error!(e, ArrhaError::Forbidden);
     }
-    // Any other rule id: on a wallet created with the guard on rule 0 none exists
-    // except holds and the guard rule (every new rule must carry this policy), so the
-    // account will reject the call. A merchant must check that the wallet was created
-    // that way (`docs/threat-model.md`, merchant-side verification); for any other
-    // account this policy proves nothing.
+
+    // The guard rule is permanent: if the guard could be removed while nothing is held, the
+    // payer could add unguarded rules, reinstall the guard and later open holds that a
+    // merchant would wrongly trust. It can never get an expiry either, which would lock the
+    // payer out once it passes. So `remove_context_rule` and
+    // `update_context_rule_valid_until` fall through to the refusal at the end.
+    let allowed = if is("remove_policy") {
+        is_other_policy(e, rule, arg(e, args, 1))
+    } else if is("remove_signer") {
+        may_remove_signer(e, rule, account, arg(e, args, 1))
+    } else {
+        // More signers or policies only make the payer's rule stricter.
+        rename || is("add_signer") || is("batch_add_signer") || is("add_policy")
+    };
+    if !allowed {
+        panic_with_error!(e, ArrhaError::Forbidden);
+    }
 }
 
-/// Whether `policy_id` on the guard rule refers to this contract. `rule` is the rule
-/// being enforced, i.e. the guard rule itself.
-fn policy_id_is_self(e: &Env, rule: &ContextRule, policy_id: u32) -> bool {
+/// Whether `policy_id` is on the guard rule now and is not this contract. An id that is not
+/// on the rule yet is refused like an unknown rule id. `rule` is the rule being enforced,
+/// i.e. the guard rule itself.
+fn is_other_policy(e: &Env, rule: &ContextRule, policy_id: u32) -> bool {
     let me = e.current_contract_address();
     let mut policies = rule.policies.iter();
     for id in rule.policy_ids.iter() {
         let policy = policies.next();
         if id == policy_id {
             // A policy id with no matching address is malformed: treat it as the guard.
-            return policy.is_none_or(|p| p == me);
+            return policy.is_some_and(|p| p != me);
         }
     }
     false
+}
+
+/// Whether a signer may leave the guard rule. Without a signer the wallet would be locked
+/// for good, so the last one stays. `rule` is what the rule looks like before anything in
+/// this auth entry runs, so two removals would each see the other's signer still there:
+/// only one is approved per ledger, and it needs two signers to start with.
+fn may_remove_signer(e: &Env, rule: &ContextRule, account: &Address, signer_id: u32) -> bool {
+    rule.signers.len() > 1
+        && rule.signer_ids.contains(signer_id)
+        && storage::claim_signer_removal(e, account)
 }

@@ -5,6 +5,7 @@
 import { ChainCallError } from "./errors.ts";
 import { Account, Address, Operation, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
 import { READ_ONLY_SOURCE } from "./constants.ts";
+import { refuseMainnet } from "./network.ts";
 import { fromB64, hex } from "./scval.ts";
 
 /** A value read from the chain and the ledger the RPC read it at. */
@@ -57,6 +58,7 @@ export interface RpcReaderOptions {
  * ```
  */
 export function createRpcReader(opts: RpcReaderOptions): ChainReader {
+  refuseMainnet(opts.networkPassphrase);
   const server = new rpc.Server(opts.rpcUrl, { allowHttp: opts.allowHttp ?? false });
   return {
     async latestLedger() {

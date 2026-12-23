@@ -270,7 +270,7 @@ export const FEE_BUDGET_KEY = "sponsor:fees:day";
 
 /**
  * Charge `fee` stroops to the sponsor's daily budget. Returns the receipt (give it back
- * if the transaction is never submitted) or a refusal.
+ * only when the network surely did not take the transaction) or a refusal.
  *
  * @example
  * ```ts
@@ -445,15 +445,19 @@ async function prepareAndSend(
   if (isDenied(charged)) return charged;
   const refund = (): Promise<void> => deps.limits.undo(charged.receipt);
 
+  let signed: Transaction | FeeBumpTransaction;
+  try {
+    signed = signAssembled(assembled, sponsor, cfg.networkPassphrase);
+  } catch {
+    await refund(); // nothing left this process
+    return deny("ASSEMBLY_MISMATCH");
+  }
   let sent: SendResult;
   try {
-    sent = await sendWhenFree(
-      deps,
-      signAssembled(assembled, sponsor, cfg.networkPassphrase),
-      until,
-    );
+    sent = await sendWhenFree(deps, signed, until);
   } catch {
-    await refund();
+    // No answer is not a refusal: the network may have the transaction, and then the sponsor
+    // pays. The fee stays reserved until the budget's window ends (fail closed).
     return deny("NETWORK_UNAVAILABLE");
   }
   if (sent.status === "ERROR") {

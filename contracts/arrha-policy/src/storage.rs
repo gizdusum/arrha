@@ -124,6 +124,8 @@ pub(crate) enum Key {
     Guard(Address),
     /// Temporary: outflows (spends and captures) approved in the current ledger.
     Outflow(Address),
+    /// Temporary: the last ledger in which the guard approved a signer removal.
+    SignerRemoval(Address),
 }
 
 /// Sum of the account's own outflows (`transfer` / `burn` from the account) approved
@@ -264,6 +266,18 @@ pub fn add_outflow(e: &Env, account: &Address, amount: i128) {
     e.storage()
         .temporary()
         .set(&Key::Outflow(account.clone()), &o);
+}
+
+/// Claims the account's one signer removal of this ledger; `false` if it is already used.
+/// Temporary storage is enough, as for [`add_outflow`].
+pub fn claim_signer_removal(e: &Env, account: &Address) -> bool {
+    let key = Key::SignerRemoval(account.clone());
+    let now = e.ledger().sequence();
+    if e.storage().temporary().get(&key) == Some(now) {
+        return false;
+    }
+    e.storage().temporary().set(&key, &now);
+    true
 }
 
 /// Reads the account's guard and extends its TTL.

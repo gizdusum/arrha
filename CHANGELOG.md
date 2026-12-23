@@ -3,6 +3,32 @@
 Notable changes, newest first. Arrha has no tagged releases yet: everything below is on `main`
 and runs on Stellar testnet only. Dates are Istanbul time.
 
+## 24 Dec 2026
+
+### Security
+
+- **A Critical flaw in the policy of 21 Dec is fixed, and the contracts are deployed again on
+  testnet** (audit 4, F1). With one signature a payer could add a hold and strip the policy from its
+  rule, and later spend money held for another merchant, even after the merchant had verified the
+  hold. It was found in our own review, on testnet, with no real funds. The new policy
+  `CDO56TTN…HST3V` refuses the attack, shown on testnet too. The old policy and factory must not be
+  used, and guests make a new test wallet ([`DEPLOYMENT.md`](DEPLOYMENT.md)).
+- At most one signer removal per ledger, so one signature can no longer lock a wallet for good.
+
+### Added
+
+- `ArrhaMerchant` in the SDK: holds by the merchant's own booking id, with retries that do not
+  capture twice, and an event feed. Run once on testnet.
+- Random contract tests against a small model, the list of what mainnet would need
+  ([`docs/mainnet-readiness.md`](docs/mainnet-readiness.md)), and the attack in the testnet script.
+
+### Fixed
+
+- The fee sponsor and the faucet keep a fee or an allowance reserved when the network's answer is
+  lost.
+- The web app accepts no network passphrase but testnet's.
+- The comparison with escrow on "How it works" is fairer to escrow.
+
 ## 23 Dec 2026
 
 ### Changed

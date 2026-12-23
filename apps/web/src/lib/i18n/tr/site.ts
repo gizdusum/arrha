@@ -148,23 +148,25 @@ export const site: Dictionary = {
   "A guard on the wallet refuses any spend that would dip into held funds, even one the payer signs.":
     "Cüzdandaki koruma, bloke paradan yapılacak her harcamayı reddeder; ödeyen imzalamış olsa bile.",
   "What the merchant can take": "İşletme ne kadar alabilir?",
-  "What the escrow terms release.": "Emanet koşullarının izin verdiği kadarını.",
+  "Up to the approved amount too, in escrows built for holds.":
+    "Ön provizyon için yapılmış emanetlerde o da onaylanan tutara kadar.",
   "Up to the approved amount, never more. The rest stays free in the payer's wallet.":
     "En fazla onaylanan tutarı. Kalanı, ödeyenin cüzdanında kullanıma açık kalır.",
   "Who approves": "Kim onaylar?",
-  "The payer, once, to fund it.": "Ödeyen, parayı yatırırken bir kez.",
+  "The payer, for every payment.": "Ödeyen, her ödemede.",
   "The payer's passkey, for every hold. There are no automatic payments.":
     "Ödeyen, her ön provizyonda kendi geçiş anahtarıyla. Otomatik ödeme yoktur.",
   "When it ends": "Ne zaman biter?",
-  "When the escrow is settled.": "Emanet sonuçlandırıldığında.",
+  "At the deadline too, but someone must send a transaction to return the money.":
+    "O da süre dolunca, ama paranın dönmesi için birinin işlem göndermesi gerekir.",
   "At expiry the chain refuses any capture and the money is free again, with nobody needing to act.":
     "Süre dolunca zincir her tahsilatı reddeder ve para yeniden kullanılabilir. Kimsenin bir şey yapması gerekmez.",
   "A real run on testnet": "Test ağında gerçek bir deneme",
   "{run}. The same flow with test amounts: 20 held, 5 captured, 15 released.":
     "{run}. Aynı akış, test tutarlarıyla: 20 USDC bloke edildi, 5'i tahsil edildi, 15'i serbest bırakıldı.",
-  "Automated run, 21 Dec 2026, on the current contracts: a passkey wallet in Chromium, fees paid by the relay":
-    "21 Aralık 2026, güncel sözleşmelerle otomatik deneme: Chromium tarayıcısında geçiş anahtarlı bir cüzdan, işlem ücretini Arrha karşıladı",
-  "The passkey was Chromium's virtual authenticator. The runs with a real iPhone passkey (18 and 20 Dec) used the earlier contract deployment; they are listed in docs/testnet.md.":
+  "Automated run, 24 Dec 2026, on the current contracts: a passkey wallet in Chromium, fees paid by the relay":
+    "24 Aralık 2026, güncel sözleşmelerle otomatik deneme: Chromium tarayıcısında geçiş anahtarlı bir cüzdan, işlem ücretini Arrha karşıladı",
+  "The passkey was Chromium's virtual authenticator. The runs with a real iPhone passkey (18 and 20 Dec) used an earlier contract deployment; they are listed in docs/testnet.md.":
     "Bu denemede Chromium'un sanal geçiş anahtarı kullanıldı. Gerçek iPhone geçiş anahtarıyla yapılan denemelerde (18 ve 20 Aralık) sözleşmelerin önceki sürümü vardı; onlar docs/testnet.md dosyasında.",
   Wallet: "Cüzdan",
   "Factory deploys the guest's passkey wallet with the guard":

@@ -28,6 +28,7 @@ import {
   HOUR_MS,
   hitAll,
   undoAll,
+  type HitReceipt,
   type LimitRule,
   type RateLimitStore,
 } from "./rate-limit.ts";
@@ -75,7 +76,10 @@ export interface Dripped {
 }
 
 /** Outcome of {@link dripUsdc} / {@link sendUsdc}. */
-export type FaucetResult = Dripped | Denied;
+export type FaucetResult =
+  | Dripped
+  /** `maySend`: the transfer was sent and nobody knows whether it landed, or still will. */
+  | (Denied & { readonly maySend?: true });
 
 const UNITS_PER_TOKEN = 10_000_000n;
 
@@ -382,6 +386,7 @@ async function transfer(
   const { config: cfg, network: net, sponsor } = deps;
   const l = lane(deps);
   const clock = deps.now ?? Date.now;
+  let sending = false;
   try {
     const acc = await l.account(net, sponsor.publicKey(), clock());
     const tx = new TransactionBuilder(acc, { fee: "100", networkPassphrase: cfg.networkPassphrase })
@@ -406,12 +411,11 @@ async function transfer(
       return deny("FEE_OVER_CEILING", `fee ${assembled.fee}`);
     const charged = await chargeFee(deps, assembled.fee, now);
     if (!charged.ok) return charged;
-    const sent = await sendWhenFree(
-      deps,
-      signAssembled(assembled, sponsor, cfg.networkPassphrase),
-      now + SUBMIT_WAIT_MS,
-    );
+    const signed = signAssembled(assembled, sponsor, cfg.networkPassphrase);
+    sending = true;
+    const sent = await sendWhenFree(deps, signed, now + SUBMIT_WAIT_MS);
     if (sent.status === "TRY_AGAIN_LATER" || sent.status === "ERROR") {
+      sending = false;
       await deps.limits.undo(charged.receipt);
       if (sent.error === "txBadSeq" && (await buildAgain(deps, l, tries, now + SUBMIT_WAIT_MS)))
         return await transfer(address, deps, now, amount, refillHash, tries + 1);
@@ -429,8 +433,18 @@ async function transfer(
       ...(refillHash === undefined ? {} : { refillHash }),
     };
   } catch {
-    return deny("NETWORK_UNAVAILABLE");
+    const d = deny("NETWORK_UNAVAILABLE");
+    return sending ? { ...d, maySend: true } : d;
   }
+}
+
+/** Give the allowances back, unless the test USDC may still arrive. */
+async function giveBack(
+  deps: FaucetDeps,
+  result: FaucetResult,
+  receipts: readonly HitReceipt[],
+): Promise<void> {
+  if (!result.ok && result.maySend !== true) await undoAll(deps.limits, receipts);
 }
 
 /**
@@ -441,7 +455,9 @@ async function transfer(
  * so junk cannot use up real users' allowance; a client that keeps sending junk is
  * refused without lookups for at most a minute. Verified requests then count against
  * the IP, the daily total and the once-per-wallet limits. A drip that fails on our side
- * gives every allowance back.
+ * gives every allowance back, except when the transfer was sent and its answer was lost: then
+ * they stay used. If nothing arrived, the wallet can ask again and gets a top-up, which reads
+ * the balance first.
  *
  * @example
  * ```ts
@@ -493,7 +509,7 @@ export async function dripUsdc(
   if (!counted.ok) return deny(counted.rule.reason);
 
   const result = await inLane(deps, now, () => sendUsdc(address, deps, now));
-  if (!result.ok) await undoAll(deps.limits, counted.receipts);
+  await giveBack(deps, result, counted.receipts);
   return result;
 }
 
@@ -518,6 +534,6 @@ async function topUp(
   const counted = await hitAll(deps.limits, rules, now);
   if (!counted.ok) return deny(counted.rule.reason);
   const result = await inLane(deps, now, () => sendUsdc(address, deps, now, amount));
-  if (!result.ok) await undoAll(deps.limits, counted.receipts);
+  await giveBack(deps, result, counted.receipts);
   return result;
 }

@@ -181,7 +181,8 @@ export type SdkErrorCode =
   | "UNEXPECTED_AUTH"
   | "NOT_ONE_INVOCATION"
   | "RETRY_NOT_REBUILT"
-  | "RETRY_TIMEOUT";
+  | "RETRY_TIMEOUT"
+  | "NETWORK_NOT_ALLOWED";
 
 /**
  * A caller mistake the SDK refuses to encode (bad address, non-positive amount, …) or a
@@ -201,5 +202,110 @@ export class ArrhaSdkError extends Error {
     super(message);
     this.name = "ArrhaSdkError";
     this.code = code;
+  }
+}
+
+/**
+ * Codes of {@link ArrhaClientError}, by whether repeating the same call with the same ids is
+ * safe and may succeed (`true`) or needs a decision first (`false`).
+ */
+export const CLIENT_ERRORS = {
+  /** A parameter is malformed. */
+  INVALID_PARAMS: false,
+  /** Not Stellar testnet: the passphrase in the config, or the network the RPC serves. */
+  NETWORK_NOT_ALLOWED: false,
+  /** The reference was used before with another amount, expiry or name. */
+  REFERENCE_CONFLICT: false,
+  /** No hold was requested under this reference. */
+  REFERENCE_UNKNOWN: false,
+  /** The payer's hold for this reference has not been accepted yet. */
+  HOLD_NOT_LINKED: false,
+  /** The reference already has another hold, or the hold another reference. */
+  HOLD_ALREADY_LINKED: false,
+  /** The request's expiry has passed, so its hold is not accepted any more. */
+  REQUEST_EXPIRED: false,
+  /** The hold is real but not what was requested (amount, length, or already used). */
+  HOLD_DIFFERS: false,
+  /** The hold did not pass `verifyHold`; `reason` says which check. */
+  HOLD_REFUSED: false,
+  /** The capture is larger than what is left. */
+  AMOUNT_ABOVE_REMAINING: false,
+  /** The operation id was used before with another amount. */
+  OPERATION_CONFLICT: false,
+  /** The operation expired unused and a later one took its place. */
+  OPERATION_SUPERSEDED: false,
+  /** The chain changed in a way the journal cannot explain. See `resolveCapture`. */
+  OUTCOME_UNKNOWN: false,
+  /** The event cursor is older than what the RPC still keeps. */
+  EVENTS_GAP: false,
+  /** A stored record does not parse. */
+  STORE_CORRUPT: false,
+  /** Another operation on this hold is not settled yet. */
+  OPERATION_IN_PROGRESS: true,
+  /** The signed call can no longer land and moved nothing. Repeating it signs a new one. */
+  OPERATION_EXPIRED: true,
+  /** The submitter refused the call. The signed call may still be sent again. */
+  SUBMISSION_REFUSED: true,
+  /** Sent, or maybe sent, and not visible on chain yet. */
+  OUTCOME_PENDING: true,
+  /** The RPC failed, lagged or answered with something that does not decode. */
+  CHAIN_READ_FAILED: true,
+  /** The merchant's signer failed or returned a signature that does not fit. */
+  SIGNING_FAILED: true,
+  /** The store failed or kept changing under us. */
+  STORE_FAILED: true,
+} as const;
+
+/** A code of {@link CLIENT_ERRORS}. */
+export type ClientErrorCode = keyof typeof CLIENT_ERRORS;
+
+/**
+ * What the merchant client and the hold feed throw. Branch on `code`; `message` is for logs.
+ *
+ * @example
+ * ```ts
+ * try { await merchant.capture("BOOKING-1", { id: "checkout", amount }); }
+ * catch (e) { if (e instanceof ArrhaClientError && e.retryable) requeue(); else throw e; }
+ * ```
+ */
+export class ArrhaClientError extends Error {
+  /** Stable machine code. */
+  readonly code: ClientErrorCode;
+  /** True if the same call with the same ids is safe to repeat and may succeed. */
+  readonly retryable: boolean;
+  /** More detail: a `VerifyReason` for `HOLD_REFUSED`, the submitter's for `SUBMISSION_REFUSED`. */
+  readonly reason: string | null;
+
+  constructor(
+    code: ClientErrorCode,
+    message: string,
+    opts: { readonly reason?: string; readonly cause?: unknown } = {},
+  ) {
+    super(message, opts.cause === undefined ? undefined : { cause: opts.cause });
+    this.name = "ArrhaClientError";
+    this.code = code;
+    this.retryable = CLIENT_ERRORS[code];
+    this.reason = opts.reason ?? null;
+  }
+}
+
+/**
+ * Thrown by a `Submitter` when it knows this submission did not go through (a relay refusal,
+ * a failed simulation, a failed transaction). Throw anything else when the answer was lost:
+ * the client then keeps watching the chain. A wrong guess is safe either way, because the
+ * client never signs a second capture while the first could still land.
+ *
+ * @example
+ * ```ts
+ * if (!answer.success) throw new SubmissionRefusedError(answer.reason, answer.error);
+ * ```
+ */
+export class SubmissionRefusedError extends Error {
+  /** The submitter's own stable code, e.g. a relay `reason`. */
+  readonly reason: string;
+  constructor(reason: string, message: string) {
+    super(message);
+    this.name = "SubmissionRefusedError";
+    this.reason = reason;
   }
 }

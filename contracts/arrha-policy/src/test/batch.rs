@@ -29,7 +29,7 @@ impl Batcher {
 
 pub(super) type Call = (Address, &'static str, Vec<Val>);
 
-fn to_list(e: &Env, calls: &[Call]) -> Vec<(Address, Symbol, Vec<Val>)> {
+pub(super) fn to_list(e: &Env, calls: &[Call]) -> Vec<(Address, Symbol, Vec<Val>)> {
     let mut out = Vec::new(e);
     for (c, f, a) in calls {
         out.push_back((c.clone(), Symbol::new(e, f), a.clone()));
@@ -78,7 +78,7 @@ impl T {
     }
 
     /// Payer signs one auth entry rooted at `Batcher.run` covering every call.
-    fn batch(&self, batcher: &Address, calls: &[Call]) {
+    pub(super) fn batch(&self, batcher: &Address, calls: &[Call]) {
         let e = &self.e;
         let list = to_list(e, calls);
         let mut root = inv(
@@ -116,7 +116,7 @@ impl T {
     }
 
     /// Payer signs one auth entry per call, all submitted in one transaction.
-    fn each(&self, batcher: &Address, calls: &[Call]) {
+    pub(super) fn each(&self, batcher: &Address, calls: &[Call]) {
         let e = &self.e;
         let mut entries = std::vec::Vec::new();
         for c in calls {
@@ -193,6 +193,17 @@ impl T {
     /// submitted in one transaction.
     pub(super) fn each_with(&self, batcher: &Address, calls: &[(Call, u32, Address)]) {
         let e = &self.e;
+        e.set_auths(&self.each_entries(calls));
+        let list: std::vec::Vec<Call> = calls.iter().map(|(c, _, _)| c.clone()).collect();
+        BatcherClient::new(e, batcher).run_each(&to_list(e, &list));
+    }
+
+    /// The auth entries of [`T::each_with`].
+    pub(super) fn each_entries(
+        &self,
+        calls: &[(Call, u32, Address)],
+    ) -> std::vec::Vec<SorobanAuthorizationEntry> {
+        let e = &self.e;
         let mut entries = std::vec::Vec::new();
         for (c, rule_id, signer) in calls {
             let root = to_inv(e, c);
@@ -214,9 +225,7 @@ impl T {
                 inv(&self.account, "__check_auth", std::vec![sv(e, pre)]),
             ));
         }
-        e.set_auths(&entries);
-        let list: std::vec::Vec<Call> = calls.iter().map(|(c, _, _)| c.clone()).collect();
-        BatcherClient::new(e, batcher).run_each(&to_list(e, &list));
+        entries
     }
 
     /// A merchant capture: `token.transfer(account, to, amount)`, authorized through a

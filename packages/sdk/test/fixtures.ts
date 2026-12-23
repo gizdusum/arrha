@@ -14,6 +14,8 @@ export const UNTIL = LATEST + 500;
 /** A context rule as the account stores it. */
 export interface RuleState {
   id: number;
+  /** Default "rule". */
+  name?: string;
   type: xdr.ScVal;
   signers: xdr.ScVal[];
   policies: string[];
@@ -126,7 +128,7 @@ export function ruleVal(r: RuleState): xdr.ScVal {
   return struct({
     id: u32(r.id),
     context_type: r.type,
-    name: xdr.ScVal.scvString("rule"),
+    name: xdr.ScVal.scvString(r.name ?? "rule"),
     signers: xdr.ScVal.scvVec(r.signers),
     signer_ids: ids(r.signers.length, 10),
     policies: xdr.ScVal.scvVec(r.policies.map(addr)),

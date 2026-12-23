@@ -31,11 +31,14 @@ import {
 } from "@stellar/stellar-sdk";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { ChainCallError, decodeArrhaError } from "../../packages/sdk/src/errors.ts";
 
 const RPC_URL = process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org";
 const PASSPHRASE = Networks.TESTNET;
 const KIT_ACCOUNT_WASM_HASH = "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1";
-const DEPLOYED_POLICY = "CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE644IMMKTPCO";
+const DEPLOYED_POLICY = "CDO56TTNYVURFM4VZB2ASQHKHXYGGVUC7LNPSCNRNFPZMLH54XTHST3V";
+/** The policy of 21 Dec 2026, which had audit 4's F1. Only the attack's control uses it. */
+const OLD_POLICY = "CAZ3BY4SDRJSNDXB6N3RRL2UDPB4RGPHUIIEI3PYFZRGE644IMMKTPCO";
 const FACTORY_WASM_HASH = "1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8";
 const POLICY_WASM = fileURLToPath(
   new URL("../../contracts/target/wasm32v1-none/release/arrha_policy.wasm", import.meta.url),
@@ -183,6 +186,23 @@ const delegated = (g: string) => xdr.ScVal.scvVec([sym("Delegated"), addr(g)]);
  * at submission (the RPC's enforcing preflight in prepareTransaction).
  */
 async function invokeAsAccount(
+  ...[feePayer, account, signer, ruleId, contract, fn, args, label]: AsAccount
+) {
+  const auth = await authAsAccount(
+    feePayer,
+    account,
+    signer,
+    ruleId,
+    contract,
+    fn,
+    args,
+    label,
+    [],
+  );
+  return submit(feePayer, invokeOp(contract, fn, args, auth), label);
+}
+
+type AsAccount = [
   feePayer: Keypair,
   account: string,
   signer: Keypair | null,
@@ -191,7 +211,20 @@ async function invokeAsAccount(
   fn: string,
   args: xdr.ScVal[],
   label: string,
-) {
+];
+
+/** The signed auth entries of {@link invokeAsAccount}, which may cover `more` calls. */
+async function authAsAccount(
+  feePayer: Keypair,
+  account: string,
+  signer: Keypair | null,
+  ruleId: number,
+  contract: string,
+  fn: string,
+  args: xdr.ScVal[],
+  label: string,
+  more: xdr.SorobanAuthorizedInvocation[],
+): Promise<xdr.SorobanAuthorizationEntry[]> {
   const acc = await server.getAccount(feePayer.publicKey());
   const draft = new TransactionBuilder(acc, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(invokeOp(contract, fn, args))
@@ -202,7 +235,18 @@ async function invokeAsAccount(
   const latest = (await server.getLatestLedger()).sequence;
   const validUntil = latest + 100;
 
-  const entries = sim.result?.auth ?? [];
+  const entries = (sim.result?.auth ?? []).map((entry) => {
+    const ac = getAddressCredentials(entry.credentials);
+    if (!ac || Address.fromScAddress(ac.address).toString() !== account) return entry;
+    const root = entry.rootInvocation;
+    return new xdr.SorobanAuthorizationEntry({
+      credentials: entry.credentials,
+      rootInvocation: new xdr.SorobanAuthorizedInvocation({
+        function: root.function,
+        subInvocations: [...root.subInvocations, ...more],
+      }),
+    });
+  });
   const out: xdr.SorobanAuthorizationEntry[] = [];
   for (const entry of entries) {
     const creds = entry.credentials;
@@ -214,7 +258,8 @@ async function invokeAsAccount(
     const payloadHash = hash(
       buildAuthorizationEntryPreimage(entry, validUntil, PASSPHRASE).toXdr(),
     );
-    const ruleIds = xdr.ScVal.scvVec([u32(ruleId)]);
+    // One rule id per call in the entry, in order.
+    const ruleIds = xdr.ScVal.scvVec([ruleId, ...more.map(() => ruleId)].map(u32));
     const signers = signer
       ? [
           [delegated(signer.publicKey()), xdr.ScVal.scvBytes(Buffer.alloc(0))] as [
@@ -267,7 +312,7 @@ async function invokeAsAccount(
       }),
     );
   }
-  return submit(feePayer, invokeOp(contract, fn, args, out), label);
+  return out;
 }
 
 async function readCall(source: Keypair, contract: string, fn: string, args: xdr.ScVal[]) {
@@ -356,38 +401,41 @@ if (policy === "deploy") {
   log.push({ step: "deploy policy", hash: d.hash, result: policy });
 }
 
-// A factory for this run's token, pinned to the kit wasm and the policy
-const factoryDeploy = await submit(
-  ops,
-  Operation.createCustomContract({
-    address: Address.fromString(ops.publicKey()),
-    wasmHash: Buffer.from(FACTORY_WASM_HASH, "hex"),
-    constructorArgs: [
-      xdr.ScVal.scvBytes(Buffer.from(KIT_ACCOUNT_WASM_HASH, "hex")),
-      addr(policy),
-      addr(token),
-    ],
-  }),
-  "deploy factory",
-);
-const factory = Address.fromScVal(retOf(factoryDeploy)).toString();
-log.push({ step: "deploy arrha-factory for ARRT", hash: factoryDeploy.hash, result: factory });
-
-// Payer's smart account, made by the factory: signer = payer, guard from the constructor
-const accountDeploy = await submit(
-  ops,
-  invokeOp(factory, "deploy", [
-    xdr.ScVal.scvBytes(Keypair.random().rawPublicKey()),
-    xdr.ScVal.scvVec([delegated(payer.publicKey())]),
-  ]),
-  "deploy account",
-);
-const account = Address.fromScVal(retOf(accountDeploy)).toString();
-log.push({
-  step: "factory.deploy smart account with guard",
-  hash: accountDeploy.hash,
-  result: account,
-});
+/** A factory for this run's token, pinned to the kit wasm and `by`, and a wallet from it. */
+async function makeWallet(by: string) {
+  const deployed = await submit(
+    ops,
+    Operation.createCustomContract({
+      address: Address.fromString(ops.publicKey()),
+      wasmHash: Buffer.from(FACTORY_WASM_HASH, "hex"),
+      constructorArgs: [
+        xdr.ScVal.scvBytes(Buffer.from(KIT_ACCOUNT_WASM_HASH, "hex")),
+        addr(by),
+        addr(token),
+      ],
+    }),
+    "deploy factory",
+  );
+  const from = Address.fromScVal(retOf(deployed)).toString();
+  log.push({
+    step: `deploy arrha-factory for ARRT, policy ${by}`,
+    hash: deployed.hash,
+    result: from,
+  });
+  // The payer's smart account: signer = payer, guard from the constructor
+  const made = await submit(
+    ops,
+    invokeOp(from, "deploy", [
+      xdr.ScVal.scvBytes(Keypair.random().rawPublicKey()),
+      xdr.ScVal.scvVec([delegated(payer.publicKey())]),
+    ]),
+    "deploy account",
+  );
+  const wallet = Address.fromScVal(retOf(made)).toString();
+  log.push({ step: "factory.deploy smart account with guard", hash: made.hash, result: wallet });
+  return { factory: from, account: wallet };
+}
+const { factory, account } = await makeWallet(policy);
 expectEq(
   "factory vouches for the account",
   await readCall(ops, factory, "is_arrha_account", [addr(account)]),
@@ -441,12 +489,12 @@ const holdParams = (m: string, amount: bigint) =>
       [sym("token"), addr(token)],
     ]),
   ]);
-const addRuleArgs = (name: string, m: string, amount: bigint, until: number) => [
+const addRuleArgs = (name: string, m: string, amount: bigint, until: number, by = policy) => [
   xdr.ScVal.scvVec([sym("CallContract"), addr(token)]),
   xdr.ScVal.scvString(name),
   u32(until),
   xdr.ScVal.scvVec([delegated(m)]),
-  map([[addr(policy), holdParams(m, amount)]]),
+  map([[addr(by), holdParams(m, amount)]]),
 ];
 let latest = (await server.getLatestLedger()).sequence;
 let holdRule = -1;
@@ -465,6 +513,81 @@ await step("payer approves 200 ARRT hold (add_context_rule)", async () => {
   return r;
 });
 expectEq("held_total after hold", await heldTotal(), 200n);
+
+// 1b. Audit 4, F1: one signature that adds a hold and strips the policy from the rule id the
+// hold is about to get. The account checks every call of an auth entry before any of them
+// runs, so the second call is judged while the rule does not exist yet. Simulated in enforcing
+// mode with real signatures and never sent. The same entry is accepted by the policy of
+// 21 Dec, so the refusal is the policy's and not a malformed call.
+/** The outcome of one entry with a 1 ARRT hold for the attacker's friend and `second`. */
+async function oneEntry(
+  wallet: string,
+  walletPolicy: string,
+  second: { fn: string; args: xdr.ScVal[] },
+): Promise<string> {
+  const until = (await server.getLatestLedger()).sequence + 2000;
+  const args = addRuleArgs("back door", shop.publicKey(), 1n, until, walletPolicy);
+  const call = new xdr.SorobanAuthorizedInvocation({
+    function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+      new xdr.InvokeContractArgs({
+        contractAddress: Address.fromString(wallet).toScAddress(),
+        functionName: second.fn,
+        args: second.args,
+      }),
+    ),
+    subInvocations: [],
+  });
+  const add = "add_context_rule";
+  const auth = await authAsAccount(ops, wallet, payer, 0, wallet, add, args, "one entry", [call]);
+  const acc = await server.getAccount(ops.publicKey());
+  const sim = await server.simulateTransaction(
+    new TransactionBuilder(acc, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+      .addOperation(invokeOp(wallet, add, args, auth))
+      .setTimeout(60)
+      .build(),
+  );
+  if (!rpc.Api.isSimulationError(sim)) return "accepted";
+  const e = decodeArrhaError(
+    new ChainCallError(
+      sim.error,
+      sim.events.map((ev) => ev.toXdr("base64")),
+    ),
+    { policy: walletPolicy, account: wallet },
+  );
+  return e.kind === "arrha"
+    ? `${e.name} (#${String(e.code)}) from the policy`
+    : `${e.kind}: ${JSON.stringify(e)}`;
+}
+/** `remove_policy(the next rule id, the policy's id)` on `wallet`. */
+async function stripNextRule(wallet: string, walletPolicy: string, next: number) {
+  const id = await readCall(ops, wallet, "get_policy_id", [addr(walletPolicy)]);
+  if (typeof id !== "number") throw new Error("get_policy_id: expected a u32");
+  return { fn: "remove_policy", args: [u32(next), u32(id)] };
+}
+const renameGuard = {
+  fn: "update_context_rule_name",
+  args: [u32(0), xdr.ScVal.scvString("main")],
+};
+if (policy !== OLD_POLICY) {
+  expectEq(
+    "one entry: add a hold and strip the policy from its rule",
+    await oneEntry(account, policy, await stripNextRule(account, policy, holdRule + 1)),
+    "Forbidden (#12) from the policy",
+  );
+  expectEq(
+    "one entry: add a hold and rename the payer's rule (control)",
+    await oneEntry(account, policy, renameGuard),
+    "accepted",
+  );
+  const old = await makeWallet(OLD_POLICY);
+  await submit(issuer, invokeOp(token, "mint", [addr(old.account), i128(1n * U)]), "mint old");
+  expectEq(
+    "the same attack on a wallet with the 21 Dec policy",
+    await oneEntry(old.account, OLD_POLICY, await stripNextRule(old.account, OLD_POLICY, 1)),
+    "accepted",
+  );
+  expectEq("held_total after the attempts", await heldTotal(), 200n);
+}
 
 // 2. Merchant captures 140 of 200; 61 more is over the rest.
 await step("merchant captures 140 ARRT", () =>

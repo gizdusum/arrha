@@ -21,6 +21,7 @@ import {
   fromUnits,
   toUnits,
   topUpAmount,
+  walletKey,
   topUpRules,
   type FaucetDeps,
 } from "../src/faucet.ts";
@@ -251,6 +252,58 @@ describe("faucet top-up (Android QA, 22 Dec: the repeat demo dead end)", () => {
     assert.equal(net.sent.length, sent);
     t += 2 * HOUR;
     assert.ok((await drip(w)).ok, "allowed again after 6 h");
+  });
+
+  it("a transfer whose answer is lost uses the allowances up, and a retry tops up what is missing", async () => {
+    const send = net.send.bind(net);
+    const poll = net.poll.bind(net);
+    const lostSend = async (tx: Parameters<typeof send>[0]) => {
+      await poll((await send(tx)).hash); // it lands, unseen by the relay
+      throw new Error("socket hang up");
+    };
+    const lostPoll = async (hash: string) => {
+      await poll(hash);
+      throw new Error("socket hang up");
+    };
+    for (const which of ["send", "poll"] as const) {
+      const w = await sw();
+      const ip = `faucet:ip:${which}`;
+      const ask = () => dripUsdc(w, { ip: which }, d);
+      if (which === "send") net.send = lostSend;
+      else net.poll = lostPoll;
+      const r = await ask();
+      assert.equal(r.ok ? "ALLOWED" : r.reason, "NETWORK_UNAVAILABLE");
+      assert.equal(await d.limits.count(walletKey(w), t), 1, which);
+      assert.equal(await d.limits.count(ip, t), 1, which);
+
+      // It had landed: the wallet has its 250, and asking again sends nothing.
+      net.send = send;
+      net.poll = poll;
+      net.walletUsdc.set(w, toUnits("250"));
+      const sent = net.sent.length;
+      const again = await ask();
+      assert.equal(again.ok ? "ALLOWED" : again.reason, "FAUCET_ALREADY_GIVEN");
+      assert.equal(net.sent.length, sent);
+
+      // Had it not landed, the same request fills the empty wallet once.
+      net.walletUsdc.set(w, 0n);
+      const top = await ask();
+      assert.equal(top.ok ? top.amount : top.reason, "250");
+      const third = await ask();
+      assert.equal(third.ok ? "ALLOWED" : third.reason, "FAUCET_TOPUP_TOO_SOON");
+    }
+  });
+
+  it("a lost top-up answer uses the top-up up", async () => {
+    const w = await sw();
+    assert.ok((await drip(w)).ok);
+    net.walletUsdc.set(w, toUnits("110"));
+    const send = net.send.bind(net);
+    net.send = () => Promise.reject(new Error("timeout"));
+    assert.equal((await drip(w)).ok, false);
+    net.send = send;
+    const r = await drip(w);
+    assert.equal(r.ok ? "ALLOWED" : r.reason, "FAUCET_TOPUP_TOO_SOON");
   });
 
   it("balance high enough: 200 or more gets no top-up, and nothing is counted", async () => {
