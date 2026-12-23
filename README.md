@@ -14,11 +14,11 @@ The money never leaves the payer's wallet until it is captured, and a Soroban po
 refuses every capture outside the limit.
 
 [![CI](https://github.com/gizdusum/arrha/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gizdusum/arrha/actions/workflows/ci.yml)
-![Stellar testnet](https://img.shields.io/badge/Stellar-testnet-f2a541?style=flat-square&labelColor=0b1621)
-![Soroban, Rust](https://img.shields.io/badge/Soroban-Rust-f2a541?style=flat-square&labelColor=0b1621)
-![Passkeys](https://img.shields.io/badge/signing-passkeys-f2a541?style=flat-square&labelColor=0b1621)
-![Audit](https://img.shields.io/badge/audit-not_yet-93a3b3?style=flat-square&labelColor=0b1621)
-[![License](https://img.shields.io/badge/license-Apache--2.0-f2a541?style=flat-square&labelColor=0b1621)](LICENSE)
+![Stellar testnet](https://img.shields.io/badge/Stellar-testnet-ffc629?style=flat-square&labelColor=0a0a0a)
+![Soroban, Rust](https://img.shields.io/badge/Soroban-Rust-ffc629?style=flat-square&labelColor=0a0a0a)
+![Passkeys](https://img.shields.io/badge/signing-passkeys-ffc629?style=flat-square&labelColor=0a0a0a)
+![Audit](https://img.shields.io/badge/audit-not_yet-a3a3a3?style=flat-square&labelColor=0a0a0a)
+[![License](https://img.shields.io/badge/license-Apache--2.0-ffc629?style=flat-square&labelColor=0a0a0a)](LICENSE)
 
 **[Live app](https://arrha.app) · [How it works](#how-it-works) · [For judges](#for-judges) · [Developers](packages/sdk/README.md) · [Safety](SECURITY.md) · [Limitations](docs/LIMITATIONS.md) · [Roadmap](ROADMAP.md) · [Demo video](#demo-video)**
 
@@ -26,10 +26,10 @@ refuses every capture outside the limit.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/arrha-dark.png" />
-  <img src="docs/screenshots/arrha-light.png" width="920" alt="Three screens of Arrha. Top: the landing page, with the Arrha wordmark over a night sea, the slogan 'Pay the real amount.', the line 'Approve a limit once. Pay only for what you use.' and Arri, a glass star character. Bottom left: the merchant front desk showing a large QR code for a 20 USDC hold request for Room 204, waiting for the guest. Bottom right, in a phone frame: the guest wallet asking to hold 20.00 USDC for Hotel Galata, front desk, with 30.00 free and 20.00 held after approval, and an Approve hold button." />
+  <img src="docs/screenshots/arrha-light.png" width="920" alt="Three screens of Arrha. Top: the landing page, with the Arrha wordmark over the sea, the slogan 'Secure the promise, not the money.', the line 'Approve a limit once. Pay only for what you use.' and Arri, a yellow glass star character. Bottom left: the merchant front desk showing a large QR code for a $200 hold request for Room 204, waiting for the guest. Bottom right, in a phone frame: the guest's approval sheet from Hotel Galata, front desk, for up to $200 in test USDC, with an Approve with Face ID button." />
 </picture>
 
-<sub>The real app, run locally with <code>pnpm demo</code> on Stellar testnet on 20 Dec 2026: a 20 USDC hold request from the front desk and the guest's approval screen before Face ID. Test USDC only, no real funds. The ≈ € line is an indicative Reflector estimate.</sub>
+<sub>The real app, run locally on Stellar testnet on 23 Dec 2026: a $200 hold request from the front desk and the guest's approval screen before Face ID. Test USDC only, no real funds. The ≈ € line is an indicative Reflector estimate.</sub>
 
 </div>
 

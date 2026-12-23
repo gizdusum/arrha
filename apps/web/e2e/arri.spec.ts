@@ -315,8 +315,38 @@ test.describe("reduced motion", () => {
 });
 
 test.describe("on the landing", () => {
+  test("the glass Arri's face is opaque, so no theme shows through it", async ({ page }) => {
+    await page.goto("/privacy");
+    for (const size of [720, 1400]) {
+      const alphas = await page.evaluate(async (n) => {
+        const img = new Image();
+        img.src = `/hero/arri-glass-night-${String(n)}.webp`;
+        await img.decode();
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        const g = c.getContext("2d");
+        if (!g) throw new Error("no canvas");
+        g.drawImage(img, 0, 0);
+        // Both eyes, both brows and the mouth, as shares of the picture.
+        return [
+          [0.45, 0.485],
+          [0.587, 0.46],
+          [0.444, 0.4],
+          [0.577, 0.367],
+          [0.53, 0.513],
+        ].map(
+          ([x = 0, y = 0]) =>
+            g.getImageData(Math.round(x * c.width), Math.round(y * c.height), 1, 1).data[3],
+        );
+      }, size);
+      expect(alphas, `${String(size)} px`).toEqual([255, 255, 255, 255, 255]);
+    }
+  });
+
   for (const size of [
     { width: 375, height: 812 },
+    { width: 1280, height: 720 },
     { width: 1440, height: 900 },
   ]) {
     test(`at ${String(size.width)} px the first screen is the wordmark with the glass Arri`, async ({
@@ -355,6 +385,19 @@ test.describe("on the landing", () => {
           const t = await first.locator(sel).boundingBox();
           expect((g?.y ?? 0) + (g?.height ?? 0), `the glass covers ${sel}`).toBeLessThan(t?.y ?? 0);
         }
+      }
+      // On a wide window the near arm's tip (0.41 of the glass from its middle) clears the slogan.
+      if (size.width > size.height) {
+        const gap = await first.evaluate((el) => {
+          const img = el.querySelector<HTMLElement>(".ha-glass");
+          if (!img) throw new Error("no glass");
+          const r = img.getBoundingClientRect();
+          const ends = [...el.querySelectorAll(".st-slogan span")].map(
+            (w) => w.getBoundingClientRect().right,
+          );
+          return (r.left + r.right) / 2 - 0.41 * img.offsetWidth - Math.max(...ends);
+        });
+        expect(gap, `Arri's arm at ${size.width} px`).toBeGreaterThan(12);
       }
       // No scroll cue: the first screen is the wordmark, the slogan and the passkey line.
       await expect(first.locator(".st-cue")).toHaveCount(0);
