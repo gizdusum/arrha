@@ -1,6 +1,6 @@
 /**
- * How to connect the merchant client to testnet. Typechecked, but this wiring has **not been run
- * against testnet yet**: the two runnable examples use a chain in memory.
+ * How to connect the merchant client to testnet. Typechecked, but this wiring, with the
+ * relay submitter, has not been run on testnet. `hotel-testnet.ts` has, with `createRpcSubmitter`.
  */
 
 // #region setup

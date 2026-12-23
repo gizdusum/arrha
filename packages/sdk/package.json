@@ -36,6 +36,7 @@
     "test:testnet": "ARRHA_TESTNET=1 node --experimental-strip-types --no-warnings --test test/testnet.e2e.ts",
     "docs": "typedoc",
     "example:hotel": "node --experimental-strip-types --no-warnings examples/hotel-stay.ts",
+    "example:hotel:testnet": "node --experimental-strip-types --no-warnings examples/hotel-testnet.ts",
     "example:provider": "node --experimental-strip-types --no-warnings examples/payment-provider.ts"
   },
   "dependencies": {

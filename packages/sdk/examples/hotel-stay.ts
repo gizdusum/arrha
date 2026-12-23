@@ -4,8 +4,7 @@
  *
  *   pnpm --filter @arrha/sdk example:hotel
  *
- * The hotel's side is the code you would run on testnet (`testnet-setup.ts`), where it has not
- * been run yet.
+ * `hotel-testnet.ts` runs the same check-in and check-out on testnet.
  */
 import { fileURLToPath } from "node:url";
 import { Keypair, Networks } from "@stellar/stellar-sdk";
