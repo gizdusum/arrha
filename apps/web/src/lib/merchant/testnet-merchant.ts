@@ -23,6 +23,7 @@ import type { TxLookup } from "@/lib/arrha/chain/payment";
 import { config } from "@/lib/arrha/config";
 import type { MerchantSigner } from "@/lib/arrha/types";
 import { browserStores, readDeskKey, saveDeskKey } from "./desk-key-store";
+import { deskSetup } from "./desk-setup";
 
 export interface TestnetMerchant {
   address: string;
@@ -31,6 +32,10 @@ export interface TestnetMerchant {
   checkReady(): Promise<boolean>;
   /** Prepares the account to receive captures (`setupMerchantAccount`). */
   setup(): Promise<void>;
+  /** The setup under way in this page, if any: a screen opened meanwhile waits for it. */
+  running(): Promise<void> | null;
+  /** The page was reloaded in the middle of this desk's setup (`desk-setup.ts`). */
+  interrupted: boolean;
   /** This desk's own USDC balance. */
   usdcBalance(): Promise<bigint>;
   /** Whether `address` can receive USDC (has the trustline). */
@@ -71,11 +76,20 @@ let cached: TestnetMerchant | null = null;
 export function testnetMerchant(): TestnetMerchant {
   if (cached) return cached;
   const kp = loadOrCreateKey();
+  const desk = deskSetup({
+    address: kp.publicKey(),
+    session: browserStores().session,
+    isReady: () => merchantReady(getChainReader(), kp.publicKey(), config.usdcAsset),
+    create: () => setupMerchantAccount(getChainReader(), kp, config.usdcAsset),
+    onDone: countDeskSetUp,
+  });
   cached = {
     address: kp.publicKey(),
     signer: keypairMerchantSigner(kp, config.networkPassphrase),
-    checkReady: () => merchantReady(getChainReader(), kp.publicKey(), config.usdcAsset),
-    setup: () => setupMerchantAccount(getChainReader(), kp, config.usdcAsset).then(countDeskSetUp),
+    checkReady: () => desk.check(),
+    setup: () => desk.setup(),
+    running: () => desk.running(),
+    interrupted: desk.interrupted,
     usdcBalance: () => getChainReader().balance(kp.publicKey()),
     canReceiveUsdc: (address) => merchantReady(getChainReader(), address, config.usdcAsset),
     prepareUsdc: (to, amount, memo) =>

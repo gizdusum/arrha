@@ -53,7 +53,10 @@ export function RequestTerms({
       <FlowSteps current={1} className="sheet-steps" />
       <div className="sheet-from-row">
         <Arri state="greeting" size={48} />
-        <p className="sheet-from">{hold.merchantName}</p>
+        <div>
+          <p className="sheet-from">{hold.merchantName}</p>
+          <NameNotice />
+        </div>
       </div>
       <h2
         className={titleRef ? `sheet-title ${styles.focusTarget}` : "sheet-title"}
@@ -145,6 +148,21 @@ export function RequestTerms({
   );
 }
 
+/**
+ * Said beside every requester's name, without opening "Details" (beta tester, 23 Dec). Always
+ * true: whoever makes a request types its name, and nothing in Arrha checks it. A link edited
+ * after it was opened still shows the first name, because this browser keeps the request it
+ * saw first (`addRequest`, local-store.ts); that is memory, not a check.
+ */
+function NameNotice() {
+  const t = useT();
+  return (
+    <p className="name-notice" data-testid="name-notice">
+      {t("Name not verified")}
+    </p>
+  );
+}
+
 /** "HG" for Hotel Galata: the merchant's initials, a stand-in for a logo it never sent. */
 export function initials(name: string): string {
   const words = name
@@ -226,6 +244,7 @@ export function RequestCard({
               {hold.reference && <>{hold.reference} · </>}
               <span data-testid="request-ends">{formatEnds(hold.expiresAt, { t })}</span>
             </p>
+            <NameNotice />
           </div>
         </div>
         <h2
@@ -252,7 +271,9 @@ export function RequestCard({
         </h2>
         <FxEstimate amount={hold.authorized} className="sheet-fx" />
         <p className="gw-request-lede">
-          {t("Like a card hold. Nothing is taken now, and you only pay the final amount.")}
+          {t(
+            "Like a card hold. Nothing is taken now. The merchant sets the final amount, never above the limit.",
+          )}
         </p>
         {/* Signed out, the details sit on the card; signed in, they are in the sheet. */}
         {!titleRef && <RequestDetails hold={hold} onChain={onChain} />}
@@ -357,6 +378,7 @@ export function ApprovalSheet({
                 ? t("asks for a hold, {reference}", { reference: hold.reference })
                 : t("asks for a hold")}
             </p>
+            <NameNotice />
           </div>
           <button
             type="button"
@@ -386,7 +408,14 @@ export function ApprovalSheet({
         </dl>
         <RequestDetails hold={hold} onChain={onChain} />
         <Reassure>
-          <b>{t("You only pay the final amount. The rest stays yours.")}</b>
+          <b>
+            {t(
+              "The merchant sets the final amount, never more than {amount}. The rest stays yours.",
+              {
+                amount: formatMoney(hold.authorized),
+              },
+            )}
+          </b>
         </Reassure>
         {shortfall && (
           <p className="sheet-shortfall" id={`${id}-short`} data-testid="sheet-shortfall">

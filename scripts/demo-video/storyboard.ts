@@ -172,7 +172,7 @@ export const SHOTS: readonly Shot[] = [
     seconds: 8,
     source: { kind: "clip", clip: "merchant", from: "releaseStart", to: "released+1" },
     subtitles: ["The other 15 is released to the guest."],
-    onScreen: "Merchant console: Release all, row moves to Released.",
+    onScreen: "Merchant console: Release all, row moves to Closed, Charged $5.",
     proof: "Policy release, authorized by the merchant.",
   },
   {

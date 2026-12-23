@@ -294,6 +294,12 @@ function FirstRun({ merchant }: { merchant: Extract<MerchantState, { kind: "test
         <p className={styles.formNote}>{t("Checking this desk’s testnet account…")}</p>
       ) : (
         <>
+          {merchant.interrupted && (
+            <div className={styles.interrupted} role="status" data-testid="setup-interrupted">
+              <p>{t("The page was reloaded before the front desk was ready.")}</p>
+              <p>{t("Nothing is lost: this is still the same desk. Finish setting it up here.")}</p>
+            </div>
+          )}
           <p className={styles.firstRunText}>
             {t(
               "The desk needs its own test account, so the money it charges has somewhere to land. Setting it up takes about 10 seconds. Test money only, no real money.",
@@ -304,7 +310,11 @@ function FirstRun({ merchant }: { merchant: Extract<MerchantState, { kind: "test
             onClick={merchant.setup}
             disabled={merchant.settingUp || !merchant.address}
           >
-            {merchant.settingUp ? t("Setting up on testnet…") : t("Set up the front desk")}
+            {merchant.settingUp
+              ? t("Setting up on testnet…")
+              : merchant.interrupted
+                ? t("Finish setting up")
+                : t("Set up the front desk")}
           </button>
           {merchant.settingUp && (
             <p className={styles.formNote}>{t("Setting up the test account…")}</p>

@@ -208,7 +208,7 @@ export function OpenRow({
       <div className={styles.rowHead}>
         <div className={styles.rowTitle}>
           <p className={styles.ref}>{hold.reference || t("No reference")}</p>
-          <StatusPill status={hold.status} />
+          <StatusPill status={hold.status} captured={hold.captured} />
         </div>
         <div className={styles.rowFigures}>
           <p className={styles.rowAmount}>
@@ -556,7 +556,7 @@ export function ClosedRow({
       <div className={styles.rowHead}>
         <div className={styles.rowTitle}>
           <p className={styles.ref}>{hold.reference || t("No reference")}</p>
-          <StatusPill status={hold.status} />
+          <StatusPill status={hold.status} captured={hold.captured} />
         </div>
         <p className={styles.rowAmountMuted}>
           {t.money(formatMoney(hold.authorized))}

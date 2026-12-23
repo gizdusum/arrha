@@ -1525,6 +1525,31 @@ select:focus-visible,
   font-style: normal;
 }
 
+/* By the requester's name, never folded away: one quiet line (docs/sealed-fixes.md). */
+.name-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin: 2px 0 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: var(--lh-snug);
+  color: var(--text);
+}
+
+.name-notice::before {
+  content: "i" / "";
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+  border: 1px solid var(--control);
+  border-radius: var(--r-pill);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+}
+
 .sheet-actions {
   display: grid;
   gap: var(--sp-2);

@@ -102,6 +102,13 @@ export const desk: Dictionary = {
     "Tahsil edilen paranın geçeceği bir test hesabı gerekiyor. Hazırlamak yaklaşık 10 saniye sürer. Yalnızca test parası, gerçek para yok.",
   "Setting up on testnet…": "Testnet üzerinde hazırlanıyor…",
   "Set up the front desk": "Resepsiyonu hazırla",
+  "Finish setting up": "Hazırlığı tamamla",
+  "The page was reloaded before the front desk was ready.":
+    "Resepsiyon hazır olmadan sayfa yenilendi.",
+  "Nothing is lost: this is still the same desk. Finish setting it up here.":
+    "Hiçbir şey kaybolmadı, resepsiyonunuz aynı. Hazırlığı buradan tamamlayın.",
+  "Nothing is lost. The button below finishes the setup and sends the request.":
+    "Hiçbir şey kaybolmadı. Aşağıdaki düğme hazırlığı tamamlar ve isteği gönderir.",
   "Setting up the test account…": "Test hesabı hazırlanıyor…",
   "No real money is involved. Try again in a few seconds; the test network is sometimes slow.":
     "Bu işlemde gerçek para yok. Birkaç saniye sonra tekrar deneyin; test ağı bazen yavaş olabilir.",

@@ -4,6 +4,8 @@
  * the stores as arguments, so they can be unit tested with the node test runner. No Stellar SDK.
  */
 
+import { clearSetupMark } from "./desk-setup.ts";
+
 /** The storage key. Older builds kept the secret under the same name in `localStorage`. */
 export const DESK_KEY = "arrha.demo-merchant-key.v1";
 
@@ -55,8 +57,9 @@ export function saveDeskKey(session: Store | null, secret: string): boolean {
   }
 }
 
-/** Forgets the desk key in both stores (leaving the beta). Never throws. */
+/** Forgets the desk key in both stores, and any setup begun for it (leaving the beta). Never throws. */
 export function clearDeskKey(session: Store | null, local: Store | null): void {
+  clearSetupMark(session);
   for (const s of [session, local]) {
     try {
       s?.removeItem(DESK_KEY);
