@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 /**
  * Every text on the story's stage reads at 7:1 or better (WCAG AAA) in both themes: against its
  * own card or chip when it sits on one, otherwise against every stop of the stage's sky. Owner
- * report, 19 Dec: in the dawn theme the hotel's "140 USDC" and the "+141" pill (now +61) were dark on dark.
+ * report, 19 Dec: in the dawn theme the hotel's "140 USDC" was dark on dark.
  */
 
 const TEXTS = [
@@ -18,8 +18,6 @@ const TEXTS = [
   ".st-legend [data-amount]",
   ".st-seal",
   ".st-approve-n",
-  ".st-try-n",
-  ".st-chip",
   ".st-q",
   ".st-bill-foot",
 ];

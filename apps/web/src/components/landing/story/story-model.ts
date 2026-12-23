@@ -1,21 +1,20 @@
 /**
- * The landing story v3, as numbers: where each beat sits on the scroll, and how the camera, Arri
+ * The landing's opening, as numbers: where each beat sits on the scroll, and how the camera, Arri
  * and the money move between key frames. Pure, so it is unit tested (story-model.test.ts) and the
  * component only turns a scroll position into CSS custom properties.
  *
- * The story (owner brief, 20 Dec: "understandable at first sight"): the wordmark, a tiny star in
- * the air, the star grows into Arri, who meets the problem (a stay, a rental, a charge: the bill is
- * a question mark until the end). Then one hold plays out in full-bleed motion: approve a limit of 200 once with
- * a passkey (the money stays in the guest's wallet, under a rule on it), the merchant takes the real
- * 140, a try at 61 more (201 of the 200) is refused by the contract, and the last 60 frees itself.
- * Arri ends as the small star again over the wordmark, with the proof that it runs on testnet.
- * The money moves between the wallet and the merchant only; it never goes to Arri. Small mono chips
- * name the technology at each step; every one matches the README and the contract.
+ * Four beats, three short moves (owner, 23 Dec: "at most 3 or 4 transitions, then the night"):
+ * the wordmark; the tiny star grows into Arri beside a bill that is a question mark until the end;
+ * a limit of 200 approved once with a passkey, the money still in the customer's own wallet; the
+ * merchant takes the real 140 and the last 60 is free again. There it stands still, and the night
+ * (components/landing/night) opens over it in a gold ring from where Arri stands. The night tells
+ * the rest: the refused 201, the public record, the morning. The money moves between the wallet
+ * and the merchant only; it never goes to Arri.
  */
 
 import { msg } from "../../../lib/i18n/translate.ts";
 
-export const BEATS = ["mark", "arri", "hold", "capture", "refuse", "release", "return"] as const;
+export const BEATS = ["mark", "bill", "hold", "pay"] as const;
 export type Beat = (typeof BEATS)[number];
 
 /** Screens of scroll at the end in which the finished story stands still while the night
@@ -23,7 +22,7 @@ export type Beat = (typeof BEATS)[number];
 export const STORY_TAIL = 0.6;
 
 /** Where each beat starts, as a share of the story's scroll. The last one ends at 1. */
-export const BEAT_STARTS: readonly number[] = [0, 0.05, 0.25, 0.42, 0.57, 0.71, 0.85];
+export const BEAT_STARTS: readonly number[] = [0, 0.11, 0.46, 0.74];
 
 export function beatAt(p: number): number {
   let b = 0;
@@ -80,9 +79,12 @@ export function track(keys: readonly Key[], p: number): number[] {
 export const WALLET = 500;
 export const HOLD = 200;
 export const CAPTURE = 140;
-/** The try after the capture: 140 + 61 = 201, one over the 200 the guest approved. */
-export const TRY = 61;
 export const RELEASE = HOLD - CAPTURE;
+
+/** Inside the last beat: when the 140 has landed at the merchant, and when the rest frees itself. */
+const CAP_LANDS = 0.46;
+const REST_FROM = 0.58;
+const REST_TO = 0.9;
 
 export interface Amounts {
   /** Shown in the wallet: what the guest owns. A hold does not take anything out. */
@@ -106,8 +108,8 @@ export function amountsAt(p: number): Amounts {
   const hold = skip404(Math.round(HOLD * span(local(p, 2), 0.36, 0.72)), WALLET);
   // The capture is one move, not a count: the 140 flies to the merchant and every figure changes
   // once, as it lands. (A counted wallet total would pass through figures like 404.)
-  const cap = local(p, 3) >= 0.75 ? CAPTURE : 0;
-  const rel = Math.round(RELEASE * span(local(p, 5), 0.2, 0.7));
+  const cap = local(p, 3) >= CAP_LANDS ? CAPTURE : 0;
+  const rel = Math.round(RELEASE * span(local(p, 3), REST_FROM, REST_TO));
   const held = hold - cap - rel;
   return { wallet: WALLET - cap, free: WALLET - hold + rel, held, hotel: cap };
 }
@@ -128,32 +130,23 @@ const at = (i: number, x: number) => (S[i] ?? 1) + ((S[i + 1] ?? 1) - (S[i] ?? 1
 /**
  * Wide screens. Beat 1 pushes the camera in while the star flies from the wordmark to the
  * middle and grows to hero size; Arri then stands at the wallet's left end while the money plays
- * out beside it, and comes back to the middle before turning into the star again.
+ * out beside it, and stays there while the night opens from that place.
  */
 export const WIDE: Layout = {
   // In the money beats the camera stays close to still, so Arri and the wallet both keep a safe
   // inset from the screen's edges at every width from 1024 up.
   camera: [
     [0, 0, 0, 1],
-    [at(1, 0.5), 0, -2, 1.16],
-    [at(1, 0.9), 0, 0, 1.05],
+    [at(1, 0.42), 0, -2, 1.14],
+    [at(1, 0.8), 0, 0, 1.05],
     [at(2, 0.35), 0, 0, 1.02],
-    [at(3, 0.6), 0, 0, 1.03],
-    [at(4, 0.4), 0, 0, 1.04],
-    [at(4, 1), 0, 0, 1.02],
-    [at(5, 0.7), 0, 0, 1],
-    [at(6, 0.5), 0, -2, 1.12],
-    [at(6, 0.98), 0, 0, 1],
+    [at(3, 0.5), 0, 0, 1.03],
+    [at(3, 1), 0, 0, 1],
   ],
   arri: [
     [0, 0, 3, 1],
-    [at(1, 1), 0, 3, 1],
-    [at(2, 0.3), -29, 4, 0.52],
-    [at(3, 0.5), -29, 4, 0.52],
-    [at(4, 0.3), -28, 2, 0.58],
-    [at(5, 0.5), -29, 4, 0.52],
-    [at(6, 0), -29, 4, 0.52],
-    [at(6, 0.3), 0, 3, 1],
+    [at(1, 0.94), 0, 3, 1],
+    [at(2, 0.34), -29, 4, 0.52],
   ],
 };
 
@@ -161,21 +154,15 @@ export const WIDE: Layout = {
 export const NARROW: Layout = {
   camera: [
     [0, 0, 0, 1],
-    [at(1, 0.5), 0, -2, 1.1],
-    [at(1, 0.9), 0, 0, 1.03],
+    [at(1, 0.42), 0, -2, 1.1],
+    [at(1, 0.8), 0, 0, 1.03],
     [at(2, 0.35), 0, 0, 1.04],
-    [at(4, 0.4), 0, 0, 1.04],
-    [at(5, 0.7), 0, 0, 1],
-    [at(6, 0.45), 0, -2, 1.08],
-    [at(6, 0.95), 0, 0, 1],
+    [at(3, 1), 0, 0, 1],
   ],
   arri: [
     [0, 0, -6, 1],
-    [at(1, 1), 0, -6, 1],
-    [at(2, 0.3), 0, -26, 0.56],
-    [at(5, 0.5), 0, -26, 0.56],
-    [at(6, 0), 0, -26, 0.56],
-    [at(6, 0.3), 0, -6, 1],
+    [at(1, 0.94), 0, -6, 1],
+    [at(2, 0.34), 0, -26, 0.56],
   ],
 };
 
@@ -196,16 +183,10 @@ export function frameVars(p: number, layout: Layout): Record<string, number> {
   const b1 = local(p, 1);
   const b2 = local(p, 2);
   const b3 = local(p, 3);
-  const b4 = local(p, 4);
-  const b5 = local(p, 5);
-  const b6 = local(p, 6);
-  const out = span(b4, 0.1, 0.4);
-  const back = span(b4, 0.5, 0.85);
-  const inOut = (x: number, a = 0.12, b = 0.88) => Math.min(span(x, 0, a), 1 - span(x, b, 1));
-  // The transformation, there (beat 1) and back (beat 6): the star winds up (a spin and a
-  // squash), a burst of light covers the swap, Arri pops in with overshoot, then the star
-  // points and face unfold. Scrubbed, so it plays backwards just as cleanly.
-  const t = b6 > 0 ? 1 - clamp01((b6 - 0.26) / 0.52) : b1;
+  // The transformation: the star winds up (a spin and a squash), a burst of light covers the
+  // swap, Arri pops in with overshoot, then the star points and face unfold. It is over well
+  // before the beat is, so the open bill has time to be read. Scrubbed: it plays backwards too.
+  const t = clamp01(b1 / 0.76);
   const wind = span(t, 0.36, 0.6);
   const swap = span(t, 0.58, 0.63);
   const burst = Math.max(0, 1 - Math.abs((t - 0.63) / 0.1));
@@ -217,7 +198,7 @@ export function frameVars(p: number, layout: Layout): Record<string, number> {
     ax,
     ay,
     as,
-    sp: span(b1, 0, 0.55) * (1 - span(b6, 0.76, 0.98)),
+    sp: span(t, 0, 0.55),
     spin: wind * 72,
     squash: wind * (1 - swap),
     star: 1 - swap,
@@ -225,134 +206,53 @@ export function frameVars(p: number, layout: Layout): Record<string, number> {
     morph: t >= 0.6 ? pop(born) : 0,
     unfold: span(t, 0.6, 0.71),
     face: span(t, 0.6, 0.68),
-    mark: 1 - span(b1, 0, 0.42) + span(b6, 0.78, 1),
-    marks: b6 > 0 ? 0.92 + 0.08 * span(b6, 0.78, 1) : 1 + span(b1, 0, 0.42) * 0.7,
+    mark: 1 - span(t, 0, 0.42),
+    marks: 1 + span(t, 0, 0.42) * 0.7,
     // The money arrives once Arri has stepped aside to the wallet's left.
-    money: span(b2, 0.14, 0.3) * (1 - span(b6, 0, 0.14)),
-    key: span(b2, 0.18, 0.28) * (1 - span(b2, 0.4, 0.5)),
+    money: span(b2, 0.14, 0.3),
+    key: span(b2, 0.18, 0.28) * (1 - span(b2, 0.46, 0.56)),
     scan: span(b2, 0.22, 0.36),
     hold: span(b2, 0.36, 0.72),
-    hotel: span(b3, 0, 0.2) * (1 - span(b6, 0, 0.14)),
-    cap: span(b3, 0.25, 0.75),
-    tight: span(b3, 0.55, 0.9),
-    ring: span(b2, 0.36, 0.72) * (1 - span(b5, 0.15, 0.6)),
-    ringOpen: span(b5, 0.15, 0.6),
-    try: out * (1 - back),
-    tryOn: span(b4, 0.02, 0.1) * (1 - span(b4, 0.85, 0.98)),
-    hit: span(b4, 0.36, 0.42) * (1 - span(b4, 0.5, 0.62)),
-    refused: span(b4, 0.4, 0.46),
-    rel: span(b5, 0.2, 0.7),
-    w2: inOut(b2),
-    w3: inOut(b3),
-    w4: inOut(b4),
-    w5: inOut(b5),
+    hotel: span(b3, 0, 0.14),
+    cap: span(b3, 0.12, CAP_LANDS),
+    tight: span(b3, 0.36, 0.56),
+    ring: span(b2, 0.36, 0.72) * (1 - span(b3, REST_FROM, 0.84)),
+    ringOpen: span(b3, REST_FROM, 0.84),
+    rel: span(b3, REST_FROM, REST_TO),
+    w2: Math.min(span(b2, 0, 0.12), 1 - span(b2, 0.88, 1)),
+    w3: span(b3, 0, 0.12),
     // The problem: the line and the bill stay until the money arrives.
-    l1: span(b1, 0.72, 0.84) * (1 - span(b2, 0, 0.1)),
-    bill: span(b1, 0.7, 0.82) * (1 - span(b2, 0, 0.12)),
-    l2: span(b2, 0.1, 0.24) * (1 - span(b2, 0.88, 1)),
-    l3: inOut(b3, 0.2),
-    l4: inOut(b4, 0.2),
-    l5: inOut(b5, 0.2),
-    l6: span(b6, 0.06, 0.2),
-    // The technology chips: the passkey while it signs, then the rule once the 200 is held.
-    c2a: span(b2, 0.16, 0.26) * (1 - span(b2, 0.42, 0.5)),
-    c2b: span(b2, 0.52, 0.62) * (1 - span(b2, 0.9, 1)),
-    c3: span(b3, 0.3, 0.45) * (1 - span(b3, 0.9, 1)),
-    c4: span(b4, 0.4, 0.5) * (1 - span(b4, 0.9, 1)),
-    c5: span(b5, 0.3, 0.45) * (1 - span(b5, 0.9, 1)),
-    c6: span(b6, 0.1, 0.24),
+    l1: span(b1, 0.54, 0.64) * (1 - span(b2, 0, 0.1)),
+    bill: span(b1, 0.52, 0.62) * (1 - span(b2, 0, 0.12)),
+    l2: span(b2, 0.1, 0.22) * (1 - span(b2, 0.93, 1)),
+    // The last scene stands with its line until the night has opened over it.
+    l3: span(b3, 0, 0.1),
   };
 }
 
 /** Arri's pose for each beat (the `<Arri state>` names). The wordmark beat shows the star. */
-export const POSES = [
-  "idle",
-  "shrugging",
-  "explaining",
-  "pointing",
-  "refusing",
-  "releasing",
-  "waving",
-] as const;
+export const POSES = ["idle", "shrugging", "explaining", "pointing"] as const;
 
 /**
- * One short line per beat: the motion carries the rest. The first and the last beats show the
- * slogan under the wordmark instead. English here and below; shown through `t()`.
+ * One short line per beat: the motion carries the rest. The first beat shows the slogan under the
+ * wordmark instead. English here and below; shown through `t()`.
  */
 export const LINES: readonly (string | null)[] = [
   null,
   msg("Some bills are only known at the end."),
   msg("Approve a limit once, with Face ID. The money stays in your wallet."),
   msg("At the end, the merchant takes only the real amount."),
-  msg("201 of 200? The contract refuses it."),
-  msg("The rest frees itself."),
-  msg("Real transactions on Stellar testnet."),
-];
-
-/**
- * The technology at each step, as tiny chips: one set per chip variable (see frameVars). Each
- * names what the code does: the passkey (WebAuthn) signs the hold on the guest's smart wallet,
- * the arrha-policy contract installs a rule on that wallet that only the merchant can capture
- * through, up to the amount and until a ledger; OverCapture refuses more; release or expiry
- * frees the rest; the testnet run in the README is the proof.
- */
-export const CHIPS: readonly { v: string; beat: number; chips: readonly string[] }[] = [
-  {
-    v: "c2a",
-    beat: 2,
-    chips: [
-      msg("Passkey signature"),
-      msg("Your phone is the wallet"),
-      msg("No app, no seed phrase"),
-    ],
-  },
-  {
-    v: "c2b",
-    beat: 2,
-    chips: [
-      msg("Soroban rule on your wallet"),
-      msg("Only this merchant"),
-      msg("Until a set ledger, about 5 s each"),
-    ],
-  },
-  {
-    v: "c3",
-    beat: 3,
-    chips: [msg("Merchant signs the capture"), msg("USDC on Stellar"), msg("Settles in seconds")],
-  },
-  {
-    v: "c4",
-    beat: 4,
-    chips: [msg("OverCapture: 201 > 200"), msg("Checked by the contract, every call")],
-  },
-  { v: "c5", beat: 5, chips: [msg("Released by the merchant"), msg("Or by itself at expiry")] },
-  {
-    v: "c6",
-    beat: 6,
-    chips: ["tx 73dc5e34…74fa", msg("Fees paid by a sponsor"), msg("Testnet only, not audited")],
-  },
 ];
 
 /** The giant word behind each money beat. */
-export const WORDS: readonly (string | null)[] = [
-  null,
-  null,
-  msg("Held."),
-  msg("140."),
-  msg("No."),
-  msg("Free."),
-  null,
-];
+export const WORDS: readonly (string | null)[] = [null, null, msg("Held."), msg("140.")];
 
 /** The stills: a scroll share inside each beat that tells it in one frame (wide layout). */
 export const STILLS = [
   { p: 0, beat: 0 },
   { p: at(1, 0.95), beat: 1 },
-  { p: at(2, 0.95), beat: 2 },
-  { p: at(3, 0.95), beat: 3 },
-  { p: at(4, 0.42), beat: 4 },
-  { p: at(5, 0.95), beat: 5 },
-  { p: 1, beat: 6 },
+  { p: at(2, 0.85), beat: 2 },
+  { p: 1, beat: 3 },
 ] as const;
 
 function block(selector: string, vars: Record<string, number>): string {

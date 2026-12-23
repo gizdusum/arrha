@@ -88,10 +88,8 @@ for (const size of [
     // Through the story: one beat at a time, with the right one showing.
     const track = page.getByTestId("story-track");
     for (const [share, beat] of [
-      [0.3, 2],
-      [0.47, 3],
-      [0.62, 4],
-      [0.77, 5],
+      [0.5, 2],
+      [0.72, 3],
     ] as const) {
       await track.evaluate((el: HTMLElement, f) => {
         const top = el.getBoundingClientRect().top + window.scrollY;

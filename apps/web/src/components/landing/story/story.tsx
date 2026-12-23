@@ -21,11 +21,9 @@ import { msg } from "@/lib/i18n/translate";
 import { SupportLine } from "@/components/site/support-line";
 import { SLOGAN, SLOGAN_SUPPORT, sloganWords } from "@/lib/slogan";
 import {
-  CHIPS,
   LINES,
   NARROW,
   POSES,
-  TRY,
   WIDE,
   STILLS,
   STORY_TAIL,
@@ -39,13 +37,11 @@ import "./story.css";
 import "./story-stage.css";
 
 /**
- * The landing story v3 (owner brief, 19 Dec): the page opens like arrha.app, on a monumental
- * "Arrha." wordmark with a tiny star in the air and one line: a passkey is all it takes.
- * Scrolling pushes the camera in while the star flies to the middle, grows, winds up and turns
- * into Arri in a burst of light. Then one hold plays out in large, full-bleed motion
- * (a bill that is a question mark, approve a limit of 200 of 500 with a passkey, the merchant takes 140,
- * 61 more refused as 201 of 200, the last 60 freed) with small chips naming the technology, and
- * Arri turns back into the small star over the wordmark.
+ * The landing's opening (owner briefs, 19 and 23 Dec): a monumental "Arrha." wordmark with a tiny
+ * star in the air and one line, a passkey is all it takes. Then three short moves: the star turns
+ * into Arri beside a bill that is a question mark; a limit of 200 of 500 is approved with a
+ * passkey; the merchant takes 140 and the last 60 is free again. The finished scene stands still
+ * while the night (components/landing/night) opens over it, from where Arri stands.
  *
  * - One sticky stage over a tall track. The scroll is never taken over: no snap, no pull back,
  *   and the stage only follows. The position comes from the site's one scroll clock and a
@@ -58,8 +54,9 @@ import "./story-stage.css";
  *   the track's place is measured on resize, not per frame. Off screen it does nothing.
  * - The stage is drawn in container units (cqw, cqh), so the same markup is the live stage
  *   and the still frames: under reduced motion, with the site's motion paused, or without
- *   scripts, the story shows as seven stills with one line and its chips each.
- * - Decorative: the stage is aria-hidden. The h1 and the transcript carry the story in words.
+ *   scripts, the story shows as four stills with one line each.
+ * - Decorative: the stage is aria-hidden. The h1 and the transcript carry the story in words,
+ *   the refusal and the testnet proof included.
  */
 
 /** The first screen's line: the payer needs no wallet app (owner's core message). */
@@ -182,8 +179,8 @@ function StoryFrame({
   const t = useT();
   const a = amountsAt(p);
   const pose = POSES[beat] ?? "idle";
-  // The seal sits on the amount from the hold until the release, not on Arri's wrist.
-  const ring = beat >= 2 && beat <= 5 ? "away" : "wrist";
+  // The seal sits on the amount from the hold on, not on Arri's wrist.
+  const ring = beat >= 2 ? "away" : "wrist";
   return (
     <div
       className="st-stage"
@@ -288,10 +285,6 @@ function StoryFrame({
               <Amount name="hotel" value={a.hotel} /> <small>USDC</small>
             </span>
           </div>
-          <div className="st-try">
-            <span className="st-try-n">+{TRY}</span>
-            <span className="st-try-x">{t("Refused")}</span>
-          </div>
         </div>
 
         <span className="st-burst" />
@@ -321,15 +314,6 @@ function StoryFrame({
             </p>
           ) : null,
         )}
-        {CHIPS.map((c) => (
-          <p key={c.v} className="st-chips" data-c={c.v}>
-            {c.chips.map((chip) => (
-              <span key={chip} className="st-chip">
-                {t(chip)}
-              </span>
-            ))}
-          </p>
-        ))}
       </div>
     </div>
   );
@@ -549,17 +533,6 @@ export function Story({
                   <SupportLine text={`${t(SLOGAN)} ${t(SLOGAN_SUPPORT)} ${t(PASSKEY_LINE)}`} />
                 )}
               </p>
-              {CHIPS.some((c) => c.beat === s.beat) ? (
-                <p className="st-still-chips">
-                  {CHIPS.filter((c) => c.beat === s.beat)
-                    .flatMap((c) => c.chips)
-                    .map((chip) => (
-                      <span key={chip} className="st-chip">
-                        {t(chip)}
-                      </span>
-                    ))}
-                </p>
-              ) : null}
             </li>
           );
         })}

@@ -48,8 +48,8 @@ import "./night.css";
  *
  * - One sticky stage over a tall track. The scroll is never taken over: no snap, no pull back.
  *   The next scene opens inside a gold ring, the hold's own ring, from where Arri stands.
- * - No empty screen on either side: the first ring opens over the finished story, out of its small
- *   star (story-model.ts, STORY_TAIL), and the last one closes over the finale, into the full stop
+ * - No empty screen on either side: the first ring opens over the finished story, from where Arri
+ *   stands in it (story-model.ts, STORY_TAIL), and the last one closes over the finale, into the full stop
  *   of the slogan (`[data-night-end]`).
  * - The pictures are plain <img>s and work alone. Where WebGL runs on a GPU, night-gl.ts draws
  *   the same files with their depth maps, so the camera moves into them and the pointer looks
@@ -217,8 +217,8 @@ export function Night() {
     const n3 = (v: number) => String(Math.round(v * 1000) / 1000);
     const shape = () => (tallQ.matches ? "tall" : "wide");
 
-    /** Where the story's small star stands: followed while the ring opens there, because after a
-        fast scroll the star is still on its way. */
+    /** Where Arri stands in the story (its star shares the place): followed while the ring opens
+        there, because after a fast scroll Arri is still on the way. */
     let star: [number, number] | null = null;
     const starPoint = (): [number, number] | null => {
       const r = document
