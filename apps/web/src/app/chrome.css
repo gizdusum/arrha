@@ -165,6 +165,18 @@
   .topbar .site-links {
     gap: 0;
   }
+  /* Where a wide system font leaves no room, the accounts give way (they are in the footer too):
+     they wrap to a second row, which is cut off. Every other thing keeps its size. */
+  .topbar .topbar-inner:has(.menu-button) > * {
+    flex-shrink: 0;
+  }
+  .topbar .topbar-inner:has(.menu-button) > .social-bar {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    min-width: 0;
+    height: var(--tap);
+    overflow: clip;
+  }
   .topbar .site-links a {
     padding: 0 var(--sp-2);
   }
@@ -267,13 +279,25 @@
     letter-spacing: 0.02em;
   }
 }
-/* The narrowest phones (320 px): the name stays without its mark, so Menu is on the screen. */
-@media (max-width: 350px) {
+/* Small phones: less air inside the bar, for a system font wider than Apple's too. */
+@media (max-width: 375px) {
   .topbar .topbar-inner:has(.menu-button) {
     gap: 4px;
+    padding-inline: var(--sp-3) var(--sp-2);
   }
-  .topbar .topbar-inner:has(.menu-button) .wordmark-mark,
+  .topbar .site-nav a.enter-premium {
+    padding: 0 0.5em;
+  }
+  .topbar .menu-button {
+    padding: 0 6px;
+  }
   .topbar .social-bar {
+    display: none;
+  }
+}
+/* The narrowest phones (320 px): the name stays without its mark, so Menu is on the screen. */
+@media (max-width: 350px) {
+  .topbar .topbar-inner:has(.menu-button) .wordmark-mark {
     display: none;
   }
 }

@@ -290,8 +290,14 @@ test.describe("footer", () => {
       await page.goto(path);
       const menu = page.locator(".topbar .menu-button");
       await expect(menu).toBeVisible();
+      // Linux and some Android phones draw wider letters; these two have the same widths.
+      await page.evaluate(() => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync('* { font-family: Verdana, "DejaVu Sans" !important }');
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      });
       const right = await menu.evaluate((el) => el.getBoundingClientRect().right);
-      expect(right, path).toBeLessThanOrEqual(312);
+      expect(right, path).toBeLessThanOrEqual(316);
       await expect(page.locator(".topbar .badge-net")).toBeVisible();
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       expect(over, path).toBeLessThanOrEqual(0);

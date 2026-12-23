@@ -443,18 +443,29 @@ test("the /app phone QR hands the unlock to another device, then leaves the addr
 test("locked, the public top bar keeps everything inside itself at every width", async ({
   page,
 }) => {
+  const spare = () =>
+    page.locator(".topbar-inner").evaluate((el) => {
+      const edge = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight);
+      const rights = [...el.children].map((c) => c.getBoundingClientRect().right);
+      return Math.round(edge - Math.max(...rights));
+    });
   for (const path of ["/privacy", "/privacy?lang=tr"]) {
     await page.goto(path);
-    for (const width of [320, 390, 721, 1024, 1081, 1181, 1280, 1440, 1920]) {
-      await page.setViewportSize({ width, height: 800 });
-      const spare = () =>
-        page.locator(".topbar-inner").evaluate((el) => {
-          const edge =
-            el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight);
-          const rights = [...el.children].map((c) => c.getBoundingClientRect().right);
-          return Math.round(edge - Math.max(...rights));
+    for (const wide of [false, true]) {
+      if (wide) {
+        // Linux and some Android phones draw wider letters; these two have the same widths.
+        await page.evaluate(() => {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync('* { font-family: Verdana, "DejaVu Sans" !important }');
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
         });
-      await expect.poll(spare, { message: `${path} at ${width}` }).toBeGreaterThanOrEqual(0);
+      }
+      for (const width of [320, 360, 390, 721, 1024, 1081, 1181, 1280, 1440, 1920]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect
+          .poll(spare, { message: `${path} at ${width}, ${wide ? "wide" : "own"} font` })
+          .toBeGreaterThanOrEqual(0);
+      }
     }
   }
 });

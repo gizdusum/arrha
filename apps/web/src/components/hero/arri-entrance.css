@@ -11,9 +11,11 @@
 .hero-arri {
   --hp: 0;
   --e: calc(var(--hp) * var(--hp) * (3 - 2 * var(--hp)));
-  --hx: 37cqw;
+  --hw: calc(var(--A) * 1.46);
+  /* Far enough right that the near arm's tip (0.41 of the glass from its middle) clears the end
+     of the slogan (half its line is under 8 of its own ems; story.css, .st-slogan). */
+  --hx: max(40cqw, calc(var(--hw) * 0.41 + 8.8 * min(3.4cqw, 2.1rem)));
   --hy: 3cqh;
-  --hw: calc(var(--A) * 1.56);
   --rot: -13deg;
   --end: 0.055;
   /* The story's star at rest, off the wordmark's shoulder (story.css, .st-star). */
@@ -52,10 +54,17 @@
   }
 }
 /* The still frame (reduced motion, paused, no scripts) is small, and its text keeps a minimum
-   size: Arri stands a little further out, clear of the lines. */
+   size: Arri is smaller and higher, above the end of the slogan with a whole face. */
 .st-still .hero-arri {
-  --hx: 39cqw;
-  --hy: 5cqh;
+  --hw: var(--A);
+  --hx: 40cqw;
+  --hy: -10cqh;
+}
+@media (max-width: 700px) {
+  .st-still .hero-arri {
+    --hw: calc(var(--A) * 0.6);
+    --hy: -27cqh;
+  }
 }
 
 /* The glass, gliding from the entrance to the star as --hp runs from 0 to 1. */
