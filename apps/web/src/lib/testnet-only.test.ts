@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import { RelayConfigError, loadConfig, readEnv } from "@arrha/relay";
+import { createRpcReader } from "@arrha/sdk";
 import { Networks } from "@stellar/stellar-sdk";
 import { ChainReader } from "./arrha/chain/reader.ts";
 import type { ArrhaConfig } from "./arrha/config.ts";
@@ -61,6 +62,12 @@ describe("testnet only: settings", () => {
     }
   });
 
+  it("the SDK's reader refuses the public network", () => {
+    const client = { rpcUrl: "https://rpc.invalid", networkPassphrase: Networks.PUBLIC };
+    const refused = (e: unknown) => (e as { code?: unknown }).code === "NETWORK_NOT_ALLOWED";
+    assert.throws(() => createRpcReader(client), refused);
+  });
+
   it("the web app has no other network name", async () => {
     for (const n of ["mainnet", "public", "pubnet", "futurenet", "standalone", "Testnet", ""]) {
       await assert.rejects(webConfig({ NEXT_PUBLIC_STELLAR_NETWORK: n }), `accepted "${n}"`);
@@ -86,18 +93,15 @@ describe("testnet only: settings", () => {
     }
   });
 
-  // Known gap, reported 24 Dec 2026: the schema takes any passphrase. Nothing is sent there (the
-  // reader and the relay above refuse), but the passkey kit and the rate source read the value
-  // without a check of their own. Drop `todo` when lib/arrha/config.ts pins the passphrase.
-  it(
-    "the web app's config refuses another passphrase itself",
-    { todo: "networkPassphrase in lib/arrha/config.ts is a free string" },
-    async () => {
-      for (const p of OTHER_PASSPHRASES) {
-        await assert.rejects(webConfig({ NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE: p }));
-      }
-    },
-  );
+  it("the web app's config refuses another passphrase itself", async () => {
+    for (const p of [...OTHER_PASSPHRASES, ""]) {
+      await assert.rejects(
+        webConfig({ NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE: p }),
+        /networkPassphrase/,
+        `the web app accepted "${p}"`,
+      );
+    }
+  });
 });
 
 describe("testnet only: files", () => {
@@ -108,6 +112,9 @@ describe("testnet only: files", () => {
     )
     // Tests name other networks to prove they are refused.
     .filter((f) => !/(^|\/)(test|tests|e2e)\/|\.(test|spec)\.tsx?$/.test(f));
+  const PUBLIC_NAME = /Networks\.(PUBLIC|FUTURENET|STANDALONE|SANDBOX)\b/;
+  /** The SDK's own refusal has to name the network it refuses (tested above). */
+  const REFUSAL = "packages/sdk/src/network.ts";
   const read = (f: string) => {
     try {
       return readFileSync(root + f, "utf8");
@@ -120,7 +127,7 @@ describe("testnet only: files", () => {
     assert.ok(files.length > 300, `only ${String(files.length)} files looked at`);
     const banned = [
       /Public Global Stellar Network/i,
-      /Networks\.(PUBLIC|FUTURENET|STANDALONE|SANDBOX)\b/,
+      PUBLIC_NAME,
       /\/\/horizon\.stellar\.org/,
       /mainnet[\w.-]*\.(stellar\.org|sorobanrpc\.com|gateway\.fm)/i,
       /explorer\/public\b/,
@@ -131,7 +138,9 @@ describe("testnet only: files", () => {
     ];
     const found = files.flatMap((f) => {
       const text = read(f);
-      return banned.filter((b) => b.test(text)).map((b) => `${f}: ${String(b)}`);
+      return banned
+        .filter((b) => b.test(text) && !(f === REFUSAL && b === PUBLIC_NAME))
+        .map((b) => `${f}: ${String(b)}`);
     });
     assert.deepEqual(found, []);
   });

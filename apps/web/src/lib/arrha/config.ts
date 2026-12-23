@@ -12,7 +12,8 @@ const urlOrPath = z.union([z.url(), z.string().regex(/^\/[A-Za-z0-9/_-]*$/)]);
 const schema = z.object({
   network: z.literal("testnet"),
   rpcUrl: z.url(),
-  networkPassphrase: z.string().min(1),
+  /** Pinned: Arrha is testnet only, and the passkey kit signs with this value unchecked. */
+  networkPassphrase: z.literal("Test SDF Network ; September 2015"),
   smartAccountWasmHash: z.string().regex(/^[0-9a-f]{64}$/),
   webauthnVerifier: z.string().regex(/^C[A-Z2-7]{55}$/),
   backend: z.enum(["mock", "smart-account"]),
