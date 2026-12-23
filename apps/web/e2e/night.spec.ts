@@ -43,6 +43,23 @@ async function read(page: Page, i: number, extra = 0) {
   );
   await expect(page.locator(".nt-stage")).toHaveAttribute("data-scene", String(i));
 }
+/** Waits until the page has stood still, its smooth glide over, for 20 painted frames. */
+const still = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        let last = scrollY;
+        let same = 0;
+        const tick = () => {
+          const gliding = document.documentElement.classList.contains("lenis-smooth");
+          same = scrollY === last && !gliding ? same + 1 : 0;
+          last = scrollY;
+          if (same >= 20) done();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
 const words = (page: Page, i: number) => page.locator(".nt-copy").nth(i);
 
 test.describe("one night with Arri", () => {
@@ -256,16 +273,10 @@ test.describe("one night with Arri", () => {
     expect(went).toBeLessThan(900 * (0.5 + 2.6 * seconds));
     // A single calm tick arrives whole. Back in a scene first: on a slow machine the flick above
     // lasts long enough to reach the end of the page, where no tick can move anything.
-    await page.waitForTimeout(900);
+    // The page must stand still before each step, or the glide overrides the jump.
+    await still(page);
     await read(page, 1);
-    let last = -1;
-    await expect
-      .poll(async () => {
-        const before = last;
-        last = await y();
-        return last === before;
-      })
-      .toBe(true);
+    await still(page);
     const calm = await y();
     await page.mouse.wheel(0, 120);
     await expect.poll(async () => Math.abs((await y()) - calm - 120)).toBeLessThanOrEqual(2);

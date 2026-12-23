@@ -439,3 +439,22 @@ test("the /app phone QR hands the unlock to another device, then leaves the addr
   await phone.close();
   await other.close();
 });
+
+test("locked, the public top bar keeps everything inside itself at every width", async ({
+  page,
+}) => {
+  for (const path of ["/privacy", "/privacy?lang=tr"]) {
+    await page.goto(path);
+    for (const width of [320, 390, 721, 1024, 1081, 1181, 1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 800 });
+      const spare = () =>
+        page.locator(".topbar-inner").evaluate((el) => {
+          const edge =
+            el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight);
+          const rights = [...el.children].map((c) => c.getBoundingClientRect().right);
+          return Math.round(edge - Math.max(...rights));
+        });
+      await expect.poll(spare, { message: `${path} at ${width}` }).toBeGreaterThanOrEqual(0);
+    }
+  }
+});

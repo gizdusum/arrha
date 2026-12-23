@@ -154,7 +154,17 @@
 }
 
 /* The bar's six things need room: tighter links, then the accounts move to the footer. */
-@media (min-width: 1081px) and (max-width: 1500px) {
+/* The bar never grows past the content width, so this holds on wide screens too: at the gate the
+   way in reads "Enter the beta", longer than "Open the app". */
+@media (min-width: 721px) {
+  .topbar .topbar-inner:has(.menu-button) {
+    gap: var(--sp-3);
+  }
+}
+@media (min-width: 1081px) {
+  .topbar .site-links {
+    gap: 0;
+  }
   .topbar .site-links a {
     padding: 0 var(--sp-2);
   }
