@@ -166,6 +166,19 @@ pub fn entry(
     }
 }
 
+/// The policy's release wasm, as deployed. Tests that need it fail without it: a budget or
+/// an attack that was never run must not read as passed. CI and `pnpm contracts:test` build
+/// it first; it is only as fresh as the last build.
+pub fn release_wasm() -> std::vec::Vec<u8> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../target/wasm32v1-none/release/arrha_policy.wasm"
+    );
+    std::fs::read(path).unwrap_or_else(|e| {
+        panic!("{path}: {e}. Run `stellar contract build --package arrha-policy` first.")
+    })
+}
+
 /// How the payer's account comes to exist.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Wallet {
@@ -414,6 +427,7 @@ mod adversarial;
 mod batch;
 mod factory;
 mod integration;
+mod same_entry;
 mod unit;
 
 impl T {

@@ -38,10 +38,11 @@ jobs:
         run: cargo fmt --manifest-path contracts/Cargo.toml --check
       - name: Clippy
         run: cargo clippy --manifest-path contracts/Cargo.toml --all-targets --locked -- -D warnings
-      - name: Test
-        run: cargo test --manifest-path contracts/Cargo.toml --locked
+      # Before the tests: some of them run the release wasm and fail without it.
       - name: Build wasm
         run: stellar contract build --manifest-path contracts/Cargo.toml --locked
+      - name: Test
+        run: cargo test --manifest-path contracts/Cargo.toml --locked
       - name: Wasm size
         run: |
           {

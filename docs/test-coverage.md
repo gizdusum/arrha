@@ -74,4 +74,5 @@ All five tests below were added in `adversarial.rs`. They pass against the contr
   - `arrha-factory`: 11.
   - `arrha-policy`: 115 (unit 57, integration 42, batch 8, adversarial 5, factory 3).
   - `spike`: 30.
-- `fourteen_holds_budget_with_release_wasm` measures the budget with the release wasm when `contracts/target/wasm32v1-none/release/arrha_policy.wasm` exists. Without it the test prints a skip note and passes, which is what happens on a clean checkout before `stellar contract build`. CI and `pnpm check` run `cargo test` before the wasm build, so on CI this test runs only in its skip form; the measured numbers in `docs/testnet.md` come from a local run with the wasm built.
+- `fourteen_holds_budget_with_release_wasm` and `back_door_is_refused_by_the_release_wasm` run the release wasm and fail when it has not been built. CI and `pnpm contracts:test` build it first. (Until 24 Dec 2026 the budget test passed without running when the wasm was missing.)
+- 24 Dec 2026, after audit 4: 180 passed, 0 failed (`arrha-factory` 11, `arrha-policy` 139, `spike` 30). New: `contracts/arrha-policy/src/test/same_entry.rs`, rule changes in the auth entry that creates the rule.

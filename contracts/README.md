@@ -8,8 +8,9 @@ Soroban contracts for Arrha. Built on Stellar. Testnet only.
 - `fixtures/sak-0.11.1-account.wasm`: the Smart Account Kit 0.11.1 account wasm, used by the tests.
 
 ```bash
-cargo test -p arrha-policy -p arrha-factory       # unit + integration tests
 pnpm contracts:build                              # from the repository root; wasm in target/wasm32v1-none/release/
+cargo test -p arrha-policy -p arrha-factory       # here; two tests run that wasm and fail without it
+pnpm contracts:test                               # from the repository root: both of the above
 ```
 
 Versions are pinned on purpose: soroban-sdk 28.0.0 and stellar-accounts =0.8.0 match the kit account wasm.

@@ -1123,7 +1123,69 @@ fn guard_unrelated_calls_pass() {
     let other = Address::generate(e);
     u.guard(u.call(&other, "anything", Vec::new(e))).unwrap();
     u.execute(&other, "anything", Vec::new(e)).unwrap();
-    u.self_call("get_context_rules_count", Vec::new(e)).unwrap();
+}
+
+/// Every entry point of the kit account wasm (`contracts/fixtures`, pinned by hash), and
+/// names it does not have. Only the ones listed as allowed pass on rule 0.
+#[test]
+fn guard_self_calls_are_an_allowlist() {
+    let u = U::new();
+    let e = &u.e;
+    for f in [
+        "upgrade",
+        "auth_digest",
+        "get_context_rule",
+        "get_context_rules_count",
+        "get_policy_id",
+        "get_signer_id",
+        "__check_auth",
+        "__constructor",
+        "migrate",
+        "execute_batch",
+        "batch_remove_signer",
+        "Add_signer",
+    ] {
+        for args in [Vec::new(e), vec![e, GUARD_RULE.into_val(e)]] {
+            assert_eq!(
+                u.self_call(f, args).unwrap_err(),
+                err(ArrhaError::Forbidden),
+                "{f}"
+            );
+        }
+    }
+    let name = |id: u32| vec![e, id.into_val(e), String::from_str(e, "n").into_val(e)];
+    u.self_call("update_context_rule_name", name(GUARD_RULE))
+        .unwrap();
+    // add_context_rule, execute and the rule changes: covered by the tests around this one.
+}
+
+/// A rule id with no hold record is refused, whatever the call: the same auth entry may be
+/// about to create the rule (audit 4, F1).
+#[test]
+fn guard_refuses_changes_to_unknown_rules() {
+    let u = U::new();
+    let e = &u.e;
+    u.hold(1, 200);
+    for id in [2, 3, u32::MAX] {
+        let mut calls = rule_calls(&u, id);
+        calls.push((
+            "update_context_rule_name",
+            vec![e, id.into_val(e), String::from_str(e, "n").into_val(e)],
+        ));
+        for (f, args) in calls {
+            assert_eq!(
+                u.self_call(f, args).unwrap_err(),
+                err(ArrhaError::Forbidden),
+                "{f} on rule {id}"
+            );
+        }
+    }
+    // The same for a policy id that is not on the guard rule yet.
+    let unknown_policy = vec![e, GUARD_RULE.into_val(e), 99u32.into_val(e)];
+    assert_eq!(
+        u.self_call("remove_policy", unknown_policy).unwrap_err(),
+        err(ArrhaError::Forbidden)
+    );
 }
 
 // ------------------------------------------------------------------ uninstall
