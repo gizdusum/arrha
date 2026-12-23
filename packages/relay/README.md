@@ -64,7 +64,8 @@ Then:
 
 **Only a submitted transaction uses up quota.** Any refusal after step 2 (not an Arrha
 wallet, simulation error, fee over the ceiling, assembly mismatch, rejected submission) gives
-every slot back (each hit carries a receipt for the window it was counted in, and a counter
+every slot back, except the fee of a send that got no answer: the network may have taken it, so
+it stays in the daily budget (each hit carries a receipt for the window it was counted in, and a counter
 given back to zero is deleted) and counts once in the client's one-minute failure window
 instead. Refusals that are our doing (network down, budget used up) give slots back without
 counting against the client. A wallet deployment is recorded as the relay's own

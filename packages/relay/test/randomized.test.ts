@@ -4,6 +4,9 @@
  * played through the pipeline. Seeded, so a run is the same everywhere.
  */
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { Keypair, type xdr } from "@stellar/stellar-sdk";
 import {
@@ -15,6 +18,7 @@ import {
 } from "../src/allowlist.ts";
 import { MemoryRateLimitStore } from "../src/rate-limit.ts";
 import { MemoryWalletRegistry } from "../src/registry.ts";
+import { SqliteRateLimitStore, openRelayDb } from "../src/sqlite.ts";
 import { FEE_BUDGET_KEY, SponsorLane, sponsorCall, type SponsorDeps } from "../src/sponsor.ts";
 import {
   FakeNetwork,
@@ -239,23 +243,91 @@ describe("the sponsor's daily fee budget under random network answers", () => {
     assert.ok(paid <= LIMIT, `${String(paid)} stroops offered`);
   });
 
-  // Known gap, reported 24 Dec 2026: when the RPC takes the transaction but its answer is lost,
-  // the fee goes back to the budget although it may still be paid. Drop `todo` once a send of
-  // unknown fate stays charged.
-  it(
-    "a transaction whose send was never answered stays charged",
-    { todo: "sponsor.ts refunds the budget whenever send() throws" },
-    async () => {
+  /** The network takes the transaction, or never sees it; either way the relay gets no answer. */
+  const unanswered = (net: FakeNetwork, times: number, taken: boolean) => {
+    const send = net.send.bind(net);
+    net.send = async (tx) => {
+      if (times <= 0) return send(tx);
+      times -= 1;
+      if (taken) await send(tx);
+      throw new Error("socket hang up");
+    };
+  };
+  const budget = (deps: SponsorDeps) =>
+    deps.limits.count(FEE_BUDGET_KEY, deps.now?.() ?? Number.NaN);
+  const FEE = 50_100; // FakeNetwork's resource fee and the inclusion bid
+  const ip = { ip: "203.0.113.7" };
+
+  it("a transaction whose send was never answered stays charged", async () => {
+    for (const taken of [true, false]) {
       const { net, deps, removal } = setup();
-      const take = net.send.bind(net);
-      net.send = async (tx) => {
-        await take(tx);
-        throw new Error("socket hang up");
-      };
-      await sponsorCall(removal(), { ip: "203.0.113.7" }, deps);
-      const taken = net.sent.reduce((sum, tx) => sum + Number(tx.fee), 0);
-      assert.ok(taken > 0);
-      assert.equal(await deps.limits.count(FEE_BUDGET_KEY, deps.now?.() ?? 0), taken);
-    },
-  );
+      unanswered(net, 1, taken);
+      const r = await sponsorCall(removal(), ip, deps);
+      assert.equal(r.ok ? "ok" : r.reason, "NETWORK_UNAVAILABLE");
+      assert.equal(await budget(deps), FEE, `taken: ${String(taken)}`);
+    }
+  });
+
+  it("sending again and building again count the fee once", async () => {
+    for (const script of [
+      ["TRY_AGAIN_LATER", "TRY_AGAIN_LATER"],
+      ["txBadSeq", "txBadSeq"],
+      ["TRY_AGAIN_LATER", "txBadSeq", "TRY_AGAIN_LATER"],
+    ] as const) {
+      const { net, deps, removal } = setup();
+      net.sendScript.push(...script);
+      const r = await sponsorCall(removal(), ip, deps);
+      assert.ok(r.ok, script.join());
+      assert.equal(net.sent.length, script.length + 1);
+      assert.equal(await budget(deps), FEE, script.join());
+
+      // The same, but the last answer is lost: still once.
+      const lost = setup();
+      lost.net.sendScript.push(...script);
+      const send = lost.net.send.bind(lost.net);
+      lost.net.send = (tx) =>
+        lost.net.sent.length < script.length ? send(tx) : Promise.reject(new Error("timeout"));
+      const again = await sponsorCall(lost.removal(), ip, lost.deps);
+      assert.equal(again.ok ? "ok" : again.reason, "NETWORK_UNAVAILABLE");
+      assert.equal(await budget(lost.deps), FEE, `${script.join()}, then lost`);
+    }
+  });
+
+  it("an outage without a working RPC charges nothing", async () => {
+    const { net, deps, removal } = setup();
+    const call = removal();
+    net.latestFails = true;
+    for (let i = 0; i < 50; i++) assert.equal((await sponsorCall(call, ip, deps)).ok, false);
+    assert.equal(await budget(deps), 0);
+  });
+
+  it("sends lost all day fill the budget once, and the next day starts at zero", async () => {
+    const day = 24 * 3_600_000;
+    const dir = mkdtempSync(join(tmpdir(), "arrha-budget-"));
+    const db = openRelayDb(join(dir, "relay.db"));
+    for (const limits of [new MemoryRateLimitStore(), new SqliteRateLimitStore(db)]) {
+      const { net, deps: base, removal } = setup();
+      let now = 1;
+      const deps: SponsorDeps = { ...base, limits, now: () => now };
+      net.minResourceFee = "900000";
+      unanswered(net, 1_000, false);
+      const reasons: string[] = [];
+      for (let i = 0; i < 24; i++) {
+        const r = await sponsorCall(removal(), ip, deps);
+        reasons.push(r.ok ? "ok" : r.reason);
+        now += day / 24 - 1; // the last one is lost moments before the window ends
+      }
+      assert.equal(reasons.filter((x) => x === "NETWORK_UNAVAILABLE").length, 6);
+      assert.ok(reasons.slice(6).every((x) => x === "FEE_BUDGET_EXHAUSTED"));
+      assert.ok((await budget(deps)) <= LIMIT);
+
+      now = 1 + day;
+      assert.equal(await budget(deps), 0, "yesterday's reservations are gone");
+      net.send = FakeNetwork.prototype.send.bind(net);
+      assert.ok((await sponsorCall(removal(), ip, deps)).ok);
+      assert.equal(await budget(deps), 900_100);
+    }
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
