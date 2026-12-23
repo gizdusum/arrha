@@ -11,7 +11,8 @@ import { testnetCheck } from "./network.ts";
 import { AddressSchema, ContractSchema, U32Schema, decodeReturn } from "./schemas.ts";
 import { addr, sym, toB64 } from "./scval.ts";
 
-interface HoldEventBase {
+/** What every {@link HoldEvent} carries. */
+export interface HoldEventBase {
   /** Unique per event: use it to ignore a repeat after a restart. */
   readonly id: string;
   readonly ledger: number;

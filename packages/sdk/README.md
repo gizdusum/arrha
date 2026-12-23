@@ -230,7 +230,7 @@ Everything the client and the feed throw is an `ArrhaClientError` with a stable 
 ## Low-level calls
 
 The same flow built by hand: a merchant server that takes a hold, captures what was used and
-releases the rest. Every block on this page is a region of a file in [`examples`](examples), which
+releases the rest. Every block on this page is a region of a file in `examples/`, which
 `pnpm --filter @arrha/sdk typecheck` compiles and `test/readme-examples.test.ts` compares with
 this page, so CI fails if they drift apart. The blocks below come from
 [`examples/merchant-quickstart.ts`](examples/merchant-quickstart.ts). They have no protection

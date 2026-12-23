@@ -131,6 +131,7 @@ export {
   type FeedPosition,
   type FollowOptions,
   type HoldEvent,
+  type HoldEventBase,
   type HoldEventBatch,
   type HoldFeed,
   type HoldFeedOptions,
