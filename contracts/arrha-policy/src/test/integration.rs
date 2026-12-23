@@ -48,7 +48,12 @@ impl T {
     }
 
     /// Authorize `root` on the account with several signers on rule `rule_id`.
-    fn auth_many(&self, signers: &[&Address], rule_id: u32, root: SorobanAuthorizedInvocation) {
+    pub(super) fn auth_many(
+        &self,
+        signers: &[&Address],
+        rule_id: u32,
+        root: SorobanAuthorizedInvocation,
+    ) {
         let e = &self.e;
         self.next_ledger();
         let n = self.next_nonce();
@@ -507,19 +512,10 @@ fn fourteen_concurrent_holds_and_budget() {
 }
 
 /// Worst case with the release wasm of the policy (not native Rust), as on chain.
-/// Skipped with a note when the wasm has not been built
-/// (`stellar contract build --package arrha-policy`).
+/// Fails when the wasm has not been built (see [`release_wasm`]).
 #[test]
 fn fourteen_holds_budget_with_release_wasm() {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../target/wasm32v1-none/release/arrha_policy.wasm"
-    );
-    let Ok(wasm) = std::fs::read(path) else {
-        std::println!("BUDGET wasm: skipped, {path} not built");
-        return;
-    };
-    let t = T::with_policy_wasm(&wasm);
+    let t = T::with_policy_wasm(&release_wasm());
     let mut rules = std::vec::Vec::new();
     for i in 0..14 {
         rules.push(t.create_hold(&t.merchant, 50, UNTIL + i));

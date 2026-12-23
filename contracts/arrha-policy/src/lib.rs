@@ -14,8 +14,8 @@
 //!   (the OZ account leaves signer checks on rules with policies to the policies).
 //!   While any hold is active, rejects payer actions that would break it (spending
 //!   below the held total, changing hold rules). Always rejects `approve`, unguarded
-//!   new rules, removal of the guard, account upgrades and direct calls to this
-//!   policy. New holds may only reserve the free (unheld) balance.
+//!   new rules, removal of the guard, changes to a rule that is not stored yet, account
+//!   upgrades, any account function it does not know and direct calls to this policy. New holds may only reserve the free (unheld) balance.
 //!
 //! The balance check holds per transaction, not just per call: `__check_auth` sees
 //! every context of an auth entry before any of them runs, so the guard keeps a
