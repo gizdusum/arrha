@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { motionAllowed, subscribeMotion } from "@/lib/motion/pause";
+import { weakDevice } from "@/lib/motion/weak-device";
 import { createSea, type Sea, type SeaTheme } from "./sea-gl";
 
 /**
@@ -16,7 +17,7 @@ import { createSea, type Sea, type SeaTheme } from "./sea-gl";
  *
  * Cost: one full-screen triangle, at most 30 frames a second and 1.5 device pixels per CSS
  * pixel (fewer on big screens), drawn only while the tab is visible, motion is allowed and the
- * proof's amber flood is not covering the night. Its size comes from a ResizeObserver, so a
+ * landing's night (components/landing/night) is not covering it. Its size comes from a ResizeObserver, so a
  * frame does no layout work.
  */
 
@@ -26,18 +27,6 @@ const FRAME_MS = 1000 / 30;
 const MAX_DPR = 1.5;
 /** Past this many device pixels the drawing buffer scales down; the water is soft anyway. */
 const MAX_PIXELS = 1.8e6;
-
-function weakDevice(): boolean {
-  const nav = navigator as Navigator & {
-    deviceMemory?: number;
-    connection?: { saveData?: boolean };
-  };
-  return (
-    (nav.hardwareConcurrency > 0 && nav.hardwareConcurrency <= 2) ||
-    (nav.deviceMemory !== undefined && nav.deviceMemory <= 2) ||
-    nav.connection?.saveData === true
-  );
-}
 
 const themeOf = (): SeaTheme =>
   document.documentElement.dataset.theme === "dawn" ? "dawn" : "night";
@@ -57,7 +46,7 @@ export function SeaCanvas() {
     const narrowQ = window.matchMedia("(max-width: 700px)");
 
     const running = () =>
-      sea !== null && !document.hidden && motionAllowed() && !root.hasAttribute("data-flood");
+      sea !== null && !document.hidden && motionAllowed() && !root.hasAttribute("data-night");
 
     const frame = (now: number) => {
       raf = 0;
@@ -129,9 +118,9 @@ export function SeaCanvas() {
     };
     const offMotion = subscribeMotion(onChange);
     document.addEventListener("visibilitychange", onChange);
-    // The flood ends by removing its attribute: the sea picks up again.
-    const onFlood = new MutationObserver(wake);
-    onFlood.observe(root, { attributes: true, attributeFilter: ["data-flood"] });
+    // The night ends by removing its attribute: the sea picks up again.
+    const onNight = new MutationObserver(wake);
+    onNight.observe(root, { attributes: true, attributeFilter: ["data-night"] });
     start();
 
     function stop() {
@@ -139,7 +128,7 @@ export function SeaCanvas() {
       raf = 0;
       ro.disconnect();
       onTheme.disconnect();
-      onFlood.disconnect();
+      onNight.disconnect();
       narrowQ.removeEventListener("change", onNarrow);
       offMotion();
       document.removeEventListener("visibilitychange", onChange);

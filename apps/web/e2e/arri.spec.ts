@@ -20,12 +20,13 @@ async function scrollTrack(page: Page, p: number) {
 }
 
 /** Scrolls the landing's story track to a share of its length. */
+/** To share `p` of the story. Its last 0.6 screens belong to the night (STORY_TAIL). */
 async function scrollStory(page: Page, p: number) {
   await page.evaluate((share) => {
     const t = document.querySelector<HTMLElement>("[data-testid=story-track]");
     if (!t) throw new Error("no story track");
     const top = t.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo(0, top + share * (t.offsetHeight - window.innerHeight));
+    window.scrollTo(0, top + share * (t.offsetHeight - window.innerHeight * 1.6));
   }, p);
 }
 
@@ -361,7 +362,7 @@ test.describe("on the landing", () => {
       await expect(first.locator(".st-passkey-line")).toHaveText("A passkey is all it takes.");
       await expect(first.locator(".st-passkey-line")).toBeInViewport();
       // The calls to action wait below the story.
-      const promise = page.locator(".story-promise");
+      const promise = page.locator(".land-final");
       await expect(promise).not.toBeInViewport();
       const box = await promise.boundingBox();
       expect(box?.y ?? 0).toBeGreaterThan(size.height * 5);
@@ -510,7 +511,7 @@ test.describe("story v3 on the landing", () => {
     await page.goto("/");
     const stage = page.locator("[data-testid=story-track] .st-stage");
     await expect(stage).toHaveAttribute("data-play", /on|off/, { timeout: 30_000 });
-    await scrollStory(page, 0.27);
+    await scrollStory(page, 0.31);
     await expect(stage).toHaveAttribute("data-beat", "2");
     await expect(stage.locator(".st-approve")).toContainText("200 USDC");
     await expect
@@ -536,7 +537,7 @@ test.describe("story v3 on the landing", () => {
     await expect(stage.locator("svg.arri")).toHaveAttribute("data-look", "pointer");
 
     // Below the story, a call to action leans toward a near pointer, and lets go after.
-    const cta = page.locator(".story-promise .land-cta .btn").first();
+    const cta = page.locator(".land-final .land-cta .btn").first();
     await cta.scrollIntoViewIfNeeded();
     const box = await cta.boundingBox();
     if (!box) throw new Error("no call to action");

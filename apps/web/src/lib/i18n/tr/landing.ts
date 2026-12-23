@@ -2,29 +2,56 @@ import type { Dictionary } from "../translate.ts";
 
 export const landing: Dictionary = {
   // The slogan and the site's description (lib/slogan.ts, the root layout).
-  "Pay the real amount.": "Gerçek tutarı ödeyin.",
-  "Arrha - Pay the real amount.": "Arrha - Gerçek tutarı ödeyin.",
+  "Secure the promise, not the money.": "Parayı değil, sözü güvenceye alın.",
+  "Arrha - Secure the promise, not the money.": "Arrha - Parayı değil, sözü güvenceye alın.",
   "Approve a limit once. Pay only for what you use.":
     "Limiti bir kez onaylayın. Yalnızca kullandığınız kadar ödeyin.",
-  "Pay the real amount. Approve a limit once. Pay only for what you use. Card-style holds in USDC. Built on Stellar. Testnet only.":
-    "Gerçek tutarı ödeyin. Limiti bir kez onaylayın. Yalnızca kullandığınız kadar ödeyin. Test USDC ile kart tarzı ön provizyon demosu. Stellar üzerinde geliştirildi. Yalnızca test ağında çalışır.",
+  "Secure the promise, not the money. Approve a limit once. Pay only for what you use. Card-style holds in USDC. Built on Stellar. Testnet only.":
+    "Parayı değil, sözü güvenceye alın. Limiti bir kez onaylayın. Yalnızca kullandığınız kadar ödeyin. Test USDC ile kart tarzı ön provizyon demosu. Stellar üzerinde geliştirildi. Yalnızca test ağında çalışır.",
 
   // The landing page.
   "Testnet prototype. Built on Stellar. Not audited.":
     "Test ağında çalışan bir prototip. Stellar üzerinde geliştirildi. Bağımsız denetimi yapılmadı.",
   "Mock backend: holds and balances are not on chain":
     "Çevrimdışı demo: ön provizyonlar ve bakiyeler zincir üzerinde değil",
-  "This build runs the mock backend: holds are simulated in your browser. The testnet records below are real.":
-    "Bu sürüm çevrimdışı bir demo: ön provizyonlar yalnızca tarayıcınızda canlandırılır. Aşağıdaki test ağı kayıtları ise gerçek.",
-  "On chain, and open to check.": "Zincir üzerinde, herkese açık.",
-  "The contract refuses any charge above the hold":
-    "Sözleşme, ön provizyonu aşan her tahsilatı reddeder",
-  "Every hold is a public testnet record":
-    "Her ön provizyon, test ağında herkese açık bir kayıttır",
+  "This build runs the mock backend: holds are simulated in your browser. The newest hold in the night above is a real testnet record.":
+    "Bu sürüm çevrimdışı bir demo: ön provizyonlar yalnızca tarayıcınızda canlandırılır. Yukarıdaki gecede görünen son ön provizyon ise gerçek bir test ağı kaydı.",
+
+  // One night with Arri.
+  "One night with Arri": "Arri ile bir gece",
+  "Check-in": "Giriş",
+  "The promise": "Söz",
+  "The limit": "Limit",
+  "The guard": "Koruma",
+  "The record": "Kayıt",
+  "The final amount": "Son tutar",
+  "It starts with a promise.": "Her şey bir sözle başlar.",
+  "A stay, a rental, a charge, a basket: the final amount comes later.":
+    "Konaklama, kiralama, şarj, market sepeti: son tutar sonradan belli olur.",
+  "Secure the promise.": "Sözü güvenceye alın.",
+  "You approve a limit. The money stays in your own wallet.":
+    "Bir limit onaylarsınız. Para kendi cüzdanınızda kalır.",
+  "test USDC, still in your wallet": "test USDC, hâlâ cüzdanınızda",
+  "200 promised. 201 refused.": "Söz 200 ise 201 geçmez.",
+  "The contract itself checks every charge.": "Her tahsilatı sözleşmenin kendisi denetler.",
+  "{n} refused": "{n} reddedildi",
+  "How the contract refuses it": "Sözleşme bunu nasıl reddediyor",
+  "Every promise is on record.": "Her söz kayıt altında.",
+  "Each one is a public testnet record that anyone can open.":
+    "Her biri, test ağında herkesin açabileceği bir kayıttır.",
+  "Newest hold: {amount} test USDC": "Son ön provizyon: {amount} test USDC",
+  "Open the public ledger": "Herkese açık kayıtları görün",
+  "Morning. Pay only for what you used.": "Sabah oldu. Yalnızca kullandığınızı ödeyin.",
+  "The merchant takes the real amount. The rest is free again.":
+    "İşletme gerçek tutarı alır. Kalanı yeniden serbesttir.",
+  charged: "tahsil edildi",
+  "The working demo is a hotel stay. The other uses on this page are examples.":
+    "Çalışan demo bir otel konaklamasıdır. Bu sayfadaki diğer kullanımlar örnektir.",
+  "free again": "yeniden serbest",
   "{name} contract": "{name} sözleşmesi",
-  "Join the beta.": "Betayı deneyin.",
-  "A closed beta on Stellar testnet, with test USDC.":
-    "Stellar test ağında, test USDC ile kapalı beta.",
+  "Apply for the beta.": "Betaya başvurun.",
+  "Arrha is in a closed beta: only people with a beta code can use it. It runs on Stellar testnet, with test USDC.":
+    "Arrha kapalı betada: yalnızca beta kodu olanlar kullanabilir. Stellar test ağında, test USDC ile çalışır.",
 
   // The scroll story.
   "Held.": "Bloke.",
@@ -32,10 +59,13 @@ export const landing: Dictionary = {
   "No.": "Olmaz.",
   "Free.": "Serbest.",
   "A passkey is all it takes.": "Bir geçiş anahtarı yeter.",
-  "Hotel Galata, 3 nights": "Hotel Galata, 3 gece",
-  "Known at checkout": "Tutar çıkışta belli olur",
+  "A stay, 3 nights": "Konaklama, 3 gece",
+  "A rental, 2 days": "Araç kiralama, 2 gün",
+  "A charging session": "Araç şarjı",
+  "A basket sold by weight": "Tartıyla alışveriş",
+  "Known at the end": "Tutar sonunda belli olur",
   "Your wallet": "Cüzdanınız",
-  "Hotel Galata asks for a limit": "Hotel Galata limit istiyor",
+  "The merchant asks for a limit": "İşletme limit istiyor",
   "Up to 200 USDC": "En fazla 200 USDC",
   Held: "Bloke",
   Free: "Kullanılabilir",
@@ -43,38 +73,38 @@ export const landing: Dictionary = {
   "Some bills are only known at the end.": "Bazı hesaplar ancak sonunda belli olur.",
   "Approve a limit once, with Face ID. The money stays in your wallet.":
     "Limiti Face ID ile bir kez onaylayın. Para cüzdanınızda kalır.",
-  "Checkout: the hotel takes the real amount.": "Çıkışta otel yalnızca gerçek tutarı tahsil eder.",
-  "201 of 200? Refused by the network, not by a promise.":
-    "200 yerine 201 mi? Bunu söz değil, ağ engeller.",
+  "At the end, the merchant takes only the real amount.":
+    "Sonunda işletme yalnızca gerçek tutarı tahsil eder.",
+  "201 of 200? The contract refuses it.": "200 yerine 201 mi? Sözleşme reddeder.",
   "The rest frees itself.": "Kalanı kendiliğinden serbest kalır.",
   "Real transactions on Stellar testnet.": "Stellar test ağında gerçek işlemler.",
   "Passkey signature": "Geçiş anahtarıyla imza",
   "Your phone is the wallet": "Cüzdanınız telefonunuzda",
   "No app, no seed phrase": "Uygulama yok, kurtarma kelimesi yok",
   "Soroban rule on your wallet": "Cüzdanınızda bir Soroban kuralı",
-  "Only Hotel Galata": "Yalnızca Hotel Galata",
+  "Only this merchant": "Yalnızca bu işletme",
   "Until a set ledger, about 5 s each": "Belirli bir ledger'a kadar (~5 sn'de bir)",
   "Merchant signs the capture": "Tahsilatı işletme imzalar",
   "USDC on Stellar": "Stellar üzerinde USDC",
   "Settles in seconds": "Saniyeler içinde kesinleşir",
   "OverCapture: 201 > 200": "OverCapture: 201 > 200",
   "Checked by the contract, every call": "Sözleşme her çağrıyı denetler",
-  "Released by the hotel": "Otel serbest bırakır",
+  "Released by the merchant": "İşletme serbest bırakır",
   "Or by itself at expiry": "Ya da süre dolunca kendiliğinden",
   "Fees paid by a sponsor": "İşlem ücretini Arrha karşılar",
   "Testnet only, not audited": "Yalnızca test ağı, denetlenmedi",
-  "Arrha. Pay the real amount. Approve a limit once. Pay only for what you use. A passkey is all it takes: no wallet app to install.":
-    "Arrha. Gerçek tutarı ödeyin. Limiti bir kez onaylayın. Yalnızca kullandığınız kadar ödeyin. Bir geçiş anahtarı yeter: cüzdan uygulaması kurmak gerekmez.",
-  "Some bills are only known at the end: a hotel stay is a question mark until checkout.":
-    "Bazı hesaplar ancak sonunda belli olur: otelde ne ödeyeceğinizi çıkışa kadar bilemezsiniz.",
-  "The guest approves a limit of 200 of their 500 USDC for Hotel Galata once, with Face ID. The passkey signs on Stellar: no app, no seed phrase. The 200 stays in the guest's own wallet, held by a Soroban rule on that wallet that only Hotel Galata can capture through, until a set ledger (one closes about every 5 seconds).":
-    "Misafirin 500 USDC'si var. Hotel Galata için 200 USDC'lik bir limiti Face ID ile bir kez onaylar. İşlemi Stellar üzerinde geçiş anahtarı imzalar: uygulama da kurtarma kelimeleri de gerekmez. 200 USDC misafirin kendi cüzdanında kalır, cüzdandaki bir Soroban kuralıyla bloke edilir. Bu tutardan yalnızca Hotel Galata tahsilat yapabilir, o da belirli bir ledger'a (ağın yaklaşık 5 saniyede bir kapanan kaydına) kadar.",
-  "At checkout the hotel takes the real amount: 140 of the 200, in USDC on Stellar, settled in seconds. Only that moves.":
-    "Çıkışta otel gerçek tutarı tahsil eder: 200 USDC'nin 140'ını. İşlem Stellar üzerinde saniyeler içinde kesinleşir. Cüzdandan yalnızca bu tutar çıkar.",
-  "A try at 61 more, 201 of the 200, is refused by the contract on the network itself, not by a promise.":
-    "Otel 61 USDC daha isterse toplam 201 olur ve 200 sınırı aşılır. Bunu verilen bir söz değil, ağdaki sözleşme engeller.",
-  "The rest frees itself: the hotel releases the last 60, or at the latest the hold expires.":
-    "Kalanı serbest kalır: son 60 USDC'yi otel serbest bırakır; bırakmazsa süre dolunca kendiliğinden serbest kalır.",
+  "Arrha. Secure the promise, not the money. Approve a limit once. Pay only for what you use. A passkey is all it takes: no wallet app to install.":
+    "Arrha. Parayı değil, sözü güvenceye alın. Limiti bir kez onaylayın. Yalnızca kullandığınız kadar ödeyin. Bir geçiş anahtarı yeter: cüzdan uygulaması kurmak gerekmez.",
+  "Some bills are only known at the end: a stay, a rental, a charging session, a basket sold by weight.":
+    "Bazı hesaplar ancak sonunda belli olur: konaklama, araç kiralama, araç şarjı, tartıyla alışveriş.",
+  "The customer approves a limit of 200 of their 500 USDC for one merchant once, with Face ID. The passkey signs on Stellar: no app, no seed phrase. The 200 stays in the customer's own wallet, held by a Soroban rule on that wallet that only this merchant can capture through, until a set ledger (one closes about every 5 seconds).":
+    "Müşterinin 500 USDC'si var. Bir işletme için 200 USDC'lik bir limiti Face ID ile bir kez onaylar. İşlemi Stellar üzerinde geçiş anahtarı imzalar: uygulama da kurtarma kelimeleri de gerekmez. 200 USDC müşterinin kendi cüzdanında kalır, cüzdandaki bir Soroban kuralıyla bloke edilir. Bu tutardan yalnızca bu işletme tahsilat yapabilir, o da belirli bir ledger'a (ağın yaklaşık 5 saniyede bir kapanan kaydına) kadar.",
+  "At the end the merchant takes the real amount: 140 of the 200, in USDC on Stellar, settled in seconds. Only that moves.":
+    "Sonunda işletme gerçek tutarı tahsil eder: 200 USDC'nin 140'ını. İşlem Stellar üzerinde saniyeler içinde kesinleşir. Cüzdandan yalnızca bu tutar çıkar.",
+  "A try at 61 more, 201 of the 200, is refused by the contract on the network itself.":
+    "İşletme 61 USDC daha isterse toplam 201 olur ve 200 sınırı aşılır. Bunu ağdaki sözleşme engeller.",
+  "The rest frees itself: the merchant releases the last 60, or at the latest the hold expires.":
+    "Kalanı serbest kalır: son 60 USDC'yi işletme serbest bırakır; bırakmazsa süre dolunca kendiliğinden serbest kalır.",
   "This runs as real transactions on Stellar testnet, with fees paid by a sponsor. Testnet only, not audited.":
     "Bunlar Stellar test ağında yapılan gerçek işlemlerdir; işlem ücretini Arrha karşılar. Yalnızca test ağında çalışır, bağımsız denetimi yapılmadı.",
 
@@ -362,7 +392,6 @@ export const landing: Dictionary = {
   "Up to {amount}": "En fazla {amount}",
   "Karaköy, Istanbul": "Karaköy, İstanbul",
   "Bosphorus view double": "Boğaz manzaralı çift kişilik oda",
-  "Check-in": "Giriş",
   "Sun 20 Dec": "20 Aralık Paz",
   "Check-out": "Çıkış",
   "Tue 22 Dec": "22 Aralık Sal",

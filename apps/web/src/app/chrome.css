@@ -401,6 +401,12 @@ html[data-nav="float"] body:has(.site-page) .topbar {
     color-mix(in srgb, var(--bg) 70%, transparent) 70%,
     transparent 100%
   );
+  /* Without this the band repeats under the clear border: a hairline across the page. */
+  background-clip: padding-box;
+}
+/* One night with Arri fills the screen and nothing scrolls under the bar: no band. */
+html[data-night][data-nav="float"] body:has(.site-page) .topbar {
+  background: none;
 }
 html[data-nav="float"] body:has(.site-page) .topbar-inner::before {
   background: color-mix(in srgb, var(--bg) 96%, transparent);

@@ -19,10 +19,8 @@ const GHOST = [
   ".doc-card",
   ".roadmap-item",
   ".feed",
-  ".live-contracts",
   ".beta-card",
   ".moment-card",
-  ".proof-facts a",
 ]
   .map((s) => `main#main ${s}`)
   .join(", ");

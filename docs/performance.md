@@ -27,6 +27,10 @@ NEXT_PUBLIC_ARRHA_BACKEND=mock NEXT_DIST_DIR=.next-perf pnpm exec next start --p
 node scripts/perf-scroll.mjs --base http://localhost:3190 --pages / --profiles desktop,phone,desktop-4x,phone-4x,desktop-swgl
 ```
 
+> The yellow flood described below left the landing on 23 Dec 2026; the night with Arri
+> (`components/landing/night`) took its place and keeps the same rules: nothing written on `<html>`'s
+> style, layout measured on resize only, nothing drawn while off screen.
+
 ## Root causes
 
 1. **Custom properties on `<html>` every frame.** The scroll clock's subscribers wrote `--dawn`

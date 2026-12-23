@@ -19,7 +19,8 @@ const STAGGER_MAX = 6;
  * - **Reveal.** Sections below the first screen rise in once, as they come into view, their
  *   direct children in a short stagger. Only opacity and transform, so nothing shifts. Sections
  *   already on screen at load are never hidden, scripts off means no reveal at all, and under
- *   reduced motion nothing is hidden or moved.
+ *   reduced motion nothing is hidden or moved. `data-no-reveal` keeps a section out: the landing's
+ *   night and finale open in their own ring of light, and a fade would swallow its first moment.
  */
 export function SiteMotion() {
   // The (site) layout stays mounted across client navigation: set up for the page shown now.
@@ -58,7 +59,10 @@ export function SiteMotion() {
     if (!motionAllowed()) return;
     const sections = Array.from(
       document.querySelectorAll<HTMLElement>("main#main section, main#main .reveal-block"),
-    ).filter((s) => !s.parentElement?.closest("section, .reveal-block"));
+    ).filter(
+      (s) =>
+        !s.parentElement?.closest("section, .reveal-block") && !s.hasAttribute("data-no-reveal"),
+    );
     const io = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {

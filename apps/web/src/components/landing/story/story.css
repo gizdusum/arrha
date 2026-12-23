@@ -42,7 +42,7 @@ body:has(.st-track) {
 @media (prefers-reduced-motion: no-preference) {
   html[data-js]:not([data-motion="paused"]) .st-track {
     display: block;
-    height: 860svh;
+    height: 880svh;
   }
   html[data-js]:not([data-motion="paused"]) .st-stills {
     display: none;
@@ -50,7 +50,7 @@ body:has(.st-track) {
 }
 @media (max-width: 720px) {
   html[data-js]:not([data-motion="paused"]) .st-track {
-    height: 720svh;
+    height: 810svh;
   }
 }
 
@@ -184,6 +184,13 @@ body:has(.st-track) {
     transparent 70%
   );
   transform: translate3d(calc(var(--px) * 18cqw), calc(var(--py) * 14cqh), 0);
+}
+
+/* Both lights fade out before the stage's lower edge, so it leaves no line when it scrolls by. */
+.st-horizon,
+.st-glow {
+  -webkit-mask-image: linear-gradient(#000 84%, transparent);
+  mask-image: linear-gradient(#000 84%, transparent);
 }
 
 .st-world {
@@ -744,6 +751,43 @@ body:has(.st-track) {
 .st-q {
   color: var(--amber);
 }
+/* Example uses take turns over the same open bill; a still frame keeps the first. */
+.st-uses {
+  display: grid;
+}
+.st-uses > span {
+  grid-area: 1 / 1;
+  opacity: 0;
+}
+.st-uses > span:first-child {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .st-stage[data-live] .st-uses > span {
+    opacity: 0;
+    animation: st-use 6s linear infinite;
+  }
+  .st-stage[data-live] .st-uses > span:nth-child(2) {
+    animation-delay: 1.5s;
+  }
+  .st-stage[data-live] .st-uses > span:nth-child(3) {
+    animation-delay: 3s;
+  }
+  .st-stage[data-live] .st-uses > span:nth-child(4) {
+    animation-delay: 4.5s;
+  }
+}
+@keyframes st-use {
+  0%,
+  26%,
+  100% {
+    opacity: 0;
+  }
+  3%,
+  23% {
+    opacity: 1;
+  }
+}
 .st-bill-foot {
   color: var(--muted);
   font: 600 max(0.6875rem, min(1.2cqw, 0.85rem)) / 1.2 var(--mono);
@@ -993,57 +1037,9 @@ body:has(.st-track) {
   transform: none;
 }
 
-/* ------------------------------------------------------------------ after the story */
-
-.story-promise {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  max-width: 46rem;
-  margin: 0 auto;
-  padding: var(--sp-6) 0 clamp(var(--sp-8), 6vw, var(--sp-12));
-  text-align: center;
-}
-.story-promise::before {
-  position: absolute;
-  z-index: -1;
-  /* The glow stops at the screen's edge: at a flat -30% it let a phone scroll 87 px sideways. */
-  inset: -10% max(-30%, 50% - 50vw + 8px);
-  background: radial-gradient(closest-side, rgb(255 198 41 / 0.1), transparent);
-  content: "";
-}
-.story-promise .land-cta {
-  justify-content: center;
-}
-
 /* The opening paints from the top edge (under the clear bar). */
 body:has(.story) .page {
   padding-top: 0;
-}
-.story-kicker {
-  order: -1;
-  margin: 0 0 var(--sp-4);
-  color: var(--amber);
-  font: 600 var(--fs-xs) / 1.2 var(--mono);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-.story-lede {
-  max-width: 40ch;
-  margin: 0 auto;
-  color: var(--muted);
-  font-size: clamp(1.05rem, 1.5vw, 1.25rem);
-  line-height: 1.5;
-}
-.story-promise .land-cta {
-  margin-top: var(--sp-8);
-}
-.story-hint {
-  margin: var(--sp-5) 0 0;
-  color: var(--muted);
-  font-size: var(--fs-sm);
 }
 
 /* WCAG 2.2.2: the story's own loops (the twinkle, the sky's drift, the passkey scan, the star's
@@ -1052,11 +1048,12 @@ body:has(.story) .page {
    letters, the dot, the rise) holds too while off screen and finishes when it comes back. */
 html[data-landing-motion="paused"]
   .st-stage
-  :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
+  :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph, .st-uses > span),
 html[data-landing-motion="stopped"]
   .st-stage
-  :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
-.st-stage[data-play="off"] :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph),
+  :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph, .st-uses > span),
+.st-stage[data-play="off"]
+  :is(.st-sky, .st-stars-near, .st-passkey-scan, .st-glyph, .st-uses > span),
 .st-stage[data-play="off"]
   :is(.st-letter, .st-dot, .st-slogan span, .st-support, .st-passkey-line) {
   animation-play-state: paused !important;

@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
  * on every page, Arrha on X, and the slogan from one constant (src/lib/slogan.ts).
  */
 
-const SLOGAN = "Pay the real amount.";
+const SLOGAN = "Secure the promise, not the money.";
 const SUPPORT = "Approve a limit once. Pay only for what you use.";
 
 test.describe("the theme sweep", () => {
@@ -182,7 +182,7 @@ test.describe("the slogan", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(SLOGAN);
     const stage = page.locator("[data-testid=story-track] .st-stage");
     await expect(stage.locator(".st-slogan")).toHaveText(SLOGAN);
-    await expect(stage.locator(".st-slogan .st-key")).toHaveText(["real", "amount."]);
+    await expect(stage.locator(".st-slogan .st-key")).toHaveText(["not", "the", "money."]);
     await expect(stage.locator(".st-support")).toHaveText(SUPPORT);
     // The passkey line stays as it was.
     await expect(stage.locator(".st-passkey-line")).toContainText("passkey");

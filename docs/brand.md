@@ -191,14 +191,20 @@ mode (`components/page-hero`; `PageHead scene="..."`).
   page in the site frame, the landing included: one control for everything that moves
   (`components/site/motion-switch.tsx`, `lib/motion/pause.ts`; applied before the first paint by
   `theme-init.js`). It also stops the backdrop's twinkle and drift.
-- **The proof's flood** (`components/landing/proof-flood.tsx`, landing.css): as the landing's
-  proof ("On chain, and open to check.") scrolls in, the page floods with Arri's star yellow
-  (`--amber-fill`), a clean circle with a thin bright rim that grows out of the round Arrha seal as
-  it rises and presses (a clip, never a blend), and shrinks back on leaving; past the midpoint
-  `html[data-flood]` swaps the colour tokens for dark ink on amber (7:1, `proof-flood.spec.ts`),
-  and the night comes back as the section leaves. Scroll linked; instant under reduced motion
-  and the pause. The proof shows two facts; the limits (testnet, not audited) stay in the bar's
-  TESTNET pill, Safety, Known limits and the README.
+- **One night with Arri** (`components/landing/night`): the landing's second movement, one night
+  from a promise at dusk (19:40) to the final amount in the morning (08:30) in five full-screen
+  pictures, for any payment whose final amount comes later: it starts with a promise, you secure
+  the promise and the money stays in your wallet, 201 is refused, every promise is on record, you
+  pay only for what you used. There is no empty screen on either side: the first ring opens out of
+  the finished story's small star, the last one closes into the full stop of the slogan in the
+  finale (`#beta` follows it). The working demo is a hotel stay; the finale says so. The next scene opens inside a gold ring, the hold's own ring, from
+  where Arri stands. Each scene plays one figure; the record is the newest real one on testnet.
+  A small WebGL shader moves the camera through each picture with its depth map; without a GPU,
+  on weak devices and before it has loaded, the plain pictures do the same. The section is night
+  in both themes. Reduced motion, the pause and no scripts show five still scenes. The pictures
+  (`public/night`) were made with OpenAI's image model through Codex, from our own Arri art. The
+  limits (testnet, not audited) stay in the bar's TESTNET pill, Safety, Known limits and the
+  README.
 - **Backdrop** (`components/site/site-backdrop.tsx`, chrome.css): behind every page in the site
   frame, after the arrha.app holding page. A lighter grey-blue sky band over the top 31% of the
   screen (26% on phones) with 78 tiny stars in six groups that twinkle at their own rhythms,
@@ -209,7 +215,7 @@ mode (`components/page-hero`; `PageHead scene="..."`).
   stretched toward the viewer and broken by the ripples. Dawn uses the same sea in its own
   palette. Stars stay at most 1.5 px and 80% strength, so Arri is always the brightest star.
   Twinkle is opacity only. The sea draws at most 30 frames a second at 1.5 device pixels per
-  CSS pixel at most, only while the tab is visible and the proof's flood is not over it.
+  CSS pixel at most, only while the tab is visible and the landing's night is not over it.
   Reduced motion, the pause, no WebGL, weak devices and no JS all get a still frame of the same
   sea (`public/sea/*.jpg`, rendered from the same shader by `scripts/render-sea-stills.mjs`). Paused works like reduced motion: Lenis
   stops, heroes unpin and show their finished frame, and every animation and transition jumps
@@ -339,7 +345,7 @@ escrow comparison; testnet proof; the SDK snippet; the beta section; a plain FAQ
   rise in on load over a short amber horizon line.
 - **Footer** on every page: a sign-off ("The money stays where it is. Only what was used ever
   moves.") over a horizon line with the seal, then Arri waving at the far left (where the companion lands), the wordmark, the slogan
-  and its line (`lib/slogan.ts`: "Pay the real amount." / "Approve a limit once. Pay only
+  and its line (`lib/slogan.ts`: "Secure the promise, not the money." / "Approve a limit once. Pay only
   for what you use.") and Arrha on X, four columns (Product, Project, Support, Legal), and the name
   set large and faint as the last line (decorative). The plain facts (testnet, not audited, test
   USDC only) are on the landing's proof, Safety and Known limits.

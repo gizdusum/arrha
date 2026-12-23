@@ -2,7 +2,7 @@ import type { Dictionary } from "../translate.ts";
 
 export const site: Dictionary = {
   /* ---------- frame: top bar, menu, footer ---------- */
-  "Arrha - Pay the real amount.": "Arrha - Gerçek tutarı ödeyin.",
+  "Arrha - Secure the promise, not the money.": "Arrha - Parayı değil, sözü güvenceye alın.",
   "How it works": "Nasıl çalışır",
   "Use cases": "Kullanım alanları",
   Safety: "Güvenlik",

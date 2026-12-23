@@ -6,25 +6,24 @@ import { en, msg, type T } from "./i18n/translate.ts";
  * description all read them, so a new slogan is an edit in this file and its Turkish in
  * lib/i18n/tr/landing.ts.
  */
-export const SLOGAN = msg("Pay the real amount.");
+export const SLOGAN = msg("Secure the promise, not the money.");
 
 /** The line under the slogan. */
 export const SLOGAN_SUPPORT = msg("Approve a limit once. Pay only for what you use.");
 
 /** The site's meta description: the slogan, its line, then the plain facts. */
 export const SITE_DESCRIPTION = msg(
-  "Pay the real amount. Approve a limit once. Pay only for what you use. Card-style holds in USDC. Built on Stellar. Testnet only.",
+  "Secure the promise, not the money. Approve a limit once. Pay only for what you use. Card-style holds in USDC. Built on Stellar. Testnet only.",
 );
 
 /**
- * The slogan word by word, for the hero's staggered entrance, with its highlighted key: "real
- * amount." In English that is the end of the sentence. Turkish ends on the verb, so there the
- * key is everything before it ("Gerçek tutarı").
+ * The slogan word by word, for the hero's staggered entrance, with its highlighted key: "not the
+ * money." In English that is the end of the sentence; Turkish opens with it ("Parayı değil,").
  */
 export function sloganWords(t: T = en): { word: string; key: boolean }[] {
   const words = t(SLOGAN).split(/\s+/).filter(Boolean);
   const last = words.length - 1;
-  return words.map((word, i) => ({ word, key: t.locale === "tr" ? i < last : i >= last - 1 }));
+  return words.map((word, i) => ({ word, key: t.locale === "tr" ? i < 2 : i >= last - 2 }));
 }
 
 /** Arrha on X. */

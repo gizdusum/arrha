@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 /**
  * Scrolling stays cheap (docs/performance.md). Regression (testers, 20 Dec: the landing
  * stuttered on the way down): the scroll-linked parts wrote custom properties on <html> every
- * frame (the dawn, the flood's circle), so each frame restyled the whole page, and the flood
+ * frame (the dawn, the circle of the old yellow proof), so each frame restyled the whole page, and it
  * read the layout right after, which forced that restyle in the middle of the frame.
  *
  * Timing on a shared machine and a dev server is noise, so the checks are structural, with two

@@ -290,7 +290,7 @@ test.describe("footer", () => {
       lh: parseFloat(getComputedStyle(el).lineHeight),
     }));
     expect(h).toBeLessThan(lh * 1.5);
-    await expect(footer.getByTestId("footer-tag")).toHaveText("Pay the real amount.");
+    await expect(footer.getByTestId("footer-tag")).toHaveText("Secure the promise, not the money.");
     const hrefs = await footer
       .locator("a")
       .evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
@@ -357,7 +357,7 @@ test.describe("public pages", () => {
 
   test("the ledger fails soft and says so", async ({ page }) => {
     await mockChain(page, { ok: false, reason: "timeout", fetchedAt: "" });
-    await page.goto("/");
+    await page.goto("/ledger");
     await expect(page.getByTestId("ledger-feed")).toHaveAttribute("data-state", "unavailable");
     await expect(page.getByTestId("ledger-feed")).toContainText("did not answer");
     await mockChain(page, { ...FEED, items: [] });
@@ -378,8 +378,8 @@ test.describe("the landing, v4", () => {
     const ids = await page
       .locator("main section[aria-labelledby]")
       .evaluateAll((els) => els.map((e) => e.getAttribute("aria-labelledby")));
-    // Short: the opening, the proof and the beta. Everything else has its own page.
-    expect(ids).toEqual(["hero-title", "proof-title", "beta-title"]);
+    // Short: the opening, one night with Arri and the beta. Everything else has its own page.
+    expect(ids).toEqual(["hero-title", "night-title", "beta-title"]);
   });
 
   test("what left the landing lives on its own pages, linked from the bar and the footer", async ({
@@ -416,7 +416,9 @@ test.describe("the landing, v4", () => {
     await mockChain(page);
     await page.goto("/");
     const story = page.getByTestId("story");
-    await expect(story.getByRole("heading", { level: 1 })).toHaveText("Pay the real amount.");
+    await expect(story.getByRole("heading", { level: 1 })).toHaveText(
+      "Secure the promise, not the money.",
+    );
     // The story opens on the wordmark (e2e/arri.spec.ts plays the beats).
     const stage = story.locator("[data-testid=story-track] .st-stage");
     await expect(stage.locator(".st-wordmark")).toHaveText("Arrha.");
@@ -434,7 +436,7 @@ test.describe("the landing, v4", () => {
     await expect(page.getByTestId("story-transcript")).toContainText(
       "201 of the 200, is refused by the contract",
     );
-    await expect(story.locator(".story-promise")).toContainText("Testnet prototype");
+    await expect(page.locator(".land-final")).toContainText("Testnet prototype");
     // The answers page and /how-it-works answer the wallet question the same way.
     const answer = "Your wallet is a smart account you open with a passkey";
     await page.goto("/faq");
@@ -519,29 +521,6 @@ test.describe("the landing, v4", () => {
     });
     expect(shift).toBeLessThan(0.02);
   });
-
-  test("the proof shows testnet records with explorer links, and leads to its pages", async ({
-    page,
-  }) => {
-    await mockChain(page);
-    await page.goto("/");
-    const proof = page.getByRole("region", { name: "On chain, and open to check." });
-    await expect(proof.getByTestId("ledger-feed")).toHaveAttribute("data-state", "ready");
-    await expect(proof.getByRole("link", { name: /arrha-policy contract/ })).toHaveAttribute(
-      "href",
-      /stellar\.expert/,
-    );
-    await expect(proof.getByRole("link", { name: /public testnet record/ })).toHaveAttribute(
-      "href",
-      "/ledger",
-    );
-    await expect(proof.getByRole("link", { name: /refuses any charge/ })).toHaveAttribute(
-      "href",
-      "/safety",
-    );
-    // Two facts: the limits are said on Safety and Known limits, not as a proof tile.
-    await expect(proof.getByRole("link", { name: /Not audited/ })).toHaveCount(0);
-  });
 });
 
 test.describe("without scripts", () => {
@@ -551,9 +530,11 @@ test.describe("without scripts", () => {
     page,
   }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pay the real amount.");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Secure the promise, not the money.",
+    );
     // The story is its stills; the transcript tells it in words.
-    await expect(page.getByTestId("story-stills")).toContainText("Hotel Galata");
+    await expect(page.getByTestId("story-stills")).toContainText("Known at the end");
     await expect(page.getByTestId("story-transcript").locator("li")).toHaveCount(7);
     // The stay's slider lives on How it works.
     await page.goto("/how-it-works");
@@ -647,7 +628,7 @@ test.describe("inside the beta (gate off here)", () => {
 
   test("the door without a gate says so and continues to the beta home", async ({ page }) => {
     await page.goto("/beta");
-    await expect(page.getByTestId("beta-code")).toContainText("not gated");
+    await expect(page.getByTestId("beta-code")).toContainText("local copy");
     await page.getByRole("link", { name: "Continue" }).click();
     await expect(page).toHaveURL(/\/app$/);
   });

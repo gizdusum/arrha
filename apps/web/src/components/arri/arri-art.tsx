@@ -570,7 +570,7 @@ function PhoneDisplay({ screen }: { screen: ArtScreen }) {
     return (
       <>
         <Label x={250} y={321} size={15} color={PAPER}>
-          Hotel Galata
+          Arrha
         </Label>
         <Label x={250} y={350} size={21} color={PAPER}>
           {t("200 USDC")}

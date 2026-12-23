@@ -112,7 +112,7 @@ test("the landing is as wide as the phone, in both languages", async ({ browser 
   const page = await context.newPage();
   for (const lang of ["en", "tr"]) {
     await page.goto(`/?lang=${lang}`);
-    await expect(page.locator(".story-promise")).toBeAttached();
+    await expect(page.locator(".land-final")).toBeAttached();
     expect(await page.evaluate(() => window.innerWidth)).toBe(375);
   }
   await context.close();

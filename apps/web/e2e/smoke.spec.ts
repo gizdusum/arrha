@@ -3,13 +3,15 @@ import { approveHold, openApprovalSheet } from "./helpers/wallet";
 import { addVirtualAuthenticator } from "./helpers/webauthn";
 import { holdScripts } from "./helpers/slow-scripts";
 
-test("landing links to both personas", async ({ page }) => {
+test("landing leads into the app and asks for a beta application", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Pay the real amount.");
-  // Without a beta gate the hero opens the beta home; the beta section links both personas.
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "Secure the promise, not the money.",
+  );
+  // Without a beta gate the hero opens the beta home; the beta section is the application.
   await expect(page.getByTestId("beta-cta")).toHaveText("Open the app");
   await expect(page.getByTestId("beta-cta")).toHaveAttribute("href", "/app");
-  await expect(page.getByRole("link", { name: "Open the merchant console" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Request a beta code" })).toHaveCount(1);
   await expect(page.getByRole("link", { name: "Open the guest wallet" }).first()).toBeVisible();
   await expect(page.locator("main").getByText("Built on Stellar")).toBeVisible();
 });

@@ -120,16 +120,13 @@ function RequestAccess({ primary }: { primary: boolean }) {
   );
 }
 
-function OpenBuild({ unlocked }: { unlocked: boolean }) {
+/** This browser entered a code: the ways in, and the QR that carries it to a phone. */
+function Unlocked() {
   const t = useT();
   return (
     <div className="beta-card beta-card-open" data-testid="beta-open">
-      <h3>{unlocked ? t("This browser has beta access.") : t("This build is open.")}</h3>
-      <p className="beta-copy">
-        {unlocked
-          ? t("Open the desk on a laptop and the wallet on your phone.")
-          : t("No code needed here. Open the desk on a laptop and the wallet on your phone.")}
-      </p>
+      <h3>{t("This browser has beta access.")}</h3>
+      <p className="beta-copy">{t("Open the desk on a laptop and the wallet on your phone.")}</p>
       <div className="land-cta">
         <Link href="/merchant" className="btn btn-primary land-cta-btn">
           {t("Open the merchant console")}
@@ -138,7 +135,7 @@ function OpenBuild({ unlocked }: { unlocked: boolean }) {
           {t("Open the guest wallet")}
         </Link>
       </div>
-      {unlocked ? <PhoneQr /> : null}
+      <PhoneQr />
     </div>
   );
 }
@@ -146,6 +143,7 @@ function OpenBuild({ unlocked }: { unlocked: boolean }) {
 /**
  * `codeFirst` on `/beta`, where the gate sends people who already have a code: the code entry
  * comes first and Unlock is the primary button. On the landing, asking for access comes first.
+ * The beta is closed, so everyone without a code sees the application, on a local copy too.
  */
 export function BetaPanel({ codeFirst = false }: { codeFirst?: boolean }) {
   const gate = useBetaGate();
@@ -162,15 +160,7 @@ export function BetaPanel({ codeFirst = false }: { codeFirst?: boolean }) {
       data-gate={gate}
       data-order={codeFirst ? "code-first" : "request-first"}
     >
-      {gate === "locked" ? (
-        codeFirst ? (
-          [code, request]
-        ) : (
-          [request, code]
-        )
-      ) : (
-        <OpenBuild unlocked={gate === "unlocked"} />
-      )}
+      {gate === "unlocked" ? <Unlocked /> : codeFirst ? [code, request] : [request, code]}
     </div>
   );
 }

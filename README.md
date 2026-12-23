@@ -4,7 +4,7 @@
 
 # Arrha
 
-### Pay the real amount.
+### Secure the promise, not the money.
 
 **Approve a limit once. Pay only for what you use.**
 

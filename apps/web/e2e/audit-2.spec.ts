@@ -57,7 +57,7 @@ test("A2-10: the two ways in close the opening's story, after the wordmark", asy
   await page.goto("/");
   // The first screen is the wordmark (story v3); the promise follows the story.
   await expect(page.getByTestId("story-track").locator(".st-wordmark")).toBeInViewport();
-  const hero = page.locator(".story-promise");
+  const hero = page.locator(".land-final");
   const links = ["Open the app", "Open the guest wallet"].map((name) =>
     hero.getByRole("link", { name }),
   );
@@ -68,11 +68,14 @@ test("A2-10: the two ways in close the opening's story, after the wordmark", asy
   }
 });
 
-test("A2-13: the beta section near the end offers the two ways in again", async ({ page }) => {
+test("A2-13: the beta section near the end is the application to a closed beta", async ({
+  page,
+}) => {
   await page.goto("/");
-  const beta = page.getByRole("region", { name: "Join the beta." });
-  await expect(beta.getByRole("link", { name: "Open the merchant console" })).toBeVisible();
-  await expect(beta.getByRole("link", { name: "Open the guest wallet" })).toBeVisible();
+  const beta = page.getByRole("region", { name: "Apply for the beta." });
+  await expect(beta).toContainText("only people with a beta code can use it");
+  await expect(beta.getByRole("button", { name: "Request a beta code" })).toBeVisible();
+  await expect(beta.getByRole("textbox", { name: "Beta code" })).toBeVisible();
 });
 
 test("A2-17: the landing never says the rest is released automatically", async ({ page }) => {
