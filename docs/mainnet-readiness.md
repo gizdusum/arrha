@@ -7,7 +7,8 @@ repository can switch mainnet on: `apps/web/src/lib/testnet-only.test.ts` fails 
 network is written into the code, the scripts or the deploy files, or if the fee sponsor or the
 chain reader accepts one.
 
-State of 24 Dec 2026, at commit `41c5f00` plus this change.
+State of 24 Dec 2026. **The policy live on testnet (`CAZ3BY4S…KTPCO`) still has a Critical flaw** that
+is fixed in the code but not yet deployed (audit 4, F1; `docs/LIMITATIONS.md`).
 
 ## How to read it
 
@@ -69,10 +70,10 @@ each needs its evidence linked here first.
 
 ## 2. External audit
 
-- **State:** open. There were internal reviews only; they found two Critical flaws in the hold
-  accounting (M6 and M7b in `docs/threat-model.md`), which is a reason to expect more, not fewer.
+- **State:** open. There were internal reviews only; they found three Critical flaws: two in the hold
+  accounting and one in the guard's rule changes (M6, M7b and M11b in `docs/threat-model.md`), which is a reason to expect more, not fewer.
 - **Evidence:** `SECURITY.md` ("Not audited"), `ROADMAP.md`. Contract tests, including the seeded
-  model test: `cargo test --manifest-path contracts/Cargo.toml`.
+  model tests: `pnpm contracts:test`.
 - **Done means:** an independent Soroban audit of `arrha-policy` and `arrha-factory` with the exact
   Smart Account Kit wasm they run on; a review of `packages/relay` and `verifyHold` in
   `packages/sdk`; every finding fixed or accepted in writing; the audited wasm hash equal to the
@@ -144,33 +145,33 @@ each needs its evidence linked here first.
 
 ## 6. Testnet assumptions in the code
 
-- **State:** partly. The network is locked to testnet in the fee sponsor and in the chain reader.
-  Two places are not locked themselves (first two rows). None of the rest should be made
+- **State:** partly. The network is locked to testnet in the fee sponsor, in the web app's settings
+  and chain reader, and in the SDK's merchant client. None of the rest should be made
   configurable before the gates above are closed.
 - **Done means:** each row is replaced by a reviewed mainnet value or removed, in one change that
   also removes the guard test on purpose.
 - **Depends on:** gates 1 to 5. **Decides:** the owner.
 
-| Where                                                                                    | What it assumes                                                                                                                                                     |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/web/src/lib/arrha/config.ts:15`                                                    | **Gap:** the passphrase is any non-empty string. The reader and the relay refuse another one, the passkey kit and the rate source take it as it is                  |
-| `packages/sdk/src/auth.ts:78`, `reader.ts:42`, `wallet.ts:45`                            | The SDK takes any passphrase (testnet is only the default of `wallet.ts`). An integrator could point it at mainnet today                                            |
-| `packages/relay/src/config.ts:95`, `:334`                                                | Testnet passphrase, as a literal                                                                                                                                    |
-| `packages/relay/src/config.ts:12`, `:14`, `:20`, `:25`, `:239`                           | Testnet verifier, USDC issuer, factory, policy, asset contract                                                                                                      |
-| `packages/relay/src/config.ts:332`, `:333`                                               | Default RPC and Horizon. Any URL is accepted; a wrong one cannot sign for another network                                                                           |
-| `packages/relay/src/faucet.ts`                                                           | A test-USDC faucet that buys on the testnet DEX. Must not exist on mainnet                                                                                          |
-| `apps/web/src/lib/arrha/config.ts:13`, `:66`, `:67`, `:82`, `:84`                        | Network name, policy, USDC, RPC and passphrase defaults                                                                                                             |
-| `apps/web/src/lib/arrha/chain/reader.ts:101`, `:110`                                     | Refuses any other passphrase                                                                                                                                        |
-| `apps/web/src/lib/arrha/chain/merchant.ts:206`                                           | Friendbot funds the merchant's account                                                                                                                              |
-| `apps/web/src/lib/csp.ts:20` to `:22`                                                    | The browser may only reach testnet RPC, friendbot and a testnet indexer                                                                                             |
-| `apps/web/src/lib/passkey/smart-account.ts:118`                                          | Passkeys are named "Arrha (testnet)"                                                                                                                                |
-| `apps/web/src/lib/fx/reflector.ts:27`                                                    | Testnet price oracle                                                                                                                                                |
-| `apps/web/src/lib/testnet-proof.ts:10`, `apps/web/src/app/(site)/developers/page.tsx:29` | Explorer links and sample code                                                                                                                                      |
-| `packages/sdk/src/constants.ts:11`, `:14`, `:20`                                         | Testnet policy, USDC and factory                                                                                                                                    |
-| `deploy/app/build.env:5` to `:7`, `apps/web/.env.example:6`, `.env.example:5`            | Testnet settings                                                                                                                                                    |
-| `deploy/app/sponsor-refill.mjs:17` to `:19`                                              | Refills the sponsor from friendbot, and refuses another network                                                                                                     |
-| `packages/relay/scripts/init-sponsor.ts:19`, `packages/relay/scripts/demo.ts:23`         | Friendbot-funded sponsor for the local demo                                                                                                                         |
-| `contracts/arrha-policy/src/storage.rs:8`, `contracts/arrha-factory/src/storage.rs:43`   | A day is 17,280 ledgers (5 s each). Same in `packages/relay/src/config.ts:73`, `packages/sdk/src/constants.ts:26`, `apps/web/src/lib/arrha/chain/ledger-time.ts:20` |
+| Where                                                                                    | What it assumes                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web/src/lib/arrha/config.ts:16`                                                    | Testnet passphrase, as a literal                                                                                                                                                                                                |
+| `packages/sdk/src/network.ts:12`, `packages/sdk/src/client.ts:347`                       | The client and the feed accept testnet only. The low-level reader and signer refuse the public network but allow others, for a local network. `packages/sdk/src/wallet.ts:45` only computes an address and takes any passphrase |
+| `packages/relay/src/config.ts:95`, `:334`                                                | Testnet passphrase, as a literal                                                                                                                                                                                                |
+| `packages/relay/src/config.ts:12`, `:14`, `:20`, `:25`, `:239`                           | Testnet verifier, USDC issuer, factory, policy, asset contract                                                                                                                                                                  |
+| `packages/relay/src/config.ts:332`, `:333`                                               | Default RPC and Horizon. Any URL is accepted; a wrong one cannot sign for another network                                                                                                                                       |
+| `packages/relay/src/faucet.ts`                                                           | A test-USDC faucet that buys on the testnet DEX. Must not exist on mainnet                                                                                                                                                      |
+| `apps/web/src/lib/arrha/config.ts:13`, `:67`, `:68`, `:83`, `:85`                        | Network name, policy, USDC, RPC and passphrase defaults                                                                                                                                                                         |
+| `apps/web/src/lib/arrha/chain/reader.ts:101`, `:110`                                     | Refuses any other passphrase                                                                                                                                                                                                    |
+| `apps/web/src/lib/arrha/chain/merchant.ts:206`                                           | Friendbot funds the merchant's account                                                                                                                                                                                          |
+| `apps/web/src/lib/csp.ts:20` to `:22`                                                    | The browser may only reach testnet RPC, friendbot and a testnet indexer                                                                                                                                                         |
+| `apps/web/src/lib/passkey/smart-account.ts:118`                                          | Passkeys are named "Arrha (testnet)"                                                                                                                                                                                            |
+| `apps/web/src/lib/fx/reflector.ts:27`                                                    | Testnet price oracle                                                                                                                                                                                                            |
+| `apps/web/src/lib/testnet-proof.ts:10`, `apps/web/src/app/(site)/developers/page.tsx:29` | Explorer links and sample code                                                                                                                                                                                                  |
+| `packages/sdk/src/constants.ts:11`, `:14`, `:20`                                         | Testnet policy, USDC and factory                                                                                                                                                                                                |
+| `deploy/app/build.env:5` to `:7`, `apps/web/.env.example:6`, `.env.example:5`            | Testnet settings                                                                                                                                                                                                                |
+| `deploy/app/sponsor-refill.mjs:17` to `:19`                                              | Refills the sponsor from friendbot, and refuses another network                                                                                                                                                                 |
+| `packages/relay/scripts/init-sponsor.ts:19`, `packages/relay/scripts/demo.ts:23`         | Friendbot-funded sponsor for the local demo                                                                                                                                                                                     |
+| `contracts/arrha-policy/src/storage.rs:8`, `contracts/arrha-factory/src/storage.rs:43`   | A day is 17,280 ledgers (5 s each). Same in `packages/relay/src/config.ts:73`, `packages/sdk/src/constants.ts:26`, `apps/web/src/lib/arrha/chain/ledger-time.ts:20`                                                             |
 
 ## 7. Fee sponsorship cost
 
@@ -180,13 +181,13 @@ each needs its evidence linked here first.
   (`packages/relay/src/config.ts:38`, `:48`, `:55`) and 50 XLM a day by default. On 22 Dec 2026
   testnet rent rose about 200 times in a day: 169 XLM for a wallet and 55 XLM for a capture that
   evening (`docs/LIMITATIONS.md`, "Fee sponsor and faucet"). The same mechanism exists on mainnet.
-- **Known flaw:** when the RPC takes a transaction but its answer is lost, the fee is given back to
-  the daily budget although it may still be paid (`packages/relay/src/sponsor.ts`, the `catch`
-  around `sendWhenFree`; reproduced as a `todo` test in `packages/relay/test/randomized.test.ts`).
+- **Fail closed:** a send with no answer keeps its fee in the daily budget, as it may have landed.
+  An RPC that simulates but never answers a send can therefore stop sponsorship for the rest of
+  the 24-hour window (`docs/LIMITATIONS.md`).
 - **Done means:** the cost of one full stay (wallet, hold, capture, release) measured by read-only
   simulation on mainnet; a price model that says who pays; a decision on what happens when fees
   spike. A merchant must be able to capture and release **without** the sponsor, paying its own fee,
-  or a sponsor outage near expiry costs the merchant the hold. The flaw above fixed.
+  or a sponsor outage near expiry costs the merchant the hold.
 - **Depends on:** gate 3 (final wasm) and gate 4 (sponsor key).
 - **Decides:** the owner.
 
@@ -255,8 +256,11 @@ each needs its evidence linked here first.
   `--locked`; every GitHub Action is pinned to a commit; only `better-sqlite3` may run an install
   script (`pnpm-workspace.yaml`). CI runs no vulnerability check. `pnpm audit --prod` on
   24 Dec 2026 reports two advisories, one high and one moderate, both in `axios@1.20.0` through
-  `@stellar/stellar-sdk`; whether they can be reached here was not analysed. `cargo audit` is not
-  installed, so the Rust side was not checked.
+  `@stellar/stellar-sdk`, which pins that exact version. Neither can be reached: the SDK's default
+  build uses `feaxios` (fetch), `axios` is imported only by its separate `./axios` entry points, no
+  file here imports those, and loading the SDK, the relay and `@arrha/sdk` in Node loads no
+  `axios` module. So the lockfile was left alone; take the fix with the next `stellar-sdk`.
+  `cargo audit` is not installed, so the Rust side was not checked.
 - **Done means:** both audits in CI, failing on a high advisory without a written exception; signed
   or attested releases; the Smart Account Kit, OpenZeppelin and WebAuthn verifier code in the audit
   scope, as wallets trust them fully; the mainnet verifier contract checked against its source.
@@ -307,7 +311,6 @@ each needs its evidence linked here first.
 
 ## What can start now
 
-These need no lawyer, auditor or money: vulnerability checks in CI (12), the sponsor's lost-answer
-fix (7), pinning the web app's passphrase (6), the frozen-wallet test and check (5), the cost of a
+These need no lawyer, auditor or money: vulnerability checks in CI (12), the frozen-wallet test and check (5), the cost of a
 capture from an archived wallet (8), alerts for the jobs that already fail with exit code 1 (10),
 and a rollback drill (15).

@@ -223,6 +223,9 @@ Everything the client and the feed throw is an `ArrhaClientError` with a stable 
   another amount or a release can be signed.
 - `capture` needs a passing `verifyHold`. If the issuer claws funds back, it refuses with
   `BALANCE_BELOW_HELD`; use `buildCapture` to take what is there.
+- **Frozen USDC is a known gap.** The issuer can freeze an account (Circle's USDC allows it).
+  `verifyHold` and the client do not ask the token about that, so a hold on a frozen wallet
+  still verifies, and its capture then fails. A frozen merchant cannot be paid either.
 - `txHash` is null when a retry found the result on chain. The feed's event has the hash.
 - `createRpcSubmitter` sends one transaction at a time per fee account and does not queue.
 - No refunds, no webhooks, and one hold per reference.
@@ -613,6 +616,8 @@ drains the "held" funds so the merchant's capture fails. It uses the deployed po
   it, so it can only shrink by the merchant's own captures, or end by release or expiry.
 - The balance check is a check of the moment: the balance can change after the read. Keeping it
   at or above the held total is the contract's job; the SDK check is defense in depth.
+- `verifyHold` does not see a freeze: it never asks the token whether the wallet is authorized.
+  A hold can pass every check and its capture still fail if the issuer froze the account.
 - `decodeArrhaError` attributes codes from diagnostic events. The public RPC's simulation error
   string has none; they come in `sim.events`. Throw `ChainCallError(sim.error, sim.events)`
   (base64) from your simulate step, as `createRpcReader` does. Without events the result is
