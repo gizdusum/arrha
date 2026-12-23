@@ -257,6 +257,16 @@
     letter-spacing: 0.02em;
   }
 }
+/* The narrowest phones (320 px): the name stays without its mark, so Menu is on the screen. */
+@media (max-width: 350px) {
+  .topbar .topbar-inner:has(.menu-button) {
+    gap: 4px;
+  }
+  .topbar .topbar-inner:has(.menu-button) .wordmark-mark,
+  .topbar .social-bar {
+    display: none;
+  }
+}
 
 /* ---------- menu sheet ---------- */
 
@@ -469,9 +479,10 @@ body:has(.site-page) .page {
 
 .footer-tag {
   margin-top: var(--sp-2);
-  max-width: 24ch;
   color: var(--text);
   font-weight: 600;
+  /* The slogan is one line on every screen, 320 px phones included. */
+  white-space: nowrap;
 }
 .footer-sub {
   margin-top: var(--sp-1);

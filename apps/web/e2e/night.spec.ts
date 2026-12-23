@@ -254,8 +254,18 @@ test.describe("one night with Arri", () => {
     const went = (await y()) - from;
     expect(went).toBeGreaterThan(200);
     expect(went).toBeLessThan(900 * (0.5 + 2.6 * seconds));
+    // A single calm tick arrives whole. Back in a scene first: on a slow machine the flick above
+    // lasts long enough to reach the end of the page, where no tick can move anything.
     await page.waitForTimeout(900);
-    // A single calm tick arrives whole.
+    await read(page, 1);
+    let last = -1;
+    await expect
+      .poll(async () => {
+        const before = last;
+        last = await y();
+        return last === before;
+      })
+      .toBe(true);
     const calm = await y();
     await page.mouse.wheel(0, 120);
     await expect.poll(async () => Math.abs((await y()) - calm - 120)).toBeLessThanOrEqual(2);
