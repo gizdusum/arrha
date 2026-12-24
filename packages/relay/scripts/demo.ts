@@ -6,7 +6,8 @@
 //   1. checks that the testnet RPC answers, and stops with a pointer to the offline demo if not;
 //   2. makes sure a testnet fee sponsor key exists: on first run `sponsor:init` creates one, funds
 //      it with friendbot and writes it to ~/.arrha/testnet.env (mode 600, outside the repo);
-//      later runs reuse it, and fund it again if a testnet reset removed the account.
+//      later runs reuse it, fund it again if a testnet reset removed the account, and top it up
+//      when it runs low (demo-refill.ts);
 //   3. raises the relay's fee limits for this demo's own process (demo-env.ts), so testnet's rent
 //      spike of 22 Dec 2026 does not refuse the first wallet.
 // The secret is never printed or used here: this script only checks that it is set.
@@ -18,14 +19,13 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseEnvFile } from "../src/config.ts";
 import { demoFeeEnv } from "./demo-env.ts";
+import { LOW_SPONSOR_XLM, topUpSponsor } from "./demo-refill.ts";
 
 const offline = process.argv.includes("--offline");
 const RPC = process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org";
 const HORIZON = process.env.STELLAR_HORIZON_URL ?? "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
 const SECRETS_FILE = join(homedir(), ".arrha", "testnet.env");
-/** Below this the sponsor may not cover one full demo at the fees of 22 Dec 2026. */
-const LOW_SPONSOR_XLM = 1_000;
 const shell = process.platform === "win32";
 
 function fail(message: string): never {
@@ -103,14 +103,17 @@ async function ensureSponsor(): Promise<void> {
   } else if (!res.ok) {
     fail(`Stellar testnet Horizon answered HTTP ${res.status} for the sponsor account.`);
   } else {
-    const { balances } = (await res.json()) as {
-      balances: { asset_type: string; balance: string }[];
-    };
-    const xlm = Number(balances.find((b) => b.asset_type === "native")?.balance ?? "0");
-    if (xlm < LOW_SPONSOR_XLM) {
+    try {
+      const { xlm, toppedUp } = await topUpSponsor(pub, HORIZON, get);
+      if (toppedUp) {
+        console.log(
+          `[arrha demo] The sponsor was low: topped up with friendbot to ${String(Math.floor(xlm))} test XLM.`,
+        );
+      }
+    } catch (e) {
       console.warn(
-        `[arrha demo] The sponsor holds ${String(Math.floor(xlm))} test XLM and one full demo can cost about 450. ` +
-          `If a step is refused, remove the ARRHA_SPONSOR_ lines from ${SECRETS_FILE} and start again: a new sponsor is created.`,
+        `[arrha demo] The sponsor holds under ${String(LOW_SPONSOR_XLM)} test XLM and could not be topped up (${(e as Error).message}). ` +
+          "A step may be refused. Start again in a few minutes.",
       );
     }
   }

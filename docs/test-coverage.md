@@ -102,11 +102,22 @@ Each was checked by planting the fault it is meant to catch and seeing it fail.
 - **The wallet's own archived entries.** No test captures from a wallet whose instance was archived (`docs/LIMITATIONS.md`, "Storage TTL").
 - **Merchant key.** Nothing tests what a stolen demo key can do beyond the contract's own limits.
 
-## Counts (24 Dec 2026)
+## Added on 25 Dec 2026
 
-- `contracts`, `cargo test`: 184 passed, 0 failed.
+`contracts/arrha-policy/tests/lifecycle_model/invariants.rs`: the four promises of a hold as separate properties. The model above already covers most of the same ground; these tests differ in how they judge. They use only what the payer signed and which tokens moved, never the policy's own records, and they add ways the model does not try: burns, allowances, other recipients, and the policy asked without the account in front of it. Twelve seeds each, about 10 seconds together. Eight planted faults, each caught by the test named:
+
+| Planted fault                                                                                                             | Caught by                                   |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| Over-capture by one unit                                                                                                  | `never_captured_above_the_approved_amount`  |
+| Policy expiry one ledger late                                                                                             | `never_captured_after_expiry`               |
+| Spending one unit below the held total; spends of the same ledger not counted (M6); `approve` allowed; `burn` not watched | `open_holds_are_never_spendable`            |
+| Capture to any address; release without the merchant's signature                                                          | `each_merchant_reaches_only_their_own_hold` |
+
+## Counts (25 Dec 2026)
+
+- `contracts`, `cargo test`: 188 passed, 0 failed.
   - `arrha-factory`: 11.
-  - `arrha-policy`: 143 (139 in `src/test`, 4 in `tests/lifecycle_model.rs`).
+  - `arrha-policy`: 147 (139 in `src/test`, 8 in `tests/lifecycle_model.rs` and its `invariants` module).
   - `spike`: 30.
 - `fourteen_holds_budget_with_release_wasm` and `back_door_is_refused_by_the_release_wasm` run the release wasm and fail when it has not been built. CI and `pnpm contracts:test` build it first. (Until 24 Dec 2026 the budget test passed without running when the wasm was missing.)
 - New on 24 Dec 2026, after audit 4: `contracts/arrha-policy/src/test/same_entry.rs`, rule changes in the auth entry that creates the rule.

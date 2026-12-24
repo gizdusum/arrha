@@ -4,7 +4,7 @@ Everything unfinished, mocked or known to be weak is listed here. Updated as the
 
 ## Current state
 
-- The production policy `contracts/arrha-policy` is implemented, tested (143 tests, including integration tests against the real Smart Account Kit 0.11.1 account wasm; `contracts/arrha-factory` has 11 more) and deployed on testnet (`docs/testnet.md`). The merchant SDK (`packages/sdk`) verifies holds and builds calls against it, tested on testnet. The web app uses both through its smart-account backend, the default (`pnpm demo`); the mock is the offline demo (`pnpm demo:offline`).
+- The production policy `contracts/arrha-policy` is implemented, tested (147 tests, including integration tests against the real Smart Account Kit 0.11.1 account wasm; `contracts/arrha-factory` has 11 more) and deployed on testnet (`docs/testnet.md`). The merchant SDK (`packages/sdk`) verifies holds and builds calls against it, tested on testnet. The web app uses both through its smart-account backend, the default (`pnpm demo`); the mock is the offline demo (`pnpm demo:offline`).
 - The testnet end-to-end run (`scripts/testnet-e2e`) uses a throwaway test asset `ARRT`, not Circle's testnet USDC: the USDC faucet needs a browser. It uses G-address `Delegated` signers in place of the passkey.
 - `contracts/spike` is throwaway prototype code kept as evidence. Its testnet deployment has a known flaw (the guard does not check the payer's signature) and must not be used.
 - Testnet only. No mainnet deployment, no real funds, **no audit**.

@@ -12,6 +12,10 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   after a real reset ([`docs/RUNBOOK.md`](docs/RUNBOOK.md)).
 - The testnet deploy data and the exact wasm are in [`deploy/testnet`](deploy/testnet/README.md), and
   a copy of every cited testnet transaction is in [`docs/evidence`](docs/evidence/README.md).
+- A [STRIDE threat model](docs/threat-model-stride.md) with a data-flow diagram, a
+  [monitoring plan](docs/monitoring-plan.md) and a triaged [static scan](docs/static-scan.md) of the
+  contracts.
+- Four property tests for the policy, one for each promise of a hold. The contracts did not change.
 
 ### Security
 
@@ -54,6 +58,8 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   a few seconds. The SDK's merchant client does the same.
 - After a testnet reset the beta home no longer lists old holds as held, and a network answer without a ledger
   number is never taken for a reset.
+- `pnpm demo` tops up its own testnet fee sponsor when it runs low, so a machine that ran the demo many
+  times can still give a new guest 250 test USDC.
 
 ## 24 Dec 2026
 
