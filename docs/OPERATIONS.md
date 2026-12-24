@@ -4,14 +4,15 @@ How the live testnet service (arrha.app) looks after itself and what to do when 
 Everything here is Arrha-only: the server is shared, so touch only units, files and logs named
 `arrha`. Server commands run as root on the server; the others run from a checkout.
 
-| What runs by itself                                         | Where                            | How often                       |
-| ----------------------------------------------------------- | -------------------------------- | ------------------------------- |
-| Public check, mails the owner when something is wrong       | GitHub Actions, `live-check.yml` | every 3 hours, extras on Monday |
-| Public status file, `https://arrha.app/ops/status.json`     | server, `arrha-status.timer`     | every 15 minutes                |
-| Backup of the relay database, usage counts and settings     | server, `arrha-backup.timer`     | daily about 04:30, newest 14    |
-| TTL of the policy and factory, kept at about 180 days       | server, `arrha-ttl-extend.timer` | daily, between 00:00 and 04:00  |
-| Sponsor kept above 200,000 test XLM                         | server, `arrha-refill.timer`     | every 10 minutes                |
-| Certificates, renewed at 30 days left, then an nginx reload | server, `certbot.timer`          | twice a day                     |
+| What runs by itself                                         | Where                            | How often                            |
+| ----------------------------------------------------------- | -------------------------------- | ------------------------------------ |
+| Public check, mails the owner when something is wrong       | GitHub Actions, `live-check.yml` | every 3 hours, extras on Monday      |
+| Known advisories in the dependencies, mails the owner       | GitHub Actions, `scans.yml`      | Tuesday, and when a lockfile changes |
+| Public status file, `https://arrha.app/ops/status.json`     | server, `arrha-status.timer`     | every 15 minutes                     |
+| Backup of the relay database, usage counts and settings     | server, `arrha-backup.timer`     | daily about 04:30, newest 14         |
+| TTL of the policy and factory, kept at about 180 days       | server, `arrha-ttl-extend.timer` | daily, between 00:00 and 04:00       |
+| Sponsor kept above 200,000 test XLM                         | server, `arrha-refill.timer`     | every 10 minutes                     |
+| Certificates, renewed at 30 days left, then an nginx reload | server, `certbot.timer`          | twice a day                          |
 
 ## The alarm mail came
 
@@ -151,6 +152,22 @@ journalctl -u arrha-status -n 20 --no-pager | grep relay
 It proves wallet creation up to the last step, not that the network takes the transaction, and not the
 faucet, captures or releases.
 
+### The advisory mail came
+
+GitHub's mail says **Dependency scans: failed**. The site is fine: somebody published a weakness in a
+package Arrha uses. This is a test network with no real money, so there is no hurry, **unless the
+package is in the server's own code** (the `npm` job, a package that `apps/web`, `packages/relay` or
+`packages/sdk` loads while running): then look the same day.
+
+1. Open the red job. A download or a registry that did not answer: "Re-run failed jobs", done.
+2. The `npm` job: update the package, or force the fixed version with `overrides` in
+   `pnpm-workspace.yaml`; then test and release as usual.
+3. The `Contracts` job: a new version can change the deployed wasm, so change none in a rush. Find out
+   whether the package is in the wasm and add the answer to [`static-scan.md`](static-scan.md).
+4. It cannot be reached from Arrha: ignore that one id, with the reason, in `contracts/deny.toml`, or
+   under `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml`. Never lower the level or switch a check
+   off.
+
 ### GitHub is about to stop the alarm
 
 **GitHub switches scheduled workflows off in a public repository after 60 days without repository
@@ -160,6 +177,7 @@ check, Enable workflow, or
 
 ```bash
 gh workflow enable live-check.yml && gh workflow run live-check.yml
+gh workflow enable scans.yml
 ```
 
 After the hackathon the repository may go quiet: look at the Actions page in the middle of

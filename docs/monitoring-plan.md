@@ -6,17 +6,18 @@ act on an alarm is in [OPERATIONS.md](OPERATIONS.md) and, for a testnet reset, i
 
 ## What works today, on testnet
 
-| Signal                                                         | Alarm when                                                      | Who looks                       | How often       |
-| -------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------- | --------------- |
-| Landing page and beta door answer                              | no answer, four tries                                           | GitHub, `live-check.yml`        | 3 hours         |
-| The app's own testnet reads                                    | failing, or 720 ledgers behind (about an hour)                  | GitHub                          | 3 hours         |
-| Testnet itself                                                 | the RPC does not answer, or the ledger number says it was reset | GitHub                          | 3 hours         |
-| Time to live of policy, factory, verifier, USDC and their code | under 14 days                                                   | GitHub                          | 3 hours         |
-| The sponsor's balance                                          | under 100,000 test XLM                                          | GitHub                          | 3 hours         |
-| The certificate of `arrha.app`                                 | under 21 days                                                   | GitHub                          | 3 hours         |
-| Services, timers, upkeep, refill, disk, backups                | any of them failed, or the server's report is 90 minutes old    | the server writes, GitHub reads | 15 min, 3 hours |
-| Testnet resets announced; the repository gone quiet            | a date is found; 40 days without a commit                       | GitHub                          | Mondays         |
-| Fees against their ceilings                                    | above 60 %                                                      | a person, `pnpm check:fees`     | each deployment |
+| Signal                                                                         | Alarm when                                                      | Who looks                       | How often       |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------- | ------------------------------- | --------------- |
+| Landing page and beta door answer                                              | no answer, four tries                                           | GitHub, `live-check.yml`        | 3 hours         |
+| The app's own testnet reads                                                    | failing, or 720 ledgers behind (about an hour)                  | GitHub                          | 3 hours         |
+| Testnet itself                                                                 | the RPC does not answer, or the ledger number says it was reset | GitHub                          | 3 hours         |
+| Time to live of policy, factory, verifier, USDC and their code                 | under 14 days                                                   | GitHub                          | 3 hours         |
+| The sponsor's balance                                                          | under 100,000 test XLM                                          | GitHub                          | 3 hours         |
+| The certificate of `arrha.app`                                                 | under 21 days                                                   | GitHub                          | 3 hours         |
+| Services, timers, upkeep, refill, disk, backups                                | any of them failed, or the server's report is 90 minutes old    | the server writes, GitHub reads | 15 min, 3 hours |
+| Testnet resets announced; the repository gone quiet                            | a date is found; 40 days without a commit                       | GitHub                          | Mondays         |
+| Fees against their ceilings                                                    | above 60 %                                                      | a person, `pnpm check:fees`     | each deployment |
+| Known advisories in the locked dependencies ([static-scan.md](static-scan.md)) | a new one, production npm high or worse                         | GitHub, `scans.yml`             | weekly          |
 
 An alarm is a mail from GitHub to one person. That is enough for a testnet demo and not for money:
 a fault can last hours unseen, and nobody is on call. The live check needs no secret and installs
@@ -45,15 +46,14 @@ means that a merchant may not be paid: that is a flaw in the contracts until pro
 
 ## What is missing: the service
 
-| #   | Check                                                                         | Threat | Severity |
-| --- | ----------------------------------------------------------------------------- | ------ | -------- |
-| V1  | The day's fee and faucet budgets at 80 %                                      | D1     | High     |
-| V2  | Refusals by reason; a jump of `SIMULATION_ERROR` or of any limit              | D1, E3 | Medium   |
-| V3  | Captures and releases that fail while the hold is open                        | D2     | High     |
-| V4  | The sponsor account sends something the relay did not log                     | I3     | Critical |
-| V5  | The domain's expiry and its name servers                                      | S5     | High     |
-| V6  | New advisories for the locked dependencies ([static-scan.md](static-scan.md)) | T7, T8 | Medium   |
-| V7  | Answers of a second RPC differ from the first                                 | D5     | Medium   |
+| #   | Check                                                            | Threat | Severity |
+| --- | ---------------------------------------------------------------- | ------ | -------- |
+| V1  | The day's fee and faucet budgets at 80 %                         | D1     | High     |
+| V2  | Refusals by reason; a jump of `SIMULATION_ERROR` or of any limit | D1, E3 | Medium   |
+| V3  | Captures and releases that fail while the hold is open           | D2     | High     |
+| V4  | The sponsor account sends something the relay did not log        | I3     | Critical |
+| V5  | The domain's expiry and its name servers                         | S5     | High     |
+| V7  | Answers of a second RPC differ from the first                    | D5     | Medium   |
 
 ## Who is told, and how fast
 
@@ -73,7 +73,7 @@ stopping the relay today stops both.
 
 1. **Before a mainnet pilot:** H1 to H7 as one script with its own schedule, tried by planting each
    fault on testnet; V1, V3 and V4; the switch for new holds; a phone alarm; the two people named.
-2. **With the pilot:** V2, V5, V6, V7; each written procedure (contract flaw, leaked sponsor key,
+2. **With the pilot:** V2, V5, V7; each written procedure (contract flaw, leaked sponsor key,
    hijacked domain, RPC outage, fee spike) tried once, with the time it took written down.
 3. **After it:** a public status page.
 

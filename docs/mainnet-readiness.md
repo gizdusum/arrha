@@ -255,7 +255,8 @@ each needs its evidence linked here first.
 - **State:** partly.
 - **Evidence:** both lockfiles are committed and CI installs with `--frozen-lockfile` and
   `--locked`; every GitHub Action is pinned to a commit; only `better-sqlite3` may run an install
-  script (`pnpm-workspace.yaml`). CI runs no vulnerability check. `pnpm audit` on 25 Dec 2026 reports
+  script (`pnpm-workspace.yaml`). A workflow of its own runs `cargo deny` and `pnpm audit` (production,
+  high or worse) every week and when a lockfile changes; it does not block a merge. `pnpm audit` on 25 Dec 2026 reports
   nothing. `@stellar/stellar-sdk` pins `axios@1.20.0` and `typedoc` (SDK docs only) asks for
   `minimatch` 10, both with known advisories, so `pnpm-workspace.yaml` overrides them with
   `axios` 1.22.0 and `minimatch` 11.0.13, and a test keeps older ones out of the lockfile. The
@@ -263,10 +264,10 @@ each needs its evidence linked here first.
   file imports its `./axios` entry points.
   `cargo audit` and `cargo deny` ran on the contracts on 25 Dec 2026: two advisories, both in the test
   host only ([`static-scan.md`](static-scan.md)).
-- **Done means:** both audits in CI, failing on a high advisory without a written exception; signed
+- **Done means:** both audits blocking a release on a high advisory without a written exception; signed
   or attested releases; the Smart Account Kit, OpenZeppelin and WebAuthn verifier code in the audit
   scope, as wallets trust them fully; the mainnet verifier contract checked against its source.
-- **Depends on:** nothing. This can start now. **Decides:** the owner.
+- **Depends on:** nothing. The rest can start now. **Decides:** the owner.
 
 ## 13. Data protection
 
