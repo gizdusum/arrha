@@ -318,14 +318,14 @@ export const site: Dictionary = {
     "Yayındaki sözleşmeleri değiştiremez: yöneticileri yoktur, güncellenemezler. Yeni sürüm, yeni bir sözleşme numarası demektir.",
   "Testnet only, with test USDC. There is no mainnet deployment and no real money.":
     "Yalnızca test ağında, test USDC ile çalışır. Ana ağda yayında değildir, gerçek para yoktur.",
-  "Not audited. The contracts have unit and adversarial tests and independent reviews, not a professional audit.":
-    "Bağımsız denetimi yapılmadı. Sözleşmelerin birim testleri ve saldırı testleri var, bağımsız gözle de incelendi; ama profesyonel bir güvenlik denetiminden geçmediler.",
+  "Not audited. The contracts have unit and adversarial tests and internal reviews, not a professional audit.":
+    "Bağımsız denetimi yapılmadı. Sözleşmelerin birim testleri ve saldırı testleri var, kendi içimizde de incelendiler; ama profesyonel bir güvenlik denetiminden geçmediler.",
   "The guard protects only wallets made by the Arrha factory; a merchant must check that, which the SDK's verifyHold does.":
     "Koruma yalnızca Arrha'nın kurulum sözleşmesiyle açılan cüzdanlarda geçerlidir. İşletmenin bunu kontrol etmesi gerekir; SDK'deki verifyHold bunu yapar.",
   "While anything is held, the wallet spends only through its execute call; a direct token transfer is refused.":
     "Bloke tutar varken cüzdandan yalnızca cüzdanın kendi execute çağrısıyla harcama yapılır; doğrudan token transferi reddedilir.",
-  "The token issuer (Circle, for USDC) can freeze or claw back a balance. Arrha cannot prevent that, and a capture may then fail.":
-    "Token'ı çıkaran kurum (USDC için Circle) bir bakiyeyi dondurabilir ya da geri çekebilir. Arrha bunu önleyemez; bu durumda tahsilat başarısız olabilir.",
+  "The token issuer can freeze a balance (Circle can, for USDC). A capture then fails, and verifyHold does not check for a freeze yet. Taking money back (clawback) is off for Circle's USDC today, but an issuer can turn it on for new balances. Arrha cannot prevent either.":
+    "Token'ı çıkaran kurum bir bakiyeyi dondurabilir (USDC'de bunu Circle yapabilir). O zaman tahsilat başarısız olur ve verifyHold bunu henüz kontrol etmez. Parayı geri çekme yetkisi (clawback) Circle'ın USDC'sinde bugün kapalı, ama kurum bunu yeni bakiyeler için açabilir. Arrha ikisini de önleyemez.",
   "A wallet with two passkeys on its main rule needs both for every payer action; a one-of-several design is not built.":
     "Ana kuralında iki geçiş anahtarı olan bir cüzdanda, ödeyenin her işlemi için ikisi de gerekir. Birinin yettiği bir seçenek henüz yok.",
   "The beta gate is access control for a testnet beta, not a security boundary for funds: every money movement is still signed by the payer's passkey and checked on chain.":
@@ -350,8 +350,10 @@ export const site: Dictionary = {
   Quickstart: "Hızlı başlangıç",
   "The SDK lives in this repository as <c>packages/sdk</c> (<c>@arrha/sdk</c>, not yet on npm). It builds calls as base64 XDR; your own key or signer signs them.":
     "SDK bu depoda, <c>packages/sdk</c> klasöründe (<c>@arrha/sdk</c>, henüz npm'de değil). Çağrıları base64 XDR olarak hazırlar; siz kendi anahtarınızla ya da imzalayıcınızla imzalarsınız.",
-  "<c>verifyHold</c> runs six on-chain checks: the wallet came from the Arrha factory and runs the expected code, the guard is on its main rule, the hold rule names only you and only the Arrha policy, the hold is active with time left, and every read is from nearly the same ledger.":
-    "<c>verifyHold</c> zincir üzerinde altı kontrol yapar: cüzdanı Arrha'nın kurulum sözleşmesi kurmuş ve beklenen kod çalışıyor, koruma ana kuralda duruyor, ön provizyon kuralında yalnızca siz ve yalnızca Arrha'nın kural sözleşmesi (policy) var, ön provizyon etkin ve süresi dolmamış, tüm okumalar neredeyse aynı ledger'dan.",
+  "<c>verifyHold</c> runs seven on-chain checks: the wallet came from the Arrha factory and runs the expected code, the guard is on its main rule, the wallet has no rules besides the guard and Arrha holds, the hold rule names only you and only the Arrha policy, the policy's record matches it and is still open, the hold has time left and every read is from nearly the same ledger, and the balance covers everything held.":
+    "<c>verifyHold</c> zincir üzerinde yedi kontrol yapar: cüzdanı Arrha'nın kurulum sözleşmesi kurmuş ve beklenen kod çalışıyor, koruma ana kuralda duruyor, cüzdanda koruma ve Arrha ön provizyonları dışında kural yok, ön provizyon kuralında yalnızca siz ve yalnızca Arrha'nın kural sözleşmesi (policy) var, sözleşmedeki kayıt bu kuralla eşleşiyor ve hâlâ açık, sürenin dolmasına yeterli zaman var ve tüm okumalar neredeyse aynı ledger'dan, bakiye bloke tutarların tamamını karşılıyor.",
+  "For a hotel system or a payment provider, start with <c>ArrhaMerchant</c>: it requests, checks, captures and releases holds by your own booking id. With one durable store, its retries do not capture twice. It has run once on testnet, on 24 December 2026. The <a>SDK guide</a> shows it; the calls below are the level under it.":
+    "Otel sistemi ya da ödeme sağlayıcısıysanız <c>ArrhaMerchant</c> ile başlayın: ön provizyonu kendi rezervasyon numaranızla ister, doğrular, tahsil eder ve serbest bırakır. Tek ve kalıcı bir kayıt deposuyla, tekrar denemeler ikinci kez tahsilat yapmaz. Test ağında bir kez, 24 Aralık 2026'da çalıştırıldı. Kullanımı <a>SDK kılavuzunda</a> (İngilizce); aşağıdaki çağrılar bir alt düzeydir.",
   "Contract interface": "Sözleşme arayüzü",
   "The policy (<c>arrha-policy</c>) is attached to each wallet as a rule; captures go through the wallet's hold rule as a token transfer signed by the merchant, and the policy checks the amount and the end time.":
     "Kural sözleşmesi (<c>arrha-policy</c>) her cüzdana bir kural olarak bağlanır. Tahsilat, işletmenin imzaladığı bir token transferidir ve cüzdanın ön provizyon kuralından geçer; kural sözleşmesi tutarı ve bitiş zamanını kontrol eder.",
@@ -415,8 +417,8 @@ export const site: Dictionary = {
   "Authorize, capture, release and expiry, enforced by a Soroban policy on passkey smart wallets, with adversarial tests. No admin and no upgrade path.":
     "Geçiş anahtarlı akıllı cüzdanlarda onayı, tahsilatı, serbest bırakmayı ve süre dolmasını bir Soroban sözleşmesi uygular. Saldırı testleri var. Yöneticisi yok, güncellenemez.",
   "Merchant SDK": "İşletme SDK'si",
-  "verifyHold, capture and release builders, tested against testnet.":
-    "verifyHold ile tahsilat ve serbest bırakma çağrıları; test ağında denendi.",
+  "ArrhaMerchant handles holds by the merchant's own booking id. Under it: verifyHold, capture and release builders and an event feed. All have run on testnet.":
+    "ArrhaMerchant, ön provizyonları işletmenin kendi rezervasyon numarasıyla yönetir. Altında verifyHold, tahsilat ve serbest bırakma çağrıları ve olay akışı var. Hepsi test ağında çalıştırıldı.",
   "Merchant console and guest wallet": "İşletme paneli ve misafir cüzdanı",
   "A front desk that requests, captures and releases, and a passkey wallet that approves holds, with fee sponsorship on testnet.":
     "Resepsiyon ekranı ön provizyon ister, tahsil eder ve kalanı serbest bırakır; misafir geçiş anahtarlı cüzdanıyla onaylar. Test ağında işlem ücretini Arrha karşılar.",

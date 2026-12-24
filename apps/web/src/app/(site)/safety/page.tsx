@@ -89,7 +89,7 @@ const POWERS = [
 const LIMITS = [
   msg("Testnet only, with test USDC. There is no mainnet deployment and no real money."),
   msg(
-    "Not audited. The contracts have unit and adversarial tests and independent reviews, not a professional audit.",
+    "Not audited. The contracts have unit and adversarial tests and internal reviews, not a professional audit.",
   ),
   msg(
     "The guard protects only wallets made by the Arrha factory; a merchant must check that, which the SDK's verifyHold does.",
@@ -98,7 +98,7 @@ const LIMITS = [
     "While anything is held, the wallet spends only through its execute call; a direct token transfer is refused.",
   ),
   msg(
-    "The token issuer (Circle, for USDC) can freeze or claw back a balance. Arrha cannot prevent that, and a capture may then fail.",
+    "The token issuer can freeze a balance (Circle can, for USDC). A capture then fails, and verifyHold does not check for a freeze yet. Taking money back (clawback) is off for Circle's USDC today, but an issuer can turn it on for new balances. Arrha cannot prevent either.",
   ),
   msg(
     "A wallet with two passkeys on its main rule needs both for every payer action; a one-of-several design is not built.",
