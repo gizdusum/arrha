@@ -8,8 +8,11 @@ Type=oneshot
 User=arrha
 EnvironmentFile=/etc/arrha/refill.env
 ExecStart=/usr/bin/node /srv/arrha/apps/refill/sponsor-refill.mjs
+# Reached only after a success: arrha-status reads this file's time.
+ExecStartPost=/usr/bin/touch /srv/arrha/ops/refill.ok
 TimeoutStartSec=600
 NoNewPrivileges=true
 ProtectSystem=strict
+ReadWritePaths=/srv/arrha/ops
 ProtectHome=true
 PrivateTmp=true

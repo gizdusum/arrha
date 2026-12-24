@@ -115,6 +115,12 @@ export const RelayConfigSchema = z
       /** The faucet's own SAC transfer. */
       faucetTransfer: feeCap,
     }),
+    /**
+     * Whether the sponsor pays for calls signed by a contract other than the wallet, such as a
+     * `C…` merchant. Off by default: such a signer's `__check_auth` is code we do not know, and
+     * it could spend the sponsor's XLM up to the fee ceiling on every call.
+     */
+    contractSigners: z.boolean().default(false),
     maxAuthLedgers: z.number().int().positive().max(LEDGERS_PER_DAY),
     maxHoldLedgers: z.number().int().positive().max(MAX_HOLD_LEDGERS),
     /**
@@ -201,6 +207,8 @@ export const RelayEnvSchema = z.object({
   ARRHA_FEE_CEILING_STROOPS: optionalInt,
   ARRHA_FEE_CEILING_CREATE_WALLET_STROOPS: optionalInt,
   ARRHA_FEE_CEILING_ADD_HOLD_STROOPS: optionalInt,
+  /** `on` lets the sponsor pay for calls signed by contract (`C…`) merchants; default `off`. */
+  ARRHA_RELAY_CONTRACT_SIGNERS: z.enum(["on", "off"]).optional(),
   ARRHA_MAX_AUTH_LEDGERS: optionalInt,
   ARRHA_MAX_HOLD_LEDGERS: optionalInt,
   ARRHA_RELAY_PER_WALLET_PER_HOUR: optionalInt,
@@ -340,6 +348,7 @@ export function loadConfig(env: RelayEnv = readEnv()): RelayConfig {
     factoryId: env.ARRHA_FACTORY_ID ?? TESTNET_FACTORY_ID,
     factoryWasmHash: env.ARRHA_FACTORY_WASM_HASH ?? FACTORY_WASM_HASH,
     feeCeilings: feeCeilings(env),
+    contractSigners: env.ARRHA_RELAY_CONTRACT_SIGNERS === "on",
     maxAuthLedgers: env.ARRHA_MAX_AUTH_LEDGERS ?? DEFAULT_MAX_AUTH_LEDGERS,
     maxHoldLedgers: env.ARRHA_MAX_HOLD_LEDGERS ?? MAX_HOLD_LEDGERS,
     trustedProxyHops: env.ARRHA_TRUSTED_PROXY_HOPS ?? 0,

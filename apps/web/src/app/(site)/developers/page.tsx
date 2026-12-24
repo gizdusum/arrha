@@ -124,13 +124,23 @@ export default async function DevelopersPage() {
               { c: (c) => <code>{c}</code> },
             )}
           </p>
+          <p>
+            {rich(
+              t,
+              "For a hotel system or a payment provider, start with <c>ArrhaMerchant</c>: it requests, checks, captures and releases holds by your own booking id. With one durable store, its retries do not capture twice. It has run once on testnet, on 24 December 2026. The <a>SDK guide</a> shows it; the calls below are the level under it.",
+              {
+                c: (c) => <code>{c}</code>,
+                a: (c) => <a href={`${REPO}/tree/main/packages/sdk#merchant-client`}>{c}</a>,
+              },
+            )}
+          </p>
           <pre className="doc-code">
             <code>{QUICKSTART}</code>
           </pre>
           <p>
             {rich(
               t,
-              "<c>verifyHold</c> runs six on-chain checks: the wallet came from the Arrha factory and runs the expected code, the guard is on its main rule, the hold rule names only you and only the Arrha policy, the hold is active with time left, and every read is from nearly the same ledger.",
+              "<c>verifyHold</c> runs seven on-chain checks: the wallet came from the Arrha factory and runs the expected code, the guard is on its main rule, the wallet has no rules besides the guard and Arrha holds, the hold rule names only you and only the Arrha policy, the policy's record matches it and is still open, the hold has time left and every read is from nearly the same ledger, and the balance covers everything held.",
               { c: (c) => <code>{c}</code> },
             )}
           </p>

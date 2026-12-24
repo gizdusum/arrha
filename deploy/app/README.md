@@ -52,6 +52,7 @@ id arrha || sudo useradd --system --no-create-home --shell /usr/sbin/nologin arr
 sudo install -d -o root -g arrha -m 0750 /srv/arrha /srv/arrha/apps
 sudo install -d -o root -g arrha -m 0750 /srv/arrha/apps/app-releases
 sudo install -d -o arrha -g arrha -m 0700 /srv/arrha/app-data
+sudo install -d -o arrha -g arrha -m 0700 /srv/arrha/ops   # success marks of the timers
 sudo install -d -o root -g arrha -m 0750 /etc/arrha
 ```
 
@@ -233,8 +234,7 @@ The arrha-policy never extends its own TTL, and the arrha-factory extends its ow
 the cost of the first wallet deployment after it falls due (which the relay's fee ceiling then
 refuses). `arrha-ttl-extend.timer` runs `packages/relay/scripts/ttl-extend.ts` daily, so neither
 happens: it extends only the instance and code entries of those two contracts
-(`ExtendFootprintTTL`), keeps the policy at about 30 days and the factory near the network
-maximum, and pays from the sponsor key in `/etc/arrha/app.env`. Each release carries its own
+(`ExtendFootprintTTL`), keeps both near the network maximum (about 180 days), and pays from the sponsor key in `/etc/arrha/app.env`. Each release carries its own
 copy of the relay package in `tools/relay` (`build.sh`), so the server needs no dev toolchain to
 run it, only `node`.
 
@@ -248,16 +248,17 @@ sudo systemctl enable --now arrha-ttl-extend.timer
 systemctl list-timers arrha-ttl-extend.timer --no-pager
 ```
 
-Each run sends at most 5 XLM (`--send --max-xlm 5`); a normal daily run costs about 2.2 XLM
-(18 Dec 2026: 1.6 for the policy, 0.575 for the factory). When the total would be higher it sends
-nothing, logs one line starting `ttl-extend: refused:` and exits 1, so the unit shows as failed.
-That happens when the timer missed days or testnet rent rose. Run it once by hand with a higher
+Each run sends at most 100 XLM (`--send --policy-days 180 --max-xlm 100`). Raising the policy from 29
+to 180 days cost at most 37 XLM on 25 Dec 2026; a normal day is far below that. When the total would be
+higher it sends nothing, logs one line starting `ttl-extend: refused:` and exits 1. After a failure the
+unit tries 3 more times, 15 minutes apart, and then shows as failed, which the public alarm reports
+([`docs/OPERATIONS.md`](../../docs/OPERATIONS.md)). A refusal means that testnet rent rose sharply. Run it once by hand with a higher
 cap, as the service user and with the same settings (look at the dry-run cost first):
 
 ```bash
 sudo systemd-run --pipe --wait --uid=arrha --gid=arrha -p EnvironmentFile=/etc/arrha/app.env \
   -p WorkingDirectory=/srv/arrha/apps/app/tools/relay \
-  /usr/bin/node --experimental-strip-types --no-warnings scripts/ttl-extend.ts --max-xlm 20
+  /usr/bin/node --experimental-strip-types --no-warnings scripts/ttl-extend.ts --policy-days 180 --max-xlm 300
 ```
 
 Add `--send` to the same command to submit. The sponsor is a testnet key with friendbot XLM;
@@ -340,6 +341,12 @@ sudo rm -rf /srv/arrha/apps/app /srv/arrha/apps/app-releases /srv/arrha/app-data
 
 Removing `/srv/arrha/app-data` loses the relay's record of which wallets it deployed and
 funded; the sponsor account on testnet is unaffected.
+
+## Alarm, backups, certificates
+
+The server parts are in `deploy/ops/`; what they do, how to install them and what to do when the
+alarm mail comes is in [`docs/OPERATIONS.md`](../../docs/OPERATIONS.md). The `arrha.app` site itself
+is `nginx-arrha.app.conf`.
 
 ## Sponsor refill
 

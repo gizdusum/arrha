@@ -221,7 +221,7 @@ describe("createRelaySubmitter", () => {
 
   it("does not send signed calls over plain http, except on this machine", () => {
     assert.throws(() => createRelaySubmitter({ url: "http://relay.example" }), ArrhaClientError);
-    assert.ok(createRelaySubmitter({ url: "http://localhost:3000/api/relay" }));
+    assert.ok(createRelaySubmitter({ url: "http://localhost:3100/api/relay" }));
   });
 });
 

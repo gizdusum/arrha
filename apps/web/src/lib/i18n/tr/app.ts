@@ -322,6 +322,8 @@ export const app: Dictionary = {
     "Yalnızca hesap ve sözleşme adresleri yetki verebilir.",
   "Authorization entries may not name the sponsor.":
     "Yetki kayıtlarında ücreti karşılayan hesap yer alamaz.",
+  "Fees are not covered for a merchant whose address is a contract (C…).":
+    "Adresi akıllı sözleşme (C…) olan işletmeler için ağ ücreti karşılanmıyor.",
   "An authorization entry has expired.": "Bir yetki kaydının süresi doldu.",
   "An authorization entry is valid for too long.": "Bir yetki kaydının geçerlilik süresi çok uzun.",
   "An authorization entry expires too soon to land on chain. Sign again.":

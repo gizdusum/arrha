@@ -648,6 +648,14 @@ describe("config", () => {
     );
   });
 
+  it("contract signers are sponsored only when the operator says exactly `on` (S1, 25 Dec)", () => {
+    const none = "/nonexistent/testnet.env";
+    const signers = (v: string) =>
+      loadConfig(readEnv({ ARRHA_RELAY_CONTRACT_SIGNERS: v }, none)).contractSigners;
+    assert.deepEqual(["", "off", "on"].map(signers), [false, false, true]);
+    assert.throws(() => signers("true"), RelayConfigError);
+  });
+
   it("applies defaults and treats blank values as unset", () => {
     const c = loadConfig(
       readEnv({ ARRHA_POLICY_ID: contract(), ARRHA_FEE_CEILING_STROOPS: "" }, "/nonexistent"),

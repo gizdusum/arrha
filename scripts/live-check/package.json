@@ -1,0 +1,12 @@
+{
+  "name": "@arrha/live-check",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Public health check of arrha.app and its testnet contracts, run by GitHub Actions",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "start": "node live-check.mjs",
+    "test": "node --test"
+  }
+}

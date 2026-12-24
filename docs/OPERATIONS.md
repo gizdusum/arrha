@@ -1,0 +1,251 @@
+# Operations: the alarm, backups, certificates, disk, reboot
+
+How the live testnet service (arrha.app) looks after itself and what to do when it asks for help.
+Everything here is Arrha-only: the server is shared, so touch only units, files and logs named
+`arrha`. Server commands run as root on the server; the others run from a checkout.
+
+| What runs by itself                                         | Where                            | How often                       |
+| ----------------------------------------------------------- | -------------------------------- | ------------------------------- |
+| Public check, mails the owner when something is wrong       | GitHub Actions, `live-check.yml` | every 3 hours, extras on Monday |
+| Public status file, `https://arrha.app/ops/status.json`     | server, `arrha-status.timer`     | every 15 minutes                |
+| Backup of the relay database, usage counts and settings     | server, `arrha-backup.timer`     | daily about 04:30, newest 14    |
+| TTL of the policy and factory, kept at about 180 days       | server, `arrha-ttl-extend.timer` | daily, between 00:00 and 04:00  |
+| Sponsor kept above 200,000 test XLM                         | server, `arrha-refill.timer`     | every 10 minutes                |
+| Certificates, renewed at 30 days left, then an nginx reload | server, `certbot.timer`          | twice a day                     |
+
+## The alarm mail came
+
+GitHub's mail says **Live check: failed**. Open the run: its summary starts with one line, the
+reason, and links to the section below. Every check has already been tried 4 times over about 4
+minutes, so it was not one slow answer. If the next run (3 hours later) is green, it healed itself.
+
+See the present state at any time from a checkout; it needs no secret and no install:
+
+```bash
+node scripts/live-check/live-check.mjs --quick
+node scripts/live-check/live-check.mjs --weekly --quick
+```
+
+Mails go to the person who last changed the `cron` lines of the workflow, if that person's
+[GitHub notification settings](https://github.com/settings/notifications) have email on for
+Actions.
+
+### Testing the alarm
+
+GitHub, Actions, Live check, Run workflow, tick "Fail on purpose". The run fails within a minute
+and the mail goes to whoever started it. Do this once after the workflow is on `main`.
+
+### The site or the app does not answer
+
+```bash
+systemctl status arrha-app --no-pager
+journalctl -u arrha-app -n 50 --no-pager
+```
+
+- Not running: `systemctl restart arrha-app`, then `curl -sI http://127.0.0.1:8791/ | head -1`.
+- Running, yet unreachable from outside: `nginx -t`, and the server's state at the hosting company
+  (is the plan paid, is the server up). If only the network path is bad, turn on the Cloudflare
+  proxy for the `arrha.app` and `www` records (never for mail records), and off again afterwards.
+- Broken since a release: roll back ([`deploy/app/README.md`](../deploy/app/README.md), "Rollback").
+
+### The app's testnet reads stand still
+
+The site answers but `/api/chain/contracts` is old or says `ok: false`, while the public RPC works.
+Look at the app's log as above; restart `arrha-app` if it does not recover within the hour.
+
+### Testnet itself does not answer
+
+The public testnet RPC or Horizon is down. That is not ours: see
+[status.stellar.org](https://status.stellar.org). Nothing to do unless it lasts more than a day.
+
+### Testnet was reset
+
+All contracts, wallets and balances on testnet are gone and must be made again: deploy the policy
+and the factory, fund a sponsor, put the new ids in `deploy/app/build.env`, `/etc/arrha/app.env` and
+`scripts/live-check/live-check.mjs`, set `LEDGER_FLOOR` there to a number just under the new ledger,
+and build a release ([`DEPLOYMENT.md`](../DEPLOYMENT.md), [`docs/testnet.md`](testnet.md)). Until
+then the app opens but no hold can be made. Old relay records name wallets that no longer exist:
+move `relay.db` aside, as in "Restoring a backup", and let the app make a new one.
+
+### A testnet reset is announced
+
+The weekly run found a date on [the networks page](https://developers.stellar.org/docs/networks).
+Read the page, put the date in the calendar and plan the section above for that day (resets are at
+17:00 UTC). The mail repeats each Monday until the day has passed. A yellow warning in place of a
+failure means only that the page changed and the script could not read it: look once by hand.
+
+### A contract is close to archival
+
+An entry has less than 14 days left. For the policy or the factory, the daily job has not worked for
+months: read why, then run it.
+
+```bash
+journalctl -u arrha-ttl-extend -n 30 --no-pager
+systemctl start arrha-ttl-extend.service
+```
+
+`refused: ... is over --max-xlm` means rent rose. The line above it is the quote. If the sponsor can
+pay it, run the job once with a higher cap ([`deploy/app/README.md`](../deploy/app/README.md), "TTL
+upkeep timer"). The verifier, the wallet code and the USDC contract are shared and not ours, and the
+job does not extend them; anyone may:
+`stellar contract extend --id <id> --ledgers-to-extend 3110000 --network testnet --source <key>`.
+
+An entry already archived is not lost: `stellar contract restore --id <id> --network testnet
+--source <key>`, then extend it.
+
+### The sponsor is low
+
+The refill has not kept up; Friendbot is probably down or limiting us.
+
+```bash
+journalctl -u arrha-refill -n 20 --no-pager
+systemctl start arrha-refill.service
+```
+
+Never lower the fee ceilings or budgets because of this.
+
+### The certificate was not renewed
+
+See "Certificates" below.
+
+### The server's status file reports a problem
+
+The reason names the check:
+
+| Check    | It is false when                                                | Do                                                                                    |
+| -------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `units`  | the app, the waitlist or a timer is not active, or a job failed | `systemctl list-units --all 'arrha*' --no-pager`, then the unit's journal             |
+| `ttl`    | the TTL job has not succeeded for 36 hours                      | "A contract is close to archival" (there is time: about 180 days)                     |
+| `refill` | the refill has not succeeded for 3 hours                        | "The sponsor is low"                                                                  |
+| `disk`   | the disk is more than 90% full                                  | "Disk" below                                                                          |
+| `backup` | the newest backup is older than 48 hours                        | `journalctl -u arrha-backup -n 20 --no-pager`, `systemctl start arrha-backup.service` |
+
+A file that is old means `arrha-status.timer` has stopped or the server is in trouble:
+`systemctl status arrha-status.timer arrha-status.service --no-pager`. After a repair, refresh it with
+`systemctl start arrha-status.service`. A job that has failed stays "failed" until its next success;
+start it by hand to clear it.
+
+### GitHub is about to stop the alarm
+
+**GitHub switches scheduled workflows off in a public repository after 60 days without repository
+activity**, and then nobody is told when something breaks. From day 40 without a commit the weekly
+run fails to say so. Push any commit to `main`. If the schedule is already off: GitHub, Actions, Live
+check, Enable workflow, or
+
+```bash
+gh workflow enable live-check.yml && gh workflow run live-check.yml
+```
+
+After the hackathon the repository may go quiet: look at the Actions page in the middle of
+February 2027 in any case.
+
+## Backups
+
+Each backup is a folder in `/srv/arrha/backups` named by its UTC time, with `relay.db`,
+`beta-usage.json`, `app.env` and their checksums (folder 0700, files 0600). It is verified before it
+counts, and the newest 14 are kept. `app.env` holds the sponsor's secret and the hashes of the beta
+codes, so treat a copy like a key. The waitlist database is not in it, on purpose
+([`deploy/README.md`](../deploy/README.md)): deleted addresses must not live on in copies.
+
+### A copy on the Mac
+
+The backups are on the same disk as the data, so take a copy off the server now and then, and always
+after changing `app.env`:
+
+```bash
+deploy/ops/pull-backup.sh
+```
+
+It puts the newest one into `~/.arrha/backups` and checks it.
+
+### Restoring a backup
+
+First into a new folder. This changes nothing live and also proves that the backup is good:
+
+```bash
+ls /srv/arrha/backups
+runuser -u arrha -- node --no-warnings /srv/arrha/apps/ops/backup.mjs restore /srv/arrha/backups/<name> /srv/arrha/ops/restore
+```
+
+Then put in place only what is needed. The old files are moved aside, never deleted. `relay.db-wal`
+and `-shm` belong to the old database and must go with it:
+
+```bash
+systemctl stop arrha-app
+old=/srv/arrha/ops/before-restore-$(date +%s); install -d -o arrha -g arrha -m 0700 $old
+mv /srv/arrha/app-data/relay.db* $old/
+install -o arrha -g arrha -m 0600 /srv/arrha/ops/restore/relay.db /srv/arrha/app-data/relay.db
+systemctl start arrha-app && curl -sI http://127.0.0.1:8791/ | head -1
+```
+
+`beta-usage.json` goes back the same way. For the settings:
+`install -o root -g arrha -m 0640 /srv/arrha/ops/restore/app.env /etc/arrha/app.env`. The fee and
+faucet counters go back to the time of the backup. From a copy on the Mac, on a new server: follow
+`deploy/app/README.md` and use these files in place of new ones.
+
+## Certificates
+
+Two are ours, `arrha.app` and `staging.arrha.app`. certbot renews them at 30 days left (the first
+time about 15 February 2027) through the webroot, and then runs
+`/srv/arrha/apps/ops/cert-reload.sh`, which tests the nginx configuration and reloads it gracefully.
+The hook is the `renew_hook` line in those two files in `/etc/letsencrypt/renewal/` only. The alarm
+comes at 21 days left. Then:
+
+```bash
+certbot certificates --cert-name arrha.app
+journalctl -t arrha-cert -n 5 --no-pager
+certbot renew --cert-name arrha.app --dry-run --run-deploy-hooks
+```
+
+- The file is new but visitors get the old one: `nginx -t && systemctl reload nginx`.
+- The dry run fails: its message says why; usually `http://arrha.app/.well-known/acme-challenge/` is
+  not reachable. Fix that, then run the same command without `--dry-run`.
+
+Always name the certificate. Never use `certbot --nginx`: it edits other sites' files.
+
+## Disk
+
+The disk is shared, so look at Arrha's part first:
+
+```bash
+df -h /
+du -sh /srv/arrha/* /srv/arrha/apps/app-releases /root/arrha-src
+readlink /srv/arrha/apps/app
+```
+
+Old releases are the largest part. The owner decides what may go; keep the current one (the last
+command) and at least the one before it.
+
+## After a reboot
+
+Everything starts by itself. Check once:
+
+```bash
+systemctl is-active arrha-app arrha-waitlist nginx
+systemctl list-timers 'arrha*' --no-pager      # four: backup, refill, status, ttl-extend
+systemctl list-units --failed 'arrha*' --no-pager
+systemctl start arrha-status.service && cat /var/www/arrha.app/ops/status.json
+```
+
+Then `node scripts/live-check/live-check.mjs --quick` from a checkout. The timers catch up on a daily
+run they missed.
+
+## Installing the server parts
+
+From a checkout on the server. Keep the old version of any file that is replaced.
+
+```bash
+install -d -o arrha -g arrha -m 0700 /srv/arrha/ops /srv/arrha/backups
+install -d -o root -g arrha -m 0750 /srv/arrha/apps/ops
+install -d -o arrha -g arrha -m 0755 /var/www/arrha.app/ops
+install -o root -g arrha -m 0640 deploy/ops/backup.mjs deploy/ops/status.mjs /srv/arrha/apps/ops/
+install -o root -g root -m 0750 deploy/ops/cert-reload.sh /srv/arrha/apps/ops/
+install -m 0644 deploy/ops/arrha-*.service deploy/ops/arrha-*.timer deploy/app/arrha-ttl-extend.service deploy/app/arrha-refill.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl start arrha-refill arrha-ttl-extend arrha-backup arrha-status
+systemctl enable --now arrha-backup.timer arrha-status.timer
+```
+
+nginx: `deploy/app/nginx-arrha.app.conf` is the `arrha.app` site and
+`deploy/app/nginx-arrha-app-static.conf` its snippet, which also serves the status file. Hook: add
+`renew_hook = /srv/arrha/apps/ops/cert-reload.sh` under `[renewalparams]` in the two renewal files.

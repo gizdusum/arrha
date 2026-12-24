@@ -92,7 +92,7 @@ const unanswered = (reason: string) =>
   Object.assign(new Error(`Could not reach the fee sponsor (${reason})`), { reason });
 
 test("an answer lost on the way is asked for again, so a late success is not a failure", async () => {
-  for (const reason of ["NETWORK", "BAD_RESPONSE"]) {
+  for (const reason of ["NETWORK", "BAD_RESPONSE", "NETWORK_UNAVAILABLE", "INTERNAL"]) {
     const { deps, log } = setup([
       unanswered(reason),
       { status: "IN_FLIGHT", account: W },
@@ -100,6 +100,18 @@ test("an answer lost on the way is asked for again, so a late success is not a f
     ]);
     assert.deepEqual(await deployThroughRelay(deps), { registered: true });
     assert.deepEqual(log, { sends: 3, waits: 1 });
+  }
+});
+
+test("sealed (L2, 25 Dec): a deployment sent in silence is found, not left for a second wallet", async () => {
+  // The relay lost the network after it signed, or failed; its deployment had landed by then.
+  for (const reason of ["NETWORK_UNAVAILABLE", "INTERNAL"]) {
+    const { deps, log } = setup([
+      unanswered(reason),
+      { status: "EXISTS", account: W, registered: true },
+    ]);
+    assert.deepEqual(await deployThroughRelay(deps), { registered: true });
+    assert.deepEqual(log, { sends: 2, waits: 0 });
   }
 });
 

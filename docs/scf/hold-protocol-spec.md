@@ -1,6 +1,6 @@
 # Arrha Hold Protocol (draft specification)
 
-Status: draft of 17 Dec 2026, describing the code on `main` at commit `6196161`. Testnet only, not audited. Built on Stellar. Each statement below is taken from `contracts/arrha-policy`, `contracts/arrha-factory` or `packages/sdk`; where the text says **not implemented**, no code exists. Known gaps are in [`docs/LIMITATIONS.md`](../LIMITATIONS.md) and the attack cases in [`docs/threat-model.md`](../threat-model.md); this file links them and does not repeat them.
+Status: draft, checked on 25 Dec 2026 against the code on `main` at commit `cd58f53` and the testnet contracts of 24 Dec 2026 ([`DEPLOYMENT.md`](../../DEPLOYMENT.md)). Testnet only, not audited. Built on Stellar. Each statement below is taken from `contracts/arrha-policy`, `contracts/arrha-factory` or `packages/sdk`; where the text says **not implemented**, no code exists. Known gaps are in [`docs/LIMITATIONS.md`](../LIMITATIONS.md) and the attack cases in [`docs/threat-model.md`](../threat-model.md); this file links them and does not repeat them.
 
 The keywords MUST and MUST NOT are used in the RFC 2119 sense.
 
@@ -170,14 +170,14 @@ Assumptions:
 
 - The Stellar network, Soroban's `require_auth` and the OZ `stellar-accounts` 0.8.0 account behave as documented.
 - Wallets are made by the Arrha factory, so the guard sits on rule 0 from construction. The guard protects no other kind of account.
-- The token is a Stellar Asset Contract. The issuer (for example Circle for USDC) can claw back or freeze balances; Arrha cannot prevent that.
+- The token is a Stellar Asset Contract. The issuer can freeze balances and, where the asset has clawback enabled, take them back; Arrha cannot prevent that. Circle's USDC has freeze on and clawback off today, on testnet and mainnet (issuer flags read on 25 Dec 2026), and Circle can change that for balances created later. `verifyHold` does not read whether an account is frozen.
 - Time is counted in ledgers at about 5 seconds each. Wall-clock expiry drifts with the ledger close time.
 
 Known limits, stated in full in [`docs/LIMITATIONS.md`](../LIMITATIONS.md): spending is `execute`-only while anything is held; `approve` is always disabled; same-ledger spends are counted conservatively and may be rejected, then pass in the next ledger; hold records are not proof on their own; one guarded token per account; storage entries are extended to 33 days and the guard entry of a long-idle account can be archived; `__check_auth` rejections are opaque on chain. Attack cases and their tests: [`docs/threat-model.md`](../threat-model.md). **No audit has been done.**
 
 ## 7. Fees and sponsorship
 
-The protocol does not require a sponsor. Any party can submit the transactions and pay fees. The reference relay (`packages/relay`, mounted in `apps/web`) is fail-closed: it signs only the expected Arrha calls (factory `deploy` for a single passkey, hold approval, spend, capture, release), applies a fee ceiling per action and rate limits. It holds no funds of the payer and cannot change a hold; a hold needs the payer's own signature. Current ceilings, rate limits and their gaps (in-memory state, per-IP header handling) are in `docs/LIMITATIONS.md`. The relay is testnet-only.
+The protocol does not require a sponsor. Any party can submit the transactions and pay fees. The reference relay (`packages/relay`, mounted in `apps/web`) is fail-closed: it signs only the expected Arrha calls (factory `deploy` for a single passkey, hold approval, spend, capture, release, removal of a closed hold's rule), applies a fee ceiling per action and rate limits. It holds no funds of the payer and cannot change a hold; a hold needs the payer's own signature. Current ceilings, rate limits and their gaps (state is in memory unless a database file is set, per-IP limits need the proxy count) are in `docs/LIMITATIONS.md`. The relay is testnet-only.
 
 ## 8. Versioning
 

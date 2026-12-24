@@ -2,17 +2,20 @@
 
 Re-run every gate with `pnpm check`.
 
-## Current status (`main` at `f93d692`, 19 Dec 2026)
+## Current status (`main` at `5a54bf6`, 24 Dec 2026)
 
-- All gates pass locally and in CI, with no em dashes in tracked files.
+- Every CI job passed on that commit
+  ([run 51648256429](https://github.com/gizdusum/arrha/actions/runs/51648256429)), and the counts
+  below are from its log. No em dashes in tracked files.
 - The ESLint baseline holds only the frozen `scripts/spike-e2e` (12). Web, relay, sdk,
   holding and waitlist have no suppressed errors.
 - The Prettier baseline is empty: every tracked file is formatted (20 Dec 2026).
-- Contracts: the workspace lint set covers `arrha-policy` and `arrha-factory`; 157 contract
-  tests pass (116, 11 and the spike's 30; counted 19 Dec 2026).
-- The deployed policy and factory wasm match a fresh build of `main` byte for byte.
-- TypeScript unit tests: 674 (relay 244, web 252, sdk 146, waitlist 21, holding 11);
-  Playwright on the mock backend and the Fystack mock adapter: 75 (counted 19 Dec 2026).
+- Contracts: the workspace lint set covers `arrha-policy` and `arrha-factory`; 154 tests of the
+  two production contracts pass (143 and 11), and the 30 of the frozen design spike.
+- The deployed policy and factory wasm match a fresh build byte for byte (24 Dec 2026,
+  [`DEPLOYMENT.md`](../DEPLOYMENT.md)).
+- TypeScript unit tests: 1,090 (relay 312, web 516, sdk 230, waitlist 21, holding 11);
+  Playwright on the mock backend, the beta gate and the Fystack mock adapter: 445.
 
 The sections below are the first run, against `main` at `72976de` (17 Dec 2026, morning),
 kept as the record of what the baseline started from. The advisory runs there predate the

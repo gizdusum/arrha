@@ -20,8 +20,10 @@ import {
   authPayload,
   capture,
   contract,
+  contractFn,
   createWallet,
   delegated,
+  entry,
   entryFor,
   executeTransfer,
   external,
@@ -111,8 +113,20 @@ describe("allow paths", () => {
     ]);
   });
 
-  it("(c) capture by a C-address merchant", () => {
-    allowed(capture(cfg, contract(), contract()), "capture");
+  it("capture, release or a co-signature by a contract: only with `contractSigners` on", () => {
+    const account = contract();
+    const c = contract();
+    const passkeyCall = executeTransfer(cfg, account, gAddress());
+    const checkAuth = contractFn(invokeArgs(account, "__check_auth", []));
+    const calls: Call[] = [
+      capture(cfg, account, c),
+      release(cfg, account, c),
+      { func: passkeyCall.func, auth: [...passkeyCall.auth, entry(c, checkAuth)] },
+    ];
+    for (const call of calls) {
+      denied(call, "CONTRACT_SIGNER_NOT_SPONSORED");
+      assert.ok(checkRelayCall(call, { ...cfg, contractSigners: true }, ctx).ok);
+    }
   });
 
   it("(d) account.execute(usdc, transfer, …) to a G or C address", () => {
