@@ -48,15 +48,13 @@ function stateOf(h: HoldRecord, t: T): { text: string; tone: HoldStatus } {
 }
 
 /**
- * The tester's recent holds: the requests this browser's desk made (the same list the desk
- * shows at once, before its chain scan). Empty: Arri peeks beside a short line.
+ * The tester's recent holds: the newest requests this browser knows, with what the chain says of
+ * them now (the guest may have approved on another phone). Empty: Arri peeks beside a short line.
  */
 export function RecentHolds() {
   const t = useT();
-  const list = useHoldList({});
-  const holds = [...list.value]
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, SHOWN);
+  const list = useHoldList({ recent: SHOWN });
+  const holds = list.value;
 
   return (
     <section
@@ -70,7 +68,7 @@ export function RecentHolds() {
         </h2>
         {holds.length > 0 ? <Link href="/merchant">{t("All holds at the desk")}</Link> : null}
       </div>
-      {!list.loaded ? (
+      {!list.loaded || (list.error !== null && holds.length === 0) ? (
         <p className="home-muted" data-state="loading">
           {t("Reading this browser's holds…")}
         </p>

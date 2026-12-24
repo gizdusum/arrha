@@ -341,6 +341,7 @@ export class MockHoldBackend implements HoldBackend {
       .filter((h) => (filter.merchant ? h.merchant === filter.merchant : true))
       .filter((h) => (filter.status ? filter.status.includes(h.status) : true))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, filter.recent)
       .map((h) => this.view(h));
   }
 

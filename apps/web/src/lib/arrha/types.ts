@@ -259,6 +259,11 @@ export interface ListHoldsFilter {
   payer?: string;
   merchant?: string;
   status?: HoldStatus[];
+  /**
+   * Only the newest so many requests this browser knows, approved or not, each read as
+   * `getHold` reads it: an approval made on another device counts too.
+   */
+  recent?: number;
 }
 
 export type BackendKind = "mock" | "smart-account";

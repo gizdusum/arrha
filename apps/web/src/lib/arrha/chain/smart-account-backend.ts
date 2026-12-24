@@ -474,7 +474,8 @@ export class SmartAccountHoldBackend implements HoldBackend {
 
   async listHolds(filter: ListHoldsFilter = {}): Promise<HoldRecord[]> {
     let records: HoldRecord[];
-    if (filter.payer !== undefined) records = await this.payerHolds(filter.payer);
+    if (filter.recent !== undefined) records = await this.recentHolds(filter.recent);
+    else if (filter.payer !== undefined) records = await this.payerHolds(filter.payer);
     else if (filter.merchant !== undefined) records = await this.merchantHolds(filter.merchant);
     else {
       records = this.local
@@ -487,6 +488,17 @@ export class SmartAccountHoldBackend implements HoldBackend {
     return records
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((h) => this.withPending(h));
+  }
+
+  /** Fails as a whole when a hold cannot be read: its last state here may be out of date. */
+  private async recentHolds(count: number): Promise<HoldRecord[]> {
+    const newest = this.local
+      .requests()
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, count);
+    return Promise.all(
+      newest.map(async (s) => (await this.readHold(s.request.id, true)) ?? requestRecord(s)),
+    );
   }
 
   private async payerHolds(payer: string): Promise<HoldRecord[]> {

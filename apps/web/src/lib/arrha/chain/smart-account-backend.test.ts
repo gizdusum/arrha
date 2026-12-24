@@ -1982,6 +1982,32 @@ test("F1: an approval that lands just after the request's end is still found, th
   }
 });
 
+test("the home's recent holds: approved on another phone, then charged", async () => {
+  const chain = new FakeChain();
+  const { open, later } = waitingDesk(chain);
+  const desk = open();
+  const older = await requested(desk);
+  chain.time = new Date(chain.time.getTime() + 1_000);
+  const req = await requested(desk);
+  const phone = await onSecondPhone(chain, desk, req);
+  await phone.approveHold(req.id, chain.payer());
+  later();
+  // The home reads nothing else: no desk page, no demo is open to find the approval for it.
+  const home = open();
+  const states = async (n: number) =>
+    (await home.listHolds({ recent: n })).map((h) => [h.id, h.status]);
+  assert.deepEqual(await states(5), [
+    [req.id, "active"],
+    [older.id, "requested"],
+  ]);
+  assert.deepEqual(await states(1), [[req.id, "active"]]);
+  await desk.capture(
+    { holdId: req.id, amount: 20n * USDC, final: true, capturedSeen: 0n },
+    merchantSigner(MERCHANT),
+  );
+  assert.deepEqual(await states(1), [[req.id, "captured"]]);
+});
+
 test("F1: a hold with other terms is never taken, and does not hide the real one", async () => {
   for (const change of [
     { authorized: 19n * USDC },
