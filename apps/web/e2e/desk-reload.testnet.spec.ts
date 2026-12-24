@@ -19,6 +19,8 @@ for (const cut of ["friendbot.stellar.org", "sendTransaction"] as const)
     await page.goto("/merchant");
     const setUp = page.getByRole("button", { name: "Set up the front desk", exact: true });
     await expect(setUp).toBeEnabled(CHAIN_STEP);
+    // In sight, not inside "Details" (docs/sealed-fixes.md).
+    await expect(page.getByTestId("desk-tab-hint")).toBeVisible();
     const key = await page.evaluate(deskKey);
     const reached = page.waitForRequest(
       (r) => r.url().includes(cut) || (r.postData() ?? "").includes(cut),

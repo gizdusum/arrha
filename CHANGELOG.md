@@ -34,6 +34,7 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 
 ### Fixed
 
+- The empty front desk says that a desk opened in another tab stays in that tab.
 - The desk's "Details" and "Name shown to the guest" are underlined, so they look like something to open.
 - An error in Send and an amount the page filled in follow a change of language.
 - The home page says "Expired" for a request nobody answered in time; it said "Waiting for the guest".
