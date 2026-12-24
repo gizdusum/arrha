@@ -3,6 +3,24 @@
 Notable changes, newest first. Arrha has no tagged releases yet: everything below is on `main`
 and runs on Stellar testnet only. Dates are Istanbul time.
 
+## 25 Dec 2026
+
+### Security
+
+- The fee sponsor no longer pays for captures and releases signed by a contract (`C…`) merchant,
+  whose own code could use up its XLM. `ARRHA_RELAY_CONTRACT_SIGNERS=on` allows them.
+- A client over its limit of refused requests causes no network lookup, and requests of the same
+  second share one ledger read.
+- `axios` 1.22.0 and `minimatch` 11.0.13 replace versions with known advisories.
+
+### Fixed
+
+- When the network's answer to a sent transaction is lost, the fee sponsor follows it by its hash and
+  says it is pending. It no longer forgets a wallet it made, which the faucet then refused for good,
+  and cannot pay for the same rule removal twice.
+- The wallet asks for the same wallet once more after every kind of lost answer, instead of calling
+  it failed, which could lead to a second wallet.
+
 ## 24 Dec 2026
 
 ### Security

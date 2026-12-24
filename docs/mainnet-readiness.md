@@ -155,9 +155,9 @@ each needs its evidence linked here first.
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/web/src/lib/arrha/config.ts:16`                                                    | Testnet passphrase, as a literal                                                                                                                                                                                                |
 | `packages/sdk/src/network.ts:12`, `packages/sdk/src/client.ts:347`                       | The client and the feed accept testnet only. The low-level reader and signer refuse the public network but allow others, for a local network. `packages/sdk/src/wallet.ts:45` only computes an address and takes any passphrase |
-| `packages/relay/src/config.ts:95`, `:334`                                                | Testnet passphrase, as a literal                                                                                                                                                                                                |
-| `packages/relay/src/config.ts:12`, `:14`, `:20`, `:25`, `:239`                           | Testnet verifier, USDC issuer, factory, policy, asset contract                                                                                                                                                                  |
-| `packages/relay/src/config.ts:332`, `:333`                                               | Default RPC and Horizon. Any URL is accepted; a wrong one cannot sign for another network                                                                                                                                       |
+| `packages/relay/src/config.ts:95`, `:342`                                                | Testnet passphrase, as a literal                                                                                                                                                                                                |
+| `packages/relay/src/config.ts:12`, `:14`, `:20`, `:25`, `:247`                           | Testnet verifier, USDC issuer, factory, policy, asset contract                                                                                                                                                                  |
+| `packages/relay/src/config.ts:340`, `:341`                                               | Default RPC and Horizon. Any URL is accepted; a wrong one cannot sign for another network                                                                                                                                       |
 | `packages/relay/src/faucet.ts`                                                           | A test-USDC faucet that buys on the testnet DEX. Must not exist on mainnet                                                                                                                                                      |
 | `apps/web/src/lib/arrha/config.ts:13`, `:67`, `:68`, `:83`, `:85`                        | Network name, policy, USDC, RPC and passphrase defaults                                                                                                                                                                         |
 | `apps/web/src/lib/arrha/chain/reader.ts:101`, `:110`                                     | Refuses any other passphrase                                                                                                                                                                                                    |
@@ -253,12 +253,12 @@ each needs its evidence linked here first.
 - **State:** partly.
 - **Evidence:** both lockfiles are committed and CI installs with `--frozen-lockfile` and
   `--locked`; every GitHub Action is pinned to a commit; only `better-sqlite3` may run an install
-  script (`pnpm-workspace.yaml`). CI runs no vulnerability check. `pnpm audit --prod` on
-  24 Dec 2026 reports two advisories, one high and one moderate, both in `axios@1.20.0` through
-  `@stellar/stellar-sdk`, which pins that exact version. Neither can be reached: the SDK's default
-  build uses `feaxios` (fetch), `axios` is imported only by its separate `./axios` entry points, no
-  file here imports those, and loading the SDK, the relay and `@arrha/sdk` in Node loads no
-  `axios` module. So the lockfile was left alone; take the fix with the next `stellar-sdk`.
+  script (`pnpm-workspace.yaml`). CI runs no vulnerability check. `pnpm audit` on 25 Dec 2026 reports
+  nothing. `@stellar/stellar-sdk` pins `axios@1.20.0` and `typedoc` (SDK docs only) asks for
+  `minimatch` 10, both with known advisories, so `pnpm-workspace.yaml` overrides them with
+  `axios` 1.22.0 and `minimatch` 11.0.13, and a test keeps older ones out of the lockfile. The
+  `axios` faults could not be reached here: the SDK's default build uses `feaxios` (fetch), and no
+  file imports its `./axios` entry points.
   `cargo audit` is not installed, so the Rust side was not checked.
 - **Done means:** both audits in CI, failing on a high advisory without a written exception; signed
   or attested releases; the Smart Account Kit, OpenZeppelin and WebAuthn verifier code in the audit
