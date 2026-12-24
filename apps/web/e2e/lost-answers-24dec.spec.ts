@@ -1,0 +1,258 @@
+import { devices, expect, test, type Page } from "@playwright/test";
+import { openApprovalSheet } from "./helpers/wallet";
+
+/**
+ * The Android retest of 24 Dec 2026 (docs/sealed-fixes.md): an action whose answer was lost, then
+ * a reload or another button. This build is offline: "arrha.mock-lost" makes the next action lose
+ * its answer; it lands that many ms later (also after a reload), or never, and with "partial" a
+ * charge lands without the release after it (lib/arrha/index.ts).
+ */
+test.use({
+  viewport: { width: 412, height: 915 },
+  userAgent: devices["Pixel 7"].userAgent,
+  hasTouch: true,
+  isMobile: true,
+});
+
+const loseNextAnswer = (page: Page, how: string) =>
+  page.evaluate((v) => {
+    window.localStorage.setItem("arrha.mock-lost", v);
+  }, how);
+
+async function openWallet(guest: Page, link = "/wallet") {
+  await guest.goto(link);
+  await guest.getByRole("button", { name: /demo wallet/ }).click();
+  await expect(guest.getByTestId("balances")).toBeVisible();
+}
+
+async function createRequest(page: Page, amount: string): Promise<string> {
+  await page.goto("/merchant");
+  await page.getByLabel("Amount ($, test USDC)", { exact: true }).fill(amount);
+  await page.getByRole("button", { name: "Create hold request", exact: true }).click();
+  await expect(page.getByTestId("share-link")).toHaveValue(/\/wallet\?hold=/);
+  return page.getByTestId("share-link").inputValue();
+}
+
+async function askInDemo(page: Page) {
+  await page.goto("/app/demo");
+  await page.getByRole("button", { name: "Start at the front desk", exact: true }).click();
+  await page.getByRole("button", { name: "Ask to hold $200", exact: true }).click();
+  await expect(page.getByTestId("story-waiting")).toBeVisible();
+}
+
+/** The guided demo up to the desk's charge screen, with $200 held. */
+async function demoCharge(page: Page) {
+  await askInDemo(page);
+  await page.getByTestId("switch-to-guest").click();
+  await page.getByRole("button", { name: /demo wallet/ }).click();
+  const sheet = await openApprovalSheet(page);
+  await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
+  await page
+    .getByTestId("story-foot")
+    .getByRole("link", { name: /Back to the front desk/ })
+    .click();
+  await expect(page.getByTestId("story-approved")).toBeVisible();
+}
+
+const amountField = (page: Page) => page.locator(".demo-money input");
+const chargeButton = (page: Page) => page.locator(".demo-foot .gw-big-btn");
+
+async function tapCharge(page: Page, amount: string) {
+  await amountField(page).fill(amount);
+  await chargeButton(page).click();
+  await page.getByTestId("confirm-action").locator(".btn-primary").click();
+}
+
+test.describe("the guided demo: a charge whose answer was lost", () => {
+  test("settles by itself, and cannot be charged again meanwhile", async ({ page }) => {
+    await demoCharge(page);
+    await loseNextAnswer(page, "3000");
+    await tapCharge(page, "20");
+    const checking = page.getByTestId("story-checking");
+    await expect(checking).toContainText("it may have been sent");
+    // In sight, not under the fixed button.
+    const foot = await page.locator(".demo-foot").last().boundingBox();
+    const box = await checking.boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(foot?.y ?? 0);
+    await expect(chargeButton(page)).toBeDisabled();
+    await expect(page.getByTestId("story")).not.toContainText(/Nothing moved|not charged/);
+    await expect(page.getByTestId("story-charged")).toContainText(
+      "$20 charged. $180 went back to the guest.",
+    );
+  });
+
+  test("the same after a reload in the middle", async ({ page }) => {
+    await demoCharge(page);
+    await loseNextAnswer(page, "9000");
+    await tapCharge(page, "20");
+    await expect(page.getByTestId("story-checking")).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("story-checking")).toContainText("it may have been sent");
+    await expect(chargeButton(page)).toBeDisabled();
+    await expect(page.getByTestId("story-charged")).toContainText("$20 charged.", {
+      timeout: 15_000,
+    });
+  });
+
+  test("Turkish: charged, but the rest not released: says so and offers only the release", async ({
+    page,
+    context,
+  }) => {
+    await demoCharge(page);
+    await context.addCookies([{ url: page.url(), name: "arrha-lang", value: "tr" }]);
+    await page.reload();
+    await loseNextAnswer(page, "4000 partial");
+    await tapCharge(page, "140");
+    await expect(page.getByTestId("story-checking")).toContainText("gönderilmiş olabilir");
+    const rest = page.getByTestId("story-rest-held");
+    await expect(rest).toContainText("140 $ bir kez tahsil edildi. 60 $ hâlâ blokede.");
+    await expect(page.getByTestId("story")).not.toContainText("tahsil edilmedi");
+    await expect(amountField(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "60 $ tutarını misafire serbest bırak" }).click();
+    await expect(page.getByTestId("story-charged")).toContainText("140 $ tahsil edildi.");
+  });
+
+  test("never landed: says so once it is known, and it may be charged again", async ({ page }) => {
+    await page.clock.install();
+    await demoCharge(page);
+    await loseNextAnswer(page, "never");
+    await tapCharge(page, "140");
+    await expect(page.getByTestId("story-checking")).toBeVisible();
+    await page.clock.fastForward("01:50");
+    await expect(page.getByTestId("story")).toContainText("It did not go through");
+    await tapCharge(page, "140");
+    await expect(page.getByTestId("story-charged")).toContainText("$140 charged. $60 went back");
+  });
+});
+
+test("the guided demo: a request nobody answered ends, also after a reload and from /app", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await askInDemo(page);
+  await page.clock.fastForward("01:01:00");
+  const over = page.getByTestId("story-unanswered");
+  await expect(over).toContainText("Nobody answered in time, so nothing is held.");
+  await page.reload();
+  await expect(over).toBeVisible();
+  await page.goto("/app");
+  await page.locator('a[href="/app/demo"]').first().click();
+  await expect(over).toBeVisible();
+  await page.getByRole("button", { name: "Ask for a new hold", exact: true }).click();
+  await page.getByRole("button", { name: "Ask to hold $200", exact: true }).click();
+  await expect(page.getByTestId("story-waiting")).toBeVisible();
+});
+
+test("approve, answer lost, reload: Decline waits and says why, and the hold shows when it lands", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(60_000);
+  const link = await createRequest(page, "20");
+  const guest = await context.newPage();
+  await openWallet(guest, link);
+  await loseNextAnswer(guest, "15000");
+  const sheet = await openApprovalSheet(guest);
+  await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
+  await expect(sheet).toContainText("it may have been sent");
+  await guest.reload();
+  await expect(guest.getByTestId("approval-waiting")).toContainText("it may have been sent");
+  await expect(guest.getByRole("button", { name: "Decline", exact: true })).toBeDisabled();
+  await expect(guest.getByRole("button", { name: "Review and approve" })).toBeDisabled();
+
+  // The desk cannot withdraw it either.
+  await page.bringToFront();
+  await page.reload();
+  const row = page.getByTestId("merchant-hold").first();
+  await expect(row.getByTestId("hold-waiting")).toContainText("it may have been sent");
+  await expect(row.getByRole("button", { name: "Cancel request", exact: true })).toBeDisabled();
+
+  await guest.bringToFront();
+  await expect(guest.getByTestId("wallet-receipt")).toContainText("$20", { timeout: 35_000 });
+  await expect(guest.getByTestId("balances")).toContainText("$230");
+  await expect(guest.getByRole("button", { name: "Decline", exact: true })).toHaveCount(0);
+});
+
+test("the front desk after a reload: a charge on its way keeps every button waiting", async ({
+  page,
+  context,
+}) => {
+  const link = await createRequest(page, "20");
+  const guest = await context.newPage();
+  await openWallet(guest, link);
+  const sheet = await openApprovalSheet(guest);
+  await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
+  await expect(guest.getByTestId("wallet-receipt")).toBeVisible();
+
+  await page.bringToFront();
+  const row = page.getByTestId("merchant-hold").first();
+  await row.getByLabel("Amount to charge ($, test USDC)", { exact: true }).fill("5");
+  await row.getByRole("checkbox").uncheck();
+  await row.getByRole("button", { name: "Charge", exact: true }).click();
+  await loseNextAnswer(page, "9000");
+  await row.getByRole("button", { name: "Charge $5", exact: true }).click();
+  await expect(row).toContainText("it may have been sent");
+  await page.reload();
+  await expect(row.getByTestId("hold-waiting")).toBeVisible();
+  await expect(row.getByRole("button", { name: "Charge", exact: true })).toBeDisabled();
+  await expect(row.getByRole("button", { name: "Release all", exact: true })).toBeDisabled();
+  await expect(row.getByTestId("hold-waiting")).toHaveCount(0, { timeout: 20_000 });
+  await expect(row).toContainText("$5");
+  await expect(row.getByRole("button", { name: "Release all", exact: true })).toBeEnabled();
+});
+
+test("Send after a reload: a send on its way keeps the next one waiting", async ({ page }) => {
+  await openWallet(page);
+  await page.getByRole("button", { name: "Send USDC", exact: true }).click();
+  const panel = page.getByTestId("send-panel");
+  await page.getByTestId("send-demo-chip").click();
+  await panel.getByLabel("Send amount ($, test USDC)", { exact: true }).fill("5");
+  await loseNextAnswer(page, "9000");
+  await panel.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(panel).toContainText("it may have been sent");
+  await page.reload();
+  await page.getByRole("button", { name: "Send USDC", exact: true }).click();
+  await expect(page.getByTestId("send-waiting")).toContainText("it may have been sent");
+  await expect(panel.getByRole("button", { name: "Checking the test network…" })).toBeDisabled();
+  await expect(page.getByTestId("send-waiting")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByTestId("balances")).toContainText("$245");
+});
+
+for (const width of [375, 412]) {
+  test(`Send: the amount's error stays above the keyboard at ${String(width)} px`, async ({
+    page,
+  }) => {
+    await openWallet(page);
+    await page.getByRole("button", { name: "Send USDC", exact: true }).click();
+    const panel = page.getByTestId("send-panel");
+    await page.getByTestId("send-demo-chip").click();
+    // The keyboard only shrinks the visible part of the page: about 440 px stay on these phones.
+    await page.setViewportSize({ width, height: 840 });
+    await panel.getByLabel("Send amount ($, test USDC)", { exact: true }).fill("0");
+    await panel.getByRole("button", { name: "Send", exact: true }).click();
+    const error = page.getByTestId("send-amount-error");
+    await expect(error).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = await error.boundingBox();
+        return box === null ? 9999 : box.y + box.height;
+      })
+      .toBeLessThan(440);
+    await expect(panel.getByLabel("Send amount ($, test USDC)", { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+  });
+}
+
+test("the fixed skies are as tall as the screen without the browser's bar", async ({ page }) => {
+  await page.goto("/");
+  const heights = await page.evaluate(() =>
+    [...document.styleSheets]
+      .flatMap((s) => [...s.cssRules])
+      .filter((r): r is CSSStyleRule => r instanceof CSSStyleRule)
+      .filter((r) => [".backdrop", ".site-page .site-sky"].includes(r.selectorText))
+      .map((r) => r.style.height)
+      .filter((h) => h !== ""),
+  );
+  expect(heights).toEqual(["100lvh", "100lvh"]);
+});
