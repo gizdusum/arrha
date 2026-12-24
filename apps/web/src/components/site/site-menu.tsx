@@ -46,8 +46,12 @@ export function SiteMenu() {
 
   useDialogBack(sheet);
 
-  // A link inside the sheet navigates: close it on the new page.
+  // A link inside the sheet navigates: close it on the new page. Only there: on the first page this
+  // effect can run after an early tap on Menu, and would shut the sheet that tap just opened.
+  const shownPath = useRef(path);
   useEffect(() => {
+    if (shownPath.current === path) return;
+    shownPath.current = path;
     sheet.current?.close();
   }, [path]);
 
