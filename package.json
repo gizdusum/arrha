@@ -26,6 +26,7 @@
     "contracts:build": "stellar contract build --manifest-path contracts/Cargo.toml",
     "check": "pnpm lint:dashes && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm contracts:lint && pnpm contracts:test && pnpm build && pnpm test:e2e",
     "lint:dashes": "bash scripts/check-no-em-dash.sh",
+    "testnet:recover": "node --experimental-strip-types --no-warnings packages/relay/scripts/testnet-recover.ts",
     "testnet:evidence": "node --experimental-strip-types --no-warnings packages/relay/scripts/save-evidence.ts",
     "check:fees": "pnpm --filter @arrha/testnet-e2e fees"
   },
