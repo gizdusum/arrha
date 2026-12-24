@@ -256,6 +256,19 @@ test("after a testnet reset the desk forgets the old holds, says so, and finds n
   assert.equal(tab(store).lostHolds(MERCHANT), false);
 });
 
+test("a ledger of 0, or none, is not a reset", async () => {
+  const chain = new FakeEvents();
+  const desk = tab(memoryStore());
+  chain.created.push({ ruleId: 1, ledger: T0 });
+  await scan(chain, desk);
+  for (const told of [0, -1, NaN, null, undefined] as number[]) {
+    desk.forgetOldNetwork(told);
+    assert.deepEqual(rules(desk.scan(MERCHANT, 1)), [1], String(told));
+  }
+  desk.forgetOldNetwork(1);
+  assert.deepEqual(rules(desk.scan(MERCHANT, 1)), []);
+});
+
 test("an RPC node hours behind is not a reset", async () => {
   const chain = new FakeEvents();
   const desk = tab(memoryStore());

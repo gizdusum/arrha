@@ -492,6 +492,10 @@ export class SmartAccountHoldBackend implements HoldBackend {
 
   /** Fails as a whole when a hold cannot be read: its last state here may be out of date. */
   private async recentHolds(count: number): Promise<HoldRecord[]> {
+    // A merchant scan looks for a testnet reset, but approved holds are read without one.
+    if (this.local.requests().some((s) => s.status === "approved")) {
+      this.local.forgetOldNetwork((await this.session.clock()).latest);
+    }
     const newest = this.local
       .requests()
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))

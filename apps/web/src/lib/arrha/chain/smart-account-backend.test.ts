@@ -2067,6 +2067,28 @@ test("the home's recent holds: approved on another phone, then charged", async (
   assert.deepEqual(await states(1), [[req.id, "captured"]]);
 });
 
+test("the home's recent holds after a testnet reset: the old ones are gone", async () => {
+  const chain = new FakeChain();
+  chain.ledger = 3_000_000;
+  const { open, later } = waitingDesk(chain);
+  const desk = open();
+  const req = await requested(desk);
+  const phone = await onSecondPhone(chain, desk, req);
+  await phone.approveHold(req.id, chain.payer());
+  later();
+  const states = async () => (await open().listHolds({ recent: 5 })).map((h) => [h.id, h.status]);
+  assert.deepEqual(await states(), [[req.id, "active"]]);
+
+  chain.holds.clear();
+  chain.ledger = 0; // A node that has no ledger to tell yet: no reason to forget anything.
+  assert.deepEqual(await states(), [[req.id, "active"]]);
+  assert.equal(open().lostHolds(MERCHANT), false);
+
+  chain.ledger = 5_000;
+  assert.deepEqual(await states(), []);
+  assert.equal(open().lostHolds(MERCHANT), true, "the desk is still told");
+});
+
 test("F1: a hold with other terms is never taken, and does not hide the real one", async () => {
   for (const change of [
     { authorized: 19n * USDC },
