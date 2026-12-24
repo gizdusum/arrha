@@ -30,6 +30,7 @@ import {
   TX_TIMEOUT_S,
   sponsorCall,
   type SponsorDeps,
+  type SponsorResult,
 } from "../src/sponsor.ts";
 import {
   FakeNetwork,
@@ -799,5 +800,24 @@ describe("wallet deployments the relay already knows about", () => {
     const r = await sponsorCall(dec(createWallet(c)), meta, d);
     assert.equal(r.ok ? "ALLOWED" : r.reason, "FACTORY_UNTRUSTED");
     assert.equal(n.sent.length, 0);
+  });
+});
+
+/** What a caller is told: the reason, or the status. */
+const said = (r: SponsorResult) => (r.ok ? r.status : r.reason);
+
+describe("sealed: contract merchants (S1)", () => {
+  it("are refused before anything is looked up on the hold, unless the operator allows them", async () => {
+    const account = net.wallet();
+    const merchant = net.wallet(); // any C… address with code of its own
+    net.hold(account, 3, merchant);
+    const call = dec(capture(cfg, account, merchant));
+    assert.equal(said(await sponsorCall(call, meta, deps)), "CONTRACT_SIGNER_NOT_SPONSORED");
+    assert.deepEqual([net.reads.length, net.sent.length], [0, 0]);
+    const on = { ...deps, config: { ...cfg, contractSigners: true } };
+    assert.equal(said(await sponsorCall(call, meta, on)), "SUCCESS");
+    const g = gAddress();
+    net.hold(account, 3, g);
+    assert.equal(said(await sponsorCall(dec(capture(cfg, account, g)), meta, deps)), "SUCCESS");
   });
 });

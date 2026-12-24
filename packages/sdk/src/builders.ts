@@ -107,7 +107,7 @@ export const HoldRuleParamsSchema = z.object({
   policy: ContractSchema,
   /** Token contract (the one the guard protects). */
   token: ContractSchema,
-  /** The merchant that may capture (`G…` or `C…`). */
+  /** The merchant that may capture (`G…` or `C…`). Arrha's relay pays no fees for a `C…` one. */
   merchant: AddressSchema,
   /** Amount the payer approves. */
   amount: AmountSchema,

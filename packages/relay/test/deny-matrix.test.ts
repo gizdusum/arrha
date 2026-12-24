@@ -234,6 +234,7 @@ const CASES = {
       invoke(a, "remove_context_rule", [u32(1)], a, { exp: LATEST + cfg.maxAuthLedgers + 1 }),
     );
   },
+  CONTRACT_SIGNER_NOT_SPONSORED: () => check(capture(cfg, contract(), contract())),
   AUTH_NOT_FOR_CALL: () => {
     const c = removeRule(contract());
     const stray = entry(gAddress(), contractFn(invokeArgs(contract(), "transfer", [])));

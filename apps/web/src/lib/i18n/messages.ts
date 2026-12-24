@@ -42,6 +42,7 @@ export const OUTSIDE_MESSAGES: readonly string[] = [
   msg("An authorization entry has expired."),
   msg("An authorization entry is valid for too long."),
   msg("An authorization entry expires too soon to land on chain. Sign again."),
+  msg("Fees are not covered for a merchant whose address is a contract (C…)."),
   msg("An authorization entry does not match this call."),
   msg("The wallet's authorization entry is missing."),
   msg("This kind of host function is not sponsored."),

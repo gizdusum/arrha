@@ -18,6 +18,8 @@
  * as `checks` for the pipeline to run. Every call that names a wallet (including capture and
  * release, whose hold record alone could come from any self-authorizing contract) carries the
  * `arrhaWallet` check, and hold records are read only from the pinned `cfg.policyId`.
+ * A call that needs the signature of a contract other than the wallet (a `C…` merchant) is refused
+ * unless `cfg.contractSigners` is on.
  * Any other way to deploy a wallet (`createContractV2`, e.g. the kit's shared deployer) is
  * refused: only the factory installs the guard before any other rule can exist.
  */
@@ -524,6 +526,17 @@ function checkInvoke(
 }
 
 /**
+ * The call needs the signature of a contract other than the wallet: a `C…` merchant's capture or
+ * release, or a contract added as a signer. Its `__check_auth` is unknown code run at our cost.
+ */
+function hasContractSigner(m: Match, entries: readonly EntryInfo[]): boolean {
+  const merchants = m.checks.flatMap((c) => (c.kind === "hold" ? c.merchants : []));
+  return [...merchants, ...entries.map((e) => e.address)].some(
+    (a) => a !== m.account && StrKey.isValidContract(a),
+  );
+}
+
+/**
  * Decide whether the sponsor may pay for `call`. Pure and fail-closed: anything not
  * explicitly allowlisted is denied with a stable reason.
  *
@@ -556,5 +569,8 @@ export function checkRelayCall(
     case "hostFunctionTypeUploadContractWasm":
       return deny("HOST_FUNCTION_NOT_SPONSORED");
   }
-  return m.ok ? { ...m, func, auth: call.auth } : m;
+  if (!m.ok) return m;
+  if (!cfg.contractSigners && hasContractSigner(m, entries))
+    return deny("CONTRACT_SIGNER_NOT_SPONSORED");
+  return { ...m, func, auth: call.auth };
 }
