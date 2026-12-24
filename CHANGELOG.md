@@ -3,6 +3,15 @@
 Notable changes, newest first. Arrha has no tagged releases yet: everything below is on `main`
 and runs on Stellar testnet only. Dates are Istanbul time.
 
+## 25 Dec 2026
+
+### Fixed
+
+- Public statements checked against the code and the chain: the safety page says the reviews were
+  internal and that Circle's USDC can be frozen but has clawback off today; the developers page lists
+  all seven checks of `verifyHold` and starts with `ArrhaMerchant`; the SDK's examples use the port
+  `pnpm demo` serves (3100); test counts, devices tried and testnet fees are current in the documents.
+
 ## 24 Dec 2026
 
 ### Security

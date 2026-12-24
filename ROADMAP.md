@@ -8,10 +8,14 @@ promises. The same list is on the app's `/roadmap` page.
 
 - **Hold policy and wallet factory.** Authorize, capture, release and expiry, enforced by a
   Soroban policy on passkey smart wallets. A permanent guard stops the payer from spending held
-  funds or weakening the wallet. No admin, no upgrade path. 164 contract tests, including the
-  adversarial cases ([`docs/test-coverage.md`](docs/test-coverage.md)).
-- **Merchant SDK.** `verifyHold` (fail-closed on-chain check), capture and release builders, an
-  error decoder; tested against testnet. Used from this repository.
+  funds or weakening the wallet. No admin, no upgrade path. 154 contract tests (143 for the policy,
+  11 for the factory), including the adversarial cases
+  ([`docs/test-coverage.md`](docs/test-coverage.md)).
+- **Merchant SDK.** `ArrhaMerchant`, the client a hotel system or a payment provider starts with:
+  holds by the merchant's own booking id, retries that do not capture twice, and a feed of hold
+  events (run once on testnet, 24 Dec 2026). Under it, `verifyHold` (fail-closed on-chain check),
+  capture and release builders and an error decoder, tested against testnet. Used from this
+  repository.
 - **Front desk and guest wallet.** A merchant console that requests, captures and releases, and
   a passkey wallet that approves holds, with a fail-closed fee sponsor and a test USDC faucet.
 - **Real passkey runs.** iPhone Face ID approvals on staging, captured and released on chain
@@ -23,7 +27,7 @@ promises. The same list is on the app's `/roadmap` page.
 
 ## Next
 
-- **Full Orbit submission** (29 Dec 2026): demo video and final submission.
+- **Full Orbit** (entered on 20 Dec 2026, deadline 29 Dec): the demo video and the last checks.
 - **Independent security audit** of `arrha-policy` and `arrha-factory`, before any mainnet
   deployment. Until then Arrha stays on testnet with test USDC.
 - **Pilot merchants on testnet:** hotels, charging operators and AI agent platforms trying holds

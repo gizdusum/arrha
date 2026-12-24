@@ -4,6 +4,13 @@ An early check of what a judge meets: a clean clone, the docs, and the repositor
 Run against `main` at `6196161`. Re-run before submission. The testnet clean-clone run below is
 from 18 Dec.
 
+> **A record of 17 and 18 Dec 2026, not today's state.** The run below used the first deployment
+> (policy `CAU4OLZJ…II3FY`, factory `CCDOAQUI…RH5B`), which was replaced on 21 Dec and again on 24 Dec
+> and must not be used; current IDs are in [`DEPLOYMENT.md`](../DEPLOYMENT.md). The faucet then gave
+> 50 test USDC and gives 250 today, the desk's setup button now reads "Set up the front desk", and the
+> repository has been public since 20 Dec 2026. A run on today's contracts is in
+> [`docs/testnet.md`](testnet.md).
+
 ## Clean-clone run on Stellar testnet (18 Dec 2026)
 
 `pnpm demo` now starts the app on Stellar testnet; the mock is `pnpm demo:offline`. Proof that
