@@ -30,3 +30,25 @@ test("a code of the wrong shape is caught before the server", () => {
   assert.equal(codeProblem("ARRHA-K7M2QX"), null);
   assert.equal(codeProblem("k7m2qx"), null);
 });
+
+/** Types into the field a character at a time; "<" is the delete key at the end. */
+const type = (keys: string, from = "") =>
+  Array.from(keys).reduce(
+    (shown, k) => tidyCode(k === "<" ? shown.slice(0, -1) : shown + k, shown),
+    from,
+  );
+
+test("24 Dec: deleting past the six characters keeps the prefix, and a correct code then works", () => {
+  const eaten = type("arrha-k7m2qz<<<<<<<<<");
+  assert.equal(eaten, "ARRHA-");
+  assert.equal(type("k7m2qx", eaten), "ARRHA-K7M2QX");
+  assert.equal(type("arrha-k7m2qx", eaten), "ARRHA-K7M2QX");
+  assert.equal(tidyCode(`${eaten}ARRHA-K7M2QX`, eaten), "ARRHA-K7M2QX");
+  assert.equal(tidyCode(`${eaten}k7m2qx`, eaten), "ARRHA-K7M2QX");
+  // The cursor inside the prefix, too.
+  assert.equal(tidyCode("ARRH-K7M2QX", "ARRHA-K7M2QX"), "ARRHA-K7M2QX");
+  // Select all: delete, or type over it.
+  assert.equal(tidyCode("", "ARRHA-K7M2QX"), "");
+  assert.equal(tidyCode("a", "ARRHA-K7M2QX"), "A");
+  assert.equal(tidyCode("ARRHA-B8N3RY", "ARRHA-K7M2QX"), "ARRHA-B8N3RY");
+});
