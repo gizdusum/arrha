@@ -261,9 +261,9 @@ export function HoldResult({
         />
       </div>
       {!mock && tx && (
-        <p className="gw-proof">
+        <div className="gw-proof">
           <ProofLink hash={tx} />
-        </p>
+        </div>
       )}
     </article>
   );

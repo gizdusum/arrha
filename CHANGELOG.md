@@ -49,6 +49,7 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 - On phones, the picture on the "How it works" page leaves together with the last step's words.
 - The guided demo's waiting desk reads the network less often after the first minute.
 - The site's Menu opens at once on a slow connection, before the page's scripts have arrived.
+- The guest wallet no longer nests a proof link's block inside a paragraph (React's hydration error).
 
 ## 24 Dec 2026
 
