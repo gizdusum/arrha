@@ -2,7 +2,8 @@
  * Arrha theme, before the first paint: night (default) or dawn, as the reader last chose it.
  * A plain file on this origin, so it runs under a `script-src 'self'` policy. Loaded
  * synchronously in <head> (app/layout.tsx); src/components/site/theme.ts keeps the same names.
- * It also marks that scripts run (`data-js`), which the landing's counter scene needs to pin.
+ * It also marks that scripts run (`data-js`), which the landing's counter scene needs to pin, and
+ * opens the site's menu for a tap that comes before the page's own scripts do.
  */
 (function () {
   var theme = "night";
@@ -31,4 +32,17 @@
   }
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", theme === "dawn" ? "#fafaf7" : "#0a0a0a");
+  // The Menu button shows seconds before React runs on a slow line. The sheet is in the page
+  // already, its links are plain links; React's own handlers (site-menu.tsx) then find it so.
+  document.addEventListener(
+    "click",
+    function (e) {
+      var button = e.target instanceof Element && e.target.closest("[data-menu]");
+      var sheet = button && document.querySelector("dialog.menu-sheet");
+      if (!sheet) return;
+      if (button.getAttribute("data-menu") === "close") sheet.close();
+      else if (!sheet.open) sheet.showModal();
+    },
+    true,
+  );
 })();
