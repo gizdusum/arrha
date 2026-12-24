@@ -656,6 +656,7 @@ function DeskScreen({
           readAt={readAt}
           merchant={merchant}
           isMock={isMock}
+          wide={wide}
           head={head}
           announce={announce}
         />
@@ -951,6 +952,9 @@ function GuestHandoff({
   ) : null;
 }
 
+/** Longer than any double tap or double click. */
+const DOUBLE_TAP_MS = 600;
+
 /**
  * The desk's compact charge screen: the approved hold, the final amount, one Charge button that
  * asks first, and the DEMO ONLY shortcuts. Every charge is a real capture: $201 goes to the
@@ -961,6 +965,7 @@ function ChargeScreen({
   readAt,
   merchant,
   isMock,
+  wide,
   head,
   announce,
 }: {
@@ -968,6 +973,7 @@ function ChargeScreen({
   readAt: number | null;
   merchant: ReturnType<typeof useMerchant>;
   isMock: boolean;
+  wide: boolean;
   head: (text: string) => React.ReactNode;
   announce: (s: string) => void;
 }) {
@@ -1026,6 +1032,16 @@ function ChargeScreen({
       resultRef.current?.scrollIntoView({ block: "center" });
     }
   }, [phase.kind]);
+
+  // The question can open with its answer under the finger that asked: a double tap would charge.
+  // So the answer takes a tap only once the question has been there for a moment.
+  const question = phase.kind === "confirm" ? phase.action : null;
+  const [answerable, setAnswerable] = useState<typeof question>(null);
+  useEffect(() => {
+    if (question === null) return;
+    const timer = window.setTimeout(() => setAnswerable(question), DOUBLE_TAP_MS);
+    return () => window.clearTimeout(timer);
+  }, [question]);
 
   const askCharge = (amount: bigint) => ask({ kind: "capture", amount, final: true });
 
@@ -1133,6 +1149,73 @@ function ChargeScreen({
     );
   }
 
+  const ready = parsed !== null && parsed > 0n && verified && signer !== null && !busy;
+  const askTyped = () => {
+    if (ready && parsed !== null) askCharge(parsed);
+  };
+  // Beside the guest's phone the button is at the panel's foot. On a phone it is right under the
+  // amount: a button fixed to the screen's foot was behind the iPhone's keyboard, whose number
+  // pad has no key of its own to go on (iPhone test, 24 Dec, D6).
+  const action = (
+    <>
+      {outcome}
+      {phase.kind === "confirm" && tried && (
+        <div
+          className="confirm-action"
+          role="group"
+          aria-labelledby={`${id}-q`}
+          data-testid="confirm-action"
+        >
+          <p id={`${id}-q`} className="confirm-action-question" ref={confirmRef} tabIndex={-1}>
+            {tried.amount <= left
+              ? t("Charge {amount} and release {rest} to the guest?", {
+                  amount: formatMoney(tried.amount),
+                  rest: formatMoney(left - tried.amount),
+                })
+              : t("Charge {amount}?", { amount: formatMoney(tried.amount) })}
+          </p>
+          <p className="confirm-action-note">
+            {tried.amount > left
+              ? t(
+                  "The guest approved {amount}. The network will refuse it, and nothing will move.",
+                  { amount: formatMoney(left) },
+                )
+              : t("The charge is final. The rest is the guest's again at once.")}
+          </p>
+          <div className="confirm-action-buttons">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy || answerable !== question}
+              onClick={() => run(tried)}
+            >
+              {t("Charge {amount}", { amount: formatMoney(tried.amount) })}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={back}>
+              {t("Back")}
+            </button>
+          </div>
+        </div>
+      )}
+      {phase.kind !== "confirm" && (
+        <div className={wide ? "demo-foot" : "demo-foot demo-foot-inline"}>
+          <button
+            type="button"
+            className="btn btn-primary btn-block gw-big-btn"
+            disabled={!ready}
+            onClick={askTyped}
+          >
+            {running === "capture"
+              ? t("Charging…")
+              : parsed !== null && parsed > 0n
+                ? t("Charge {amount}", { amount: formatMoney(parsed) })
+                : t("Charge the final amount")}
+          </button>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div className="demo-screen">
       <p className="demo-eyebrow">{t("Hotel Galata, Room 204")}</p>
@@ -1155,6 +1238,7 @@ function ChargeScreen({
           <input
             id={`${id}-amount`}
             inputMode="decimal"
+            enterKeyHint="go"
             autoComplete="off"
             placeholder="0"
             value={value}
@@ -1164,6 +1248,11 @@ function ChargeScreen({
               setValue(e.target.value);
               back();
             }}
+            // Only ever asks, as the button does. The question takes the focus and is no button, so a
+            // second Enter charges nothing.
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.repeat && phase.kind !== "confirm") askTyped();
+            }}
           />
         </div>
         <p className="demo-hint" id={`${id}-hint`}>
@@ -1172,6 +1261,7 @@ function ChargeScreen({
           })}
         </p>
       </div>
+      {!wide && action}
 
       <DemoBox>
         <button
@@ -1233,62 +1323,7 @@ function ChargeScreen({
         </div>
       )}
 
-      {phase.kind === "confirm" && tried && (
-        <div
-          className="confirm-action"
-          role="group"
-          aria-labelledby={`${id}-q`}
-          data-testid="confirm-action"
-        >
-          <p id={`${id}-q`} className="confirm-action-question" ref={confirmRef} tabIndex={-1}>
-            {tried.amount <= left
-              ? t("Charge {amount} and release {rest} to the guest?", {
-                  amount: formatMoney(tried.amount),
-                  rest: formatMoney(left - tried.amount),
-                })
-              : t("Charge {amount}?", { amount: formatMoney(tried.amount) })}
-          </p>
-          <p className="confirm-action-note">
-            {tried.amount > left
-              ? t(
-                  "The guest approved {amount}. The network will refuse it, and nothing will move.",
-                  { amount: formatMoney(left) },
-                )
-              : t("The charge is final. The rest is the guest's again at once.")}
-          </p>
-          <div className="confirm-action-buttons">
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy}
-              onClick={() => run(tried)}
-            >
-              {t("Charge {amount}", { amount: formatMoney(tried.amount) })}
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={back}>
-              {t("Back")}
-            </button>
-          </div>
-        </div>
-      )}
-      {outcome}
-
-      {phase.kind !== "confirm" && (
-        <div className="demo-foot">
-          <button
-            type="button"
-            className="btn btn-primary btn-block gw-big-btn"
-            disabled={parsed === null || parsed <= 0n || !verified || !signer || busy}
-            onClick={() => parsed !== null && askCharge(parsed)}
-          >
-            {running === "capture"
-              ? t("Charging…")
-              : parsed !== null && parsed > 0n
-                ? t("Charge {amount}", { amount: formatMoney(parsed) })
-                : t("Charge the final amount")}
-          </button>
-        </div>
-      )}
+      {wide && action}
     </div>
   );
 }

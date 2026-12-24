@@ -9,6 +9,8 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 
 - A send that never reached the network says so after a reload, once that is certain, instead of ending
   in silence.
+- The guided demo's Charge button sits right under the amount on phones, above the keyboard; a double tap
+  or a second Enter never charges.
 
 ## 24 Dec 2026
 
