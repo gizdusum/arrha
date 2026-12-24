@@ -106,6 +106,15 @@ function useClock(): number {
   return now;
 }
 
+/** False in the server's HTML, which cannot know this tab's story. */
+function useHydrated(): boolean {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
+}
+
 function useWide(): boolean {
   return useSyncExternalStore(
     (cb) => {
@@ -215,6 +224,7 @@ export function StoryDesk() {
   const announce = useAnnounce();
   const story = useStory();
   const wide = useWide();
+  const hydrated = useHydrated();
   const isMock = backend?.isMock === true;
   const { hold, error: readError, readAt } = useStoryHoldLive(story?.holdId ?? null);
   const now = useClockPast(hold ? [hold.expiresAt] : []);
@@ -238,7 +248,11 @@ export function StoryDesk() {
   const turn = wide ? wideTurn(view) : view;
 
   return (
-    <div className={`demo ${wide ? "demo-wide" : ""}`} data-testid="story" data-screen={screen}>
+    <div
+      className={`demo ${wide ? "demo-wide" : ""} ${hydrated ? "" : "demo-unread"}`}
+      data-testid="story"
+      data-screen={screen}
+    >
       {config.backend === "mock" && <MockBanner />}
       {wide ? (
         <WideSteps view={turn} />

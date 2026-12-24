@@ -23,6 +23,12 @@
   } catch {
     /* storage blocked: motion on */
   }
+  // A guided demo under way in this tab: its page must not start on the start screen (demo.css).
+  try {
+    if (sessionStorage.getItem("arrha.story")) root.setAttribute("data-story", "");
+  } catch {
+    /* storage blocked: no story is kept */
+  }
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", theme === "dawn" ? "#fafaf7" : "#0a0a0a");
 })();

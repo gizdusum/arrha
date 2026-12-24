@@ -1,4 +1,5 @@
 import { devices, expect, test, type Page } from "@playwright/test";
+import { holdScripts } from "./helpers/slow-scripts";
 import { openApprovalSheet } from "./helpers/wallet";
 
 /**
@@ -345,4 +346,27 @@ test("the guided demo after a reload never says it waits for a guest who approve
   const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
   expect(seen).toContain("loading");
   expect(seen).not.toContain("waiting");
+});
+
+test("the guided demo after a reload never shows its start screen first", async ({ page }) => {
+  const intro = page.getByRole("heading", { name: "Try a hotel hold. You play both sides." });
+  await page.goto("/app/demo");
+  await expect(intro).toBeVisible();
+  await askInDemo(page);
+  // The server's HTML, before any of the page's scripts ran.
+  const letThemIn = await holdScripts(page);
+  await page.reload({ waitUntil: "commit" });
+  await expect(page.getByTestId("story")).toHaveAttribute("data-screen", "intro");
+  await expect(intro).toBeHidden();
+  letThemIn();
+  await expect(page.getByTestId("story-waiting")).toBeVisible();
+
+  // A new visitor still sees it at once, without scripts.
+  await page.evaluate(() => {
+    window.sessionStorage.clear();
+  });
+  const again = await holdScripts(page);
+  await page.reload({ waitUntil: "commit" });
+  await expect(intro).toBeVisible();
+  again();
 });
