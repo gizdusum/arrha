@@ -45,7 +45,7 @@ const RelayAnswerSchema = z.union([
 
 /** Options of {@link createRelaySubmitter}. */
 export interface RelaySubmitterOptions {
-  /** The relay endpoint, e.g. `http://localhost:3000/api/relay` of `pnpm demo`. */
+  /** The relay endpoint, e.g. `http://localhost:3100/api/relay` of `pnpm demo`. */
   readonly url: string;
   /** Give up waiting for an answer after this many ms. Default 60 000. */
   readonly timeoutMs?: number;
@@ -58,7 +58,7 @@ export interface RelaySubmitterOptions {
  *
  * @example
  * ```ts
- * const submitter = createRelaySubmitter({ url: "http://localhost:3000/api/relay" });
+ * const submitter = createRelaySubmitter({ url: "http://localhost:3100/api/relay" });
  * ```
  */
 export function createRelaySubmitter(opts: RelaySubmitterOptions): Submitter {

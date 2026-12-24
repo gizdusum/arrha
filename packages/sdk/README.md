@@ -70,7 +70,7 @@ export function connectMerchant(
     signer,
     store,
     // An Arrha relay pays the fee. To pay it yourself: createRpcSubmitter.
-    submitter: createRelaySubmitter({ url: "http://localhost:3000/api/relay" }),
+    submitter: createRelaySubmitter({ url: "http://localhost:3100/api/relay" }),
     networkPassphrase: Networks.TESTNET, // anything else is refused
   });
 }
@@ -456,7 +456,7 @@ export async function signRelease(
 ### 5. Submit through the relay, or directly
 
 The relay (`packages/relay`, mounted at `/api/relay` in the web app, so `pnpm demo` serves one
-at `http://localhost:3000/api/relay`) pays the fee for allowlisted Arrha calls only and refuses
+at `http://localhost:3100/api/relay`) pays the fee for allowlisted Arrha calls only and refuses
 everything else with a stable `reason`:
 
 <!-- example: relay -->

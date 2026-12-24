@@ -26,7 +26,7 @@ export function connectMerchant(
     signer,
     store,
     // An Arrha relay pays the fee. To pay it yourself: createRpcSubmitter.
-    submitter: createRelaySubmitter({ url: "http://localhost:3000/api/relay" }),
+    submitter: createRelaySubmitter({ url: "http://localhost:3100/api/relay" }),
     networkPassphrase: Networks.TESTNET, // anything else is refused
   });
 }
