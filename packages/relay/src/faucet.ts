@@ -22,7 +22,7 @@ import { assembleCall, signAssembled } from "./assemble.ts";
 import { runChainChecks } from "./chain.ts";
 import type { RelayConfig } from "./config.ts";
 import { deny, type Denied, type DenyReason } from "./errors.ts";
-import type { StellarNetwork } from "./network.ts";
+import type { SendResult, StellarNetwork } from "./network.ts";
 import {
   DAY_MS,
   HOUR_MS,
@@ -39,12 +39,14 @@ import {
   TX_TIMEOUT_S,
   buildAgain,
   chargeFee,
+  laneUntil,
   pollAttempts,
   sendWhenFree,
   sponsorQueue,
   type RequestMeta,
   type SponsorLane,
 } from "./sponsor.ts";
+import { hex } from "./xdr.ts";
 
 /** Faucet request body. */
 export const FaucetBodySchema = z.strictObject({
@@ -248,6 +250,7 @@ async function submitClassic(
   deps: FaucetDeps,
   ops: readonly xdr.Operation[],
   now: number,
+  leave: number,
   tries = 0,
 ): Promise<ClassicResult> {
   const { network: net, sponsor, config: cfg } = deps;
@@ -259,19 +262,28 @@ async function submitClassic(
   }).setTimeout(TX_TIMEOUT_S);
   for (const op of ops) builder.addOperation(op);
   const tx = builder.build();
+  if (clock() >= leave) return failed(deny("NETWORK_BUSY"), false);
   const charged = await chargeFee(deps, tx.fee, now);
   if (!charged.ok) return failed(charged, false);
   tx.sign(sponsor);
-  const sent = await sendWhenFree(deps, tx, now + SUBMIT_WAIT_MS);
+  let sent: SendResult;
+  try {
+    sent = await sendWhenFree(deps, tx, now + SUBMIT_WAIT_MS);
+  } catch {
+    // No answer: the network may have it, so it is followed by its hash like one it accepted.
+    sent = { hash: hex(tx.hash()), status: "PENDING" };
+  }
   if (sent.status !== "PENDING" && sent.status !== "DUPLICATE") {
     await deps.limits.undo(charged.receipt);
     if (sent.error === "txBadSeq" && (await buildAgain(deps, l, tries, now + SUBMIT_WAIT_MS)))
-      return submitClassic(deps, ops, now, tries + 1);
+      return submitClassic(deps, ops, now, leave, tries + 1);
     if (sent.status === "ERROR") l.resync();
     return failed(deny("FAUCET_REFILL_FAILED", sent.status), false);
   }
   l.sent(tx, clock());
-  const polled = await net.poll(sent.hash, pollAttempts(now, clock()));
+  const polled = await net
+    .poll(sent.hash, pollAttempts(now, clock(), leave))
+    .catch(() => ({ status: "NOT_FOUND" as const }));
   return polled.status === "SUCCESS"
     ? { ok: true, hash: sent.hash }
     : failed(deny("FAUCET_REFILL_FAILED", polled.status), true);
@@ -284,7 +296,8 @@ async function submitClassic(
  * (`maxXlmPerUsdc`); at least one drip, or `FAUCET_XLM_BUDGET`. The order book is quoted
  * first; a quote above the cap is refused, and `sendMax` is the quote plus 1 %, never above
  * the cap. The budget is charged `sendMax` and given back only if the transaction was
- * never accepted. Returns the refill hash (none if no refill was needed) or a refusal.
+ * never accepted. Returns the refill hash (none if no refill was needed) or a refusal. No step
+ * starts after `leave` ({@link laneUntil}).
  * Call inside the lane.
  *
  * @example
@@ -297,6 +310,7 @@ export async function ensureSponsorUsdc(
   deps: FaucetDeps,
   need: bigint,
   now: number,
+  leave: number = laneUntil(now, (deps.now ?? Date.now)()),
 ): Promise<{ ok: true; hash?: string } | Denied> {
   const { network: net, sponsor, config: cfg } = deps;
   const usdc = new Asset("USDC", cfg.usdcIssuer);
@@ -340,7 +354,7 @@ export async function ensureSponsorUsdc(
       path: [],
     }),
   );
-  const r = await submitClassic(deps, ops, now);
+  const r = await submitClassic(deps, ops, now, leave);
   if (r.ok) return r;
   if (!r.spent) await deps.limits.undo(charged.receipt);
   return deny(r.reason, r.detail);
@@ -364,14 +378,16 @@ export async function sendUsdc(
   now: number = deps.now?.() ?? Date.now(),
   amount: bigint = toUnits(deps.config.faucet.amount),
 ): Promise<FaucetResult> {
+  // This runs in the lane, so its turn starts here.
+  const leave = laneUntil(now, (deps.now ?? Date.now)());
   let refill: { ok: true; hash?: string } | Denied;
   try {
-    refill = await ensureSponsorUsdc(deps, amount, now);
+    refill = await ensureSponsorUsdc(deps, amount, now, leave);
   } catch {
     return deny("FAUCET_REFILL_FAILED");
   }
   if (!refill.ok) return refill;
-  return transfer(address, deps, now, amount, refill.hash);
+  return transfer(address, deps, now, amount, refill.hash, leave);
 }
 
 /** The transfer itself, built again after a refused sequence number ({@link buildAgain}). */
@@ -381,6 +397,7 @@ async function transfer(
   now: number,
   amount: bigint,
   refillHash: string | undefined,
+  leave: number,
   tries = 0,
 ): Promise<FaucetResult> {
   const { config: cfg, network: net, sponsor } = deps;
@@ -403,27 +420,32 @@ async function transfer(
       )
       .setTimeout(TX_TIMEOUT_S)
       .build();
+    if (clock() >= leave) return deny("NETWORK_BUSY");
     const sim = await net.simulate(tx, "record");
     if (rpc.Api.isSimulationError(sim)) return deny("SIMULATION_ERROR", sim.error.split("\n")[0]);
     if (!rpc.Api.isSimulationSuccess(sim)) return deny("SIMULATION_ERROR");
     const assembled = assembleCall(tx, sim, cfg.networkPassphrase);
     if (BigInt(assembled.fee) > BigInt(cfg.feeCeilings.faucetTransfer))
       return deny("FEE_OVER_CEILING", `fee ${assembled.fee}`);
+    if (clock() >= leave) return deny("NETWORK_BUSY");
     const charged = await chargeFee(deps, assembled.fee, now);
     if (!charged.ok) return charged;
     const signed = signAssembled(assembled, sponsor, cfg.networkPassphrase);
     sending = true;
-    const sent = await sendWhenFree(deps, signed, now + SUBMIT_WAIT_MS);
+    const sent = await sendWhenFree(deps, signed, now + SUBMIT_WAIT_MS).catch((e: unknown) => {
+      l.sent(assembled.tx, clock()); // no answer: the network may have it
+      throw e;
+    });
     if (sent.status === "TRY_AGAIN_LATER" || sent.status === "ERROR") {
       sending = false;
       await deps.limits.undo(charged.receipt);
       if (sent.error === "txBadSeq" && (await buildAgain(deps, l, tries, now + SUBMIT_WAIT_MS)))
-        return await transfer(address, deps, now, amount, refillHash, tries + 1);
+        return await transfer(address, deps, now, amount, refillHash, leave, tries + 1);
       if (sent.status === "ERROR") l.resync();
       return sent.status === "ERROR" ? deny("SUBMIT_REJECTED", sent.error) : deny("NETWORK_BUSY");
     }
     l.sent(assembled.tx, clock());
-    const polled = await net.poll(sent.hash, pollAttempts(now, clock()));
+    const polled = await net.poll(sent.hash, pollAttempts(now, clock(), leave));
     if (polled.status === "FAILED") return deny("TX_FAILED", sent.hash);
     return {
       ok: true,

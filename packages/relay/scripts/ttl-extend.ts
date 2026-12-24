@@ -62,7 +62,7 @@ const maxStroops = BigInt(Math.round(num("--max-xlm", DEFAULT_MAX_XLM) * 1e7));
 
 const env = readEnv();
 const cfg = loadConfig(env);
-const server = new rpc.Server(cfg.rpcUrl);
+const server = new rpc.Server(cfg.rpcUrl, { timeout: 30_000 });
 
 const instanceKey = (id: string): xdr.LedgerKey =>
   xdr.LedgerKey.contractData(

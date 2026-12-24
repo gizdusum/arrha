@@ -29,7 +29,7 @@ const OUT = join(ROOT, "docs/evidence/transactions.jsonl");
 const INDEX = join(ROOT, "docs/evidence/README.md");
 const HORIZON = "https://horizon-testnet.stellar.org";
 const EXPERT = "https://api.stellar.expert/explorer/testnet";
-const server = new rpc.Server("https://soroban-testnet.stellar.org");
+const server = new rpc.Server("https://soroban-testnet.stellar.org", { timeout: 30_000 });
 
 /** Deployments that docs/testnet.md cites in short form, and the verifier's. */
 const ALSO: Record<string, string> = {
