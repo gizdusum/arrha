@@ -80,8 +80,13 @@
 .kword-ch {
   --lp: clamp(0, calc(var(--p-own) * (var(--n) + 2) - var(--i)), 1);
   display: inline-block;
-  color: color-mix(in srgb, var(--amber) calc(var(--lp) * 100%), transparent);
-  -webkit-text-stroke: 1px color-mix(in srgb, var(--text) calc((1 - var(--lp)) * 40%), transparent);
+  /* A letter still to come is a faint fill, not an outline: Manrope is a variable font, its letters
+     are made of overlapping parts, and an outline drew every part's edge inside the letter. */
+  color: color-mix(
+    in srgb,
+    var(--amber) calc(var(--lp) * 100%),
+    color-mix(in srgb, var(--text) 22%, transparent)
+  );
 }
 
 .kn-5 {
@@ -161,7 +166,6 @@
 }
 [data-scene="building"] .kword-ch {
   opacity: var(--lp);
-  -webkit-text-stroke: 0;
   color: var(--amber);
 }
 [data-scene="stargazing"] .kword {
@@ -322,6 +326,11 @@
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* The close-up's frame ends just under Arri's top point: the stage has room, so nothing is cut. */
+.hs-near .arri[data-framing="closeup"] {
+  overflow: visible;
 }
 
 /* Arri carries its own props in each mode (phone, magnifier, laptop, scroll, map), so the

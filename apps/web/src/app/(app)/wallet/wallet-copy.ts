@@ -520,7 +520,7 @@ export function slotsNote(used: number, max: number, t: T = en): string | null {
  * testnet faucet is offered only while it can still help (once per wallet); otherwise the
  * honest next step is to decline or ask for less.
  */
-export type ShortfallWay = "faucet" | "topup" | "arriving" | "stuck" | "demo";
+export type ShortfallWay = "faucet" | "topup" | "arriving" | "held" | "stuck" | "demo";
 
 /**
  * The relay tops a wallet back up to 250 while it holds less than this, once per
@@ -528,6 +528,8 @@ export type ShortfallWay = "faucet" | "topup" | "arriving" | "stuck" | "demo";
  * again after one run left $110 (Android QA, 22 Dec).
  */
 export const TOP_UP_BELOW = parseUsdc("200");
+/** What a top-up brings the whole wallet back to, money on hold included. */
+export const TOP_UP_TO = parseUsdc("250");
 export const TOP_UP_EVERY_MS = 6 * 60 * 60 * 1000;
 
 /** May this wallet ask for a top-up? Below the line, and none from this browser lately. */
@@ -550,6 +552,23 @@ export function hasShortfall(step: ChainStep, free: Amount | null, amount: Amoun
   return !answered && free !== null && free < amount;
 }
 
+/**
+ * When enough of the money on hold is free again for `amount`: the holds end one after another,
+ * the soonest first. ISO time, or null when even all of them together do not reach it.
+ */
+export function freeAgainAt(
+  holds: readonly { authorized: Amount; captured: Amount; expiresAt: string }[],
+  free: Amount,
+  amount: Amount,
+): string | null {
+  let sum = free;
+  for (const h of [...holds].sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt))) {
+    sum += h.authorized - h.captured;
+    if (sum >= amount) return h.expiresAt;
+  }
+  return null;
+}
+
 export function shortfallWay(s: {
   onChain: boolean;
   passkey: boolean;
@@ -562,17 +581,23 @@ export function shortfallWay(s: {
   funded: boolean;
   /** A funded wallet the relay may top up ({@link canTopUp}). */
   canTopUp?: boolean;
+  /**
+   * The wallet has the money, but other holds occupy it: they have to end first, or a top-up (to
+   * $250 with the money on hold counted) has to be enough on its own (iPhone test, 24 Dec).
+   */
+  onHold?: { covers: boolean; topUpCovers: boolean };
   /** The faucet sent from this sheet: the money is on its way, not missing. */
   arriving?: boolean;
   /** The faucet was asked from this sheet and has not answered yet (seconds): keep its offer. */
   asking?: boolean;
 }): ShortfallWay {
-  if (!s.onChain) return "demo";
+  if (!s.onChain) return s.onHold?.covers === true ? "held" : "demo";
   if (s.arriving === true) return "arriving";
   if (s.asking === true) return s.funded ? "topup" : "faucet";
-  if (!s.passkey || s.dripped || s.faucetFailed) return "stuck";
+  const none = s.onHold?.covers === true ? "held" : "stuck";
+  if (!s.passkey || s.dripped || s.faucetFailed) return none;
   if (!s.funded) return "faucet";
-  return s.canTopUp === true ? "topup" : "stuck";
+  return s.canTopUp === true && s.onHold?.topUpCovers !== false ? "topup" : none;
 }
 
 /**
@@ -614,6 +639,9 @@ export function shortfallText(
   merchantName: string,
   way: ShortfallWay,
   t: T = en,
+  /** For "held": what other holds keep, when enough of it is free again (formatted; null when
+   * only after this request has ended), and whether a new wallet comes with test money. */
+  held: { amount: Amount; until: string | null; newWallet: boolean } | null = null,
 ): string {
   const base = t("You have {free} free; this hold needs {amount}.", {
     free: usdc(free),
@@ -627,6 +655,18 @@ export function shortfallText(
       return `${base} ${t("Top up your test dollars back to $250, then approve.")}`;
     case "arriving":
       return `${base} ${t("Your test dollars are on their way. Approve once they arrive.")}`;
+    case "held": {
+      const why = t("Other holds keep {amount} of your money.", {
+        amount: usdc(held?.amount ?? 0n),
+      });
+      const next = held?.until
+        ? t("Enough of it is free again by {time}, or sooner if they are charged or released.", {
+            time: held.until,
+          })
+        : t("It may not be free again before this request ends.");
+      const fresh = held?.newWallet ? ` ${t("A new wallet starts with $250.")}` : "";
+      return `${base} ${why} ${next} ${out}${fresh}`;
+    }
     case "stuck":
       return `${base} ${t("This wallet cannot cover it now.")} ${out}`;
     case "demo":

@@ -82,7 +82,7 @@ export function AppMore() {
           <circle cx="10" cy="10" r="1.6" fill="currentColor" />
           <circle cx="15.5" cy="10" r="1.6" fill="currentColor" />
         </svg>
-        {t("More")}
+        <span className="app-more-word">{t("More")}</span>
       </button>
       <dialog
         ref={ref}

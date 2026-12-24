@@ -63,6 +63,8 @@ import {
   hasNamesake,
   hasShortfall,
   shortfallWay,
+  freeAgainAt,
+  TOP_UP_TO,
   canTopUp,
   faucetRowText,
   TOP_UP_BELOW,
@@ -626,6 +628,7 @@ function SignedIn({
             free={balances?.available ?? null}
             funded={balances !== null && balances.total > 0n}
             total={balances?.total ?? null}
+            active={active}
             readAt={snapshot.updatedAt}
             onStart={() => setApproving({ id: request.id, lostAt: null })}
             onFail={(lostAt) =>
@@ -901,6 +904,7 @@ function Approval({
   free,
   funded,
   total,
+  active,
   readAt,
   onDone,
   onStart,
@@ -915,6 +919,8 @@ function Approval({
   funded: boolean;
   /** Everything in the wallet, free and on hold: below $200 the relay may top it up. */
   total: bigint | null;
+  /** The wallet's other holds: they may occupy the money this request needs. */
+  active: HoldRecord[];
   /** When the chain was last read (ms): it settles an approval whose answer was lost. */
   readAt: number | null;
   onDone: (r: ReceiptProps) => void;
@@ -1003,7 +1009,16 @@ function Approval({
   const faucetFailed = askedFaucet && wallet.busy === null && !wallet.dripped;
   const address = wallet.session?.address ?? "";
   const [now] = useState(() => Date.now());
+  const onHold = total !== null && free !== null && total > free ? total - free : 0n;
   const way = shortfallWay({
+    ...(onHold > 0n && total !== null
+      ? {
+          onHold: {
+            covers: total >= hold.authorized,
+            topUpCovers: TOP_UP_TO - onHold >= hold.authorized,
+          },
+        }
+      : {}),
     onChain: !mock,
     passkey: wallet.session?.mode === "passkey",
     dripped: wallet.dripped,
@@ -1013,9 +1028,15 @@ function Approval({
     arriving: askedFaucet && wallet.dripped,
     asking: askedFaucet && wallet.busy === "drip",
   });
+  const freeAt = free === null ? null : freeAgainAt(active, free, hold.authorized);
+  const inTime = freeAt !== null && Date.parse(freeAt) < Date.parse(hold.expiresAt);
   const shortfall =
     free !== null && hasShortfall(state.step, free, hold.authorized)
-      ? shortfallText(free, hold.authorized, hold.merchantName, way, t)
+      ? shortfallText(free, hold.authorized, hold.merchantName, way, t, {
+          amount: onHold,
+          until: inTime ? when(freeAt, { t }) : null,
+          newWallet: !mock,
+        })
       : null;
   const topUp =
     shortfall !== null && way === "arriving"

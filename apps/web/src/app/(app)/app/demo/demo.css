@@ -845,7 +845,14 @@
 }
 
 /* The server's HTML always shows the start screen. In a tab with a demo under way it stays unseen
-   until the page has read the story (public/theme-init.js sets the attribute before the paint). */
+   until the page has read the story (public/theme-init.js sets the attribute before the paint).
+   If the scripts never come, it shows after 6 s: a start screen is better than an empty page. */
 :root[data-story] .demo-unread {
   visibility: hidden;
+  animation: demo-unread-end 1ms linear 6s forwards;
+}
+@keyframes demo-unread-end {
+  to {
+    visibility: visible;
+  }
 }

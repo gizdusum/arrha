@@ -115,7 +115,7 @@ function BetaFormView({
             className="beta-code-input"
             value={value}
             onChange={(e) => {
-              setValue(tidyCode(e.target.value));
+              setValue(tidyCode(e.target.value, value));
               setShape(null);
             }}
             placeholder={CODE_FORMAT}

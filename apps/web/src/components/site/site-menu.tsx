@@ -90,6 +90,12 @@ export function SiteMenu() {
           </div>
           <nav aria-label={t("Site pages")}>
             <ul className="menu-list">
+              {/* Only where the bar has no room for it (chrome.css). */}
+              <li className="menu-app">
+                <Link href="/app" onClick={() => sheet.current?.close()}>
+                  {t("Open the app")}
+                </Link>
+              </li>
               <li>
                 <Link
                   href="/"

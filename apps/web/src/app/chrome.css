@@ -318,6 +318,25 @@
   }
 }
 
+@media (max-width: 350px) {
+  /* A drawing wider than this screen must not widen the page, and with it the bar and the menu. */
+  main {
+    overflow-x: clip;
+  }
+}
+/* Large text (Safari's 150% leaves about 260 px): the way into the app moves into the menu. */
+.menu-list .menu-app {
+  display: none;
+}
+@media (max-width: 310px) {
+  .topbar .topbar-inner:has(.menu-button) .site-enter {
+    display: none;
+  }
+  .menu-list .menu-app {
+    display: block;
+  }
+}
+
 /* ---------- menu sheet ---------- */
 
 .menu-sheet {
