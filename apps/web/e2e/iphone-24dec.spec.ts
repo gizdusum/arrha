@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from "@playwright/test";
-import { openApprovalSheet } from "./helpers/wallet";
+import { openApprovalSheet, settled } from "./helpers/wallet";
 
 /**
  * The iPhone Face ID test of 24 Dec 2026 (docs/sealed-fixes.md). iOS Safari itself is not in this
@@ -141,4 +141,86 @@ test("Arri's top point is not cut, and scene words have no outline inside their 
     await expect(arri).toHaveCSS("overflow", "visible");
     await expect(page.locator(".kword-ch").first()).toHaveCSS("-webkit-text-stroke-width", "0px");
   }
+});
+
+// The retest of the live site the same evening.
+for (const [name, width, height] of [
+  ["upright", 402, 740],
+  ["on its side", 844, 390],
+] as const) {
+  test(`How it works: the picture stays through the three steps, phone ${name}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/how-it-works");
+    const figure = page.locator(".close-steps-sticky");
+    for (const n of [1, 2, 3]) {
+      // The step in its reading place, the picture beside or above it.
+      await page.getByTestId(`close-step-${String(n)}`).evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const line = window.innerWidth < 720 ? 0.72 : 0.45;
+        window.scrollTo({
+          top: r.top + window.scrollY + r.height / 2 - window.innerHeight * line,
+          behavior: "instant",
+        });
+      });
+      await expect(page.getByTestId(`close-step-${String(n)}`)).toHaveAttribute("data-active", "");
+      await expect(figure).toHaveCSS("opacity", "1");
+      const box = await figure.boundingBox();
+      const arri = await figure.locator("svg.arri").boundingBox();
+      // Whole on the screen, and inside its own box: never on the words.
+      expect(box && box.y + box.height).toBeLessThanOrEqual(height);
+      expect(arri && box && arri.y + arri.height).toBeLessThanOrEqual(
+        (box?.y ?? 0) + (box?.height ?? 0) + 1,
+      );
+    }
+    // It leaves with the last step, before the next section comes under the bar.
+    await page.locator(".close-steps").evaluate((el) => {
+      window.scrollTo({
+        top: el.getBoundingClientRect().bottom + window.scrollY - 80,
+        behavior: "instant",
+      });
+    });
+    await expect(figure).toHaveCSS("opacity", "0");
+  });
+}
+
+test("the desk's step names are whole at Safari's 150% text, in Turkish", async ({ page }) => {
+  await page.setViewportSize({ width: 268, height: 580 });
+  await page.goto("/merchant?lang=tr");
+  const names = page.locator(".flow-steps-name");
+  await expect(names).toHaveCount(4);
+  const boxes = await names.evaluateAll((els) =>
+    els.map((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const r = range.getBoundingClientRect();
+      return [r.left, r.right] as const;
+    }),
+  );
+  boxes.forEach(([left, right], i) => {
+    expect(left).toBeGreaterThanOrEqual(boxes[i - 1]?.[1] ?? 0);
+    expect(right).toBeLessThanOrEqual(268);
+  });
+});
+
+test("the held-money notice is not cut by the sheet's buttons", async ({ page, context }) => {
+  const first = await createRequest(page, "70");
+  const guest = await context.newPage();
+  await openWallet(guest, first);
+  const sheet = await openApprovalSheet(guest);
+  await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
+  await expect(guest.getByTestId("balances")).toContainText("$180");
+  const second = new URL(await createRequest(page, "200"));
+  second.searchParams.set("lang", "tr");
+  // On chain the end and the notice are a line longer each: the same squeeze on a lower screen.
+  await guest.setViewportSize({ width: 402, height: 630 });
+  await guest.goto(second.toString());
+  await guest.getByRole("button", { name: "İncele ve onayla" }).click();
+  const notice = guest.getByTestId("sheet-shortfall");
+  await expect(notice).toBeVisible();
+  await settled(guest.getByTestId("approval-sheet"));
+  const text = await notice.boundingBox();
+  const foot = await guest.locator(".gw-sheet-foot").boundingBox();
+  expect(text && text.y + text.height).toBeLessThanOrEqual(foot?.y ?? 0);
 });

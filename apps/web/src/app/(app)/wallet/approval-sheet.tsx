@@ -414,16 +414,19 @@ export function ApprovalSheet({
           </div>
         </dl>
         <RequestDetails hold={hold} onChain={onChain} />
-        <Reassure>
-          <b>
-            {t(
-              "The merchant sets the final amount, never more than {amount}. The rest stays yours.",
-              {
-                amount: formatMoney(hold.authorized),
-              },
-            )}
-          </b>
-        </Reassure>
+        {/* Not beside a shortfall: nothing can be approved then, and its way out needs the room. */}
+        {!shortfall && (
+          <Reassure>
+            <b>
+              {t(
+                "The merchant sets the final amount, never more than {amount}. The rest stays yours.",
+                {
+                  amount: formatMoney(hold.authorized),
+                },
+              )}
+            </b>
+          </Reassure>
+        )}
         {shortfall && (
           <p className="sheet-shortfall" id={`${id}-short`} data-testid="sheet-shortfall">
             {shortfall}

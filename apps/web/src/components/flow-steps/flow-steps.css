@@ -72,3 +72,15 @@
   overflow-wrap: normal;
   line-height: 1.25;
 }
+
+/* Large text (Safari's 150% leaves about 260 px): "Tamamlandı" is wider than a quarter of the
+   row, so the names get smaller and a long one may use both sides of its column. */
+@media (max-width: 310px) {
+  .flow-steps li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .flow-steps-name {
+    justify-self: center;
+    font-size: 0.6875rem;
+  }
+}

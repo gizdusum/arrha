@@ -57,6 +57,8 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   do; the header is whole at Safari's 125% and 150% text; deleting a beta code keeps its prefix;
   Arri's top point and the scene words are drawn clean; a demo reload without its scripts no longer
   stays blank.
+- Found by the retest: the picture beside "Approve, hold, release." stays through the three steps on
+  phones; the desk's step names and the held-money notice are whole in Turkish.
 
 ## 23 Dec 2026
 

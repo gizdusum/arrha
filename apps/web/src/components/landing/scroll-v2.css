@@ -185,10 +185,13 @@ html:not([data-js]) .close-step {
   /* 1 at rest; falls to 0 as the column carries the figure up to the bar (close-steps.tsx). */
   opacity: var(--leave, 1);
   position: sticky;
-  top: calc(50svh - min(22rem, 40svh));
+  /* Never under the bar: a phone held sideways is about 390 px high. */
+  top: max(4.2rem, calc(50svh - min(22rem, 40svh)));
   display: grid;
+  /* A row of the box's own height: the figure fits it, and never stands on the steps' words. */
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
-  height: min(44rem, 80svh);
+  height: min(44rem, 80svh, calc(100svh - 5rem));
 }
 .close-steps-glow {
   position: absolute;
@@ -209,6 +212,13 @@ html:not([data-js]) .close-step {
   height: auto;
   max-height: 100%;
   overflow: visible;
+}
+/* A phone on its side: the picture fills the screen's height, so the last step needs room under
+   it to be read before the picture leaves. */
+@media (min-width: 720px) and (max-height: 500px) {
+  .close-steps-list {
+    padding-bottom: 24svh;
+  }
 }
 @media (max-width: 719px) {
   /* On a phone the close-up rides at the top while the steps scroll under it. */
