@@ -516,7 +516,7 @@ body:has(.site-page) .page {
     white-space: nowrap;
   }
 }
-.btn.motion-switch[aria-pressed="true"] {
+.btn.motion-switch[data-paused="true"] {
   border-color: color-mix(in srgb, var(--amber) 55%, var(--line));
 }
 

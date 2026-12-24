@@ -207,7 +207,7 @@ test.describe("the pause control on a phone", () => {
       const inMenu = page.getByTestId("menu-motion-switch");
       await expect(inMenu).toHaveAccessibleName("Hareketi duraklat");
       await inMenu.click();
-      await expect(inMenu).toHaveAttribute("aria-pressed", "true");
+      await expect(inMenu).toHaveAccessibleName("Hareketi oynat");
       await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
       await inMenu.click();
       await expect(page.locator("html")).not.toHaveAttribute("data-motion", "paused");

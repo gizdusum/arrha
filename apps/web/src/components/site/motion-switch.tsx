@@ -20,7 +20,7 @@ export function MotionSwitch({ testId = "motion-switch" }: { testId?: string }) 
       type="button"
       className="btn btn-ghost motion-switch"
       data-testid={testId}
-      aria-pressed={paused}
+      data-paused={paused}
       // The live state, not this render's: a click during hydration still sees the server's
       // "not paused" here and would pause an already paused site again.
       onClick={() => setMotionPaused(!readMotionPaused())}
@@ -32,7 +32,7 @@ export function MotionSwitch({ testId = "motion-switch" }: { testId?: string }) 
           <path d="M3 2h2v8H3zM7 2h2v8H7z" fill="currentColor" />
         )}
       </svg>
-      <span className="motion-switch-text">{t("Pause motion")}</span>
+      <span className="motion-switch-text">{t(paused ? "Play motion" : "Pause motion")}</span>
     </button>
   );
 }
