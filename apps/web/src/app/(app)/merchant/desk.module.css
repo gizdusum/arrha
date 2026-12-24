@@ -960,8 +960,14 @@
 }
 
 .backLink {
-  margin: 0 0 var(--sp-2, 8px);
+  margin: -14px 0 calc(var(--sp-2, 8px) - 14px);
   font-size: var(--fs-sm, 0.875rem);
+}
+
+/* 44 px to tap, without moving the title under it. */
+.backLink a {
+  display: inline-block;
+  padding-block: 14px;
 }
 
 .settlementColumn {

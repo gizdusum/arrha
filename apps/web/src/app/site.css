@@ -621,6 +621,33 @@
   border-top: 0;
 }
 
+/* On a phone three columns do not fit: each row's cells stack, so the text is read without
+   scrolling sideways past tall empty rows (Android test, 24 Dec). */
+@media (max-width: 560px) {
+  .doc-table thead {
+    display: none;
+  }
+  .doc-table tbody,
+  .doc-table tr,
+  .doc-table tbody th,
+  .doc-table td {
+    display: block;
+  }
+  .doc-table tr {
+    padding: var(--sp-3) 0;
+    border-top: 1px solid var(--line);
+  }
+  .doc-table tbody th,
+  .doc-table td {
+    padding: 2px 0;
+    border-top: 0;
+    overflow-wrap: anywhere;
+  }
+  .doc-table td:not(:last-child) {
+    color: var(--muted);
+  }
+}
+
 .doc-code {
   margin: 0;
   padding: var(--sp-4);
