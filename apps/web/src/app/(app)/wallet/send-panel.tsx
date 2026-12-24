@@ -30,6 +30,7 @@ import { useT } from "@/lib/i18n/client";
 import { rich } from "@/lib/i18n/rich";
 import { msg } from "@/lib/i18n/translate";
 import { DEMO_RECIPIENT_COPY, recipientName } from "./demo-recipient";
+import { useAfterPress } from "./use-after-press";
 import { settledState, useChainAction } from "./use-chain-action";
 import {
   addressProblem,
@@ -99,6 +100,7 @@ export function SendPanel({
   const [to, setTo] = useState("");
   /** In English, translated where it is shown: it follows the reader's language. */
   const [toError, setToError] = useState<string | null>(null);
+  const afterPress = useAfterPress();
   /** The demo hotel is picked: its name replaces the address field (the address is in Details). */
   const demoPicked = demoRecipient !== null && to === demoRecipient;
   const toRef = useRef<HTMLInputElement>(null);
@@ -292,6 +294,7 @@ export function SendPanel({
               disabled={busy}
               onClick={() => {
                 setTo(demoRecipient);
+                afterPress.cancel();
                 setToError(null);
                 edited();
                 amountRef.current?.focus();
@@ -326,6 +329,7 @@ export function SendPanel({
               disabled={busy}
               onClick={() => {
                 setTo("");
+                afterPress.cancel();
                 setToError(null);
                 edited();
               }}
@@ -342,11 +346,13 @@ export function SendPanel({
               value={to}
               onChange={(e) => {
                 setTo(e.target.value);
+                afterPress.cancel();
                 setToError(null);
                 edited();
               }}
               onBlur={() => {
-                if (to.trim() !== "") setToError(addressProblem(to));
+                // The error moves the buttons under it: never while one of them is being pressed.
+                if (to.trim() !== "") afterPress.later(() => setToError(addressProblem(to)));
               }}
               required
               spellCheck={false}
