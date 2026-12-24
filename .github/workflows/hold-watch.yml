@@ -1,0 +1,46 @@
+# Does every Arrha hold on testnet still keep its promise (checks H1 to H7 in
+# docs/monitoring-plan.md)? Public chain data only: no secrets, no login, nothing sent. A failing
+# scheduled run makes GitHub mail the person who last changed the cron line below. What to do then:
+# docs/OPERATIONS.md, "The hold watch". The RPC keeps events for about 7 days, so every event is
+# looked at by about 28 runs; more than 7 days without a run leaves events nobody checked.
+name: Hold watch
+
+on:
+  schedule:
+    - cron: "38 1,7,13,19 * * *"
+  workflow_dispatch:
+    inputs:
+      test_alarm:
+        description: "Fail on purpose, to check that the mail arrives"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hold-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: The promise holds
+    if: github.repository == 'gizdusum/arrha'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Wallets, holds, charges, code, issuer
+        env:
+          TEST_ALARM: ${{ inputs.test_alarm }}
+        run: |
+          if [ "$TEST_ALARM" = "true" ]; then
+            node scripts/hold-watch/hold-watch.mjs --test-alarm
+          else
+            node scripts/hold-watch/hold-watch.mjs
+          fi
