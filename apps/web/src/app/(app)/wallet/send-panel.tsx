@@ -39,6 +39,16 @@ import {
 } from "./wallet-copy";
 
 /**
+ * Focus on a field with an error under it, its label at the top of the screen: the browser only
+ * brings the input itself above the phone's keyboard, and the error stayed behind the keys
+ * (Android retest, 24 Dec).
+ */
+function showField(input: HTMLInputElement | null) {
+  input?.focus({ preventScroll: true });
+  input?.closest(".send-amount")?.scrollIntoView({ block: "start" });
+}
+
+/**
  * Payer spend, collapsed behind "Send USDC" (audit W-06). Always routed through the account's
  * `execute` (see PayerSigner), and it can never reach held funds: the backend refuses it from
  * the chain's held total, and the wallet's guard would refuse it on chain too. That refusal is
@@ -117,7 +127,7 @@ export function SendPanel({
     const problem = addressProblem(to, t);
     if (problem) {
       setToError(problem);
-      toRef.current?.focus();
+      showField(toRef.current);
       return;
     }
     let value: bigint;
@@ -127,7 +137,7 @@ export function SendPanel({
     } catch (e) {
       edited();
       setAmountError(errorText(e));
-      amountRef.current?.focus();
+      showField(amountRef.current);
       return;
     }
     setSent(null);
