@@ -15,6 +15,8 @@
 //! - `random_batches_with_rule_changes_keep_every_rule_guarded`: the same, with rule changes
 //!   among the calls, on rule, policy and signer ids that exist, are about to exist or never
 //!   will. After each batch every rule but the guard's must still be a hold with the policy.
+//! - `invariants`: the four promises of a hold as separate properties, checked only against what
+//!   the payer signed and which tokens moved.
 //! - `two_cleanups_and_a_new_hold_in_one_entry`: an honest flow that aborts the test host
 //!   unless `contracts/Cargo.toml` turns off one overflow check in it.
 //!
@@ -46,6 +48,10 @@ use soroban_sdk::{
 };
 use std::fmt::Write as _;
 use stellar_accounts::smart_account::{AuthDigestPreimage, AuthPayload, Signer};
+
+// In a folder, or cargo would build it as a test of its own.
+#[path = "lifecycle_model/invariants.rs"]
+mod invariants;
 
 mod kit {
     soroban_sdk::contractimport!(file = "../fixtures/sak-0.11.1-account.wasm");
