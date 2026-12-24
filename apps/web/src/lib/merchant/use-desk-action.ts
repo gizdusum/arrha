@@ -1,0 +1,176 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { ArriWorkKind } from "@/components/arri/arri-lines";
+import { beginArriWork } from "@/components/arri/arri-work";
+import type { ChainStep } from "@/components/ui";
+import { requireBackend } from "@/components/use-action";
+import type { HoldBackend, HoldErrorCode, HoldRecord, MerchantSigner } from "@/lib/arrha";
+import { errorText } from "@/lib/arrha/action";
+import { useHoldBackend } from "@/lib/arrha/react";
+import { mayHaveBeenSent } from "@/lib/arrha/sent";
+import { msg } from "@/lib/i18n/translate";
+import { SETTLED_NO, tryFate, type MoneyAction } from "./desk";
+
+export type DeskAction = MoneyAction | { kind: "cancel" };
+
+export type DeskPhase =
+  | { kind: "idle" }
+  | { kind: "confirm"; action: DeskAction; seen: bigint }
+  | { kind: "running"; action: DeskAction; seen: bigint; step: ChainStep }
+  | {
+      kind: "failed";
+      action: DeskAction;
+      seen: bigint;
+      error: string;
+      code: HoldErrorCode | null;
+      /** What the hold, read again after the failure, shows moved; null: it could not be read. */
+      moved: bigint | null;
+      /** Its answer was lost, at this time (ms): the hold itself says later what became of it. */
+      lostAt: number | null;
+      before: HoldRecord;
+      since: string;
+    };
+
+/** What the action did, once the chain shows it. */
+export interface DeskDone {
+  action: DeskAction;
+  before: HoldRecord;
+  after: HoldRecord;
+  since: string;
+}
+
+const ARRI: Record<DeskAction["kind"], ArriWorkKind> = {
+  capture: "charge",
+  release: "release",
+  cancel: "remove",
+};
+
+/** The desk key signs captures and releases; it loads with the page. */
+function needSigner(s: MerchantSigner | null): MerchantSigner {
+  if (!s) throw new Error(msg("The desk key is still loading. Try again in a moment."));
+  return s;
+}
+
+/**
+ * One charge, release or withdrawal of a hold, for every screen that has one (the front desk's
+ * rows and the guided demo), so that they all settle a lost answer in the same way (Android
+ * retest, 24 Dec: the demo had its own copy, and charged twice).
+ *
+ * - The captured figure the merchant decided on goes with the action. If the hold changes under
+ *   an open question, the question is dropped and `changed` says so.
+ * - After a lost answer `waiting` is true until the hold shows the action (`onDone`) or a late
+ *   enough read rules it out. It is also true while the hold itself says that an action on it is
+ *   on its way: after a reload, or from another tab.
+ */
+export function useDeskAction({
+  hold,
+  readAt,
+  signer,
+  say = false,
+  onDone,
+}: {
+  hold: HoldRecord;
+  /** When `hold` was last read from the chain (ms); null when it could not be. */
+  readAt: number | null;
+  signer: MerchantSigner | null;
+  /** Arri says what it does. */
+  say?: boolean;
+  onDone: (done: DeskDone) => void;
+}) {
+  const backend = useHoldBackend();
+  const [phase, setPhase] = useState<DeskPhase>({ kind: "idle" });
+  const [changed, setChanged] = useState(false);
+
+  if (phase.kind === "confirm" && phase.action.kind !== "cancel" && phase.seen !== hold.captured) {
+    setPhase({ kind: "idle" });
+    setChanged(true);
+  }
+
+  const run = (action: DeskAction) => {
+    const before = hold;
+    // As it was when the question was asked, also for a second try after a failure.
+    const seen = phase.kind === "idle" ? hold.captured : phase.seen;
+    const since = new Date(Date.now() - 1000).toISOString();
+    const isMock = backend?.isMock === true;
+    // The desk key signs in this browser at once, then the backend sends and waits for the
+    // ledger in one call; the desk can only see that call, so it shows "submitted" for it
+    // (docs/LIMITATIONS.md). Mock: one "prepare" step.
+    setChanged(false);
+    setPhase({ kind: "running", action, seen, step: isMock ? "signing" : "submitted" });
+    const arri = beginArriWork(ARRI[action.kind], say ? { say: true } : undefined);
+    void (async () => {
+      let b: HoldBackend | null = null;
+      try {
+        b = requireBackend(backend);
+        const after =
+          action.kind === "cancel"
+            ? await b.cancelRequest(hold.id)
+            : action.kind === "release"
+              ? await b.release(hold.id, needSigner(signer), seen)
+              : await b.capture(
+                  {
+                    holdId: hold.id,
+                    amount: action.amount,
+                    final: action.final,
+                    capturedSeen: seen,
+                  },
+                  needSigner(signer),
+                );
+        setPhase({ kind: "idle" });
+        arri.done();
+        onDone({ action, before, after, since });
+      } catch (e) {
+        arri.fail();
+        const code = e instanceof Error && "code" in e ? (e.code as HoldErrorCode) : null;
+        if (code === "CHANGED") {
+          setPhase({ kind: "idle" });
+          setChanged(true);
+          return;
+        }
+        // What the chain shows moved during the attempt, read again after the failure.
+        let moved: bigint | null = null;
+        try {
+          const fresh = b ? await b.getHold(hold.id) : null;
+          if (fresh) moved = fresh.captured > seen ? fresh.captured - seen : 0n;
+        } catch {
+          // Unknown: the copy says so instead of claiming nothing moved.
+        }
+        const lostAt = mayHaveBeenSent(e) ? Date.now() : null;
+        const error = errorText(e);
+        setPhase({ kind: "failed", action, seen, error, code, moved, lostAt, before, since });
+      }
+    })();
+  };
+
+  const fate = phase.kind === "failed" ? tryFate(phase, hold, readAt) : null;
+  // It landed although its answer was lost: the screen goes on as after any other.
+  useEffect(() => {
+    if (phase.kind !== "failed" || (fate !== "landed" && fate !== "gone")) return;
+    const { action, before, since } = phase;
+    const show = window.setTimeout(() => {
+      setPhase({ kind: "idle" });
+      if (fate === "landed") onDone({ action, before, after: hold, since });
+    }, 0);
+    return () => window.clearTimeout(show);
+  }, [fate, phase, hold, onDone]);
+
+  const waiting =
+    phase.kind !== "running" && fate !== "landed" && (fate === "checking" || !!hold.pending);
+
+  return {
+    phase,
+    run,
+    ask: (action: DeskAction) => {
+      setChanged(false);
+      setPhase({ kind: "confirm", action, seen: hold.captured });
+    },
+    back: useCallback(() => setPhase({ kind: "idle" }), []),
+    /** An action may be on its way: nothing here may start another one. */
+    waiting,
+    /** The hold is not what it was when the merchant decided; nothing was sent. */
+    changed,
+    /** The failure to show, in English for `t.message` and `failureCopy`. */
+    error: phase.kind === "failed" ? (fate === "not-sent" ? SETTLED_NO : phase.error) : null,
+  };
+}

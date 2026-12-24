@@ -23,9 +23,25 @@ export const EARLIER_TRY = msg(
   "An earlier try may have been sent and may still land. Nothing new was sent.",
 );
 
+/** The chain's figure is not the one the screen showed when the merchant decided. */
+export const HOLD_CHANGED = msg(
+  "This hold changed since this page last showed it, so nothing new was sent. Look at it again.",
+);
+
 /** True for an action of unknown fate: sent, or maybe sent, and not seen on chain yet. */
 export function mayHaveBeenSent(e: unknown): e is HoldError {
   return e instanceof HoldError && e.code === "PENDING";
+}
+
+/**
+ * Relay outcomes that do not say whether anything was sent: the line or the answer broke on the
+ * way here, or between the relay and the network after it signed (packages/relay sponsor.ts).
+ */
+const NO_ANSWER = new Set(["NETWORK", "BAD_RESPONSE", "NETWORK_UNAVAILABLE", "INTERNAL"]);
+
+/** True for a relay refusal (`RelayRefusal`, by its `reason`) that is no answer at all. */
+export function unanswered(e: unknown): boolean {
+  return e instanceof Error && "reason" in e && NO_ANSWER.has(String(e.reason));
 }
 
 /** Whether a read of the chain at `readAt` is late enough to settle an action lost at `lostAt`. */

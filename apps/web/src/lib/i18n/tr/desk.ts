@@ -276,6 +276,11 @@ export const desk: Dictionary = {
     "Para hareketi olup olmadığı kontrol edilemedi; bu satır 15 saniye içinde güncellenir.",
   "{amount} was charged before it stopped.": "İşlem durmadan önce {amount} tahsil edildi.",
   "Fix it and try again.": "Düzeltip tekrar deneyin.",
+  "This hold changed since this page last showed it, so nothing new was sent. Look at it again.":
+    "Bu ön provizyon, sayfa son gösterdiğinden beri değişti. Yeni bir şey gönderilmedi, tekrar bakın.",
+  "The request was not cancelled.": "İstek iptal edilmedi.",
+  "The network shows no hold for it. If the guest approves at this very moment, the hold still shows up here and you can release it.":
+    "Ağda bu isteğe ait ön provizyon yok. Misafir tam şu anda onaylarsa ön provizyon yine burada görünür, serbest bırakabilirsiniz.",
   "The guest approved this request on their device a moment ago.":
     "Misafir bu isteği az önce kendi cihazında onayladı.",
   "The hold is now live; nothing has been charged.":

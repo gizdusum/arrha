@@ -72,6 +72,19 @@ export interface HoldRecord {
   verification: HoldVerification;
   /** Chronological log, for history views. */
   events: HoldEvent[];
+  /**
+   * An action on this hold from this browser that may still land (`chain/guarded-send.ts`): no
+   * screen may start another one or say what became of it. Absent once the chain settles it.
+   */
+  pending?: PendingAction;
+}
+
+export type PendingKind = "approve" | "capture" | "release" | "send" | "remove";
+
+export interface PendingAction {
+  kind: PendingKind;
+  /** When it was sent, or when its answer was lost (ms, this device's clock). */
+  at: number;
 }
 
 export type HoldVerification =
@@ -225,6 +238,12 @@ export interface CaptureInput {
    * like a hotel checkout. false: keep the rest held for later captures.
    */
   final?: boolean;
+  /**
+   * `hold.captured` as the merchant's screen showed it when they decided. If the chain has
+   * another figure the charge is refused before anything is sent: an earlier one landed unseen
+   * (Android retest, 24 Dec: $20 charged twice from a stale screen).
+   */
+  capturedSeen: Amount;
 }
 
 export interface ListHoldsFilter {
@@ -256,7 +275,10 @@ export interface HoldBackend {
    * also reject it on chain).
    */
   approveHold(holdId: string, payer: PayerSigner): Promise<HoldRecord>;
-  /** Off-chain: payer refuses the request. */
+  /**
+   * Off-chain: payer refuses the request. The chain is read first: it fails when the hold is
+   * there already, and while an approval from this browser may still land.
+   */
   declineHold(holdId: string, payer: string): Promise<HoldRecord>;
 
   /**
@@ -266,7 +288,9 @@ export interface HoldBackend {
    */
   capture(input: CaptureInput, merchant: MerchantSigner): Promise<HoldRecord>;
   /** Merchant void: `policy.release(account, ruleId)` signed by the merchant. */
-  release(holdId: string, merchant: MerchantSigner): Promise<HoldRecord>;
+  release(holdId: string, merchant: MerchantSigner, capturedSeen: Amount): Promise<HoldRecord>;
+  /** A send of this wallet from this browser that may still land; no second one goes till then. */
+  pendingSend(account: string): PendingAction | null;
 
   listHolds(filter?: ListHoldsFilter): Promise<HoldRecord[]>;
   /**
@@ -307,7 +331,9 @@ export type HoldErrorCode =
   | "INVALID_AMOUNT"
   | "WRONG_SIGNER"
   /** Sent, but not confirmed yet (or not visible on chain yet); it may still land. */
-  | "PENDING";
+  | "PENDING"
+  /** The hold is not as the screen showed it; nothing was sent. */
+  | "CHANGED";
 
 export class HoldError extends Error {
   readonly code: HoldErrorCode;

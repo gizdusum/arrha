@@ -8,6 +8,7 @@ import type {
   HoldBackend,
   HoldRecord,
   ListHoldsFilter,
+  PendingAction,
   TransferRecord,
 } from "./types.ts";
 
@@ -159,6 +160,8 @@ export interface WalletLive {
   snapshot: Live<PayerSnapshot | null>;
   /** The payer's own sends, newest first; null until the chain has answered once. */
   transfers: Live<TransferRecord[] | null>;
+  /** A send from this browser that may still land; read after the sends, which settle it. */
+  sending: PendingAction | null;
 }
 
 const notLoaded = <T>(value: T): Live<T> => ({
@@ -178,6 +181,7 @@ export function useWalletLive(account: string | null, token: string): WalletLive
   const backend = useHoldBackend();
   const [snapshot, setSnapshot] = useState(() => notLoaded<PayerSnapshot | null>(null));
   const [transfers, setTransfers] = useState(() => notLoaded<TransferRecord[] | null>(null));
+  const [sending, setSending] = useState<PendingAction | null>(null);
   const seq = useRef(0);
   // One sends scan at a time: a cold scan takes seconds on testnet, and dropping it for every
   // newer change could starve it. A change during a scan runs one more scan after it.
@@ -199,6 +203,7 @@ export function useWalletLive(account: string | null, token: string): WalletLive
         } catch (e) {
           setTransfers((prev) => ({ ...prev, error: errorText(e), loaded: true }));
         }
+        setSending(backend.pendingSend(account));
         // Set by a change that arrived during the scan (a call TS cannot narrow away).
       } while (rescan());
       scan.current.busy = false;
@@ -230,5 +235,5 @@ export function useWalletLive(account: string | null, token: string): WalletLive
     readTransfers();
   }, [backend, account, token, readTransfers]);
   usePolling(account === null ? null : backend, refresh);
-  return { snapshot, transfers };
+  return { snapshot, transfers, sending };
 }

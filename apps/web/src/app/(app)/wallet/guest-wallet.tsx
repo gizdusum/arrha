@@ -50,14 +50,14 @@ import {
   requestOver,
   type Approving,
 } from "./current-state";
-import { useChainAction } from "./use-chain-action";
+import { settledState, useChainAction } from "./use-chain-action";
 import { useClockPast } from "./use-clock-past";
 import { Freshness } from "./freshness";
 import { WalletGhost } from "./wallet-ghost";
 import { WalletHistory } from "./wallet-history";
 import {
   cannotCreateText,
-  settledFailure,
+  declineFailure,
   closedRequestText,
   shortfallText,
   hasNamesake,
@@ -432,7 +432,7 @@ function SignedIn({
   const mock = backend?.isMock ?? false;
   const chainSigner: ChainSigner = session.mode === "passkey" && !mock ? "passkey" : "mock";
   // One poll for holds, balances, open requests and sends (C-06, A2-45).
-  const { snapshot, transfers } = useWalletLive(session.address, HOLD_TOKEN);
+  const { snapshot, transfers, sending } = useWalletLive(session.address, HOLD_TOKEN);
   const balances = snapshot.value?.balances ?? null;
   const mine = snapshot.value?.holds ?? [];
   // MOCK convenience: the mock shows every open request in this browser. A
@@ -479,6 +479,12 @@ function SignedIn({
     approvingAfter(approving.id, approving.lostAt, snapshot.updatedAt) === null
   )
     setApproving(null);
+  // The page was reloaded meanwhile: the request says so, and the wait goes on.
+  const underway = requests.find((h) => h.pending?.kind === "approve");
+  if (underway?.pending && !approving) {
+    const again = approvingAfter(underway.id, underway.pending.at, snapshot.updatedAt);
+    if (again) setApproving(again);
+  }
   // A request that ran out leaves too, but never from under a passkey prompt already open.
   const over = (h: HoldRecord) => requestLeaves(h, clock, approving);
   const open = requests.filter((h) => !answered.has(h.id) && !over(h));
@@ -735,7 +741,7 @@ function SignedIn({
               </div>
               <button
                 className="btn"
-                onClick={wallet.drip}
+                onClick={() => wallet.drip()}
                 disabled={wallet.busy !== null || wallet.dripped}
               >
                 {t(
@@ -755,6 +761,7 @@ function SignedIn({
               free={balances?.available ?? null}
               active={active}
               transfers={transfers}
+              sending={sending}
               demoRecipient={demoRecipient}
             />
           </li>
@@ -874,8 +881,7 @@ function FaucetRow({ wallet, address, total }: { wallet: Wallet; address: string
           className="btn"
           onClick={() => {
             setAsked(true);
-            markTopUp(address);
-            wallet.drip();
+            wallet.drip(() => markTopUp(address));
           }}
           disabled={wallet.busy !== null}
         >
@@ -960,8 +966,10 @@ function Approval({
 
   // Its answer was lost: nothing may ask again until the chain has shown it or ruled it out.
   const lost = state.failure?.pending === true;
-  const checking = lost && !settledBy(state.failedOn ?? 0, readAt);
-  const chain = lost && !checking ? { ...state, failure: settledFailure(t) } : state;
+  // After a reload, or from another tab, the request itself says that one is on its way.
+  const settled = lost && settledBy(state.failedOn ?? 0, readAt);
+  const checking = (lost && !settled) || hold.pending !== undefined;
+  const chain = settled ? settledState(state, t) : state;
 
   const decline = () => {
     setDeclining(true);
@@ -983,8 +991,7 @@ function Approval({
       },
       (e: unknown) => {
         setDeclining(false);
-        if (!wallet.reportStale(e))
-          setDeclineError(`${t.message(errorText(e))} ${t("Nothing was held.")}`);
+        if (!wallet.reportStale(e)) setDeclineError(declineFailure(e, t));
       },
     );
   };
@@ -1025,8 +1032,7 @@ function Approval({
             done: false,
             run: () => {
               setAskedFaucet(true);
-              if (way === "topup") markTopUp(address);
-              wallet.drip();
+              wallet.drip(way === "topup" ? () => markTopUp(address) : undefined);
             },
           }
         : null;

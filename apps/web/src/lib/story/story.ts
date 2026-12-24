@@ -6,7 +6,7 @@
  * Nothing here moves money or fakes chain state: the story only remembers which real hold it
  * follows, and reads where that hold stands to say whose turn it is.
  */
-import type { HoldStatus } from "../arrha/types.ts";
+import type { HoldRecord, HoldStatus } from "../arrha/types.ts";
 import { msg } from "../i18n/translate.ts";
 
 /** How the story ends: the desk charges $140, or a real short hold runs out with no charge. */
@@ -44,6 +44,7 @@ export interface StoryView {
     | "expiring"
     | "expired"
     | "declined"
+    | "unanswered"
     | "approve"
     | "approved"
     | "result"
@@ -52,14 +53,29 @@ export interface StoryView {
 
 const CLOSED: ReadonlySet<HoldStatus> = new Set(["captured", "released", "expired"]);
 
-/** The front desk's screen, from the story and the live hold's status (null: not loaded). */
-export function deskView(story: StoryState | null, status: HoldStatus | null): StoryView {
+/** What the desk's screen needs of the live hold. */
+export type StoryHold = Pick<HoldRecord, "status" | "ruleId" | "expiresAt" | "pending">;
+
+/**
+ * Whether the request ran out with no answer: nothing was held. Not while an approval from this
+ * browser may still land. On testnet nothing closes such a request, so the clock does (Android
+ * retest, 24 Dec: the desk waited for ever).
+ */
+function unansweredRequest(hold: StoryHold, now: number): boolean {
+  if (hold.status === "expired") return hold.ruleId === null;
+  return hold.status === "requested" && !hold.pending && Date.parse(hold.expiresAt) <= now;
+}
+
+/** The front desk's screen, from the story and the live hold (null: not loaded). */
+export function deskView(story: StoryState | null, hold: StoryHold | null, now: number): StoryView {
+  const status = hold?.status ?? null;
   if (!story) return { step: 0, role: null, screen: "intro" };
   if (story.finished) return { step: 5, role: null, screen: "done" };
   if (!story.holdId) return { step: 1, role: "desk", screen: "ask" };
   if (status === "declined" || status === "cancelled") {
     return { step: 2, role: null, screen: "declined" };
   }
+  if (hold && unansweredRequest(hold, now)) return { step: 2, role: null, screen: "unanswered" };
   if (status === "active") {
     return story.ending === "expiry"
       ? { step: 3, role: "desk", screen: "expiring" }

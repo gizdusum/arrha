@@ -19,20 +19,14 @@ import {
   useAnnounce,
 } from "@/components/ui";
 import { requireBackend } from "@/components/use-action";
-import {
-  HOLD_TOKEN,
-  HoldError,
-  formatMoney,
-  parseTyped,
-  parseUsdc,
-  type HoldRecord,
-} from "@/lib/arrha";
+import { HOLD_TOKEN, formatMoney, parseTyped, parseUsdc, type HoldRecord } from "@/lib/arrha";
 import { config } from "@/lib/arrha/config";
-import { WAIT_LINE, mayHaveBeenSent } from "@/lib/arrha/sent";
+import { HOLD_CHANGED, LOST_ANSWER, WAIT_LINE } from "@/lib/arrha/sent";
 import { useHoldBackend } from "@/lib/arrha/react";
 import { useGuestLinkPass, withGuestPass } from "@/lib/beta/use-guest-link-pass";
 import { useT } from "@/lib/i18n/client";
 import { rich } from "@/lib/i18n/rich";
+import { useDeskAction, type DeskDone } from "@/lib/merchant/use-desk-action";
 import { useMerchant } from "@/lib/merchant/use-merchant";
 import {
   EXPIRY_ENDING_MS,
@@ -48,31 +42,43 @@ import {
 } from "@/lib/story/story";
 import { saveStory, useStory } from "@/lib/story/story-store";
 import { Reassure, Timeline } from "@/app/(app)/wallet/hold-story";
+import { useClockPast } from "@/app/(app)/wallet/use-clock-past";
 import { countdownText, holdTimeline } from "@/app/(app)/wallet/wallet-copy";
 
 const noSubscribe = () => () => undefined;
 const HOUR = 3_600_000;
 const usd = (n: number) => parseUsdc(String(n));
 
+interface StoryLive {
+  hold: HoldRecord | null;
+  error: string | null;
+  /** When the hold shown was read (ms, before the read began), or null: not yet. */
+  readAt: number | null;
+}
+const NOT_READ: StoryLive = { hold: null, error: null, readAt: null };
+
 /** The story's hold, read every 3 s while the page is visible, and at once on any change. */
-function useStoryHoldLive(id: string | null): { hold: HoldRecord | null; error: string | null } {
+function useStoryHoldLive(id: string | null): StoryLive {
   const backend = useHoldBackend();
-  const [state, setState] = useState<{
-    id: string | null;
-    hold: HoldRecord | null;
-    error: string | null;
-  }>({ id: null, hold: null, error: null });
+  const [state, setState] = useState<StoryLive & { id: string | null }>({ id: null, ...NOT_READ });
   useEffect(() => {
     if (!backend || !id) return;
     let live = true;
     const load = () => {
       if (document.hidden) return;
+      const readAt = Date.now();
       backend.getHold(id).then(
         (h) => {
-          if (live) setState({ id, hold: h, error: null });
+          // A slow answer never replaces a newer one.
+          if (live)
+            setState((s) =>
+              s.id === id && s.readAt !== null && s.readAt > readAt
+                ? s
+                : { id, hold: h, error: null, readAt },
+            );
         },
         (e: unknown) => {
-          if (live) setState((s) => ({ ...s, id, error: errorText(e) }));
+          if (live) setState((s) => ({ ...(s.id === id ? s : NOT_READ), id, error: errorText(e) }));
         },
       );
     };
@@ -87,7 +93,7 @@ function useStoryHoldLive(id: string | null): { hold: HoldRecord | null; error: 
       document.removeEventListener("visibilitychange", load);
     };
   }, [backend, id]);
-  return state.id === id ? { hold: state.hold, error: state.error } : { hold: null, error: null };
+  return state.id === id ? state : NOT_READ;
 }
 
 /** The clock, every 15 s, for the time left on a hold. */
@@ -195,13 +201,6 @@ function SecondPhone({ hold, query }: { hold: HoldRecord; query: string }) {
   );
 }
 
-type ChargeRun =
-  | { kind: "idle" }
-  | { kind: "confirm"; amount: bigint }
-  | { kind: "running"; amount: bigint }
-  | { kind: "refused"; amount: bigint; error: string; moved: bigint | null }
-  | { kind: "failed"; amount: bigint; error: string; moved: bigint | null; sent: boolean };
-
 /**
  * The guided demo's front desk (beta UX phase 2): one story with Hotel Galata, Room 204, a $200
  * hold, a $140 charge and $60 back. Every step is the real flow: the request is a real request,
@@ -217,8 +216,9 @@ export function StoryDesk() {
   const story = useStory();
   const wide = useWide();
   const isMock = backend?.isMock === true;
-  const { hold, error: readError } = useStoryHoldLive(story?.holdId ?? null);
-  const view = deskView(story, hold?.status ?? null);
+  const { hold, error: readError, readAt } = useStoryHoldLive(story?.holdId ?? null);
+  const now = useClockPast(hold ? [hold.expiresAt] : []);
+  const view = deskView(story, hold, now);
   const headRef = useRef<HTMLHeadingElement>(null);
 
   // Each new screen is announced and takes focus at its heading.
@@ -263,6 +263,7 @@ export function StoryDesk() {
             story={story}
             hold={hold}
             readError={readError}
+            readAt={readAt}
             merchant={merchant}
             isMock={isMock}
             wide={wide}
@@ -352,6 +353,7 @@ function DeskScreen({
   story,
   hold,
   readError,
+  readAt,
   merchant,
   isMock,
   wide,
@@ -363,6 +365,7 @@ function DeskScreen({
   story: StoryState | null;
   hold: HoldRecord | null;
   readError: string | null;
+  readAt: number | null;
   merchant: ReturnType<typeof useMerchant>;
   isMock: boolean;
   wide: boolean;
@@ -616,9 +619,9 @@ function DeskScreen({
       return hold ? (
         <ChargeScreen
           hold={hold}
+          readAt={readAt}
           merchant={merchant}
           isMock={isMock}
-          story={story}
           head={head}
           announce={announce}
         />
@@ -738,6 +741,29 @@ function DeskScreen({
               onClick={() => onStart("charge")}
             >
               {t("Run it again")}
+            </button>
+          </div>
+        </div>
+      );
+
+    case "unanswered":
+      return (
+        <div className="demo-screen">
+          <p className="demo-eyebrow">{t("Hotel Galata, front desk")}</p>
+          {head(t("The request ran out"))}
+          <Status
+            tone="exp"
+            title={t("Nobody answered in time, so nothing is held.")}
+            sub={t("The guest can no longer approve this request. Send a new one to go on.")}
+            testId="story-unanswered"
+          />
+          <div className="demo-foot">
+            <button
+              type="button"
+              className="btn btn-primary btn-block gw-big-btn"
+              onClick={() => onStart(story?.ending ?? "charge")}
+            >
+              {t("Ask for a new hold")}
             </button>
           </div>
         </div>
@@ -898,34 +924,58 @@ function GuestHandoff({
  */
 function ChargeScreen({
   hold,
+  readAt,
   merchant,
   isMock,
-  story,
   head,
   announce,
 }: {
   hold: HoldRecord;
+  readAt: number | null;
   merchant: ReturnType<typeof useMerchant>;
   isMock: boolean;
-  story: StoryState | null;
   head: (text: string) => React.ReactNode;
   announce: (s: string) => void;
 }) {
   const t = useT();
-  const backend = useHoldBackend();
   const id = useId();
   const [value, setValue] = useState("");
-  const [run, setRun] = useState<ChargeRun>({ kind: "idle" });
   const [expiryInfo, setExpiryInfo] = useState(false);
-  const [releasing, setReleasing] = useState(false);
-  const [releaseError, setReleaseError] = useState<string | null>(null);
   const confirmRef = useRef<HTMLParagraphElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
-  const left = hold.authorized - hold.captured;
-  // One action at a time: while it is with the network nothing here can start a second one.
-  const busy = run.kind === "running" || releasing;
-  const verified = isMock || hold.verification.state === "verified";
   const signer = merchant.signer;
+  const { phase, run, ask, back, waiting, changed, error } = useDeskAction({
+    hold,
+    readAt,
+    signer,
+    say: true,
+    onDone: useCallback(
+      ({ action, before, after }: DeskDone) => {
+        if (after.captured > before.captured) {
+          announce(
+            t("Charged {amount}.", { amount: formatMoney(after.captured - before.captured) }),
+          );
+        } else if (action.kind === "release" && before.captured === 0n) {
+          // The one release this screen offers on an uncharged hold: on to the 3-minute one.
+          saveStory(newStory("expiry"));
+        }
+      },
+      [announce, t],
+    ),
+  });
+  const left = hold.authorized - hold.captured;
+  // One action at a time: while it is with the network, or may still land, nothing here can
+  // start a second one.
+  const running = phase.kind === "running" ? phase.action.kind : null;
+  const busy = running !== null || waiting;
+  const tried = phase.kind === "idle" || phase.action.kind !== "capture" ? null : phase.action;
+  const refused =
+    phase.kind === "failed" &&
+    phase.code === "OVER_CAPTURE" &&
+    phase.moved === 0n &&
+    tried !== null &&
+    tried.amount > left;
+  const verified = isMock || hold.verification.state === "verified";
 
   let parsed: bigint | null = null;
   try {
@@ -935,76 +985,76 @@ function ChargeScreen({
   }
 
   useEffect(() => {
-    if (run.kind === "confirm") confirmRef.current?.focus();
-    if (run.kind === "refused" || run.kind === "failed") resultRef.current?.focus();
-  }, [run.kind]);
+    if (phase.kind === "confirm") confirmRef.current?.focus();
+    if (phase.kind === "failed") {
+      resultRef.current?.focus({ preventScroll: true });
+      // In the middle: at the edge it would be under the fixed button.
+      resultRef.current?.scrollIntoView({ block: "center" });
+    }
+  }, [phase.kind]);
 
-  const charge = useCallback(
-    (amount: bigint) => {
-      if (!signer) return;
-      setRun({ kind: "running", amount });
-      const before = hold.captured;
-      const arri = beginArriWork("charge", { say: true });
-      void (async () => {
-        const b = requireBackend(backend);
-        try {
-          await b.capture({ holdId: hold.id, amount, final: true }, signer);
-          arri.done();
-          announce(t("Charged {amount}.", { amount: formatMoney(amount) }));
-          setRun({ kind: "idle" });
-        } catch (e) {
-          // What moved, read again after the failure: never claim "nothing moved" unread.
-          let moved: bigint | null = null;
-          try {
-            const fresh = await b.getHold(hold.id);
-            if (fresh) moved = fresh.captured > before ? fresh.captured - before : 0n;
-          } catch {
-            moved = null;
-          }
-          arri.fail();
-          const over =
-            amount > left &&
-            (e instanceof HoldError ? e.code === "OVER_CAPTURE" : true) &&
-            moved === 0n;
-          const error = errorText(e);
-          setRun(
-            over
-              ? { kind: "refused", amount, error, moved }
-              : { kind: "failed", amount, error, moved, sent: mayHaveBeenSent(e) },
-          );
-        }
-      })();
-    },
-    [announce, backend, hold.captured, hold.id, left, signer, t],
-  );
+  const askCharge = (amount: bigint) => ask({ kind: "capture", amount, final: true });
 
-  const releaseAndExpiry = () => {
-    if (!signer || !story) return;
-    setReleasing(true);
-    setReleaseError(null);
-    const arri = beginArriWork("release", { say: true });
-    requireBackend(backend)
-      .release(hold.id, signer)
-      .then(
-        () => {
-          arri.done();
-          saveStory(newStory("expiry"));
-        },
-        (e: unknown) => {
-          arri.fail();
-          setReleaseError(
-            `${t.message(errorText(e))} ${mayHaveBeenSent(e) ? t(WAIT_LINE) : t("Nothing moved.")}`,
-          );
-        },
-      )
-      .finally(() => setReleasing(false));
-  };
+  // What the last action came to: still on its way, changed under it, or refused.
+  const outcome = waiting ? (
+    <div ref={resultRef} tabIndex={-1} role="status">
+      <Status
+        tone="wait"
+        title={error === null ? t(LOST_ANSWER) : t.message(error)}
+        sub={t(WAIT_LINE)}
+        testId="story-checking"
+      />
+    </div>
+  ) : changed ? (
+    <ActionError message={t(HOLD_CHANGED)} />
+  ) : phase.kind === "failed" && error !== null ? (
+    <div ref={resultRef} tabIndex={-1}>
+      <ActionError
+        message={`${t.message(error)} ${phase.moved === 0n ? t("Nothing moved.") : phase.moved === null ? t("Check the hold before trying again.") : ""}`.trim()}
+      />
+    </div>
+  ) : null;
 
-  if (run.kind === "refused") {
+  // The charge landed and the release after it did not: say so, and offer only what is left.
+  if (hold.captured > 0n && running !== "capture") {
     return (
       <div className="demo-screen">
         <p className="demo-eyebrow">{t("Hotel Galata, Room 204")}</p>
-        {head(t("{amount} was not charged", { amount: formatMoney(run.amount) }))}
+        {head(t("{amount} charged", { amount: formatMoney(hold.captured) }))}
+        <Status
+          tone="ok"
+          title={t("{charged} was charged once. {left} is still held.", {
+            charged: formatMoney(hold.captured),
+            left: formatMoney(left),
+          })}
+          sub={t("Release the rest and it is the guest's again right away.")}
+          testId="story-rest-held"
+        />
+        <div className="gw-panel">
+          <Timeline steps={holdTimeline(hold, t)} label={t("The hold")} />
+        </div>
+        {outcome}
+        <div className="demo-foot">
+          <button
+            type="button"
+            className="btn btn-primary btn-block gw-big-btn"
+            disabled={busy || !signer}
+            onClick={() => run({ kind: "release" })}
+          >
+            {running === "release"
+              ? t("Releasing…")
+              : t("Release {amount} to the guest", { amount: formatMoney(left) })}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (refused) {
+    return (
+      <div className="demo-screen">
+        <p className="demo-eyebrow">{t("Hotel Galata, Room 204")}</p>
+        {head(t("{amount} was not charged", { amount: formatMoney(tried.amount) }))}
         <div
           className="demo-row demo-refused"
           ref={resultRef}
@@ -1028,7 +1078,7 @@ function ChargeScreen({
         </Reassure>
         <details className="proof">
           <summary>{t("Details")}</summary>
-          <p className="fineprint">{t.message(run.error)}</p>
+          <p className="fineprint">{t.message(phase.error)}</p>
         </details>
         <div className="demo-foot">
           <button
@@ -1036,16 +1086,12 @@ function ChargeScreen({
             className="btn btn-primary btn-block gw-big-btn"
             onClick={() => {
               setValue(String(STORY_CHARGE));
-              setRun({ kind: "confirm", amount: usd(STORY_CHARGE) });
+              askCharge(usd(STORY_CHARGE));
             }}
           >
             {t("Charge {amount} instead", { amount: formatMoney(usd(STORY_CHARGE)) })}
           </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-block"
-            onClick={() => setRun({ kind: "idle" })}
-          >
+          <button type="button" className="btn btn-ghost btn-block" onClick={back}>
             {t("Back")}
           </button>
         </div>
@@ -1082,7 +1128,7 @@ function ChargeScreen({
             aria-describedby={`${id}-hint`}
             onChange={(e) => {
               setValue(e.target.value);
-              setRun({ kind: "idle" });
+              back();
             }}
           />
         </div>
@@ -1100,7 +1146,7 @@ function ChargeScreen({
           disabled={busy}
           onClick={() => {
             setValue(String(STORY_CHARGE));
-            setRun({ kind: "idle" });
+            back();
           }}
         >
           {t("Finish the stay ({amount})", { amount: formatMoney(usd(STORY_CHARGE)) })}
@@ -1111,7 +1157,7 @@ function ChargeScreen({
           disabled={busy}
           onClick={() => {
             setValue(String(STORY_OVERCHARGE));
-            setRun({ kind: "idle" });
+            back();
           }}
         >
           {t("Try to overcharge ({amount})", { amount: formatMoney(usd(STORY_OVERCHARGE)) })}
@@ -1142,19 +1188,18 @@ function ChargeScreen({
               { left: formatMoney(left), amount: formatMoney(usd(STORY_AMOUNT / 2)) },
             )}
           </p>
-          <ActionError message={releaseError} />
           <button
             type="button"
             className="btn"
-            onClick={releaseAndExpiry}
+            onClick={() => run({ kind: "release" })}
             disabled={busy || !signer}
           >
-            {releasing ? t("Releasing…") : t("Release and start a 3-minute hold")}
+            {running === "release" ? t("Releasing…") : t("Release and start a 3-minute hold")}
           </button>
         </div>
       )}
 
-      {run.kind === "confirm" && (
+      {phase.kind === "confirm" && tried && (
         <div
           className="confirm-action"
           role="group"
@@ -1162,15 +1207,15 @@ function ChargeScreen({
           data-testid="confirm-action"
         >
           <p id={`${id}-q`} className="confirm-action-question" ref={confirmRef} tabIndex={-1}>
-            {run.amount <= left
+            {tried.amount <= left
               ? t("Charge {amount} and release {rest} to the guest?", {
-                  amount: formatMoney(run.amount),
-                  rest: formatMoney(left - run.amount),
+                  amount: formatMoney(tried.amount),
+                  rest: formatMoney(left - tried.amount),
                 })
-              : t("Charge {amount}?", { amount: formatMoney(run.amount) })}
+              : t("Charge {amount}?", { amount: formatMoney(tried.amount) })}
           </p>
           <p className="confirm-action-note">
-            {run.amount > left
+            {tried.amount > left
               ? t(
                   "The guest approved {amount}. The network will refuse it, and nothing will move.",
                   { amount: formatMoney(left) },
@@ -1182,37 +1227,27 @@ function ChargeScreen({
               type="button"
               className="btn btn-primary"
               disabled={busy}
-              onClick={() => charge(run.amount)}
+              onClick={() => run(tried)}
             >
-              {t("Charge {amount}", { amount: formatMoney(run.amount) })}
+              {t("Charge {amount}", { amount: formatMoney(tried.amount) })}
             </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => setRun({ kind: "idle" })}
-            >
+            <button type="button" className="btn btn-ghost" onClick={back}>
               {t("Back")}
             </button>
           </div>
         </div>
       )}
-      {run.kind === "failed" && (
-        <div ref={resultRef} tabIndex={-1}>
-          <ActionError
-            message={`${t.message(run.error)} ${run.sent ? t(WAIT_LINE) : run.moved === 0n ? t("Nothing moved.") : run.moved === null ? t("Check the hold before trying again.") : ""}`}
-          />
-        </div>
-      )}
+      {outcome}
 
-      {run.kind !== "confirm" && (
+      {phase.kind !== "confirm" && (
         <div className="demo-foot">
           <button
             type="button"
             className="btn btn-primary btn-block gw-big-btn"
             disabled={parsed === null || parsed <= 0n || !verified || !signer || busy}
-            onClick={() => parsed !== null && setRun({ kind: "confirm", amount: parsed })}
+            onClick={() => parsed !== null && askCharge(parsed)}
           >
-            {run.kind === "running"
+            {running === "capture"
               ? t("Charging…")
               : parsed !== null && parsed > 0n
                 ? t("Charge {amount}", { amount: formatMoney(parsed) })

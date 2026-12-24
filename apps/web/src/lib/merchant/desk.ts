@@ -4,7 +4,7 @@
  */
 import { formatMoney } from "../arrha/amount.ts";
 import type { Amount, HoldEvent, HoldRecord } from "../arrha/types.ts";
-import { EARLIER_TRY, LOST_ANSWER } from "../arrha/sent.ts";
+import { EARLIER_TRY, LOST_ANSWER, settledBy } from "../arrha/sent.ts";
 import { en, msg, type T } from "../i18n/translate.ts";
 
 /**
@@ -229,6 +229,34 @@ export interface FailureCopy {
 /** A charge or release of unknown fate that the chain, read late enough, does not show. */
 export const SETTLED_NO = msg("It did not go through: the test network has no trace of it.");
 
+/**
+ * What became of an action that failed on this screen, by the hold as read now:
+ * - `landed`: its answer was lost, and the hold shows it.
+ * - `checking`: it may still land.
+ * - `not-sent`: read late enough, the chain does not have it.
+ * - `gone`: it was never sent, because an earlier one was on its way, and that is settled now.
+ * - `failed`: it was refused, and that is final.
+ */
+export type Fate = "landed" | "checking" | "not-sent" | "gone" | "failed";
+
+export function tryFate(
+  tried: {
+    action: MoneyAction | { kind: "cancel" };
+    seen: Amount;
+    lostAt: number | null;
+    error: string;
+  },
+  hold: HoldRecord,
+  readAt: number | null,
+): Fate {
+  if (tried.lostAt === null) return "failed";
+  const kind = tried.action.kind;
+  if (kind === "capture" ? hold.captured > tried.seen : hold.status === "released") return "landed";
+  if (hold.pending || !settledBy(tried.lostAt, readAt)) return "checking";
+  // A withdrawal is never sent; it only waits for the guest's approval.
+  return kind === "cancel" || tried.error === EARLIER_TRY ? "gone" : "not-sent";
+}
+
 /** `message` is the English one: it is matched on here, and shown in the reader's language. */
 export function failureCopy(
   action: MoneyAction | { kind: "cancel" } | { kind: "create" },
@@ -262,7 +290,18 @@ export function failureCopy(
         next: t("Find it in Open holds and release it if it is not needed."),
       };
     }
-    return { title: said, moved: nothing, next: t("Try again in a moment.") };
+    if (m.includes("may still land")) {
+      return {
+        title: said,
+        moved: t("The request was not cancelled."),
+        next: t("Wait for this row to update before you try again."),
+      };
+    }
+    return {
+      title: said,
+      moved: t("The request was not cancelled."),
+      next: t("Try again in a moment."),
+    };
   }
   if (message === SETTLED_NO) {
     return { title: said, moved: nothing, next: t("Try again in a moment.") };

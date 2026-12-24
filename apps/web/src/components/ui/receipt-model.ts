@@ -67,7 +67,12 @@ export function receiptText(r: ReceiptInput, t: T = en): ReceiptText {
     case "cancel":
       return {
         title: guest ? t("{who} cancelled the request.", { who }) : t("Request cancelled."),
-        detail: t("Nothing was held and nothing moved."),
+        // The guest's own device may be approving at this very moment.
+        detail: guest
+          ? t("Nothing was held and nothing moved.")
+          : t(
+              "The network shows no hold for it. If the guest approves at this very moment, the hold still shows up here and you can release it.",
+            ),
       };
     case "capture": {
       const title = guest

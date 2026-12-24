@@ -7,7 +7,7 @@
  * are updated in place (an operation in flight keeps its reference).
  */
 import { SETTLE_MS } from "../sent.ts";
-import type { HoldEvent } from "../types.ts";
+import type { HoldEvent, PendingKind } from "../types.ts";
 import type { HoldStepEvent } from "./reader.ts";
 import type { SharedRequest } from "./requests.ts";
 
@@ -57,13 +57,24 @@ interface LocalState {
    * Kept because the RPC forgets events after about 7 days.
    */
   steps: Record<string, StoredEvent[]>;
-  /** Actions of unknown fate, by what they act on: when, and the chain's figure before them. */
+  /** Actions signed here, by what they act on: they may still land (`guarded-send.ts`). */
   sent: Record<string, SentMark>;
 }
 
-interface SentMark {
+/** An action that was signed and may be on its way (`guarded-send.ts`). */
+export interface SentMark {
   at: number;
+  /** The figure on chain it would change. */
   before: string;
+  kind?: PendingKind;
+  /** Written once more each time, so the tabs agree on the last word. */
+  rev?: number;
+  /** The chain showed it, or refused it. */
+  settled?: boolean;
+  /** A send: what, to whom, and the transactions like it that were there before. */
+  to?: string;
+  amount?: string;
+  known?: string[];
 }
 
 const stepsKey = (account: string, ruleId: number) => `${account}:${String(ruleId)}`;
@@ -177,20 +188,32 @@ export class LocalStore {
     if (this.addStep(stepsKey(account, ruleId), { kind: "expired", at })) this.commit();
   }
 
-  /** An action on `key` may have been sent; `before` is the figure on chain it would change. */
-  markSent(key: string, before: string): void {
-    this.state.sent[key] = { at: this.now().getTime(), before };
+  /** An action on `key` is about to be sent, or its answer was just lost. */
+  mark(key: string, mark: Omit<SentMark, "at" | "rev" | "settled">): void {
+    this.merge();
+    const rev = (this.state.sent[key]?.rev ?? 0) + 1;
+    this.state.sent[key] = { ...mark, at: this.now().getTime(), rev };
+    this.commit();
+  }
+
+  /** The chain settled the action on `key`. */
+  settle(key: string): void {
+    this.merge();
+    const mark = this.state.sent[key];
+    if (!mark || mark.settled) return;
+    this.state.sent[key] = { ...mark, rev: (mark.rev ?? 0) + 1, settled: true };
     this.commit();
   }
 
   /**
-   * Whether an earlier action on `key` may still land: it was marked less than {@link SETTLE_MS}
-   * ago and the chain still shows the figure from before it.
+   * The action on `key` that may still land: marked less than {@link SETTLE_MS} ago, and the
+   * chain still shows the figure from before it.
    */
-  mayStillLand(key: string, figure: string): boolean {
+  pending(key: string, figure: string): SentMark | null {
     this.merge();
     const mark = this.state.sent[key];
-    return mark?.before === figure && this.now().getTime() - mark.at < SETTLE_MS;
+    if (!mark || mark.settled || mark.before !== figure) return null;
+    return this.now().getTime() - mark.at < SETTLE_MS ? mark : null;
   }
 
   private addStep(key: string, step: StoredEvent): boolean {
@@ -223,7 +246,8 @@ export class LocalStore {
       for (const step of theirs) this.addStep(key, step);
     }
     for (const [key, theirs] of Object.entries(stored.sent)) {
-      if (theirs.at > (this.state.sent[key]?.at ?? 0)) this.state.sent[key] = theirs;
+      const ours = this.state.sent[key];
+      if (!ours || (theirs.rev ?? 0) > (ours.rev ?? 0)) this.state.sent[key] = theirs;
     }
     for (const [merchant, theirs] of Object.entries(stored.scans)) {
       const ours = this.state.scans[merchant];

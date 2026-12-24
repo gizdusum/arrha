@@ -18,6 +18,7 @@ import { FxEstimate } from "@/components/fx-estimate";
 import { formatMoney, formatUsdc, type Amount, type HoldRecord } from "@/lib/arrha";
 import type { DevicePlatform, UnlockGlyph } from "@/lib/device/unlock-words";
 import { useUnlockWords } from "@/lib/device/use-unlock-words";
+import { LOST_ANSWER, WAIT_LINE } from "@/lib/arrha/sent";
 import { useT } from "@/lib/i18n/client";
 import { rich } from "@/lib/i18n/rich";
 import { msg } from "@/lib/i18n/translate";
@@ -570,7 +571,7 @@ export function RequestActions({
           </p>
           <p className="confirm-action-note">
             {t(
-              "Nothing is held. {merchant}'s screen is not told: it shows the request as waiting until it ends, so let them know.",
+              "{merchant}'s screen is not told: it shows the request as waiting until it ends, so let them know.",
               { merchant: merchantName },
             )}
           </p>
@@ -579,7 +580,7 @@ export function RequestActions({
               type="button"
               className="btn btn-primary"
               onClick={onDecline}
-              disabled={declining}
+              disabled={declining || checking}
             >
               {t(declining ? "Declining…" : "Decline request")}
             </button>
@@ -590,11 +591,16 @@ export function RequestActions({
         </div>
       ) : (
         <>
+          {checking && (
+            <p className="hint" role="status" data-testid="approval-waiting">
+              {t(LOST_ANSWER)} {t(WAIT_LINE)}
+            </p>
+          )}
           <button
             type="button"
             className="btn btn-primary btn-block gw-big-btn"
             onClick={onReview}
-            disabled={busy}
+            disabled={busy || checking}
             aria-haspopup="dialog"
           >
             {t("Review and approve")}

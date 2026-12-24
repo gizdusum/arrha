@@ -62,7 +62,10 @@ test("approve moves funds from available to held and assigns a rule id", async (
 test("final partial capture releases the remainder", async () => {
   const { backend } = setup();
   const h = await activeHold(backend);
-  const after = await backend.capture({ holdId: h.id, amount: 150n * USDC }, merchant);
+  const after = await backend.capture(
+    { holdId: h.id, amount: 150n * USDC, capturedSeen: 0n },
+    merchant,
+  );
   assert.equal(after.status, "captured");
   const bal = await backend.getBalances(payer.address, TOKEN);
   assert.equal(bal.held, 0n);
@@ -72,29 +75,41 @@ test("final partial capture releases the remainder", async () => {
 test("over-capture is rejected, also across partial captures", async () => {
   const { backend } = setup();
   const h = await activeHold(backend);
-  await assert.rejects(backend.capture({ holdId: h.id, amount: 201n * USDC }, merchant), {
-    code: "OVER_CAPTURE",
-  });
-  await backend.capture({ holdId: h.id, amount: 140n * USDC, final: false }, merchant);
-  await assert.rejects(backend.capture({ holdId: h.id, amount: 61n * USDC }, merchant), {
-    code: "OVER_CAPTURE",
-  });
+  await assert.rejects(
+    backend.capture({ holdId: h.id, amount: 201n * USDC, capturedSeen: 0n }, merchant),
+    {
+      code: "OVER_CAPTURE",
+    },
+  );
+  await backend.capture(
+    { holdId: h.id, amount: 140n * USDC, final: false, capturedSeen: 0n },
+    merchant,
+  );
+  await assert.rejects(
+    backend.capture({ holdId: h.id, amount: 61n * USDC, capturedSeen: 140n * USDC }, merchant),
+    {
+      code: "OVER_CAPTURE",
+    },
+  );
 });
 
 test("only the hold's merchant can capture or release", async () => {
   const { backend } = setup();
   const h = await activeHold(backend);
-  await assert.rejects(backend.capture({ holdId: h.id, amount: 1n }, otherMerchant), {
-    code: "WRONG_SIGNER",
-  });
-  await assert.rejects(backend.release(h.id, otherMerchant), { code: "WRONG_SIGNER" });
+  await assert.rejects(
+    backend.capture({ holdId: h.id, amount: 1n, capturedSeen: 0n }, otherMerchant),
+    {
+      code: "WRONG_SIGNER",
+    },
+  );
+  await assert.rejects(backend.release(h.id, otherMerchant, 0n), { code: "WRONG_SIGNER" });
 });
 
 test("capture after expiry is rejected", async () => {
   const { backend, advance } = setup();
   const h = await activeHold(backend);
   advance(4 * 24 * 3600 * 1000);
-  await assert.rejects(backend.capture({ holdId: h.id, amount: 1n }, merchant), {
+  await assert.rejects(backend.capture({ holdId: h.id, amount: 1n, capturedSeen: 0n }, merchant), {
     code: "BAD_STATE",
   });
   assert.equal((await backend.getHold(h.id))?.status, "expired");
@@ -123,8 +138,11 @@ test("payer cannot spend held funds, can spend the rest", async () => {
 test("release frees the hold for the payer", async () => {
   const { backend } = setup();
   const h = await activeHold(backend);
-  await backend.capture({ holdId: h.id, amount: 140n * USDC, final: false }, merchant);
-  const after = await backend.release(h.id, merchant);
+  await backend.capture(
+    { holdId: h.id, amount: 140n * USDC, final: false, capturedSeen: 0n },
+    merchant,
+  );
+  const after = await backend.release(h.id, merchant, 140n * USDC);
   assert.equal(after.status, "released");
   assert.equal((await backend.getBalances(payer.address, TOKEN)).held, 0n);
 });
@@ -158,7 +176,7 @@ test("the payer removes closed holds only; the merchant keeps its record", async
   const { backend } = setup();
   const open = await activeHold(backend);
   const done = await activeHold(backend, 50n * USDC);
-  await backend.release(done.id, merchant);
+  await backend.release(done.id, merchant, 0n);
   await assert.rejects(backend.removeClosedHold(open.id, payer), { code: "BAD_STATE" });
   await backend.removeClosedHold(done.id, payer);
   await assert.rejects(backend.removeClosedHold(done.id, payer), { code: "NOT_FOUND" });
@@ -171,4 +189,14 @@ test("the payer removes closed holds only; the merchant keeps its record", async
   assert.equal(theirs.length, 2);
   const req = await backend.createHoldRequest(request());
   await assert.rejects(backend.removeClosedHold(req.id, payer), { code: "NOT_FOUND" });
+});
+
+test("a charge or release from a stale screen is refused before anything moves", async () => {
+  const { backend } = setup();
+  const h = await activeHold(backend);
+  const charge = { holdId: h.id, amount: 20n * USDC, final: false, capturedSeen: 0n };
+  await backend.capture(charge, merchant);
+  await assert.rejects(backend.capture(charge, merchant), { code: "CHANGED" });
+  await assert.rejects(backend.release(h.id, merchant, 0n), { code: "CHANGED" });
+  assert.equal((await backend.getHold(h.id))?.captured, 20n * USDC);
 });

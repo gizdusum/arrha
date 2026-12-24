@@ -83,7 +83,8 @@ export const app: Dictionary = {
   "Nothing more can be charged from this hold.": "Bu ön provizyondan artık tahsilat yapılamaz.",
   "Cancel this hold request?": "Bu ön provizyon isteği iptal edilsin mi?",
   "Keep it": "Kalsın",
-  "The link stops working. Nothing was held.": "Bağlantı artık çalışmaz. Para bloke edilmedi.",
+  "The network is checked first. If the guest approved it already, it stays and you see the hold here.":
+    "Önce ağ kontrol edilir. Misafir zaten onayladıysa istek kalır, ön provizyonu burada görürsünüz.",
   "Remove {count} closed hold from your wallet?":
     "Kapanan {count} ön provizyon cüzdanınızdan kaldırılsın mı?",
   "Remove {count} closed holds from your wallet?":
@@ -267,7 +268,6 @@ export const app: Dictionary = {
     "Yalnızca ön provizyonu isteyen işletme tahsilat yapabilir",
   "Capture is larger than what the payer approved":
     "Tahsil edilmek istenen tutar misafirin onayladığından fazla",
-  "Hold has no payer": "Bu ön provizyonu onaylayan bir cüzdan yok",
   "No hold rule of this wallet for that hold": "Bu cüzdanda o ön provizyona ait bir kural yok",
   "Mock merchant cannot sign": "Demo işletmesi imza atamaz",
   "Beta access required. Open the app and enter your beta code.":
@@ -430,6 +430,8 @@ export const app: Dictionary = {
     "ağın verdiği cüzdan adresi bu geçiş anahtarına ait değil",
   "The fee sponsor reported a different wallet address than the factory gives":
     "İşlem ücreti servisinin bildirdiği cüzdan adresi beklenenden farklı",
+  "The answer was lost on the way, so your test dollars may be coming. If they are not here in two minutes, ask again.":
+    "Yanıt yolda kayboldu, test dolarlarınız geliyor olabilir. İki dakika içinde görünmezse tekrar isteyin.",
   "You already have your test dollars.": "Test dolarlarınızı zaten aldınız.",
   "Arrha test wallet, {day} {time}": "Arrha test cüzdanı, {day} {time}",
   "The passkey's answer was not for this sign-in on this page. Try again.":

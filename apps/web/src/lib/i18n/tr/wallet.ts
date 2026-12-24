@@ -49,11 +49,10 @@ export const wallet: Dictionary = {
   "Review and approve": "İncele ve onayla",
   Decline: "Reddet",
   "Decline this request?": "Bu istek reddedilsin mi?",
-  "Nothing is held. {merchant}'s screen is not told: it shows the request as waiting until it ends, so let them know.":
-    "Paranız bloke edilmez. {merchant} reddettiğinizi ekranında görmez: istek, süresi dolana kadar beklemede görünür. Kendilerine haber verin.",
+  "{merchant}'s screen is not told: it shows the request as waiting until it ends, so let them know.":
+    "{merchant} reddettiğinizi ekranında görmez: istek, süresi dolana kadar beklemede görünür. Kendilerine haber verin.",
   "Decline request": "İsteği reddet",
   "Declining…": "Reddediliyor…",
-  "Nothing was held.": "Paranız bloke edilmedi.",
 
   // Opening the wallet
   "Open your wallet": "Cüzdanınızı açın",
@@ -125,6 +124,11 @@ export const wallet: Dictionary = {
     "Yanıt yolda kayboldu, işlem gönderilmiş olabilir. Bir dakika içinde yine de tamamlanabilir.",
   "An earlier try may have been sent and may still land. Nothing new was sent.":
     "Önceki deneme gönderilmiş olabilir ve yine de tamamlanabilir. Yeni bir işlem gönderilmedi.",
+  "An approval may have been sent and may still land, so the request stays open until the test network shows it or rules it out.":
+    "Bir onay gönderilmiş olabilir ve hâlâ tamamlanabilir. Test ağı sonucu gösterene kadar istek açık kalır.",
+  "This hold is already approved, so it can no longer be declined":
+    "Bu ön provizyon zaten onaylandı, artık reddedilemez",
+  "The request is still open.": "İstek hâlâ açık.",
   "This page checks again by itself, so wait before you try again.":
     "Bu sayfa kendiliğinden yeniden kontrol ediyor, tekrar denemeden önce bekleyin.",
   "Checking the test network…": "Test ağı kontrol ediliyor…",

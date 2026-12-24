@@ -8,7 +8,7 @@
  * reader) live in `./chain/instances.ts`; import that module with `import()` as well.
  */
 import { config } from "./config.ts";
-import { MockHoldBackend } from "./mock-backend.ts";
+import { MockHoldBackend, type MockLoss } from "./mock-backend.ts";
 import type { HoldBackend } from "./types.ts";
 
 export * from "./types.ts";
@@ -34,12 +34,15 @@ function mockLatency(): Promise<void> {
 
 /**
  * MOCK: the next action's answer gets lost if this browser asks for it ("arrha.mock-lost"): the
- * action lands that many ms later, or never. The e2e tests look at what the page says meanwhile.
+ * action lands that many ms later, or "never"; "4000 partial" lands a charge without the release
+ * after it. The e2e tests look at what the page says meanwhile, also after a reload.
  */
-function mockLostAnswer(): number | "never" | null {
+function mockLostAnswer(): MockLoss | null {
   const v = window.localStorage.getItem("arrha.mock-lost");
   window.localStorage.removeItem("arrha.mock-lost");
-  return v === null ? null : v === "never" ? v : Number(v);
+  if (v === null) return null;
+  const [ms = "", partial] = v.split(" ");
+  return { ms: ms === "never" ? null : Number(ms), partial: partial === "partial" };
 }
 
 function createMockBackend(): HoldBackend {
