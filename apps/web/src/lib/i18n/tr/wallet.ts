@@ -147,6 +147,12 @@ export const wallet: Dictionary = {
     "Test bakiyenizi 250 dolara tamamlayın, sonra onaylayın.",
   "Your test dollars are on their way. Approve once they arrive.":
     "Test dolarlarınız yolda. Hesabınıza ulaşınca onaylayın.",
+  "Other holds keep {amount} of your money.": "Paranızın {amount} kadarı başka ön provizyonlarda.",
+  "Enough of it is free again by {time}, or sooner if they are charged or released.":
+    "Yeterli kısmı en geç {time} itibarıyla, tahsil edilir ya da serbest bırakılırsa daha erken yeniden kullanılabilir olur.",
+  "It may not be free again before this request ends.":
+    "Bu isteğin süresi dolmadan yeniden kullanılabilir olmayabilir.",
+  "A new wallet starts with $250.": "Yeni bir cüzdan 250 dolarla başlar.",
   "This wallet cannot cover it now.": "Bu cüzdanın bakiyesi şu an yetmiyor.",
   "The demo wallet starts with $250 and cannot be topped up.":
     "Demo cüzdanı 250 dolarla başlar, bakiye eklenemez.",

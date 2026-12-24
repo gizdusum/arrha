@@ -20,6 +20,7 @@ import {
   shortfallText,
   hasShortfall,
   shortfallWay,
+  freeAgainAt,
   faucetRowText,
   sendFreeNote,
   noticeStillNews,
@@ -627,4 +628,42 @@ test("Android test, 24 Dec: while the faucet is asked the sheet keeps its offer,
   };
   assert.equal(shortfallWay({ ...s, funded: true }), "topup");
   assert.equal(shortfallWay({ ...s, funded: false }), "faucet");
+});
+
+test("24 Dec: money kept by other holds is said, with the time it is free again and a way out", () => {
+  const s = {
+    onChain: true,
+    passkey: true,
+    dripped: false,
+    faucetFailed: false,
+    funded: true,
+  };
+  const covered = { covers: true, topUpCovers: false };
+  // The report's wallet: $242.50, $70 of it on hold, $200 asked. The relay would refuse a top-up.
+  assert.equal(shortfallWay({ ...s, canTopUp: false, onHold: covered }), "held");
+  assert.equal(shortfallWay({ ...s, onChain: false, onHold: covered }), "held");
+  // A top-up counts the money on hold: offered only when it is enough by itself.
+  const topUp = { ...s, canTopUp: true };
+  assert.equal(shortfallWay({ ...topUp, onHold: { covers: true, topUpCovers: true } }), "topup");
+  assert.equal(shortfallWay({ ...topUp, onHold: { covers: false, topUpCovers: false } }), "stuck");
+
+  const holds = [
+    { authorized: u("50"), captured: 0n, expiresAt: "2026-12-24T21:00:00Z" },
+    { authorized: u("20"), captured: 0n, expiresAt: "2026-12-24T19:00:00Z" },
+  ];
+  assert.equal(freeAgainAt(holds, u("172.5"), u("190")), "2026-12-24T19:00:00Z");
+  assert.equal(freeAgainAt(holds, u("172.5"), u("200")), "2026-12-24T21:00:00Z");
+  assert.equal(freeAgainAt(holds, u("100"), u("200")), null);
+
+  const text = (until: string | null) =>
+    shortfallText(u("172.5"), u("200"), "Hotel Galata", "held", undefined, {
+      amount: u("70"),
+      until,
+      newWallet: true,
+    });
+  assert.equal(
+    text("24 Dec at 21:00"),
+    "You have $172.50 free; this hold needs $200. Other holds keep $70 of your money. Enough of it is free again by 24 Dec at 21:00, or sooner if they are charged or released. Decline it, or ask Hotel Galata for a smaller amount. A new wallet starts with $250.",
+  );
+  assert.match(text(null), /may not be free again before this request ends\. Decline it/);
 });
