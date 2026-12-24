@@ -41,6 +41,9 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   charge or release goes out only if the hold is still as the screen showed it, a request cannot be
   declined or withdrawn while an approval may still land, and the wait survives a reload on every
   screen. The demo also ends a request nobody answered.
+- Found by a second retest: a question or a note on the desk goes once its hold has moved on, a send
+  that lands after a reload shows its receipt, and the demo waits for its first read of the hold
+  before it says where it stands.
 - The error under Send's amount stays above the phone's keyboard, and the sky fills the screen while
   Android's address bar folds.
 - Two merchants with the same name are told apart by address; Send checks the amount first; the
