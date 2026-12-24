@@ -17,9 +17,10 @@ WorkingDirectory=/srv/arrha/apps/app/tools/relay
 # The same sponsor secret and relay settings as arrha-app (root:arrha 0640, never in git).
 EnvironmentFile=/etc/arrha/app.env
 Environment=NODE_ENV=production
-# At most 5 XLM a run. A daily run costs about 2.2 XLM (18 Dec 2026); a refusal means the
-# timer missed days or rent rose: run it by hand with a higher --max-xlm (README).
-ExecStart=/usr/bin/node --experimental-strip-types --no-warnings scripts/ttl-extend.ts --send --max-xlm 5
+# At most 100 XLM a run; a daily run costs a few XLM or nothing. A refusal means that rent rose a
+# lot: the policy is kept about 180 days ahead, so there is time (docs/RUNBOOK.md, "Rent spike").
+# Exit code 3: testnet was reset, run testnet:recover (docs/RUNBOOK.md).
+ExecStart=/usr/bin/node --experimental-strip-types --no-warnings scripts/ttl-extend.ts --send --max-xlm 100
 TimeoutStartSec=5min
 
 # Files: reads the release, writes nothing. ProtectHome hides any ~/.arrha/testnet.env.

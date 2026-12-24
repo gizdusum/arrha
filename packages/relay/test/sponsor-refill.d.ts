@@ -2,6 +2,7 @@
 declare module "*/sponsor-refill.mjs" {
   import type { KeyObject } from "node:crypto";
   export function toAddress(key: Uint8Array): string;
+  export function refill(sponsor: string): Promise<number>;
   export function mergeEnvelope(
     publicKey: Uint8Array,
     privateKey: KeyObject,

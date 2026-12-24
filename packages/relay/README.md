@@ -201,7 +201,11 @@ day, so every later deployment was refused too (18 Dec). The arrha-policy never 
 instance or code and is archived when its TTL runs out. Both are kept up by
 `pnpm --filter @arrha/relay ttl:extend` (`scripts/ttl-extend.ts`), run daily (on staging by
 `arrha-ttl-extend.timer`, `deploy/app/README.md`): a dry run by default, `--send` to submit; it extends only the two contracts' instance and code entries
-(`ExtendFootprintTTL`, checks the factory's wasm hash) and refuses above `--max-xlm`.
+(`ExtendFootprintTTL`, checks the factory's wasm hash), keeps them about 180 days ahead and refuses
+above `--max-xlm` (default 100). When testnet was reset it says so and exits 3.
+
+`pnpm testnet:recover` (`scripts/testnet-recover.ts`) puts the contracts back after a reset;
+`--check` only looks. See [`docs/RUNBOOK.md`](../../docs/RUNBOOK.md).
 
 ## Config
 
