@@ -74,9 +74,13 @@ function Row({ row, mock, testId }: { row: HistoryRow; mock: boolean; testId?: s
   const t = useT();
   return (
     <li data-testid={testId}>
-      <time className="muted small" dateTime={row.at}>
-        {when(row.at, { t })}
-      </time>
+      {row.at === null ? (
+        <span />
+      ) : (
+        <time className="muted small" dateTime={row.at}>
+          {when(row.at, { t })}
+        </time>
+      )}
       <span className="history-text">
         {row.text}
         {!mock && row.txHash && <ProofLink hash={row.txHash} />}

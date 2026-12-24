@@ -10,8 +10,18 @@ import {
   type ChainSigner,
 } from "@/components/ui";
 import { requireBackend } from "@/components/use-action";
-import { HOLD_TOKEN, formatUsdc, parseTyped, type HoldRecord, type PayerSigner } from "@/lib/arrha";
-import { useHoldBackend } from "@/lib/arrha/react";
+import {
+  HOLD_TOKEN,
+  formatUsdc,
+  parseTyped,
+  type HoldRecord,
+  type PayerSigner,
+  type TransferRecord,
+} from "@/lib/arrha";
+import { errorText } from "@/lib/arrha/action";
+import { useHoldBackend, type Live } from "@/lib/arrha/react";
+import { settledBy } from "@/lib/arrha/sent";
+import { useUnlockWords } from "@/lib/device/use-unlock-words";
 import { useT } from "@/lib/i18n/client";
 import { rich } from "@/lib/i18n/rich";
 import { msg } from "@/lib/i18n/translate";
@@ -19,6 +29,9 @@ import { DEMO_RECIPIENT_COPY, recipientName } from "./demo-recipient";
 import { useChainAction } from "./use-chain-action";
 import {
   addressProblem,
+  landedSend,
+  settledFailure,
+  type TriedSend,
   heldRefusal,
   normalAddress,
   isHeldRefusal,
@@ -39,12 +52,15 @@ export function SendPanel({
   chainSigner,
   free,
   active,
+  transfers,
   demoRecipient = null,
 }: {
   signer: () => Promise<PayerSigner | null>;
   chainSigner: ChainSigner;
   free: bigint | null;
   active: HoldRecord[];
+  /** The wallet's sends as the chain shows them: they settle one whose answer was lost. */
+  transfers: Live<TransferRecord[] | null>;
   /** Arrha's own test account behind "Send to a demo hotel"; null hides the chip. */
   demoRecipient?: string | null;
 }) {
@@ -59,12 +75,37 @@ export function SendPanel({
   const toRef = useRef<HTMLInputElement>(null);
   const opened = useRef(false);
   const [amount, setAmount] = useState("");
+  const [amountError, setAmountError] = useState<string | null>(null);
   const [refused, setRefused] = useState<bigint | null>(null);
+  // The last try, with the sends known before it.
+  const [tried, setTried] = useState<TriedSend | null>(null);
   const [sent, setSent] = useState<{ amount: bigint; to: string; tx: string | null } | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const { state, run, reset } = useChainAction();
   const busy = chainBusy(state.step);
   const mock = backend?.isMock ?? false;
+  const unlock = useUnlockWords().short;
+  // Its answer was lost: the chain says whether it went through, and until then nothing may send
+  // it again.
+  const lost = state.failure?.pending === true;
+  const landed = lost && tried ? landedSend(tried, transfers.value ?? []) : null;
+  const checking =
+    lost &&
+    !landed &&
+    !settledBy(state.failedOn ?? 0, transfers.error ? null : transfers.updatedAt);
+  if (landed) {
+    setSent({ amount: landed.amount, to: landed.to, tx: mock ? null : landed.txHash });
+    setAmount("");
+    setTried(null);
+    reset();
+  }
+  const failure = lost && !checking ? settledFailure(t) : state.failure;
+  /** Another amount or address is another send: what is said of the last one goes. */
+  const edited = () => {
+    setRefused(null);
+    setAmountError(null);
+    if (state.step === "failed" && !checking) reset();
+  };
 
   useEffect(() => {
     // Only a click opens it; nothing moves on the first render.
@@ -79,13 +120,27 @@ export function SendPanel({
       toRef.current?.focus();
       return;
     }
+    let value: bigint;
+    try {
+      value = parseTyped(amount, t.locale);
+      if (value <= 0n) throw new Error(msg("Enter an amount above 0"));
+    } catch (e) {
+      edited();
+      setAmountError(errorText(e));
+      amountRef.current?.focus();
+      return;
+    }
     setSent(null);
-    setRefused(null);
-    let value = 0n;
+    edited();
     const target = normalAddress(to);
+    setTried({
+      to: target,
+      amount: value,
+      at: Date.now(),
+      known: new Set((transfers.value ?? []).map((s) => s.txHash)),
+    });
     void run(
       async (track) => {
-        value = parseTyped(amount, t.locale);
         const b = requireBackend(backend);
         const s = await signer();
         if (!s) throw new Error(msg("Open your wallet first"));
@@ -172,6 +227,7 @@ export function SendPanel({
               onClick={() => {
                 setTo(demoRecipient);
                 setToError(null);
+                edited();
                 amountRef.current?.focus();
               }}
             >
@@ -205,6 +261,7 @@ export function SendPanel({
               onClick={() => {
                 setTo("");
                 setToError(null);
+                edited();
               }}
             >
               {t("Use another address")}
@@ -220,6 +277,7 @@ export function SendPanel({
               onChange={(e) => {
                 setTo(e.target.value);
                 setToError(null);
+                edited();
               }}
               onBlur={() => {
                 if (to.trim() !== "") setToError(addressProblem(to, t));
@@ -251,11 +309,12 @@ export function SendPanel({
               value={amount}
               onChange={(e) => {
                 setAmount(e.target.value);
-                setRefused(null);
+                edited();
               }}
               required
               aria-label={t("Send amount ($, test USDC)")}
-              aria-describedby={`${id}-free`}
+              aria-invalid={amountError !== null}
+              aria-describedby={amountError ? `${id}-free ${id}-amount-error` : `${id}-free`}
             />
             <button
               type="button"
@@ -263,7 +322,7 @@ export function SendPanel({
               disabled={free === null || free <= 0n || busy}
               onClick={() => {
                 if (free !== null) setAmount(t.number(formatUsdc(free).replace(/,/g, "")));
-                setRefused(null);
+                edited();
                 amountRef.current?.focus();
               }}
             >
@@ -273,6 +332,11 @@ export function SendPanel({
           <p className="fineprint" id={`${id}-free`}>
             {free === null ? t("Loading what you can send…") : sendFreeNote(free, t)}
           </p>
+          {amountError && (
+            <p className="error" id={`${id}-amount-error`} data-testid="send-amount-error">
+              {t.message(amountError)}
+            </p>
+          )}
         </div>
 
         {refusal && (
@@ -304,20 +368,18 @@ export function SendPanel({
           </div>
         )}
 
-        <button className="btn btn-primary btn-block" type="submit" disabled={busy}>
-          {chainButtonLabel(state.step, t("Send"), chainSigner, undefined, undefined, t)}
+        <button className="btn btn-primary btn-block" type="submit" disabled={busy || checking}>
+          {checking
+            ? t("Checking the test network…")
+            : chainButtonLabel(state.step, t("Send"), chainSigner, undefined, unlock, t)}
         </button>
         <ChainProgress
           step={state.step === "confirmed" ? "idle" : state.step}
           signer={chainSigner}
           txHash={state.txHash}
           {...(state.failedAt !== undefined ? { failedAt: state.failedAt } : {})}
-          {...(state.failure
-            ? {
-                error: state.failure.error,
-                moved: state.failure.moved,
-                cancelled: state.failure.cancelled,
-              }
+          {...(failure
+            ? { error: failure.error, moved: failure.moved, cancelled: failure.cancelled }
             : {})}
           mock={mock}
         />

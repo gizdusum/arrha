@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ChainCallError } from "@arrha/sdk";
-import type { ExpectedCall, HoldRuleParams, MerchantSigner, PayerSigner } from "../types.ts";
+import {
+  type ExpectedCall,
+  type HoldRecord,
+  type HoldRuleParams,
+  type MerchantSigner,
+  type PayerSigner,
+  HoldError,
+} from "../types.ts";
+import { SETTLE_MS, LOST_ANSWER } from "../sent.ts";
+import { closedAt } from "../closed-at.ts";
 import { ChainError } from "./errors.ts";
 import { LocalStore, STORAGE_KEY, type StoredRequest } from "./local-store.ts";
 import type { SharedRequest } from "./requests.ts";
-import type { ChainHold, OutgoingTransferEvent } from "./reader.ts";
+import type { ChainHold, HoldStepEvent, OutgoingTransferEvent } from "./reader.ts";
 import {
   type BackendDeps,
   type KeyValueStore,
@@ -44,6 +53,9 @@ class FakeChain {
   clockDownAfterHold = false;
   /** The next approval lands on chain but its answer is lost (throws). */
   loseNextAnswer = false;
+  /** The next submission's answer is lost as the sender reports it; it lands on `land()` only. */
+  lostInFlight = false;
+  land: () => Promise<unknown> = () => Promise.resolve();
   /** Release submissions fail. */
   refuseReleases = false;
   /** Hashes whose fate the network does not know yet. */
@@ -55,6 +67,10 @@ class FakeChain {
   /** Token transfers from the account, and the transactions that were captures. */
   transferEvents: OutgoingTransferEvent[] = [];
   captureTxs: string[] = [];
+  /** The policy's hold events. */
+  steps: (HoldStepEvent & { ledger: number })[] = [];
+  /** The device's clock. */
+  time = NOW;
   /** `outgoingTransfers` fails, like an RPC that does not answer. */
   transfersDown = false;
   transferReads: number[] = [];
@@ -92,13 +108,15 @@ class FakeChain {
           return Promise.resolve(h ? { ...h } : null);
         },
         contextRule: (_a, id) => Promise.resolve({ name: this.ruleNames.get(id) ?? "unknown" }),
-        holdCreatedEvents: () => Promise.resolve({ events: [], latestLedger: this.ledger }),
+        holdCreatedEvents: () =>
+          Promise.resolve({ events: [], steps: [], latestLedger: this.ledger }),
         outgoingTransfers: (_a, start) => {
           this.transferReads.push(start);
           if (this.transfersDown) return Promise.reject(new Error("fetch failed"));
           return Promise.resolve({
             transfers: this.transferEvents.filter((t) => t.ledger >= start),
             captureTxs: [...this.captureTxs],
+            steps: this.steps.filter((x) => x.ledger >= start),
             latestLedger: this.ledger,
           });
         },
@@ -133,6 +151,11 @@ class FakeChain {
         send: async (sign) => {
           for (let attempt = 0; ; attempt++) {
             const call = await sign();
+            if (this.lostInFlight) {
+              this.lostInFlight = false;
+              this.land = () => this.relay(call.func);
+              throw new HoldError("PENDING", LOST_ANSWER);
+            }
             try {
               return await this.relay(call.func);
             } catch (e) {
@@ -143,7 +166,7 @@ class FakeChain {
         },
       },
       store,
-      now: () => NOW,
+      now: () => this.time,
     };
   }
 
@@ -492,7 +515,11 @@ test("the merchant lists holds found by events, verified on chain", async () => 
     reads: {
       ...deps.reads,
       holdCreatedEvents: () =>
-        Promise.resolve({ events: [{ account: PAYER, ruleId: 1 }], latestLedger: chain.ledger }),
+        Promise.resolve({
+          events: [{ account: PAYER, ruleId: 1 }],
+          steps: [],
+          latestLedger: chain.ledger,
+        }),
     },
   });
   const req = await requested(merchantSide);
@@ -515,7 +542,8 @@ test("the merchant lists holds found by events, verified on chain", async () => 
     ...deps,
     reads: {
       ...deps.reads,
-      holdCreatedEvents: () => Promise.resolve({ events: [], latestLedger: chain.ledger }),
+      holdCreatedEvents: () =>
+        Promise.resolve({ events: [], steps: [], latestLedger: chain.ledger }),
     },
   });
   const again = await fresh.listHolds({ merchant: MERCHANT });
@@ -536,7 +564,7 @@ test("review, 22 Dec: a hold search that keeps failing is told, and the known ho
       holdCreatedEvents: () =>
         down
           ? Promise.reject(new Error("fetch failed"))
-          : Promise.resolve({ events: [], latestLedger: chain.ledger }),
+          : Promise.resolve({ events: [], steps: [], latestLedger: chain.ledger }),
     },
   });
   await requested(desk);
@@ -559,7 +587,11 @@ test("a passed check is reused while the hold is unchanged; a failed one is chec
     reads: {
       ...deps.reads,
       holdCreatedEvents: () =>
-        Promise.resolve({ events: [{ account: PAYER, ruleId: 1 }], latestLedger: chain.ledger }),
+        Promise.resolve({
+          events: [{ account: PAYER, ruleId: 1 }],
+          steps: [],
+          latestLedger: chain.ledger,
+        }),
     },
   });
   const req = await requested(merchantSide);
@@ -997,6 +1029,7 @@ function twoDevices(chain: FakeChain, merchantStore: KeyValueStore = memoryStore
       holdCreatedEvents: () =>
         Promise.resolve({
           events: [...chain.holds.keys()].map((ruleId) => ({ account: PAYER, ruleId })),
+          steps: [],
           latestLedger: chain.ledger,
         }),
     },
@@ -1295,4 +1328,206 @@ test("listTransfers rejects when the chain cannot be read, then reads the same r
   chain.transfersDown = false;
   assert.deepEqual(await backend.listTransfers(PAYER, TOKEN), []);
   assert.equal(chain.transferReads[0], chain.transferReads[1]);
+});
+
+/** The chain moves on by `hours`; ledgers close every 5 s. */
+function later(chain: FakeChain, hours: number): string {
+  chain.time = new Date(chain.time.getTime() + hours * 3_600_000);
+  chain.ledger += hours * 720;
+  return chain.time.toISOString();
+}
+function step(chain: FakeChain, kind: HoldStepEvent["kind"], usdc: bigint, txHash: string) {
+  const at = chain.time.toISOString();
+  const amount = usdc * USDC;
+  chain.steps.push({ kind, account: PAYER, ruleId: 1, amount, at, txHash, ledger: chain.ledger });
+}
+
+/** $20 approved on this phone for two nights, $14 charged and $6 released at the desk after 26 h. */
+async function twoNights(b: SmartAccountHoldBackend, chain: FakeChain) {
+  const req = await b.createHoldRequest({
+    merchant: MERCHANT,
+    merchantName: "Hotel",
+    reference: "Room 1",
+    token: TOKEN,
+    amount: 20n * USDC,
+    expiresAt: new Date(NOW.getTime() + 60 * 3_600_000),
+  });
+  await b.approveHold(req.id, chain.payer());
+  step(chain, "approved", 20n, "approve-1");
+  const charged = later(chain, 26);
+  const hold = chain.holds.get(1);
+  assert.ok(hold);
+  hold.captured = 14n * USDC;
+  hold.released = true;
+  step(chain, "captured", 14n, "tx-charge");
+  step(chain, "released", 6n, "tx-release");
+  return charged;
+}
+const story = (h: HoldRecord | undefined) =>
+  h?.events
+    .filter((e) => e.kind !== "requested")
+    .map((e) => [e.kind, e.at, e.txHash ?? null] as const);
+
+test("Android test, 24 Dec: a charge at the desk has its own time and hash on the phone, not the approval's", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const charged = await twoNights(b, chain);
+  let told = 0;
+  b.subscribe(() => told++);
+  // The holds are read before the events answer: no time yet, and none borrowed.
+  const [first] = await b.listHolds({ payer: PAYER });
+  assert.deepEqual(story(first), [
+    ["approved", NOW.toISOString(), "approve-1"],
+    ["captured", null, null],
+    ["released", null, null],
+  ]);
+  assert.ok(first && closedAt(first) === null);
+  // The read of the sends that runs anyway tells the times, and the page is told once.
+  await b.listTransfers(PAYER, TOKEN);
+  await b.listTransfers(PAYER, TOKEN);
+  assert.equal(told, 1);
+  const [h] = await b.listHolds({ payer: PAYER });
+  assert.deepEqual(story(h), [
+    ["approved", NOW.toISOString(), "approve-1"],
+    ["captured", charged, "tx-charge"],
+    ["released", charged, "tx-release"],
+  ]);
+  assert.ok(h && closedAt(h) === charged);
+});
+
+test("the times stay after the network forgot the events, and a hold recovered on a new phone gets them", async () => {
+  const chain = new FakeChain();
+  const store = memoryStore();
+  const b = new SmartAccountHoldBackend(chain.deps(store));
+  const charged = await twoNights(b, chain);
+  const fresh = new SmartAccountHoldBackend(chain.deps());
+  await b.listTransfers(PAYER, TOKEN);
+  await fresh.listTransfers(PAYER, TOKEN);
+  const [recovered] = await fresh.listHolds({ payer: PAYER });
+  assert.deepEqual(story(recovered), [
+    ["approved", NOW.toISOString(), "approve-1"],
+    ["captured", charged, "tx-charge"],
+    ["released", charged, "tx-release"],
+  ]);
+  chain.steps = [];
+  later(chain, 24 * 9);
+  const again = new SmartAccountHoldBackend(chain.deps(store));
+  const [h] = await again.listHolds({ payer: PAYER });
+  assert.ok(h && closedAt(h) === charged);
+});
+
+test("charges in parts: each has its time; what nobody dated is one row without a time", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  const hold = chain.holds.get(1);
+  assert.ok(hold);
+  hold.captured = 9n * USDC;
+  step(chain, "captured", 4n, "tx-b");
+  await b.listTransfers(PAYER, TOKEN);
+  const [h] = await b.listHolds({ payer: PAYER });
+  assert.deepEqual(
+    h?.events.filter((e) => e.kind === "captured").map((e) => [e.amount, e.txHash ?? null]),
+    [
+      [5n * USDC, null],
+      [4n * USDC, "tx-b"],
+    ],
+  );
+});
+
+test("a hold that ran out ended at its last ledger, on the phone and at the desk", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b); // one hour, sized in slow ledgers: 576 of them, 48 min at 5 s
+  await b.approveHold(req.id, chain.payer());
+  later(chain, 2);
+  const ended = new Date(NOW.getTime() + 576 * 5_000).toISOString();
+  const [phone] = await b.listHolds({ payer: PAYER });
+  const [desk] = await b.listHolds({ merchant: MERCHANT });
+  assert.ok(phone && desk);
+  assert.equal(closedAt(phone), ended);
+  assert.equal(closedAt(desk), ended);
+  // Dated once: a later read does not move it.
+  later(chain, 24 * 3);
+  const [h] = await b.listHolds({ payer: PAYER });
+  assert.ok(h && closedAt(h) === ended);
+});
+
+test("a hold that ran out long ago ends at the time shown, or has no time when no request is here", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  later(chain, 24 * 3);
+  const [h] = await b.listHolds({ payer: PAYER });
+  assert.ok(h && closedAt(h) === req.expiresAt);
+  const [stranger] = await new SmartAccountHoldBackend(chain.deps()).listHolds({ payer: PAYER });
+  assert.ok(stranger?.status === "expired" && closedAt(stranger) === null);
+});
+
+const pending = { code: "PENDING" };
+
+test("Android test, 24 Dec: an approval lost on the way is found when it lands, and never asked twice meanwhile", async () => {
+  const chain = new FakeChain();
+  const store = memoryStore();
+  const b = new SmartAccountHoldBackend(chain.deps(store));
+  const req = await requested(b);
+  const log: HoldRuleParams[] = [];
+  chain.lostInFlight = true;
+  await assert.rejects(b.approveHold(req.id, chain.payer(log)), pending);
+  // Not on chain yet: a second try, also after a reload, opens no passkey.
+  const reloaded = new SmartAccountHoldBackend(chain.deps(store));
+  await assert.rejects(reloaded.approveHold(req.id, chain.payer(log)), pending);
+  assert.equal(log.length, 1);
+  await chain.land();
+  step(chain, "approved", 20n, "tx-late");
+  await reloaded.listTransfers(PAYER, TOKEN);
+  const [h] = await reloaded.listHolds({ payer: PAYER });
+  // The hold on chain is the answer, with the hash the chain's own event has.
+  assert.equal(h?.id, req.id);
+  assert.equal(h.events.find((e) => e.kind === "approved")?.txHash, "tx-late");
+  assert.equal(chain.holds.size, 1);
+});
+
+test("an approval that never landed can be given again once its time has passed", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  chain.lostInFlight = true;
+  await assert.rejects(b.approveHold(req.id, chain.payer()), pending);
+  chain.time = new Date(NOW.getTime() + SETTLE_MS);
+  assert.equal((await b.approveHold(req.id, chain.payer())).status, "active");
+  assert.equal(chain.holds.size, 1);
+});
+
+test("a charge, a release and a send of unknown fate keep the next one waiting", async () => {
+  const chain = new FakeChain();
+  const b = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  const five = { holdId: req.id, amount: 5n * USDC, final: false };
+
+  chain.lostInFlight = true;
+  await assert.rejects(b.capture(five, merchant), pending);
+  await assert.rejects(b.capture(five, merchant), pending);
+  await assert.rejects(b.release(req.id, merchant), pending);
+  assert.deepEqual(chain.submitted, []);
+  await chain.land();
+  // It landed: the desk may go on at once, and the guest paid it once.
+  assert.equal((await b.getHold(req.id))?.captured, 5n * USDC);
+  chain.lostInFlight = true;
+  await assert.rejects(b.release(req.id, merchant), pending);
+  await assert.rejects(b.capture(five, merchant), pending);
+  chain.time = new Date(NOW.getTime() + SETTLE_MS);
+  assert.equal((await b.release(req.id, merchant)).status, "released");
+
+  chain.lostInFlight = true;
+  const send = () => b.payerTransfer(chain.payer(), TOKEN, OTHER, USDC);
+  await assert.rejects(send(), pending);
+  await assert.rejects(send(), pending);
+  assert.equal(chain.balance, 45n * USDC);
+  await chain.land();
+  await send();
+  assert.equal(chain.balance, 43n * USDC);
 });

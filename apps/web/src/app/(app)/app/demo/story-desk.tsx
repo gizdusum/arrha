@@ -28,6 +28,7 @@ import {
   type HoldRecord,
 } from "@/lib/arrha";
 import { config } from "@/lib/arrha/config";
+import { WAIT_LINE, mayHaveBeenSent } from "@/lib/arrha/sent";
 import { useHoldBackend } from "@/lib/arrha/react";
 import { useGuestLinkPass, withGuestPass } from "@/lib/beta/use-guest-link-pass";
 import { useT } from "@/lib/i18n/client";
@@ -199,7 +200,7 @@ type ChargeRun =
   | { kind: "confirm"; amount: bigint }
   | { kind: "running"; amount: bigint }
   | { kind: "refused"; amount: bigint; error: string; moved: bigint | null }
-  | { kind: "failed"; amount: bigint; error: string; moved: bigint | null };
+  | { kind: "failed"; amount: bigint; error: string; moved: bigint | null; sent: boolean };
 
 /**
  * The guided demo's front desk (beta UX phase 2): one story with Hotel Galata, Room 204, a $200
@@ -965,7 +966,12 @@ function ChargeScreen({
             amount > left &&
             (e instanceof HoldError ? e.code === "OVER_CAPTURE" : true) &&
             moved === 0n;
-          setRun({ kind: over ? "refused" : "failed", amount, error: errorText(e), moved });
+          const error = errorText(e);
+          setRun(
+            over
+              ? { kind: "refused", amount, error, moved }
+              : { kind: "failed", amount, error, moved, sent: mayHaveBeenSent(e) },
+          );
         }
       })();
     },
@@ -986,7 +992,9 @@ function ChargeScreen({
         },
         (e: unknown) => {
           arri.fail();
-          setReleaseError(`${t.message(errorText(e))} ${t("Nothing moved.")}`);
+          setReleaseError(
+            `${t.message(errorText(e))} ${mayHaveBeenSent(e) ? t(WAIT_LINE) : t("Nothing moved.")}`,
+          );
         },
       )
       .finally(() => setReleasing(false));
@@ -1191,7 +1199,7 @@ function ChargeScreen({
       {run.kind === "failed" && (
         <div ref={resultRef} tabIndex={-1}>
           <ActionError
-            message={`${t.message(run.error)} ${run.moved === 0n ? t("Nothing moved.") : run.moved === null ? t("Check the hold before trying again.") : ""}`}
+            message={`${t.message(run.error)} ${run.sent ? t(WAIT_LINE) : run.moved === 0n ? t("Nothing moved.") : run.moved === null ? t("Check the hold before trying again.") : ""}`}
           />
         </div>
       )}

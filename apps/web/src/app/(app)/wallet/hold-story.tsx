@@ -10,6 +10,7 @@ import {
   expiryLine,
   holdResult,
   holdTimeline,
+  shortAddress,
   walletLegend,
   type TimelineStep,
 } from "./wallet-copy";
@@ -181,7 +182,14 @@ function Countdown({ hold }: { hold: HoldRecord }) {
 }
 
 /** One active hold: who holds how much, the reassurance, the timeline and the time left. */
-export function ActiveHold({ hold }: { hold: HoldRecord }) {
+export function ActiveHold({
+  hold,
+  namesake = false,
+}: {
+  hold: HoldRecord;
+  /** Another merchant of the same name holds money too: the address tells them apart. */
+  namesake?: boolean;
+}) {
   const t = useT();
   const id = useId();
   const left = hold.authorized - hold.captured;
@@ -190,6 +198,12 @@ export function ActiveHold({ hold }: { hold: HoldRecord }) {
       <p className="gw-hold-for" id={`${id}-t`}>
         {t("On hold for {merchant}", { merchant: hold.merchantName })}
         {hold.reference && <span className="gw-hold-ref"> · {hold.reference}</span>}
+        {namesake && (
+          <span className="gw-hold-ref" data-testid="hold-address">
+            {" "}
+            · {shortAddress(hold.merchant)}
+          </span>
+        )}
       </p>
       <p className="gw-amount gw-amount-lg">
         {t.money(formatMoney(left))} <TestUsdcNote className="gw-unit" />

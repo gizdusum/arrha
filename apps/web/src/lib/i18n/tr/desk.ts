@@ -290,6 +290,8 @@ export const desk: Dictionary = {
   "The guest's funds are free again. Ask for a new hold if you still need one.":
     "Misafir parasını yeniden kullanabilir. Hâlâ gerekiyorsa yeni bir ön provizyon isteyin.",
   "Sent, but not confirmed yet.": "Gönderildi ama ağ henüz doğrulamadı.",
+  "The answer was lost on the way, so it may have been sent.":
+    "Yanıt yolda kayboldu, işlem gönderilmiş olabilir.",
   "It may still land within a minute.": "İşlem bir dakika içinde yine de tamamlanabilir.",
   "Wait for this row to update before you try again.":
     "Tekrar denemeden önce bu satırın güncellenmesini bekleyin.",

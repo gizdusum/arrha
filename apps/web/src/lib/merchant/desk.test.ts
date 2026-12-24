@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { LOST_ANSWER } from "../arrha/sent.ts";
 import type { HoldRecord } from "../arrha/types.ts";
 import {
   AnnouncedOnce,
   barAmounts,
   confirmInput,
   endsSoon,
+  SETTLED_NO,
   failureCopy,
   isOpen,
   mergeDeskHolds,
@@ -250,6 +252,22 @@ test("errors say what happened, whether money moved and what to do (C-04)", () =
     0n,
   );
   assert.match(cancel.next, /release it/);
+});
+
+test("Android test, 24 Dec: a charge or release whose answer was lost never reads as nothing moved", () => {
+  const charge = { kind: "capture", amount: 140n * U, final: true } as const;
+  // The hold was read again and shows no charge yet: that proves nothing.
+  const lost = failureCopy(charge, LOST_ANSWER, 0n);
+  assert.match(lost.title, /may have been sent/);
+  assert.doesNotMatch(lost.moved, /Nothing moved/);
+  assert.match(lost.next, /Wait for this row/);
+  // The charge landed and the release after it was lost: both are said.
+  assert.match(
+    failureCopy(charge, LOST_ANSWER, 140n * U).moved,
+    /\$140 was charged.*may still land/,
+  );
+  // Read late enough, the chain rules it out.
+  assert.equal(failureCopy(charge, SETTLED_NO, 0n).moved, "Nothing moved.");
 });
 
 test("a verified hold is announced once per state; failed and unchecked are not", () => {

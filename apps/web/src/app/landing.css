@@ -98,6 +98,7 @@
 /* ---------- the stage: two devices playing one hotel stay ---------- */
 .stage {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-4);
 }
 
@@ -113,7 +114,9 @@
 }
 
 .stage-devices {
-  min-height: calc(112px + var(--sp-4) + 548px);
+  /* The desk strip at its tallest: the last step's bar has two lines, "Charged" and "Released". */
+  --stage-desk-h: 140px;
+  min-height: calc(var(--stage-desk-h) + var(--sp-4) + 548px);
   align-content: start;
   position: relative;
   display: grid;
@@ -122,10 +125,11 @@
   user-select: none;
 }
 
-/* The laptop: the merchant's front desk. Fixed heights, so filling in never shifts the page. */
+/* The laptop: the merchant's front desk. One height for every step, so filling in never shifts
+   the page; a minimum, so larger text is never cut. */
 .stage-laptop {
   width: 100%;
-  height: 112px;
+  min-height: var(--stage-desk-h);
   overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-card);
@@ -432,12 +436,38 @@
   max-width: 56ch;
 }
 
+/* Phones: the four steps have the row to themselves and the pause sits under them, so no name
+   runs into the next one. */
+@media (max-width: 699px) {
+  .stage-controls {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .stage .stage-steps {
+    flex-basis: 100%;
+    gap: var(--sp-2);
+    padding: 0;
+  }
+  .stage-step {
+    padding-inline: 0;
+  }
+  .stage-controls .motion-toggle {
+    margin-left: auto;
+    padding: 0;
+  }
+}
 @media (max-width: 420px) {
   .stage-step-figure {
     display: none;
   }
-  .stage-controls .motion-toggle {
-    padding: 0 var(--sp-3);
+}
+/* The smallest phones (320 px): the guest's phone is drawn a little smaller, not cut. */
+@media (max-width: 343px) {
+  .stage-phone {
+    width: 288px;
+  }
+  .stage-phone-screen > * {
+    zoom: calc(268 / 340);
   }
 }
 
@@ -459,7 +489,7 @@
   /* The desk is as tall as its step: a short card while it waits, the receipt at the end. */
   .stage-laptop {
     width: calc(100% - 336px);
-    height: auto;
+    min-height: 0;
     margin-top: 56px;
   }
   .stage-desk {

@@ -13,6 +13,7 @@ import type { HoldBackend } from "./types.ts";
 
 export * from "./types.ts";
 export { formatMoney, formatUsdc, parseTyped, parseUsdc } from "./amount.ts";
+export { closedAt } from "./closed-at.ts";
 export { HOLD_TOKEN } from "./config.ts";
 /** Holds an account can store at once; closed ones count until their rule is removed. */
 export { MAX_HOLDS_PER_ACCOUNT } from "@arrha/sdk/constants";
@@ -31,8 +32,18 @@ function mockLatency(): Promise<void> {
   return ms > 0 ? new Promise((done) => window.setTimeout(done, ms)) : Promise.resolve();
 }
 
+/**
+ * MOCK: the next action's answer gets lost if this browser asks for it ("arrha.mock-lost"): the
+ * action lands that many ms later, or never. The e2e tests look at what the page says meanwhile.
+ */
+function mockLostAnswer(): number | "never" | null {
+  const v = window.localStorage.getItem("arrha.mock-lost");
+  window.localStorage.removeItem("arrha.mock-lost");
+  return v === null ? null : v === "never" ? v : Number(v);
+}
+
 function createMockBackend(): HoldBackend {
-  const mock = new MockHoldBackend(window.localStorage, undefined, mockLatency);
+  const mock = new MockHoldBackend(window.localStorage, undefined, mockLatency, mockLostAnswer);
   // Keep merchant and guest tabs in sync.
   window.addEventListener("storage", (e) => {
     if (e.key?.startsWith("arrha.mock-backend")) mock.reload();

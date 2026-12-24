@@ -68,6 +68,7 @@
 }
 
 .flow-steps-name {
-  overflow-wrap: anywhere;
+  /* Between words only: it broke "approve|s" (iPhone test, 24 Dec). */
+  overflow-wrap: normal;
   line-height: 1.25;
 }

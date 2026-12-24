@@ -763,7 +763,7 @@ test.describe("story v3, with the site's motion paused", () => {
     // Paused from the dock, live: the same stills as reduced motion.
     const toggle = page.getByTestId("motion-switch");
     await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(toggle).toHaveAttribute("data-paused", "true");
     await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
     await expect(page.getByTestId("story-track")).toBeHidden();
     await expect(page.getByTestId("story-stills").locator(".st-still")).toHaveCount(4);
@@ -775,7 +775,7 @@ test.describe("story v3, with the site's motion paused", () => {
     await expect(page.getByTestId("story-track")).toBeHidden();
     // Remembered on the next page, and back.
     await page.goto("/how-it-works");
-    await expect(page.getByTestId("motion-switch")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("motion-switch")).toHaveAttribute("data-paused", "true");
     await page.goto("/");
     await expect(page.getByTestId("story-track")).toBeHidden();
 

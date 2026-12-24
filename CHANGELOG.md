@@ -28,6 +28,17 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   lost.
 - The web app accepts no network passphrase but testnet's.
 - The comparison with escrow on "How it works" is fairer to escrow.
+- Found by a phone test of the live site: a request that ran out says it is closed, with its date;
+  `/wallet?lang=tr` is no longer called a broken link; the steps and the desk card on "How it works",
+  the landing without motion and the ledger's links are whole on phones; the pause no longer floats
+  over the text there (it is at the top of the page and in the menu); small links are 44 px targets.
+- Found by an Android test of the live site: charges, releases and expiries have their own time and
+  proof, and a guest who comes back the day after sees what was charged and what came back; when an
+  answer is lost on the way, the app says the payment may have been sent, checks the chain and lets
+  nothing be sent twice; Android's back closes an open dialog; the approval sheet shows its errors
+  over the buttons and all its terms on a phone held sideways.
+- Two merchants with the same name are told apart by address; Send checks the amount first; the
+  tables on `/developers` fit a phone.
 
 ## 23 Dec 2026
 

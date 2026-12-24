@@ -14,7 +14,8 @@ import {
 import type { ChainStep } from "../../../components/ui/chain-progress-model.ts";
 import { en, msg, type T } from "../../../lib/i18n/translate.ts";
 import { formatMoney, parseUsdc } from "../../../lib/arrha/amount.ts";
-import { errorText } from "../../../lib/arrha/action.ts";
+import { UNANSWERED, errorText } from "../../../lib/arrha/action.ts";
+import { EARLIER_TRY, LOST_ANSWER, WAIT_LINE } from "../../../lib/arrha/sent.ts";
 import { isNetworkTrouble } from "../../../lib/passkey/network-trouble.ts";
 import { STALE_WALLET_LINE, isStaleWalletError } from "../../../lib/passkey/stale-wallet.ts";
 import {
@@ -133,6 +134,17 @@ export interface Failure {
   error: string;
   moved: string;
   cancelled: boolean;
+  /** It was sent, or may have been: no second try until the chain settles it (lib/arrha/sent.ts). */
+  pending?: true;
+}
+
+/** An action of unknown fate that the chain, read late enough, does not show. */
+export function settledFailure(t: T = en): Failure {
+  return {
+    error: t("It did not go through: the test network has no trace of it."),
+    moved: t("Nothing moved."),
+    cancelled: false,
+  };
 }
 
 /** C-04: an approve, send or removal that did not go through. */
@@ -163,9 +175,13 @@ export function actionFailure(
         };
       case "PENDING":
         return {
-          error: t("Sent, but not confirmed yet. It may still land; check again in a minute."),
-          moved: t("Nothing else moved."),
+          error:
+            e.message === LOST_ANSWER || e.message === EARLIER_TRY
+              ? t(e.message)
+              : t("Sent, but not confirmed yet. It may still land within a minute."),
+          moved: t(WAIT_LINE),
           cancelled: false,
+          pending: true,
         };
       case "EXPIRED":
         return {
@@ -213,7 +229,33 @@ export function actionFailure(
   };
 }
 
-const UNANSWERED = msg("The test network did not answer. Try again in a moment.");
+/** A send the guest just tried, with the hashes of the sends known before it. */
+export interface TriedSend {
+  to: string;
+  amount: Amount;
+  /** When it was tried (ms, this device's clock). */
+  at: number;
+  known: ReadonlySet<string>;
+}
+
+/** The device's clock and the network's can differ by this much. */
+const CLOCK_SKEW_MS = 5 * 60_000;
+
+/** The try as the chain shows it, if it went through although its answer was lost. */
+export function landedSend(
+  tried: TriedSend,
+  transfers: readonly TransferRecord[],
+): TransferRecord | null {
+  return (
+    transfers.find(
+      (s) =>
+        s.to === tried.to &&
+        s.amount === tried.amount &&
+        !tried.known.has(s.txHash) &&
+        Date.parse(s.at) >= tried.at - CLOCK_SKEW_MS,
+    ) ?? null
+  );
+}
 
 /** Relay reasons that mean the sponsor or the chain did not answer (relay-client, relay errors). */
 const UNANSWERED_RELAY = new Set(["NETWORK", "BAD_RESPONSE", "CHAIN_STATE_UNAVAILABLE"]);
@@ -234,8 +276,9 @@ function relayRefusalOf(e: unknown): (Error & { reason: string; code: string }) 
  * calls with RpcTimeout, a server in trouble with a 502, 503 or 504 status.
  */
 function isTransportFailure(e: unknown): boolean {
+  if (isNetworkTrouble(e)) return true;
   for (let cur = e, depth = 0; cur instanceof Error && depth < 5; depth++) {
-    if (cur instanceof TypeError || cur.name === "RpcTimeout") return true;
+    if (cur instanceof TypeError || cur.name === "RpcTimeout" || isNetworkTrouble(cur)) return true;
     const status =
       (cur as { status?: unknown; response?: { status?: unknown } }).status ??
       (cur as { response?: { status?: unknown } }).response?.status;
@@ -313,7 +356,8 @@ export function closedOutcome(
 /** One history row: what happened and the signed amount (W-10). */
 export interface HistoryRow {
   id: string;
-  at: string;
+  /** When it happened, or null when nobody knows: then no time is shown. */
+  at: string | null;
   text: string;
   /** "−$140", "+$60 free", or "" when nothing moved. */
   amount: string;
@@ -332,7 +376,7 @@ export interface HistoryGroup {
   title: string | null;
   /** "Room 204 · $200", for a hold. */
   detail: string | null;
-  /** The newest event in the group, for ordering. */
+  /** The newest event in the group whose time is known, for ordering. */
   at: string;
   rows: HistoryRow[];
 }
@@ -404,16 +448,14 @@ export function historyGroups(
     const rows = h.events
       .map((e, i) => ({ e, i }))
       .filter(({ e }) => e.kind !== "requested")
-      .map(({ e, i }) => holdEventRow(h, e, i, t))
-      .sort((a, b) => a.at.localeCompare(b.at));
-    const last = rows.at(-1);
-    if (!last) return [];
+      .map(({ e, i }) => holdEventRow(h, e, i, t));
+    if (rows.length === 0) return [];
     return [
       {
         id: h.id,
         title: h.merchantName,
         detail: [h.reference, t.money(usdc(h.authorized))].filter((x) => x !== "").join(" · "),
-        at: last.at,
+        at: rows.flatMap((r) => r.at ?? []).at(-1) ?? h.createdAt,
         rows,
       },
     ];
@@ -504,9 +546,12 @@ export function shortfallWay(s: {
   canTopUp?: boolean;
   /** The faucet sent from this sheet: the money is on its way, not missing. */
   arriving?: boolean;
+  /** The faucet was asked from this sheet and has not answered yet (seconds): keep its offer. */
+  asking?: boolean;
 }): ShortfallWay {
   if (!s.onChain) return "demo";
   if (s.arriving === true) return "arriving";
+  if (s.asking === true) return s.funded ? "topup" : "faucet";
   if (!s.passkey || s.dripped || s.faucetFailed) return "stuck";
   if (!s.funded) return "faucet";
   return s.canTopUp === true ? "topup" : "stuck";
@@ -822,20 +867,37 @@ export function expiryLine(
       });
 }
 
-/** The legend under the wallet bar: who holds what, and what is free to use. */
+/** Whether another merchant with this very name holds money too: names are not verified. */
+export function hasNamesake(
+  h: Pick<HoldRecord, "merchant" | "merchantName">,
+  active: readonly Pick<HoldRecord, "merchant" | "merchantName">[],
+): boolean {
+  return active.some((o) => o.merchantName === h.merchantName && o.merchant !== h.merchant);
+}
+
+/**
+ * The legend under the wallet bar: who holds what, and what is free to use. Merchants are told
+ * apart by address: anyone can type a name (Android test, 24 Dec: two of them read as one).
+ */
 export function walletLegend(
   free: Amount,
-  active: readonly Pick<HoldRecord, "merchantName" | "authorized" | "captured">[],
+  active: readonly Pick<HoldRecord, "merchant" | "merchantName" | "authorized" | "captured">[],
   t: T = en,
 ): { held: string | null; free: string } {
   const left = active.map((h) => h.authorized - h.captured).filter((a) => a > 0n);
   const total = left.reduce((a, b) => a + b, 0n);
-  const names = [...new Set(active.map((h) => h.merchantName))];
+  const merchants = new Set(active.map((h) => h.merchant));
   const held =
     total === 0n
       ? null
-      : names.length === 1
-        ? t("{amount} on hold for {merchant}", { amount: usdc(total), merchant: names[0] ?? "" })
-        : t("{amount} on hold for {count} merchants", { amount: usdc(total), count: names.length });
+      : merchants.size === 1
+        ? t("{amount} on hold for {merchant}", {
+            amount: usdc(total),
+            merchant: active[0]?.merchantName ?? "",
+          })
+        : t("{amount} on hold for {count} merchants", {
+            amount: usdc(total),
+            count: merchants.size,
+          });
   return { held, free: t("{amount} free to use", { amount: usdc(free) }) };
 }

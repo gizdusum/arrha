@@ -29,7 +29,7 @@
 
 /* PhoneQrDetails: the folded version (the desk). */
 .phone-qr-more {
-  margin-top: var(--sp-5);
+  margin-top: var(--sp-2);
   font-size: var(--fs-sm);
   color: var(--muted);
 }
@@ -37,4 +37,6 @@
 .phone-qr-more summary {
   cursor: pointer;
   width: fit-content;
+  /* A full tap target (44 px) around one line of small text. */
+  padding-block: var(--sp-3);
 }

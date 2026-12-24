@@ -8,6 +8,7 @@
  */
 import { buildHoldRule, buildRemoveRule, buildSpend } from "@arrha/sdk";
 import { formatUsdc } from "../amount.ts";
+import { EARLIER_TRY, mayHaveBeenSent } from "../sent.ts";
 import {
   type Balances,
   HoldError,
@@ -19,6 +20,7 @@ import type { BackendDeps } from "./backend-deps.ts";
 import type { ChainSession } from "./chain-session.ts";
 import { holdRuleName } from "./encoding.ts";
 import { holdWindow } from "./ledger-time.ts";
+import type { LocalStore } from "./local-store.ts";
 import { type ChainHold, chainHoldStatus } from "./reader.ts";
 import type { SharedRequest } from "./requests.ts";
 import { fill, msg } from "../../i18n/translate.ts";
@@ -26,12 +28,14 @@ import { fill, msg } from "../../i18n/translate.ts";
 export class PayerOps {
   private readonly d: BackendDeps;
   private readonly session: ChainSession;
+  private readonly sent: Pick<LocalStore, "markSent" | "mayStillLand">;
   private readonly now: () => Date;
   /** Removals sent from this tab whose fate is not known yet: `account:ruleId` to hash. */
   private readonly sentRemovals = new Map<string, string>();
 
-  constructor(d: BackendDeps, session: ChainSession, now: () => Date) {
+  constructor(d: BackendDeps, session: ChainSession, sent: LocalStore, now: () => Date) {
     this.d = d;
+    this.sent = sent;
     this.session = session;
     this.now = now;
   }
@@ -55,6 +59,9 @@ export class PayerOps {
   ): Promise<{ hold: ChainHold; txHash?: string }> {
     const earlier = await this.findHoldForRequest(payer.address, request);
     if (earlier) return { hold: earlier };
+    // A second approval while the first may still land would make a second hold.
+    const key = `approve:${request.id}`;
+    if (this.sent.mayStillLand(key, "")) throw new HoldError("PENDING", EARLIER_TRY);
 
     const amount = BigInt(request.amount);
     const { available } = await this.balances(payer.address);
@@ -94,12 +101,14 @@ export class PayerOps {
       // The answer may be lost while the rule landed: adopt it rather than invite a second one.
       const landed = await this.findHoldForRequest(payer.address, request).catch(() => null);
       if (landed) return { hold: landed };
+      if (mayHaveBeenSent(e)) this.sent.markSent(key, "");
       throw e;
     }
 
     // The chain, not the simulation, says which hold now exists.
-    const hold = await this.findHoldForRequest(payer.address, request);
+    const hold = await this.findHoldForRequest(payer.address, request).catch(() => null);
     if (!hold) {
+      this.sent.markSent(key, "");
       throw new HoldError(
         "PENDING",
         msg(
@@ -118,7 +127,9 @@ export class PayerOps {
     if (!/^[GC][A-Z2-7]{55}$/.test(to)) {
       throw new HoldError("INVALID_AMOUNT", msg("That is not a Stellar address"));
     }
-    const { available } = await this.balances(payer.address);
+    const { available, total } = await this.balances(payer.address);
+    const key = `send:${payer.address}`;
+    if (this.sent.mayStillLand(key, total.toString())) throw new HoldError("PENDING", EARLIER_TRY);
     if (amount > available) {
       throw new HoldError(
         "INSUFFICIENT_FUNDS",
@@ -126,9 +137,14 @@ export class PayerOps {
       );
     }
     const call = buildSpend({ account: payer.address, token, to, amount });
-    const res = await this.d.sender.send(() => payer.signSpend(token, to, amount, call), "payer");
-    await this.session.confirm(res.hash, res.status);
-    return { txHash: res.hash };
+    try {
+      const res = await this.d.sender.send(() => payer.signSpend(token, to, amount, call), "payer");
+      await this.session.confirm(res.hash, res.status);
+      return { txHash: res.hash };
+    } catch (e) {
+      if (mayHaveBeenSent(e)) this.sent.markSent(key, total.toString());
+      throw e;
+    }
   }
 
   /**

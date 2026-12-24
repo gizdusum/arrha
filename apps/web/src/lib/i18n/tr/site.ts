@@ -37,6 +37,8 @@ export const site: Dictionary = {
   "Open the app": "Uygulamayı aç",
   App: "Aç",
   "Pause motion": "Hareketi duraklat",
+  "Play motion": "Hareketi oynat",
+  Motion: "Hareket",
   "Switch to dawn theme": "Şafak temasına geç",
   "Switch to night theme": "Gece temasına geç",
   "The money stays where it is.": "Para yerinde durur.",

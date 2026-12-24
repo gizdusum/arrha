@@ -5,6 +5,7 @@
  */
 import { requestIdFromRuleName } from "./encoding.ts";
 import { ChainError } from "./errors.ts";
+import type { HoldStepEvent } from "./reader.ts";
 import { type HoldRef, type LocalStore, addRef } from "./local-store.ts";
 
 /** First scan looks back about one day. */
@@ -15,7 +16,11 @@ export interface ScanReads {
   holdCreatedEvents(
     filter: { merchant: string },
     startLedger: number,
-  ): Promise<{ events: { account: string; ruleId: number }[]; latestLedger: number }>;
+  ): Promise<{
+    events: { account: string; ruleId: number }[];
+    steps: HoldStepEvent[];
+    latestLedger: number;
+  }>;
 }
 
 export interface ScanResult {
@@ -47,7 +52,11 @@ export async function scanMerchantHolds(
   }
   let error: unknown = null;
   try {
-    const { events, latestLedger } = await reads.holdCreatedEvents({ merchant }, scan.fromLedger);
+    const { events, steps, latestLedger } = await reads.holdCreatedEvents(
+      { merchant },
+      scan.fromLedger,
+    );
+    store.addSteps(steps);
     for (const ev of events) {
       const known = scan.holds.find((h) => h.account === ev.account && h.ruleId === ev.ruleId);
       if (known?.requestId) continue;

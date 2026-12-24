@@ -902,7 +902,9 @@ body:has(.st-track) {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
   gap: var(--sp-4);
   margin: 0;
-  padding: var(--sp-6) 0 0;
+  /* The page starts at the top edge here (below), so the first picture makes its own room under
+     the bar and the docked pause (chrome.css). */
+  padding: calc(var(--pause-top) + var(--pause-h) + var(--sp-3)) 0 0;
   list-style: none;
 }
 .st-still {

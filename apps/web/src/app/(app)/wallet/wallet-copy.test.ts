@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseUsdc } from "../../../lib/arrha/amount.ts";
+import { errorText } from "../../../lib/arrha/action.ts";
+import { LOST_ANSWER, SETTLE_MS, settledBy } from "../../../lib/arrha/sent.ts";
 import { HoldError, type HoldRecord } from "../../../lib/arrha/types.ts";
 import {
   actionFailure,
+  hasNamesake,
+  landedSend,
+  settledFailure,
   cannotCreateText,
   closedOutcome,
   heldRefusal,
@@ -369,7 +374,10 @@ test("expiry line and wallet legend", () => {
     free: "$50 free to use",
   });
   assert.equal(
-    walletLegend(u("0"), [hold(), hold({ merchantName: "Cafe", authorized: u("10") })]).held,
+    walletLegend(u("0"), [
+      hold(),
+      hold({ merchant: "GCAFE", merchantName: "Cafe", authorized: u("10") }),
+    ]).held,
     "$210 on hold for 2 merchants",
   );
   assert.equal(walletLegend(u("250"), []).held, null);
@@ -522,4 +530,90 @@ test("Android QA round 2: the Test USDC row tells the top-up rule, never 'once p
   for (const t of ["0.5", "110", "199.99", "200", "250"])
     for (const next of [null, "22 Dec, 09:21"])
       assert.doesNotMatch(faucetRowText(u(t), next).line, /once/);
+});
+
+test("Android test, 24 Dec: a step nobody dated has no time in the history, and keeps its place", () => {
+  const [g] = historyGroups([
+    hold({
+      status: "released",
+      captured: u("140"),
+      events: [
+        { kind: "approved", at: EXPIRES },
+        { kind: "captured", at: null, amount: u("140") },
+        { kind: "released", at: null, amount: u("60") },
+      ],
+    }),
+  ]);
+  assert.deepEqual(
+    g?.rows.map((r) => [r.text, r.at]),
+    [
+      ["You approved", EXPIRES],
+      ["Merchant charged", null],
+      ["Merchant released the rest", null],
+    ],
+  );
+  assert.equal(g.at, EXPIRES);
+});
+
+test("Android test, 24 Dec: a lost answer may have been sent; only a late read of the chain says it was not", () => {
+  const lost = actionFailure(new HoldError("PENDING", LOST_ANSWER), {});
+  assert.match(lost.error, /may have been sent/);
+  assert.doesNotMatch(`${lost.error} ${lost.moved}`, /Nothing (else )?moved/);
+  assert.match(lost.moved, /checks again by itself/);
+  assert.equal(lost.pending, true);
+  assert.equal(settledBy(1_000, null), false);
+  assert.equal(settledBy(1_000, 1_000 + SETTLE_MS - 1), false);
+  assert.equal(settledBy(1_000, 1_000 + SETTLE_MS), true);
+  assert.equal(settledFailure().moved, "Nothing moved.");
+});
+
+test("a lost send is found among the wallet's sends, never an earlier one like it", () => {
+  const at = Date.parse(EXPIRES);
+  const sent = (txHash: string, over = {}) => ({
+    to: "GTO",
+    amount: u("5"),
+    at: EXPIRES,
+    txHash,
+    ...over,
+  });
+  const tried = { to: "GTO", amount: u("5"), at, known: new Set(["old"]) };
+  assert.equal(landedSend(tried, [sent("old")]), null);
+  assert.equal(landedSend(tried, [sent("x", { amount: u("6") }), sent("y", { to: "G2" })]), null);
+  // Not known because the sends had not loaded, but far older than this try.
+  assert.equal(landedSend(tried, [sent("z", { at: "2026-12-20T10:00:00Z" })]), null);
+  assert.equal(landedSend(tried, [sent("new"), sent("old")])?.txHash, "new");
+});
+
+test("Android test, 24 Dec: the browser's own words for a dead line never reach the screen", () => {
+  // Wrapped by a library: no longer a TypeError, still the browser's English.
+  const wrapped = new Error("Failed to fetch");
+  const nested = new Error("Signing failed", { cause: wrapped });
+  for (const e of [wrapped, new Error("Load failed"), new TypeError("Failed to fetch"), nested])
+    assert.match(actionFailure(e, {}).error, /The test network did not answer/);
+  assert.match(errorText(wrapped), /The test network did not answer/);
+});
+
+test("Android test, 24 Dec: two merchants with the same unverified name are told apart", () => {
+  const galata = hold({ authorized: u("25") });
+  const other = hold({ id: "h2", merchant: "GOTHER", authorized: u("15") });
+  assert.equal(walletLegend(u("0"), [galata, other]).held, "$40 on hold for 2 merchants");
+  assert.equal(hasNamesake(galata, [galata, other]), true);
+  // Two holds of one merchant, even under two names, are one merchant's.
+  const renamed = hold({ id: "h3", merchantName: "Galata bar", authorized: u("15") });
+  assert.equal(walletLegend(u("0"), [galata, renamed]).held, "$40 on hold for Hotel Galata");
+  assert.equal(hasNamesake(galata, [galata, renamed]), false);
+});
+
+test("Android test, 24 Dec: while the faucet is asked the sheet keeps its offer, never 'cannot cover'", () => {
+  const s = {
+    onChain: true,
+    passkey: true,
+    dripped: false,
+    faucetFailed: false,
+    // The top-up was just noted in this browser, so it may not be offered a second time.
+    canTopUp: false,
+    asking: true,
+  };
+  assert.equal(shortfallWay({ ...s, funded: true }), "topup");
+  assert.equal(shortfallWay({ ...s, funded: false }), "faucet");
 });

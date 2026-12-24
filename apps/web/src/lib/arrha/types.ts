@@ -87,7 +87,8 @@ export type HoldEventKind =
 
 export interface HoldEvent {
   kind: HoldEventKind;
-  at: string;
+  /** ISO time it happened, or null when this browser does not know it. Never a made-up time. */
+  at: string | null;
   /** Amount moved or affected by this event, if any. */
   amount?: Amount;
   /** Testnet transaction hash, once a real backend submits one. */

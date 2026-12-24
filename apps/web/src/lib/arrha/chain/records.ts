@@ -76,7 +76,12 @@ export function holdIsOver(s: StoredRequest, now: Date): boolean {
 export function removedHoldRecord(s: StoredRequest): HoldRecord {
   const { captured, closed } = loggedOutcome(s);
   const status: HoldStatus = closed ?? "expired";
-  return { ...requestRecord(s), captured, status };
+  const record = requestRecord(s);
+  if (status === "expired") {
+    const amount = record.authorized - captured;
+    record.events.push({ kind: "expired", at: s.request.expiresAt, amount });
+  }
+  return { ...record, captured, status };
 }
 
 /**
@@ -94,40 +99,124 @@ export function unseenHoldRecord(s: StoredRequest): HoldRecord {
   };
 }
 
+/** An end this far back (about a day of ledgers) can still be dated by the measured pace. */
+const DATED_LEDGERS = 17_280;
+
+/**
+ * When a hold that ran out really ended: the close of its `valid_until` ledger, dated back from
+ * the latest one at the measured pace, and never after the time both sides were shown. Too far
+ * back to date well, it is the time shown; with no request here either, null.
+ */
+export function holdEndedAt(
+  hold: ChainHold,
+  requested: Date | null,
+  clock: LedgerClock,
+  now: Date,
+): string | null {
+  const behind = clock.latest - hold.valid_until;
+  if (behind > DATED_LEDGERS) {
+    return requested && requested <= now ? requested.toISOString() : null;
+  }
+  const byLedger = now.getTime() - Math.max(0, behind) * clock.secondsPerLedger * 1000;
+  return new Date(Math.min(byLedger, requested?.getTime() ?? byLedger)).toISOString();
+}
+
+/** Order of a hold's story. Times come from two clocks (this device, the ledger); this does not. */
+const STORY: Record<HoldEvent["kind"], number> = {
+  requested: 0,
+  declined: 1,
+  cancelled: 1,
+  approved: 2,
+  captured: 3,
+  released: 4,
+  expired: 5,
+};
+
+/**
+ * The hold's events: this browser's log, completed by `steps` (what the chain's events said).
+ * A step the chain shows but nobody dated has `at: null`: it never borrows the time of another
+ * one (Android test, 24 Dec: every charge had the time of the approval).
+ */
+function holdEvents(
+  hold: ChainHold,
+  stored: StoredRequest | null,
+  steps: readonly StoredEvent[],
+  expired: { at: string | null } | null,
+): HoldEvent[] {
+  const events = stored ? stored.events.map(toEvent) : [];
+  const stepOf = (k: HoldEvent["kind"]) => steps.find((s) => s.kind === k);
+  const own = events.find((e) => e.kind === "approved");
+  const approval = stepOf("approved");
+  if (own) {
+    // This browser may have learned of the approval long after it was made.
+    if (approval) own.at = approval.at;
+    if (!own.txHash && approval?.txHash) own.txHash = approval.txHash;
+  } else {
+    events.push(
+      approval ? toEvent(approval) : { kind: "approved", at: null, amount: hold.authorized },
+    );
+  }
+  let captured = events.reduce(
+    (sum, e) => sum + (e.kind === "captured" ? (e.amount ?? 0n) : 0n),
+    0n,
+  );
+  for (const s of steps) {
+    if (s.kind !== "captured" || events.some((e) => e.txHash === s.txHash)) continue;
+    const amount = BigInt(s.amount ?? "0");
+    // The events can be a ledger ahead of the hold just read; the next read has both.
+    if (captured + amount > hold.captured) continue;
+    captured += amount;
+    events.push(toEvent(s));
+  }
+  if (captured < hold.captured) {
+    events.push({ kind: "captured", at: null, amount: hold.captured - captured });
+  }
+  const amount = hold.authorized - hold.captured;
+  if (hold.released && !events.some((e) => e.kind === "released")) {
+    const step = stepOf("released");
+    events.push(step ? toEvent(step) : { kind: "released", at: null, amount });
+  }
+  if (expired && !events.some((e) => e.kind === "expired")) {
+    events.push({ kind: "expired", at: expired.at, amount });
+  }
+  // An undated charge is older than the events the RPC still has, so it comes first.
+  return events.sort(
+    (a, b) => STORY[a.kind] - STORY[b.kind] || (a.at ?? "").localeCompare(b.at ?? ""),
+  );
+}
+
 /**
  * A record from the chain's view of a hold, with names and tx hashes from a local request.
  *
  * `expiresAt` comes from the hold's `valid_until` ledger (when that ledger will have closed at
- * the planned, slow pace), never later than the request's time. Events the chain shows but this
- * browser did not log (a capture from another device, an expiry) are added without a tx hash.
+ * the planned, slow pace), never later than the request's time. Steps the chain shows but this
+ * browser did not log (a capture from another device, an expiry) get the time and hash of the
+ * chain's own event when `steps` has it, and no time when it does not.
  */
 export function chainRecord(args: {
   account: string;
   hold: ChainHold;
   stored: StoredRequest | null;
+  /** What the chain's events said about this hold, with their real times. */
+  steps?: readonly StoredEvent[];
   clock: LedgerClock;
   now: Date;
   verification: HoldVerification;
 }): HoldRecord {
-  const { account, hold, stored, clock, now, verification } = args;
+  const { account, hold, stored, steps = [], clock, now, verification } = args;
   const status = chainHoldStatus(hold, clock.latest);
   const byLedger = ledgerEndsBy(hold.valid_until, clock, now);
   const requested = stored ? new Date(stored.request.expiresAt) : null;
   const expiresAt =
     requested && (status !== "active" || requested < byLedger) ? requested : byLedger;
-  const at = stored?.updatedAt ?? now.toISOString();
-  const events: HoldEvent[] = stored ? stored.events.map(toEvent) : [];
-  const has = (k: HoldEvent["kind"]) => events.some((e) => e.kind === k);
-  if (!has("approved")) events.push({ kind: "approved", at, amount: hold.authorized });
-  if (hold.captured > 0n && !has("captured")) {
-    events.push({ kind: "captured", at, amount: hold.captured });
-  }
-  if (hold.released && !has("released")) {
-    events.push({ kind: "released", at, amount: hold.authorized - hold.captured });
-  }
-  if (status === "expired" && !has("expired")) {
-    events.push({ kind: "expired", at, amount: hold.authorized - hold.captured });
-  }
+  const endedAt =
+    status === "expired"
+      ? (steps.find((e) => e.kind === "expired")?.at ?? holdEndedAt(hold, requested, clock, now))
+      : null;
+  const events = holdEvents(hold, stored, steps, status === "expired" ? { at: endedAt } : null);
+  // Only for the order of a list: a hold nobody dated sorts last. No page shows it.
+  const createdAt =
+    stored?.createdAt ?? events.find((e) => e.kind === "approved")?.at ?? new Date(0).toISOString();
   return {
     id: stored?.request.id ?? chainId(account, hold.rule_id),
     merchant: hold.merchant,
@@ -138,10 +227,10 @@ export function chainRecord(args: {
     ruleId: hold.rule_id,
     authorized: hold.authorized,
     captured: hold.captured,
-    expiresAt: expiresAt.toISOString(),
+    expiresAt: requested ? expiresAt.toISOString() : (endedAt ?? expiresAt.toISOString()),
     validUntilLedger: hold.valid_until,
-    createdAt: stored?.createdAt ?? at,
-    updatedAt: stored?.updatedAt ?? at,
+    createdAt,
+    updatedAt: stored?.updatedAt ?? createdAt,
     status,
     verification,
     events,

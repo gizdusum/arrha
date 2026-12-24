@@ -32,6 +32,7 @@ const TIME = { now: new Date("2026-12-18T12:00:00Z"), timeZone: "Europe/Istanbul
 /** Money in Turkish has a no-break space before the sign; plain spaces read better here. */
 const plain = (s: string) => s.replace(/\u00a0/g, " ");
 const hold = {
+  merchant: "GHOTEL",
   merchantName: "Hotel Galata",
   reference: "Oda 204",
   authorized: u("200"),

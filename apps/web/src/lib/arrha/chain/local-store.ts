@@ -6,7 +6,9 @@
  * write first merges what the other tab wrote; the higher revision of a request wins, and objects
  * are updated in place (an operation in flight keeps its reference).
  */
+import { SETTLE_MS } from "../sent.ts";
 import type { HoldEvent } from "../types.ts";
+import type { HoldStepEvent } from "./reader.ts";
 import type { SharedRequest } from "./requests.ts";
 
 export interface KeyValueStore {
@@ -50,12 +52,26 @@ export interface MerchantScan {
 interface LocalState {
   requests: Record<string, StoredRequest>;
   scans: Record<string, MerchantScan>;
+  /**
+   * When each step of a hold really happened, by `account:ruleId`, as the chain's events told it.
+   * Kept because the RPC forgets events after about 7 days.
+   */
+  steps: Record<string, StoredEvent[]>;
+  /** Actions of unknown fate, by what they act on: when, and the chain's figure before them. */
+  sent: Record<string, SentMark>;
 }
+
+interface SentMark {
+  at: number;
+  before: string;
+}
+
+const stepsKey = (account: string, ruleId: number) => `${account}:${String(ruleId)}`;
 
 export const STORAGE_KEY = "arrha.smart-account-backend.v1";
 
 export class LocalStore {
-  private state: LocalState = { requests: {}, scans: {} };
+  private state: LocalState = { requests: {}, scans: {}, steps: {}, sent: {} };
   private readonly store: KeyValueStore | null;
   private readonly now: () => Date;
 
@@ -140,6 +156,50 @@ export class LocalStore {
     this.commit();
   }
 
+  /** The steps of one hold whose times are known. */
+  steps(account: string, ruleId: number): readonly StoredEvent[] {
+    return this.state.steps[stepsKey(account, ruleId)] ?? [];
+  }
+
+  /** Keeps what the chain's events said about holds; true when any of it was new. */
+  addSteps(steps: readonly HoldStepEvent[]): boolean {
+    let added = false;
+    for (const s of steps) {
+      const event = { kind: s.kind, at: s.at, amount: s.amount.toString(), txHash: s.txHash };
+      added = this.addStep(stepsKey(s.account, s.ruleId), event) || added;
+    }
+    if (added) this.commit();
+    return added;
+  }
+
+  /** Keeps when a hold ended by itself: no transaction does that, so no event tells it later. */
+  addExpiry(account: string, ruleId: number, at: string): void {
+    if (this.addStep(stepsKey(account, ruleId), { kind: "expired", at })) this.commit();
+  }
+
+  /** An action on `key` may have been sent; `before` is the figure on chain it would change. */
+  markSent(key: string, before: string): void {
+    this.state.sent[key] = { at: this.now().getTime(), before };
+    this.commit();
+  }
+
+  /**
+   * Whether an earlier action on `key` may still land: it was marked less than {@link SETTLE_MS}
+   * ago and the chain still shows the figure from before it.
+   */
+  mayStillLand(key: string, figure: string): boolean {
+    this.merge();
+    const mark = this.state.sent[key];
+    return mark?.before === figure && this.now().getTime() - mark.at < SETTLE_MS;
+  }
+
+  private addStep(key: string, step: StoredEvent): boolean {
+    const list = (this.state.steps[key] ??= []);
+    if (list.some((e) => e.kind === step.kind && e.txHash === step.txHash)) return false;
+    list.push(step);
+    return true;
+  }
+
   private commit(): void {
     this.merge();
     this.store?.setItem(STORAGE_KEY, JSON.stringify(this.state));
@@ -158,6 +218,12 @@ export class LocalStore {
       const hash = approvalHash(ours) ?? approvalHash(theirs);
       if ((theirs.rev ?? 0) > (ours.rev ?? 0)) Object.assign(ours, theirs);
       oneApproval(ours, hash);
+    }
+    for (const [key, theirs] of Object.entries(stored.steps)) {
+      for (const step of theirs) this.addStep(key, step);
+    }
+    for (const [key, theirs] of Object.entries(stored.sent)) {
+      if (theirs.at > (this.state.sent[key]?.at ?? 0)) this.state.sent[key] = theirs;
     }
     for (const [merchant, theirs] of Object.entries(stored.scans)) {
       const ours = this.state.scans[merchant];
@@ -212,11 +278,16 @@ export function addRef(
 
 function readState(store: KeyValueStore | null): LocalState {
   const raw = store?.getItem(STORAGE_KEY);
-  if (!raw) return { requests: {}, scans: {} };
+  if (!raw) return { requests: {}, scans: {}, steps: {}, sent: {} };
   try {
     const parsed = JSON.parse(raw) as Partial<LocalState>;
-    return { requests: parsed.requests ?? {}, scans: parsed.scans ?? {} };
+    return {
+      requests: parsed.requests ?? {},
+      scans: parsed.scans ?? {},
+      steps: parsed.steps ?? {},
+      sent: parsed.sent ?? {},
+    };
   } catch {
-    return { requests: {}, scans: {} };
+    return { requests: {}, scans: {}, steps: {}, sent: {} };
   }
 }

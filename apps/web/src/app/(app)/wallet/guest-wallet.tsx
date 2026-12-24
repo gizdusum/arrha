@@ -11,6 +11,7 @@ import {
   Receipt,
   chainBusy,
   errorText,
+  formatEnds,
   type ChainSigner,
   type ReceiptProps,
 } from "@/components/ui";
@@ -18,11 +19,13 @@ import { requireBackend } from "@/components/use-action";
 import {
   HOLD_TOKEN,
   MAX_HOLDS_PER_ACCOUNT,
+  closedAt,
   formatMoney,
   formatUsdc,
   type HoldRecord,
 } from "@/lib/arrha";
 import { useHoldBackend, useWalletLive } from "@/lib/arrha/react";
+import { settledBy } from "@/lib/arrha/sent";
 import { config } from "@/lib/arrha/config";
 import { useUnlockWords } from "@/lib/device/use-unlock-words";
 import { useT } from "@/lib/i18n/client";
@@ -34,15 +37,30 @@ import { ActiveHold, HoldResult, WalletBalance } from "./hold-story";
 import { CLOSED, ClosedHolds } from "./closed-holds";
 import { SendPanel } from "./send-panel";
 import { StoryGuestBar, StoryGuestFoot, useStoryHold } from "./story-guest";
-import { addDismissed, dismissedKey, parseDismissed, pickCurrent } from "./current-state";
+import {
+  addClosedSeen,
+  addDismissed,
+  approvingAfter,
+  closedSeenKey,
+  dismissedKey,
+  parseClosedSeen,
+  parseDismissed,
+  pickCurrent,
+  requestLeaves,
+  requestOver,
+  type Approving,
+} from "./current-state";
 import { useChainAction } from "./use-chain-action";
+import { useClockPast } from "./use-clock-past";
 import { Freshness } from "./freshness";
 import { WalletGhost } from "./wallet-ghost";
 import { WalletHistory } from "./wallet-history";
 import {
   cannotCreateText,
+  settledFailure,
   closedRequestText,
   shortfallText,
+  hasNamesake,
   hasShortfall,
   shortfallWay,
   canTopUp,
@@ -68,13 +86,16 @@ function useSharedRequest(): {
   const backend = useHoldBackend();
   const params = useSearchParams();
   const query = params.toString();
+  // Only a query that names a request: the hold (mock) or the request (testnet) parameter. The
+  // language or a phone's hand-off is no request link (iPhone test, 24 Dec).
+  const asked = params.has("req") || params.has("hold");
   const [state, setState] = useState<{
     hold: HoldRecord | null;
     error: string | null;
     query: string | null;
   }>({ hold: null, error: null, query: null });
   useEffect(() => {
-    if (!backend || query === "") return;
+    if (!backend || !asked) return;
     let live = true;
     backend.openSharedRequest(new URLSearchParams(query)).then(
       (h) => {
@@ -99,12 +120,11 @@ function useSharedRequest(): {
     return () => {
       live = false;
     };
-  }, [backend, query]);
+  }, [backend, asked, query]);
   return {
     hold: state.hold,
-    error: state.error,
-    // Only a link the page can open: the hold (mock) or the request (testnet) parameter.
-    opening: (params.has("req") || params.has("hold")) && state.query !== query,
+    error: asked ? state.error : null,
+    opening: asked && state.query !== query,
   };
 }
 
@@ -206,14 +226,25 @@ function StaleWallet({ wallet, address }: { wallet: Wallet; address: string }) {
   );
 }
 
-/** A link to a request that is no longer open says so, instead of an empty page. */
+/**
+ * A link to a request that is no longer open says so, instead of an empty page. One that ran out
+ * says when, and that only the merchant can make a new one.
+ */
 function ClosedRequest({ hold }: { hold: HoldRecord }) {
   const t = useT();
+  const status = hold.status === "requested" ? "expired" : hold.status;
   return (
     <Card title={t("This request is closed")}>
-      <p className="muted" data-testid="closed-request">
-        {closedRequestText(hold, t)}
-      </p>
+      <div role="status" className="stack">
+        <p className="muted" data-testid="closed-request">
+          {closedRequestText({ ...hold, status }, t)}
+        </p>
+        {status === "expired" && (
+          <p data-testid="closed-request-next">
+            {formatEnds(hold.expiresAt, { t })}. {t("Ask the merchant for a new link or QR code.")}
+          </p>
+        )}
+      </div>
     </Card>
   );
 }
@@ -221,12 +252,14 @@ function ClosedRequest({ hold }: { hold: HoldRecord }) {
 function SignedOut({ wallet, hold }: { wallet: Wallet; hold: HoldRecord | null }) {
   const t = useT();
   const backend = useHoldBackend();
-  const open = hold?.status === "requested";
+  const now = useClockPast(hold ? [hold.expiresAt] : []);
+  const over = hold !== null && requestOver(hold, now);
+  const open = hold?.status === "requested" && !over;
   const storyId = useStoryHold();
   const story = storyId !== null && hold?.id === storyId ? hold : null;
   return (
     <>
-      {story && <StoryGuestBar status={story.status} />}
+      {story && <StoryGuestBar status={over ? "cancelled" : story.status} />}
       {hold && open && (
         <RequestCard hold={hold} onChain={backend?.isMock === false}>
           <p className="gw-next">
@@ -358,7 +391,23 @@ function saveDismissed(address: string, ids: readonly string[]) {
     // Private mode: dismissed for this page only.
   }
 }
-const closedAt = (h: HoldRecord) => h.events.at(-1)?.at ?? h.updatedAt;
+const chargedYet = (holds: readonly HoldRecord[], id: string) =>
+  holds.some((h) => h.id === id && h.captured > 0n);
+
+function readClosedSeen(address: string): Readonly<Record<string, number>> {
+  try {
+    return parseClosedSeen(window.localStorage.getItem(closedSeenKey(address)));
+  } catch {
+    return {};
+  }
+}
+function saveClosedSeen(address: string, seen: Readonly<Record<string, number>>) {
+  try {
+    window.localStorage.setItem(closedSeenKey(address), JSON.stringify(seen));
+  } catch {
+    // Private mode: the result card may show once more after a reload.
+  }
+}
 
 function SignedIn({
   session,
@@ -404,6 +453,11 @@ function SignedIn({
   useEffect(() => {
     saveDismissed(session.address, dismissed);
   }, [session.address, dismissed]);
+  // When this browser first saw each hold closed: a result is news for a while from then.
+  const [seenAt, setSeenAt] = useState(() => readClosedSeen(session.address));
+  useEffect(() => {
+    saveClosedSeen(session.address, seenAt);
+  }, [session.address, seenAt]);
   const sheetRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
@@ -412,7 +466,22 @@ function SignedIn({
   // Requests answered on this page leave at once, before the next snapshot drops them: a
   // second Decline or Approve on an answered request could only fail or prompt again.
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
-  const open = requests.filter((h) => !answered.has(h.id));
+  const clock = useClockPast([...requests, ...(linked ? [linked] : [])].map((h) => h.expiresAt));
+  // The request being approved. If its answer is lost (a timeout, a failed read after the hold
+  // landed) the request still leaves the screen as soon as the chain shows the hold, taking any
+  // error with it; the hold on chain is then the answer, so the receipt is shown from it
+  // (Android QA round 2, 22 Dec: approved on chain, no "Held $200").
+  const [approving, setApproving] = useState<Approving | null>(null);
+  // Lost, and the chain read long enough after does not show it: it never happened.
+  if (
+    approving &&
+    approving.lostAt !== null &&
+    approvingAfter(approving.id, approving.lostAt, snapshot.updatedAt) === null
+  )
+    setApproving(null);
+  // A request that ran out leaves too, but never from under a passkey prompt already open.
+  const over = (h: HoldRecord) => requestLeaves(h, clock, approving);
+  const open = requests.filter((h) => !answered.has(h.id) && !over(h));
   const current =
     open.find((h) => h.id === picked) ?? open.find((h) => h.id === focusId) ?? open[0] ?? null;
   const others = open.filter((h) => h.id !== current?.id);
@@ -421,6 +490,12 @@ function SignedIn({
   // The fold stays once shown, so a removal's receipt inside it is still seen.
   const [closedSeen, setClosedSeen] = useState(false);
   if (closed.length > 0 && !closedSeen) setClosedSeen(true);
+  const nowSeen = addClosedSeen(
+    seenAt,
+    closed.map((h) => h.id),
+    snapshot.updatedAt ?? 0,
+  );
+  if (nowSeen !== seenAt) setSeenAt(nowSeen);
   const [now] = useState(() => Date.now());
   // The faucet's note, with the balance when it was said: it goes once the money is in.
   const [said, setSaid] = useState<{ text: string; total: bigint | null } | null>(null);
@@ -433,18 +508,14 @@ function SignedIn({
   const linkClosed =
     snapshot.loaded &&
     linked !== null &&
-    linked.status !== "requested" &&
-    !requests.some((h) => h.id === linked.id) &&
+    (over(linked)
+      ? !answered.has(linked.id)
+      : linked.status !== "requested" && !requests.some((h) => h.id === linked.id)) &&
     !mine.some((h) => h.id === linked.id)
       ? linked
       : null;
   // One current state: once the approved hold is charged, released or ended, its result card
   // says what happened, so the approval's receipt goes away (owner's iPhone, 22 Dec).
-  // The request being approved. If its answer is lost (a timeout, a failed read after the hold
-  // landed) the request still leaves the screen as soon as the chain shows the hold, taking any
-  // error with it; the hold on chain is then the answer, so the receipt is shown from it
-  // (Android QA round 2, 22 Dec: approved on chain, no "Held $200").
-  const [approving, setApproving] = useState<HoldRecord | null>(null);
   const landed =
     approving && approval?.hold !== approving.id
       ? mine.find((h) => h.id === approving.id && h.status === "active")
@@ -461,7 +532,11 @@ function SignedIn({
   if (approval && hashed) {
     setApproval({ ...approval, receipt: { ...approval.receipt, txHash: approvalTx(hashed) } });
   }
-  const receipt = approval && !closed.some((h) => h.id === approval.hold) ? approval.receipt : null;
+  // The same once part of it is charged: "Nothing was sent" is over then (Android test, 24 Dec).
+  const receipt =
+    approval && !closed.some((h) => h.id === approval.hold) && !chargedYet(mine, approval.hold)
+      ? approval.receipt
+      : null;
   // Exactly one current state (Android QA, 22 Dec): the receipt, the request, a closed link's
   // card, or the latest result; never two of them stacked.
   const shown = pickCurrent({
@@ -476,7 +551,11 @@ function SignedIn({
         !answered.has(linked.id) &&
         !requests.some((h) => h.id === linked.id) &&
         !mine.some((h) => h.id === linked.id)),
-    results: closed.map((h) => ({ id: h.id, closedAt: closedAt(h) })),
+    results: closed.map((h) => ({
+      id: h.id,
+      closedAt: closedAt(h),
+      seenAt: seenAt[h.id] ?? null,
+    })),
     dismissed: new Set(dismissed),
     now,
   });
@@ -496,6 +575,8 @@ function SignedIn({
       ? null
       : (mine.find((h) => h.id === storyId) ?? requests.find((h) => h.id === storyId) ?? null);
   const storyHold = storyFound?.status === "declined" && linked === null ? null : storyFound;
+  // Run out before an answer: nothing was held, so back to the desk, as after a withdrawal.
+  const storyStatus = storyHold && over(storyHold) ? "cancelled" : storyHold?.status;
 
   // A2-20: after sign-in the page starts at the top with focus on the request (or the page
   // title), not at the scroll offset of the button that was tapped.
@@ -518,7 +599,7 @@ function SignedIn({
 
   return (
     <>
-      {storyHold && <StoryGuestBar status={storyHold.status} />}
+      {storyStatus && <StoryGuestBar status={storyStatus} />}
       {outcome && (
         <div
           ref={receiptRef}
@@ -539,7 +620,11 @@ function SignedIn({
             free={balances?.available ?? null}
             funded={balances !== null && balances.total > 0n}
             total={balances?.total ?? null}
-            onStart={setApproving}
+            readAt={snapshot.updatedAt}
+            onStart={() => setApproving({ id: request.id, lostAt: null })}
+            onFail={(lostAt) =>
+              setApproving(approvingAfter(request.id, lostAt, snapshot.updatedAt))
+            }
             onDone={(r) => {
               setApproving(null);
               setAnswered((prev) => new Set(prev).add(request.id));
@@ -630,7 +715,7 @@ function SignedIn({
             )}
           </p>
         ) : (
-          active.map((h) => <ActiveHold key={h.id} hold={h} />)
+          active.map((h) => <ActiveHold key={h.id} hold={h} namesake={hasNamesake(h, active)} />)
         )}
       </section>
 
@@ -669,6 +754,7 @@ function SignedIn({
               chainSigner={chainSigner}
               free={balances?.available ?? null}
               active={active}
+              transfers={transfers}
               demoRecipient={demoRecipient}
             />
           </li>
@@ -738,7 +824,7 @@ function SignedIn({
           </li>
         </ul>
       </section>
-      {storyHold && <StoryGuestFoot status={storyHold.status} />}
+      {storyStatus && <StoryGuestFoot status={storyStatus} />}
     </>
   );
 }
@@ -808,8 +894,10 @@ function Approval({
   free,
   funded,
   total,
+  readAt,
   onDone,
   onStart,
+  onFail,
   titleRef,
 }: {
   hold: HoldRecord;
@@ -820,9 +908,13 @@ function Approval({
   funded: boolean;
   /** Everything in the wallet, free and on hold: below $200 the relay may top it up. */
   total: bigint | null;
+  /** When the chain was last read (ms): it settles an approval whose answer was lost. */
+  readAt: number | null;
   onDone: (r: ReceiptProps) => void;
   /** The guest asked to approve this request (before the passkey). */
-  onStart: (hold: HoldRecord) => void;
+  onStart: () => void;
+  /** It ended without an approval; the time when nobody knows yet whether it was sent. */
+  onFail: (lostAt: number | null) => void;
   titleRef: Ref<HTMLHeadingElement>;
 }) {
   const t = useT();
@@ -837,7 +929,7 @@ function Approval({
 
   const approve = () => {
     setDeclineError(null);
-    onStart(hold);
+    onStart();
     void run(
       async (track) => {
         const b = requireBackend(backend);
@@ -862,9 +954,14 @@ function Approval({
           txHash: approvedTx(out.value),
           at: new Date().toISOString(),
         });
-      }
+      } else onFail(out.pending ? Date.now() : null);
     });
   };
+
+  // Its answer was lost: nothing may ask again until the chain has shown it or ruled it out.
+  const lost = state.failure?.pending === true;
+  const checking = lost && !settledBy(state.failedOn ?? 0, readAt);
+  const chain = lost && !checking ? { ...state, failure: settledFailure(t) } : state;
 
   const decline = () => {
     setDeclining(true);
@@ -906,6 +1003,7 @@ function Approval({
     funded,
     canTopUp: canTopUp(total, lastTopUp(address), now),
     arriving: askedFaucet && wallet.dripped,
+    asking: askedFaucet && wallet.busy === "drip",
   });
   const shortfall =
     free !== null && hasShortfall(state.step, free, hold.authorized)
@@ -941,6 +1039,7 @@ function Approval({
           merchantName={hold.merchantName}
           declining={declining}
           busy={chainBusy(state.step) || declining}
+          checking={checking}
           onReview={() => setSheetOpen(true)}
           onDecline={decline}
         />
@@ -951,7 +1050,8 @@ function Approval({
         onChain={!mock}
         open={sheetOpen}
         onClose={closeSheet}
-        chain={state}
+        chain={chain}
+        checking={checking}
         signer={chainSigner}
         mock={mock}
         onApprove={approve}

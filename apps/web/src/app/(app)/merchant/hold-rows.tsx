@@ -20,9 +20,11 @@ import {
   type ChainStep,
   type ReceiptProps,
 } from "@/components/ui";
+import { mayHaveBeenSent, settledBy } from "@/lib/arrha/sent";
 import { FxEstimate } from "@/components/fx-estimate";
 import { requireBackend } from "@/components/use-action";
 import {
+  closedAt,
   formatMoney,
   formatUsdc,
   parseTyped,
@@ -41,6 +43,7 @@ import {
   barAmounts,
   confirmInput,
   endsSoon,
+  SETTLED_NO,
   failureCopy,
   outcomeLine,
   overCaptureWarning,
@@ -62,7 +65,17 @@ type Phase =
   | { kind: "idle" }
   | { kind: "confirm"; action: Action }
   | { kind: "running"; action: Action; step: ChainStep }
-  | { kind: "failed"; action: Action; error: string; moved: bigint | null };
+  | {
+      kind: "failed";
+      action: Action;
+      error: string;
+      moved: bigint | null;
+      /** Its answer was lost, at this time (ms): the hold itself says later what became of it. */
+      lostAt: number | null;
+      /** The hold and the moment before the try, for the receipt if it went through after all. */
+      before: HoldRecord;
+      since: string;
+    };
 
 /** Ends a message with a full stop, so two joined messages read as two sentences. */
 const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
@@ -101,6 +114,7 @@ export function OpenRow({
   now,
   isMock,
   signer,
+  readAt,
   onShare,
   receipt,
   focusReceipt,
@@ -111,6 +125,8 @@ export function OpenRow({
   now: Date;
   isMock: boolean;
   signer: MerchantSigner | null;
+  /** When the holds were last read (ms). */
+  readAt: number | null;
   onShare: () => void;
   receipt: DeskReceipt | null;
   focusReceipt: boolean;
@@ -180,10 +196,26 @@ export function OpenRow({
           // Unknown: the copy says so instead of claiming nothing moved.
         }
         arri.fail();
-        setPhase({ kind: "failed", action, error: errorText(e), moved });
+        const lostAt = mayHaveBeenSent(e) ? Date.now() : null;
+        setPhase({ kind: "failed", action, error: errorText(e), moved, lostAt, before, since });
       }
     })();
   };
+
+  const lost = phase.kind === "failed" && phase.lostAt !== null ? phase : null;
+  const checking = lost !== null && !settledBy(lost.lostAt ?? 0, readAt);
+  // The charge was made although its answer was lost: the row shows it like any other charge.
+  const landed = lost && lost.action.kind !== "cancel" && hold.captured > lost.before.captured;
+  useEffect(() => {
+    if (!landed || lost.action.kind === "cancel") return;
+    const { before, action, since } = lost;
+    const show = window.setTimeout(() => {
+      const r = receiptInput(before, hold, action, since);
+      onReceipt({ ...r, perspective: "merchant", at: new Date().toISOString() });
+      setPhase({ kind: "idle" });
+    }, 0);
+    return () => window.clearTimeout(show);
+  }, [landed, lost, hold, onReceipt]);
 
   const active = phase.kind === "confirm" || phase.kind === "running" || phase.kind === "failed";
   const step: ChainStep =
@@ -192,7 +224,9 @@ export function OpenRow({
   const action = active ? phase.action : null;
   // Worded here, not when it failed, so it follows the reader's language.
   const copy =
-    phase.kind === "failed" ? failureCopy(phase.action, phase.error, phase.moved, t) : null;
+    phase.kind === "failed"
+      ? failureCopy(phase.action, lost && !checking ? SETTLED_NO : phase.error, phase.moved, t)
+      : null;
   const failure = copy
     ? { error: `${sentence(copy.title)} ${copy.next}`, moved: copy.moved }
     : null;
@@ -264,7 +298,13 @@ export function OpenRow({
       {action && (
         <ConfirmAction
           {...(action.kind === "cancel" ? { kind: "cancel" as const } : confirmInput(hold, action))}
-          busyLabel={busy ? chainButtonLabel(step, "", signerKind, undefined, undefined, t) : null}
+          busyLabel={
+            busy
+              ? chainButtonLabel(step, "", signerKind, undefined, undefined, t)
+              : checking
+                ? t("Checking the test network…")
+                : null
+          }
           onConfirm={() => run(action)}
           onBack={() => backToTrigger(action)}
         >
@@ -549,6 +589,7 @@ export function ClosedRow({
   const t = useT();
   // Every transaction of the hold, minus the one the fresh receipt already links.
   const txs = txEvents(hold, t).filter((x) => x.txHash !== receipt?.txHash);
+  const closed = closedAt(hold);
   const hasBar =
     hold.status === "captured" || hold.status === "released" || hold.status === "expired";
   return (
@@ -577,9 +618,11 @@ export function ClosedRow({
         {outcomeLine(hold, t)}
       </p>
       {hasBar && <HoldBar {...barAmounts(hold)} />}
-      <p className={styles.meta}>
-        {t("Closed {date}", { date: formatDate(hold.updatedAt, { t }) })}
-      </p>
+      {closed !== null && (
+        <p className={styles.meta} data-testid="closed-time">
+          {t("Closed {date}", { date: formatDate(closed, { t }) })}
+        </p>
+      )}
       {receipt && (
         <DeskReceiptView
           receipt={receipt}

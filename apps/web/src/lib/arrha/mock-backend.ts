@@ -20,6 +20,7 @@
  * HoldBackend is async because the real backend talks to the chain. The mock keeps `async` on
  * every method so a validation failure arrives as a rejected promise, exactly as it will from
  * the real backend, instead of a synchronous throw. */
+import { LOST_ANSWER } from "./sent.ts";
 import {
   type Amount,
   type Balances,
@@ -83,16 +84,28 @@ export class MockHoldBackend implements HoldBackend {
   private readonly store: KeyValueStore | null;
   private readonly now: Clock;
   private readonly latency: Latency;
+  private readonly lostAnswer: () => number | "never" | null;
 
   constructor(
     store: KeyValueStore | null = null,
     now: Clock = () => new Date(),
     latency: Latency = () => Promise.resolve(),
+    lostAnswer: () => number | "never" | null = () => null,
   ) {
     this.store = store;
     this.now = now;
     this.latency = latency;
+    this.lostAnswer = lostAnswer;
     this.load();
+  }
+
+  /** MOCK: loses the answer of `act` when asked to: it runs later, or never, and this throws. */
+  private async answered<T>(act: () => Promise<T>): Promise<T> {
+    await this.latency();
+    const lost = this.lostAnswer();
+    if (lost === null) return act();
+    if (lost !== "never") setTimeout(() => void act(), lost);
+    throw new HoldError("PENDING", LOST_ANSWER);
   }
 
   /** Re-read from storage; call when another tab changed it. */
@@ -158,28 +171,29 @@ export class MockHoldBackend implements HoldBackend {
     return clone(h);
   }
 
-  async approveHold(holdId: string, payer: PayerSigner): Promise<HoldRecord> {
-    await this.latency();
-    const h = this.mustGet(holdId);
-    if (h.status !== "requested") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
-    const bal = await this.getBalances(payer.address, h.token);
-    if (bal.available < h.authorized) {
-      throw new HoldError(
-        "INSUFFICIENT_FUNDS",
-        msg("Available balance is lower than the hold amount"),
-      );
-    }
-    // MOCK: the real backend has the payer sign the hold rule (payer.signHoldRule), sends it
-    // through the relay and reads the new rule id back from the chain.
-    // The mock assigns a rule id itself and asks for no signature.
-    const ruleId = this.state.nextRuleId[payer.address] ?? 1;
-    this.state.nextRuleId[payer.address] = ruleId + 1;
-    h.payer = payer.address;
-    h.ruleId = ruleId;
-    h.status = "active";
-    this.log(h, { kind: "approved", amount: h.authorized });
-    this.commit();
-    return clone(h);
+  approveHold(holdId: string, payer: PayerSigner): Promise<HoldRecord> {
+    return this.answered(async () => {
+      const h = this.mustGet(holdId);
+      if (h.status !== "requested") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
+      const bal = await this.getBalances(payer.address, h.token);
+      if (bal.available < h.authorized) {
+        throw new HoldError(
+          "INSUFFICIENT_FUNDS",
+          msg("Available balance is lower than the hold amount"),
+        );
+      }
+      // MOCK: the real backend has the payer sign the hold rule (payer.signHoldRule), sends it
+      // through the relay and reads the new rule id back from the chain.
+      // The mock assigns a rule id itself and asks for no signature.
+      const ruleId = this.state.nextRuleId[payer.address] ?? 1;
+      this.state.nextRuleId[payer.address] = ruleId + 1;
+      h.payer = payer.address;
+      h.ruleId = ruleId;
+      h.status = "active";
+      this.log(h, { kind: "approved", amount: h.authorized });
+      this.commit();
+      return clone(h);
+    });
   }
 
   async declineHold(holdId: string, payer: string): Promise<HoldRecord> {
@@ -192,51 +206,53 @@ export class MockHoldBackend implements HoldBackend {
     return clone(h);
   }
 
-  async capture(
+  capture(
     { holdId, amount, final = true }: CaptureInput,
     merchant: MerchantSigner,
   ): Promise<HoldRecord> {
-    await this.latency();
-    const h = this.mustGet(holdId);
-    if (h.status !== "active") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
-    // On chain: the rule's only signer is Delegated(merchant).
-    if (merchant.address !== h.merchant)
-      throw new HoldError("WRONG_SIGNER", msg("Only the hold's merchant can capture"));
-    if (amount <= 0n)
-      throw new HoldError("INVALID_AMOUNT", msg("Capture amount must be greater than zero"));
-    const remaining = h.authorized - h.captured;
-    if (amount > remaining) {
-      throw new HoldError("OVER_CAPTURE", msg("Capture is larger than what the payer approved"));
-    }
-    const payer = h.payer;
-    if (!payer) throw new HoldError("BAD_STATE", msg("Hold has no payer"));
-    // MOCK: the real backend builds token.transfer(payer -> merchant, amount),
-    // has the merchant sign with contextRuleIds [h.ruleId], and submits it.
-    h.captured += amount;
-    this.addSpent(payer, h.token, amount);
-    this.log(h, { kind: "captured", amount });
-    if (final || h.captured === h.authorized) {
-      // MOCK: on chain, a non-zero remainder is freed with policy.release(account, ruleId).
-      h.status = "captured";
-      const rest = h.authorized - h.captured;
-      if (rest > 0n) this.log(h, { kind: "released", amount: rest });
-    }
-    this.commit();
-    return clone(h);
+    return this.answered(async () => {
+      const h = this.mustGet(holdId);
+      if (h.status !== "active") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
+      // On chain: the rule's only signer is Delegated(merchant).
+      if (merchant.address !== h.merchant)
+        throw new HoldError("WRONG_SIGNER", msg("Only the hold's merchant can capture"));
+      if (amount <= 0n)
+        throw new HoldError("INVALID_AMOUNT", msg("Capture amount must be greater than zero"));
+      const remaining = h.authorized - h.captured;
+      if (amount > remaining) {
+        throw new HoldError("OVER_CAPTURE", msg("Capture is larger than what the payer approved"));
+      }
+      const payer = h.payer;
+      if (!payer) throw new HoldError("BAD_STATE", msg("Hold has no payer"));
+      // MOCK: the real backend builds token.transfer(payer -> merchant, amount),
+      // has the merchant sign with contextRuleIds [h.ruleId], and submits it.
+      h.captured += amount;
+      this.addSpent(payer, h.token, amount);
+      this.log(h, { kind: "captured", amount });
+      if (final || h.captured === h.authorized) {
+        // MOCK: on chain, a non-zero remainder is freed with policy.release(account, ruleId).
+        h.status = "captured";
+        const rest = h.authorized - h.captured;
+        if (rest > 0n) this.log(h, { kind: "released", amount: rest });
+      }
+      this.commit();
+      return clone(h);
+    });
   }
 
-  async release(holdId: string, merchant: MerchantSigner): Promise<HoldRecord> {
-    await this.latency();
-    const h = this.mustGet(holdId);
-    if (h.status !== "active") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
-    if (merchant.address !== h.merchant)
-      throw new HoldError("WRONG_SIGNER", msg("Only the hold's merchant can release"));
-    // MOCK: the real backend submits policy.release(account, ruleId) signed by the merchant.
-    const rest = h.authorized - h.captured;
-    h.status = "released";
-    this.log(h, { kind: "released", amount: rest });
-    this.commit();
-    return clone(h);
+  release(holdId: string, merchant: MerchantSigner): Promise<HoldRecord> {
+    return this.answered(async () => {
+      const h = this.mustGet(holdId);
+      if (h.status !== "active") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
+      if (merchant.address !== h.merchant)
+        throw new HoldError("WRONG_SIGNER", msg("Only the hold's merchant can release"));
+      // MOCK: the real backend submits policy.release(account, ruleId) signed by the merchant.
+      const rest = h.authorized - h.captured;
+      h.status = "released";
+      this.log(h, { kind: "released", amount: rest });
+      this.commit();
+      return clone(h);
+    });
   }
 
   async listHolds(filter: ListHoldsFilter = {}): Promise<HoldRecord[]> {
@@ -262,31 +278,28 @@ export class MockHoldBackend implements HoldBackend {
     return { total, held, available: total - held };
   }
 
-  async payerTransfer(
-    payer: PayerSigner,
-    token: string,
-    to: string,
-    amount: Amount,
-  ): Promise<TxResult> {
-    await this.latency();
-    if (amount <= 0n)
-      throw new HoldError("INVALID_AMOUNT", msg("Amount must be greater than zero"));
-    if (to === payer.address) throw new HoldError("INVALID_AMOUNT", msg("Cannot send to yourself"));
-    const bal = await this.getBalances(payer.address, token);
-    // On chain: the guard rejects execute(token, transfer) that leaves balance < held_total.
-    if (amount > bal.available) {
-      throw new HoldError(
-        "INSUFFICIENT_FUNDS",
-        msg("That would dip into funds held for a merchant"),
-      );
-    }
-    // MOCK: the real backend calls payer.signSpend(token, to, amount).
-    this.addSpent(payer.address, token, amount);
-    const txHash = `mock-${newId()}`;
-    const k = spentKey(payer.address, token);
-    (this.state.transfers[k] ??= []).push({ to, amount, at: this.now().toISOString(), txHash });
-    this.commit();
-    return { txHash };
+  payerTransfer(payer: PayerSigner, token: string, to: string, amount: Amount): Promise<TxResult> {
+    return this.answered(async () => {
+      if (amount <= 0n)
+        throw new HoldError("INVALID_AMOUNT", msg("Amount must be greater than zero"));
+      if (to === payer.address)
+        throw new HoldError("INVALID_AMOUNT", msg("Cannot send to yourself"));
+      const bal = await this.getBalances(payer.address, token);
+      // On chain: the guard rejects execute(token, transfer) that leaves balance < held_total.
+      if (amount > bal.available) {
+        throw new HoldError(
+          "INSUFFICIENT_FUNDS",
+          msg("That would dip into funds held for a merchant"),
+        );
+      }
+      // MOCK: the real backend calls payer.signSpend(token, to, amount).
+      this.addSpent(payer.address, token, amount);
+      const txHash = `mock-${newId()}`;
+      const k = spentKey(payer.address, token);
+      (this.state.transfers[k] ??= []).push({ to, amount, at: this.now().toISOString(), txHash });
+      this.commit();
+      return { txHash };
+    });
   }
 
   async listTransfers(account: string, token: string): Promise<TransferRecord[]> {

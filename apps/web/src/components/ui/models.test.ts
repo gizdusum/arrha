@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { parseUsdc } from "../../lib/arrha/amount.ts";
 import {
@@ -44,6 +45,16 @@ describe("chain progress", () => {
     );
     assert.equal(chainStages("signing", "merchant-key")[0]?.label, "Sign");
     assert.equal(chainStages("signing", "mock")[0]?.label, "Prepare");
+  });
+
+  it("Android test, 24 Dec: every wallet button that waits for a passkey names this device's unlock", () => {
+    // Without it the button said "Waiting for Face ID or fingerprint" on Android.
+    for (const file of ["send-panel.tsx", "approval-sheet.tsx"]) {
+      const code = readFileSync(new URL(`../../app/(app)/wallet/${file}`, import.meta.url), "utf8");
+      const calls = [...code.matchAll(/chainButtonLabel\(([^;]*?), t\)/g)].map((m) => m[1] ?? "");
+      assert.ok(calls.length > 0, file);
+      for (const c of calls) assert.match(c, /, unlock(\.short)?$/, `${file}: ${c}`);
+    }
   });
 
   it("labels the button for every step", () => {
@@ -303,6 +314,14 @@ describe("formatEnds", () => {
   });
   it("says Ended once past, and nothing for a bad date", () => {
     assert.equal(formatEnds("2026-12-20T13:00:00Z", { now, timeZone }), "Ended at 16:00");
+    assert.equal(
+      formatEnds("2026-12-19T13:00:00Z", { now, timeZone }),
+      "Ended Sat 19 Dec at 16:00",
+    );
+    assert.equal(
+      formatEnds("2025-12-20T13:00:00Z", { now, timeZone }),
+      "Ended Sat 20 Dec 2025 at 16:00",
+    );
     assert.equal(formatEnds("not a date", { now, timeZone }), "");
   });
 });

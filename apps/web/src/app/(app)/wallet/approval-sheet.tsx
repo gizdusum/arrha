@@ -13,6 +13,7 @@ import {
   formatEnds,
   type ChainSigner,
 } from "@/components/ui";
+import { useDialogBack } from "@/components/ui/use-dialog-back";
 import { FxEstimate } from "@/components/fx-estimate";
 import { formatMoney, formatUsdc, type Amount, type HoldRecord } from "@/lib/arrha";
 import type { DevicePlatform, UnlockGlyph } from "@/lib/device/unlock-words";
@@ -309,6 +310,7 @@ export function ApprovalSheet({
   open,
   onClose,
   chain,
+  checking,
   signer,
   mock,
   onApprove,
@@ -320,6 +322,8 @@ export function ApprovalSheet({
   open: boolean;
   onClose: () => void;
   chain: ChainState;
+  /** An approval may be on its way: Approve waits until the chain settles it. */
+  checking: boolean;
   signer: ChainSigner;
   mock: boolean;
   onApprove: () => void;
@@ -341,6 +345,8 @@ export function ApprovalSheet({
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
   }, [open]);
+
+  useDialogBack(ref, busy);
 
   // The refusal is already said in the shortfall line: the progress panel would say it twice.
   const failure = shortfall !== null && chain.step === "failed" ? null : chain.failure;
@@ -422,21 +428,22 @@ export function ApprovalSheet({
             {shortfall}
           </p>
         )}
-        <ChainProgress
-          step={
-            chain.step === "confirmed" || (chain.step === "failed" && !failure)
-              ? "idle"
-              : chain.step
-          }
-          signer={signer}
-          txHash={chain.txHash}
-          {...(chain.failedAt !== undefined ? { failedAt: chain.failedAt } : {})}
-          {...(failure
-            ? { error: failure.error, moved: failure.moved, cancelled: failure.cancelled }
-            : {})}
-          mock={mock}
-        />
         <div className="gw-sheet-foot">
+          {/* Here, not above: what went wrong stays in sight over the fixed buttons. */}
+          <ChainProgress
+            step={
+              chain.step === "confirmed" || (chain.step === "failed" && !failure)
+                ? "idle"
+                : chain.step
+            }
+            signer={signer}
+            txHash={chain.txHash}
+            {...(chain.failedAt !== undefined ? { failedAt: chain.failedAt } : {})}
+            {...(failure
+              ? { error: failure.error, moved: failure.moved, cancelled: failure.cancelled }
+              : {})}
+            mock={mock}
+          />
           {topUp ? (
             <button
               type="button"
@@ -453,14 +460,16 @@ export function ApprovalSheet({
                 shortfall ? "btn btn-block gw-big-btn" : "btn btn-primary btn-block gw-big-btn"
               }
               onClick={onApprove}
-              disabled={busy || shortfall !== null}
+              disabled={busy || checking || shortfall !== null}
               aria-describedby={shortfall ? `${id}-short` : undefined}
             >
               {signer === "passkey" && chain.step === "idle" && <UnlockIcon glyph={unlock.glyph} />}
-              {chainButtonLabel(chain.step, label, signer, mock, unlock.short, t)}
+              {checking
+                ? t("Checking the test network…")
+                : chainButtonLabel(chain.step, label, signer, mock, unlock.short, t)}
             </button>
           )}
-          {signer === "passkey" && !shortfall && (
+          {signer === "passkey" && !shortfall && chain.step === "idle" && (
             <p className="gw-saved" data-testid="sheet-hint">
               {t("Your {unlock} confirms it.", { unlock: t(unlock.long) })}{" "}
               {t(PASSKEY_HOME[unlock.platform])}
@@ -512,12 +521,15 @@ export function RequestActions({
   merchantName,
   declining,
   busy,
+  checking,
   onReview,
   onDecline,
 }: {
   merchantName: string;
   declining: boolean;
   busy: boolean;
+  /** An approval may be on its way: declining now could contradict it. */
+  checking: boolean;
   onReview: () => void;
   onDecline: () => void;
 }) {
@@ -592,7 +604,7 @@ export function RequestActions({
             ref={declineRef}
             className="btn btn-ghost btn-block"
             onClick={() => setAsking(true)}
-            disabled={busy}
+            disabled={busy || checking}
           >
             {t("Decline")}
           </button>

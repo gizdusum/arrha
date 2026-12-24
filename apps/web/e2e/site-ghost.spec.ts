@@ -138,7 +138,7 @@ test.describe("the pause, site-wide", () => {
       const pause = page.getByTestId("motion-switch");
       await expect(pause).toBeInViewport();
       await expect(pause).toHaveAccessibleName("Pause motion");
-      await expect(pause).toHaveAttribute("aria-pressed", "false");
+      await expect(pause).toHaveAttribute("data-paused", "false");
       const b = await pause.boundingBox();
       expect((b?.x ?? 0) + (b?.width ?? 0)).toBeGreaterThan(1440 - 40);
       expect(b?.y ?? 999).toBeLessThan(120);

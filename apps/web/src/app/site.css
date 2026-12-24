@@ -353,6 +353,13 @@
   padding: 0;
 }
 
+/* Not a list in running text (`.doc-section ul`): on a phone the rows need that indent. */
+@media (max-width: 759px) {
+  .feed .feed-list {
+    padding: 0;
+  }
+}
+
 .feed-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -417,14 +424,27 @@
 }
 
 .feed-time {
-  grid-column: 1;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: start;
   color: var(--muted);
   font-size: var(--fs-sm);
   white-space: nowrap;
 }
 
+/* Phones: the time and the link share the row's last line, whatever width the label above has
+   ("Serbest bırakma" pushed the link out of the card). */
 .feed-row .tx-link {
-  justify-self: start;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: end;
+}
+
+/* The narrowest phones (320 px): the time and the link fit without the short hash. */
+@media (max-width: 350px) {
+  .feed-row .tx-link code {
+    display: none;
+  }
 }
 
 .feed-note {
@@ -438,7 +458,11 @@
     min-height: calc(var(--tap) + var(--sp-4));
   }
   .feed-time {
-    grid-column: auto;
+    grid-area: auto;
+  }
+  .feed-row .tx-link {
+    grid-area: auto;
+    justify-self: start;
   }
 }
 
@@ -595,6 +619,33 @@
   text-transform: uppercase;
   color: var(--muted);
   border-top: 0;
+}
+
+/* On a phone three columns do not fit: each row's cells stack, so the text is read without
+   scrolling sideways past tall empty rows (Android test, 24 Dec). */
+@media (max-width: 560px) {
+  .doc-table thead {
+    display: none;
+  }
+  .doc-table tbody,
+  .doc-table tr,
+  .doc-table tbody th,
+  .doc-table td {
+    display: block;
+  }
+  .doc-table tr {
+    padding: var(--sp-3) 0;
+    border-top: 1px solid var(--line);
+  }
+  .doc-table tbody th,
+  .doc-table td {
+    padding: 2px 0;
+    border-top: 0;
+    overflow-wrap: anywhere;
+  }
+  .doc-table td:not(:last-child) {
+    color: var(--muted);
+  }
 }
 
 .doc-code {

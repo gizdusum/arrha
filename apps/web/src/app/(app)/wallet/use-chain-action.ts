@@ -14,6 +14,8 @@ export interface ChainState {
   txHash: string | null;
   failedAt?: 0 | 1 | 2;
   failure?: Failure;
+  /** When it failed (ms): an action of unknown fate is settled by a read long enough after. */
+  failedOn?: number;
 }
 
 const IDLE: ChainState = { step: "idle", txHash: null };
@@ -73,7 +75,7 @@ export function useChainAction() {
         /** Handle a failure yourself; return true to leave the progress idle. */
         intercept?: (e: unknown) => boolean;
       },
-    ): Promise<{ ok: true; value: T } | { ok: false }> => {
+    ): Promise<{ ok: true; value: T } | { ok: false; pending: boolean }> => {
       const progress = { signed: false };
       // With a passkey, Arri starts once it has signed; with nothing to sign, at once.
       const arri: { work: ArriWorkHandle | null } = { work: null };
@@ -92,15 +94,19 @@ export function useChainAction() {
         return { ok: true, value };
       } catch (e) {
         arri.work?.fail();
-        if (opts.intercept?.(e)) setState(IDLE);
-        else
-          setState({
-            step: "failed",
-            txHash: null,
-            failedAt: progress.signed ? 1 : 0,
-            failure: actionFailure(e, opts.failure ?? {}, t),
-          });
-        return { ok: false };
+        if (opts.intercept?.(e)) {
+          setState(IDLE);
+          return { ok: false, pending: false };
+        }
+        const failure = actionFailure(e, opts.failure ?? {}, t);
+        setState({
+          step: "failed",
+          txHash: null,
+          failedAt: progress.signed ? 1 : 0,
+          failure,
+          failedOn: Date.now(),
+        });
+        return { ok: false, pending: failure.pending === true };
       }
     },
     [t],

@@ -1079,10 +1079,10 @@ test.describe("page heroes", () => {
     await expect(page.locator("html")).toHaveAttribute("data-nav", "float");
     const pause = page.getByTestId("motion-switch");
     await pause.click();
-    await expect(pause).toHaveAttribute("aria-pressed", "true");
+    await expect(pause).toHaveAttribute("data-paused", "true");
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
-    await expect(page.getByTestId("motion-switch")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("motion-switch")).toHaveAttribute("data-paused", "true");
     await expect(page.getByTestId("page-hero")).not.toHaveCSS("position", "sticky");
     await expect(page.getByTestId("hero-track")).toHaveAttribute("style", /--p:\s*1/);
     await expect(page.locator("html")).not.toHaveClass(/lenis/);
