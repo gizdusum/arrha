@@ -12,6 +12,10 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   after a real reset ([`docs/RUNBOOK.md`](docs/RUNBOOK.md)).
 - The testnet deploy data and the exact wasm are in [`deploy/testnet`](deploy/testnet/README.md), and
   a copy of every cited testnet transaction is in [`docs/evidence`](docs/evidence/README.md).
+- A [STRIDE threat model](docs/threat-model-stride.md) with a data-flow diagram, a
+  [monitoring plan](docs/monitoring-plan.md) and a triaged [static scan](docs/static-scan.md) of the
+  contracts.
+- Four property tests for the policy, one for each promise of a hold. The contracts did not change.
 
 ### Security
 

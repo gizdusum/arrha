@@ -1,6 +1,6 @@
 # Threat model
 
-Scope: the production contract `contracts/arrha-policy` installed on a Smart Account Kit 0.11.1 account (OpenZeppelin `stellar-accounts` 0.8.0). Design background: `docs/spike-results.md`. Known gaps that are not closed: `docs/LIMITATIONS.md`.
+Scope: the production contract `contracts/arrha-policy` installed on a Smart Account Kit 0.11.1 account (OpenZeppelin `stellar-accounts` 0.8.0). Design background: `docs/spike-results.md`. Known gaps that are not closed: `docs/LIMITATIONS.md`. The whole system by STRIDE, with a data-flow diagram: [threat-model-stride.md](threat-model-stride.md).
 
 Tests live in `contracts/arrha-policy/src/test/`: `unit.rs` (policy called directly with crafted rules and contexts, exact `ArrhaError` per case) and `integration.rs`, `batch.rs`, `same_entry.rs` and `factory.rs` (real kit account wasm, real Stellar Asset Contract, real auth entries; `batch.rs` puts several calls under one auth entry or one transaction, `same_entry.rs` changes a rule in the entry that creates it, `factory.rs` covers wallets made by `arrha-factory` and the late-guard attack). `arrha-factory` has its own tests in `contracts/arrha-factory/src/test/`. Integration tests assert the exact `ArrhaError`, or the OZ account error when the account rejects first. Run `pnpm contracts:test`.
 
@@ -102,6 +102,8 @@ There are three ways to promise a merchant money that has not been charged yet. 
 ## Random sequences
 
 `contracts/arrha-policy/tests/lifecycle_model.rs` checks M1, M2, M3, M5, M6, M7 and M7b, and the guard's rules on spending and removal, in orders nobody chose: `random_sequences_match_the_model` compares every outcome, balance and record with a small model, and `random_batches_keep_every_hold_funded` puts random spends, holds and captures under one auth entry. Undoing the M6, M7 or M7b fix makes both fail. `random_batches_with_rule_changes_keep_every_rule_guarded` (M8, M10, M11, M11b, M14) adds rule changes to such entries, on existing, about-to-exist and unknown rule, policy and signer ids; after each entry every rule but the guard's must be a hold with this policy, its merchant as the only signer and its own expiry. It fails on the guard from before audit 4, F1.
+
+`contracts/arrha-policy/tests/lifecycle_model/invariants.rs` tests four promises one by one (M1; M2; M6 with M8; M3 with M5), judged only by what the payer signed and which tokens moved. The faults it was tried with are in [test-coverage.md](test-coverage.md).
 
 ## Not closed (see `docs/LIMITATIONS.md`)
 

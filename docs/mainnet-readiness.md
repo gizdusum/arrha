@@ -33,7 +33,7 @@ each needs its evidence linked here first.
 | 7   | [Fee sponsorship cost](#7-fee-sponsorship-cost)             | Partly           | first user             |
 | 8   | [Rent and TTL upkeep](#8-rent-and-ttl-upkeep)               | Partly           | first user             |
 | 9   | [Passkey recovery](#9-passkey-recovery-and-domain-loss)     | Open             | first user             |
-| 10  | [Monitoring and incidents](#10-monitoring-and-incidents)    | Open             | first user             |
+| 10  | [Monitoring and incidents](#10-monitoring-and-incidents)    | Partly           | first user             |
 | 11  | [Backups](#11-backups)                                      | Open             | first user             |
 | 12  | [Supply chain](#12-dependency-supply-chain)                 | Partly           | deployment             |
 | 13  | [Data protection](#13-data-protection)                      | Partly           | first user             |
@@ -225,11 +225,11 @@ each needs its evidence linked here first.
 
 ## 10. Monitoring and incidents
 
-- **State:** open.
-- **Evidence:** the refill job checks the sponsor's balance every 10 minutes and logs `ALARM`
-  (`deploy/app/sponsor-refill.mjs`), and `deploy/app/smoke.sh` runs at each deploy. Neither unit
-  file has an `OnFailure=` that would tell a person. No uptime check is recorded in the repository.
-  `SECURITY.md` promises an answer to a report "within a few days".
+- **State:** partly, for testnet. A public check runs every 3 hours and mails one person
+  ([`OPERATIONS.md`](OPERATIONS.md)). Nobody is on call, and nothing watches the holds themselves.
+- **Evidence:** `.github/workflows/live-check.yml`; what is watched, what is not and in which order to
+  build it: [`monitoring-plan.md`](monitoring-plan.md). `SECURITY.md` promises an answer to a report
+  "within a few days".
 - **Done means:** alerts that reach a phone for: site and relay down, sponsor balance, budget at
   80 %, TTL, refusals by reason, RPC lag, a hold whose wallet balance is under its held total, a
   change of the USDC issuer's flags. A written runbook for a contract flaw, a leaked sponsor key, a
@@ -241,7 +241,8 @@ each needs its evidence linked here first.
 
 - **State:** open.
 - **Evidence:** holds and money are on chain and need no backup from Arrha. Off chain, the relay's
-  limits, budgets and wallet record are one SQLite file; the merchant's list of requests lives in
+  limits, budgets and wallet record are one SQLite file, copied daily since 25 Dec 2026 onto the same
+  disk ([`OPERATIONS.md`](OPERATIONS.md), "Backups"); the merchant's list of requests lives in
   one browser; the waitlist has no backups on purpose (`deploy/README.md`).
 - **Done means:** a decision per store, written down: what is copied, how often, encrypted where,
   for how long, and how a deletion request reaches the copies. A timed restore on a clean server.
@@ -260,7 +261,8 @@ each needs its evidence linked here first.
   `axios` 1.22.0 and `minimatch` 11.0.13, and a test keeps older ones out of the lockfile. The
   `axios` faults could not be reached here: the SDK's default build uses `feaxios` (fetch), and no
   file imports its `./axios` entry points.
-  `cargo audit` is not installed, so the Rust side was not checked.
+  `cargo audit` and `cargo deny` ran on the contracts on 25 Dec 2026: two advisories, both in the test
+  host only ([`static-scan.md`](static-scan.md)).
 - **Done means:** both audits in CI, failing on a high advisory without a written exception; signed
   or attested releases; the Smart Account Kit, OpenZeppelin and WebAuthn verifier code in the audit
   scope, as wallets trust them fully; the mainnet verifier contract checked against its source.

@@ -8,7 +8,7 @@ promises. The same list is on the app's `/roadmap` page.
 
 - **Hold policy and wallet factory.** Authorize, capture, release and expiry, enforced by a
   Soroban policy on passkey smart wallets. A permanent guard stops the payer from spending held
-  funds or weakening the wallet. No admin, no upgrade path. 154 contract tests (143 for the policy,
+  funds or weakening the wallet. No admin, no upgrade path. 158 contract tests (147 for the policy,
   11 for the factory), including the adversarial cases
   ([`docs/test-coverage.md`](docs/test-coverage.md)).
 - **Merchant SDK.** `ArrhaMerchant`, the client a hotel system or a payment provider starts with:
