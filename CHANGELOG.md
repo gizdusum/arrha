@@ -3,6 +3,25 @@
 Notable changes, newest first. Arrha has no tagged releases yet: everything below is on `main`
 and runs on Stellar testnet only. Dates are Istanbul time.
 
+## 25 Dec 2026
+
+### Added
+
+- `pnpm testnet:recover` brings the contracts back at the same addresses after a Stellar testnet
+  reset, and `--check` says what is missing. Rehearsed on testnet with throwaway keys, not yet used
+  after a real reset ([`docs/RUNBOOK.md`](docs/RUNBOOK.md)).
+- The testnet deploy data and the exact wasm are in [`deploy/testnet`](deploy/testnet/README.md), and
+  a copy of every cited testnet transaction is in [`docs/evidence`](docs/evidence/README.md).
+
+### Fixed
+
+- After a testnet reset the fee sponsor's account is funded again by itself, and the daily rent
+  upkeep says that testnet was reset. It keeps the policy about 180 days ahead, not 30, and may
+  spend 100 test XLM a run, not 5.
+- After a testnet reset an old test wallet gets the "new test wallet" card, a front desk says that
+  its holds are gone and finds new approvals again, and creating a wallet before the contracts are
+  back gives the reason in plain words.
+
 ## 24 Dec 2026
 
 ### Security

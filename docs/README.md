@@ -40,6 +40,7 @@ Start with the [README](../README.md); this page lists everything else.
 | Document                                         | What it covers                                         |
 | ------------------------------------------------ | ------------------------------------------------------ |
 | [Deployment](../DEPLOYMENT.md)                   | Testnet contracts and how the hosted app is deployed   |
+| [Runbook](RUNBOOK.md)                            | Testnet reset, rent spike, empty sponsor: what to do   |
 | [App deployment steps](../deploy/app/README.md)  | Server setup, releases, the beta access gate, rollback |
 | [Holding page and waitlist](../deploy/README.md) | The arrha.app holding page and early-access waitlist   |
 | [Holding page](../apps/holding/README.md)        | Building the static holding page                       |
