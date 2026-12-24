@@ -43,6 +43,21 @@ export interface RpcReaderOptions {
   readonly networkPassphrase: string;
   /** Allow `http://` URLs (local RPC only). */
   readonly allowHttp?: boolean;
+  /**
+   * Give up on one RPC request after this many ms. Default 30 000. An RPC that takes a request
+   * and never answers would otherwise block the caller for minutes.
+   */
+  readonly timeoutMs?: number;
+}
+
+/** The RPC client of every reader and submitter: it always has a time limit. */
+export function rpcServer(
+  opts: Pick<RpcReaderOptions, "rpcUrl" | "allowHttp" | "timeoutMs">,
+): rpc.Server {
+  return new rpc.Server(opts.rpcUrl, {
+    allowHttp: opts.allowHttp ?? false,
+    timeout: opts.timeoutMs ?? 30_000,
+  });
 }
 
 /**
@@ -59,7 +74,7 @@ export interface RpcReaderOptions {
  */
 export function createRpcReader(opts: RpcReaderOptions): ChainReader {
   refuseMainnet(opts.networkPassphrase);
-  const server = new rpc.Server(opts.rpcUrl, { allowHttp: opts.allowHttp ?? false });
+  const server = rpcServer(opts);
   return {
     async latestLedger() {
       return (await server.getLatestLedger()).sequence;

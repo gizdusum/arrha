@@ -10,6 +10,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { z } from "zod";
 import { ArrhaClientError, ChainCallError, SubmissionRefusedError } from "./errors.ts";
+import { rpcServer } from "./reader.ts";
 
 /** A signed call: base64 `HostFunction` and auth entries, the relay's request body. */
 export interface SignedCall {
@@ -103,6 +104,11 @@ export interface RpcSubmitterOptions {
   readonly maxFeeStroops: bigint;
   /** Allow `http://` URLs (local RPC only). */
   readonly allowHttp?: boolean;
+  /**
+   * Give up on one RPC request after this many ms. Default 30 000. An RPC that takes a request
+   * and never answers would otherwise block the caller for minutes.
+   */
+  readonly timeoutMs?: number;
   /** How often to ask for the result, one second apart, before answering `pending`. Default 20. */
   readonly pollAttempts?: number;
 }
@@ -119,7 +125,7 @@ export interface RpcSubmitterOptions {
  * ```
  */
 export function createRpcSubmitter(opts: RpcSubmitterOptions): Submitter {
-  const server = new rpc.Server(opts.rpcUrl, { allowHttp: opts.allowHttp ?? false });
+  const server = rpcServer(opts);
   return {
     async submit(call) {
       const tx = new TransactionBuilder(await server.getAccount(opts.feePayer.address), {
