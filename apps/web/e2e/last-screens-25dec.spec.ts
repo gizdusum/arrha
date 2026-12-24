@@ -1,4 +1,5 @@
 import { devices, expect, test, type Page } from "@playwright/test";
+import { LOCALE_COOKIE } from "../src/lib/i18n/locale";
 import { openApprovalSheet } from "./helpers/wallet";
 
 /** The last look at the phone screens, 25 Dec 2026 (docs/sealed-fixes.md). */
@@ -40,4 +41,87 @@ test("one tap on the approval receipt's × puts it away", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Active holds (1)" })).toBeVisible();
   await receipt.getByRole("button", { name: "Dismiss" }).click();
   await expect(receipt).toHaveCount(0);
+});
+
+/**
+ * Everything the page ever showed that matches `wrong`, from now on: a line that stands for a
+ * second between two steps is what this is about, and a plain look could miss it.
+ */
+async function watchFor(page: Page, wrong: string): Promise<() => Promise<string[]>> {
+  await page.evaluate((source) => {
+    const w = window as unknown as { __wrong: string[] };
+    w.__wrong = [];
+    const look = () => {
+      const hit = new RegExp(source).exec(document.querySelector("main")?.innerText ?? "");
+      if (hit) w.__wrong.push(hit[0]);
+    };
+    new MutationObserver(look).observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  }, wrong);
+  return () => page.evaluate(() => (window as unknown as { __wrong: string[] }).__wrong);
+}
+
+/** As on the network: each of the charge's two transactions takes a moment, and so does a read. */
+const slowNetwork = (page: Page) =>
+  page.evaluate(() => {
+    window.localStorage.setItem("arrha.mock-latency", "1500");
+    window.localStorage.setItem("arrha.mock-read-latency", "400");
+  });
+
+for (const lang of ["en", "tr"] as const) {
+  test(`the demo's desk never offers the rest while the final charge runs, ${lang}`, async ({
+    page,
+  }) => {
+    await page.goto("/app/demo");
+    await page.getByRole("button", { name: "Start at the front desk", exact: true }).click();
+    await page.getByRole("button", { name: "Ask to hold $200", exact: true }).click();
+    await page.getByTestId("switch-to-guest").click();
+    await page.getByRole("button", { name: /demo wallet/ }).click();
+    const sheet = await openApprovalSheet(page);
+    await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
+    await page
+      .getByTestId("story-foot")
+      .getByRole("link", { name: /Back to the front desk/ })
+      .click();
+    await expect(page.getByTestId("story-approved")).toBeVisible();
+    if (lang === "tr") {
+      await page.context().addCookies([{ name: LOCALE_COOKIE, value: "tr", url: page.url() }]);
+      await page.reload();
+      await expect(page.getByTestId("story-approved")).toBeVisible();
+    }
+    await slowNetwork(page);
+    const seen = await watchFor(
+      page,
+      lang === "tr" ? "60\\s\\$ (sizin|h)[^.]*bloke" : "\\$60 is[^.]*held",
+    );
+    await page.locator(".demo-money input").fill("140");
+    await page.locator(".demo-foot .gw-big-btn").click();
+    await page.getByTestId("confirm-action").locator(".btn-primary").click();
+    // The charge itself has landed by now; the rest is not released yet.
+    await expect(page.getByTestId("story-approved")).toContainText(
+      lang === "tr" ? "200 $" : "$200",
+    );
+    await expect(page.getByTestId("story-charged")).toBeVisible();
+    expect(await seen()).toEqual([]);
+  });
+}
+
+test("the front desk never offers the rest while the final charge runs", async ({ page }) => {
+  await openRequest(page);
+  const sheet = await openApprovalSheet(page);
+  await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
+  await expect(page.getByTestId("wallet-receipt")).toBeVisible();
+  await page.goto("/merchant");
+  const row = page.getByTestId("merchant-hold").first();
+  await expect(row).toContainText("$20 held");
+  await slowNetwork(page);
+  const seen = await watchFor(page, "\\$6 held");
+  await row.getByLabel("Amount to charge ($, test USDC)").fill("14");
+  await row.getByRole("button", { name: "Charge", exact: true }).click();
+  await row.getByRole("button", { name: /^Charge \$14/ }).click();
+  await expect(row.getByTestId("outcome")).toHaveText("Charged $14 · released $6");
+  expect(await seen()).toEqual([]);
 });

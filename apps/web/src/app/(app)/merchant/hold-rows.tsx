@@ -85,7 +85,7 @@ function DeskReceiptView({
 }
 
 export function OpenRow({
-  hold,
+  hold: read,
   now,
   isMock,
   signer,
@@ -110,8 +110,17 @@ export function OpenRow({
 }) {
   const t = useT();
   const announce = useAnnounce();
-  const { phase, run, ask, back, waiting, changed, error } = useDeskAction({
-    hold,
+  const {
+    phase,
+    shown: hold,
+    run,
+    ask,
+    back,
+    waiting,
+    changed,
+    error,
+  } = useDeskAction({
+    hold: read,
     readAt,
     signer,
     onDone: useCallback(

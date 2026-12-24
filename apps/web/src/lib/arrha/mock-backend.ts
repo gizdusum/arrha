@@ -148,10 +148,21 @@ export class MockHoldBackend implements HoldBackend {
   }
 
   /** MOCK: does `act`, or loses its answer when asked to: it lands later, or never. */
-  private answered<T>(key: string, act: Act, result: () => T): T {
+  private async answered<T>(key: string, act: Act, result: () => T): Promise<T> {
     const loss = this.lostAnswer();
     if (loss === null) {
-      this.apply(act);
+      if (act.kind === "capture" && act.final) {
+        // As on the network, a final charge is two transactions: the charge, then the release of
+        // the rest. A page can read the hold between them.
+        this.apply({ ...act, final: false });
+        const h = this.state.holds[act.holdId];
+        if (h?.status === "active") {
+          this.commit();
+          await this.latency();
+          this.log(h, { kind: "released", amount: h.authorized - h.captured });
+          h.status = "captured";
+        }
+      } else this.apply(act);
       this.commit();
       return result();
     }
@@ -261,6 +272,7 @@ export class MockHoldBackend implements HoldBackend {
   }
 
   async getHold(holdId: string): Promise<HoldRecord | null> {
+    await this.readLatency();
     this.sweep();
     const h = this.state.holds[holdId];
     return h ? this.view(h) : null;
