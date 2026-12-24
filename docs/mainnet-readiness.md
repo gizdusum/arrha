@@ -225,9 +225,10 @@ each needs its evidence linked here first.
 
 ## 10. Monitoring and incidents
 
-- **State:** partly, for testnet. A public check runs every 3 hours and mails one person
-  ([`OPERATIONS.md`](OPERATIONS.md)). Nobody is on call, and nothing watches the holds themselves.
-- **Evidence:** `.github/workflows/live-check.yml`; what is watched, what is not and in which order to
+- **State:** partly, for testnet only. A public check of the service runs every 3 hours and a watch
+  over the holds themselves every 6 hours; both mail one person ([`OPERATIONS.md`](OPERATIONS.md)).
+  Nobody is on call. The watch sees events of about the last 7 days.
+- **Evidence:** `.github/workflows/live-check.yml`, `.github/workflows/hold-watch.yml`; what is watched, what is not and in which order to
   build it: [`monitoring-plan.md`](monitoring-plan.md). `SECURITY.md` promises an answer to a report
   "within a few days".
 - **Done means:** alerts that reach a phone for: site and relay down, sponsor balance, budget at

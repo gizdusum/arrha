@@ -13,6 +13,7 @@ Everything here is Arrha-only: the server is shared, so touch only units, files 
 | TTL of the policy and factory, kept at about 180 days       | server, `arrha-ttl-extend.timer` | daily, between 00:00 and 04:00       |
 | Sponsor kept above 200,000 test XLM                         | server, `arrha-refill.timer`     | every 10 minutes                     |
 | Certificates, renewed at 30 days left, then an nginx reload | server, `certbot.timer`          | twice a day                          |
+| Watch over the holds, mails when a promise is broken        | GitHub Actions, `hold-watch.yml` | every 6 hours                        |
 
 ## The alarm mail came
 
@@ -178,10 +179,98 @@ check, Enable workflow, or
 ```bash
 gh workflow enable live-check.yml && gh workflow run live-check.yml
 gh workflow enable scans.yml
+gh workflow enable hold-watch.yml && gh workflow run hold-watch.yml
 ```
 
 After the hackathon the repository may go quiet: look at the Actions page in the middle of
 February 2027 in any case.
+
+## The hold watch
+
+GitHub's mail says **Hold watch: failed**. This is about the holds themselves, not the service: it
+reads every wallet of the factory from public testnet data and asks whether the promise holds
+(H1 to H7 in [monitoring-plan.md](monitoring-plan.md)). It looked twice, a minute apart, before it
+failed. Look yourself, at everything or at one wallet:
+
+```bash
+node scripts/hold-watch/hold-watch.mjs --quick
+node scripts/hold-watch/hold-watch.mjs --quick --wallet C...
+```
+
+For H1 to H6, until the cause is known: **treat it as a flaw in the contracts**, keep the run's output
+(the events are gone from the RPC after about 7 days), and set up no new demo holds. The
+contracts cannot be paused or upgraded; a flaw is fixed by a new deployment, as on 24 Dec 2026
+([testnet.md](testnet.md)). It is testnet: no real money is at risk.
+
+What a green run does not say:
+
+- **Events older than about 7 days are not judged** (H2, H5, and H3 except for the hold's own record).
+  Each event is normally seen by about 28 runs. If the schedule was off for more than 7 days, what
+  happened in the gap was never checked.
+- **A service that does not answer gives a warning in the run, no mail.** The live check mails when
+  the RPC is down. Open a green run now and then: "Nothing was judged" is not "The promise holds".
+- The list of wallets comes from stellar.expert. If it cannot be used, the live sponsor's own
+  transactions on Horizon and the week's events replace it, with a warning. They miss older wallets
+  that another account paid for: on 25 Dec 2026 the sponsor's list had 33 of 63 wallets.
+- Only wallets of the current factory with USDC are judged, not retired deployments.
+
+### H1: a wallet has less than it holds
+
+The merchant of an open hold may not get paid. Read the wallet's last transactions on
+stellar.expert: what took the money out, and which rule authorized it? What the token's issuer clawed
+back is a warning, not this alarm; today's testnet USDC cannot be clawed back.
+
+### H2: a charge without its payment
+
+The policy books a charge when the wallet authorizes it, just before the money moves. Open the
+transaction named in the alarm. If payer and merchant both signed something that authorizes the
+transfer without running it, this is the known limit in [LIMITATIONS.md](LIMITATIONS.md)
+("`hold_captured` is not proof of payment"): no money is missing, only the booking is wrong. Anything
+else is a flaw. The alarm repeats until the event is older than about 7 days.
+
+### H3: a hold was charged too much or too late
+
+More was charged than the payer approved, a charge came after the last ledger of the hold, or it went
+to another merchant. The policy refuses all three, so this is a flaw in the contract, or in the watch:
+compare `hold_created` and `hold_captured` of the hold on stellar.expert first.
+
+### H4: a wallet's rules are not what they must be
+
+The payer's rule 0 has no guard, or there is a rule that is not a recorded hold, as in the flaw of
+24 Dec 2026 ([threat-model.md](threat-model.md), M11b). Money in that wallet may be spent past its
+holds. Find the transaction that changed the rule (`context_rule_added`, `policy_removed` events of
+the wallet).
+
+### H5: a wallet lost its guard
+
+The policy published `guard_removed`, which it should never allow. Look at H4 of the same wallet and
+at the transaction named in the alarm.
+
+### H6: the code on testnet is not ours
+
+A shared contract or a wallet runs other code than [deployment.json](../deploy/testnet/deployment.json)
+says. None of them has an upgrade function in Arrha's use. After a deployment, first check that
+`deployment.json` was updated. "Is not there" on a testnet with a low ledger number is a reset:
+[RUNBOOK.md](RUNBOOK.md).
+
+### H7: the USDC issuer changed something
+
+Circle changed the settings of its testnet USDC, or froze a wallet that has an open hold. Arrha cannot
+undo either. Clawback switched on means that Circle can take USDC out of balances created from then on,
+held money too: update [LIMITATIONS.md](LIMITATIONS.md), then `ISSUER_FLAGS` in
+`scripts/hold-watch/judge.mjs`. A frozen wallet cannot pay its holds until Circle unfreezes it.
+
+### The hold watch could not judge
+
+An answer came that the script cannot read, or no wallet was found at all. Nothing is known to be wrong
+with the holds, but nobody is watching them. Run it by hand; most likely the RPC, Horizon or
+stellar.expert changed its format.
+
+### Testing the hold watch
+
+GitHub, Actions, Hold watch, Run workflow, tick "Fail on purpose". Do this once after the workflow is
+on `main`. The faults themselves are planted in `scripts/hold-watch/hold-watch.test.mjs`, in recorded
+testnet answers.
 
 ## Backups
 

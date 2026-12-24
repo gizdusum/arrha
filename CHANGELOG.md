@@ -20,6 +20,9 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   wallet (`/api/health`, not open to the internet), and the public alarm reports it when it cannot.
 - A weekly scan for known advisories in the contracts' and the server's dependencies, which mails the
   owner ([`docs/OPERATIONS.md`](docs/OPERATIONS.md)).
+- A public watch over the holds themselves, every 6 hours on testnet: is the held money there, is every
+  guard on, was each charge of the last 7 days paid, within its amount and in time
+  ([`docs/OPERATIONS.md`](docs/OPERATIONS.md#the-hold-watch)).
 
 ### Security
 
