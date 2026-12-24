@@ -194,3 +194,47 @@ test("the beta door and the app stay out of search", async ({ request }) => {
     expect(html, path).not.toContain('rel="canonical"');
   }
 });
+
+for (const lang of ["en", "tr"]) {
+  test(`how it works on a phone: the picture leaves with the last step's words (${lang})`, async ({
+    page,
+  }) => {
+    for (const [width, height] of [
+      [390, 664],
+      [402, 740],
+      [412, 860],
+      [667, 375],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/how-it-works?lang=${lang}`);
+      await widerText(page);
+      const figure = page.locator(".close-steps-sticky");
+      const step = page.getByTestId("close-step-3");
+      const words = step.locator(".close-step-body");
+      const at = `${String(width)}x${String(height)}`;
+      // Again from the scroll if fonts or pictures still moved the page after it.
+      const wordsEnd = async (under: number) => {
+        const box = await figure.boundingBox();
+        if (!box) throw new Error("no picture");
+        await words.evaluate(
+          (el, y) => {
+            window.scrollBy({ top: el.getBoundingClientRect().bottom - y, behavior: "instant" });
+          },
+          box.y + box.height + under,
+        );
+      };
+      const quick = { timeout: 1000 };
+      await expect(async () => {
+        // Half of the words still stand under the picture: it is whole, and stays with them.
+        await wordsEnd(90);
+        await expect(figure, at).toHaveCSS("opacity", "1", quick);
+      }).toPass();
+      await expect(async () => {
+        // The last line has gone behind it: so has the picture, and the next section is there.
+        await wordsEnd(-20);
+        await expect(figure, at).toHaveCSS("opacity", "0", quick);
+        await expect(page.locator("#time-title"), at).toBeInViewport(quick);
+      }).toPass();
+    }
+  });
+}

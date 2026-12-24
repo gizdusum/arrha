@@ -15,6 +15,7 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 - The beta home shows a hold approved on another phone as held, and keeps approved and charged holds listed.
 - Links to arrha.app show a picture and the page's own title, in both languages; a sitemap, `robots.txt` and a
   web manifest are there, and the app stays out of search engines.
+- On phones, the picture on the "How it works" page leaves together with the last step's words.
 
 ## 24 Dec 2026
 
