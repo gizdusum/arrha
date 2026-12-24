@@ -2,6 +2,7 @@
  * Running user actions (approve, capture, release, send) so that no failure is ever dropped.
  * Pure TypeScript, no React, so it can be unit tested with the node test runner.
  */
+import { isNetworkTrouble } from "../passkey/network-trouble.ts";
 import { STALE_WALLET_LINE, isStaleWalletError } from "../passkey/stale-wallet.ts";
 import { HoldError } from "./types.ts";
 import { msg } from "../i18n/translate.ts";
@@ -16,6 +17,8 @@ const FALLBACK = msg("Something went wrong. Nothing was changed; please try agai
 export function errorText(e: unknown): string {
   if (isStaleWalletError(e)) return STALE_WALLET_LINE;
   if (e instanceof HoldError) return e.message;
+  // The browser's own words for a dead line ("Failed to fetch") are English in every language.
+  if (e instanceof Error && isNetworkTrouble(e)) return UNANSWERED;
   if (e instanceof Error && e.message.trim() !== "") return withoutReason(e);
   if (typeof e === "string" && e.trim() !== "") return e;
   return FALLBACK;

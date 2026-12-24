@@ -425,21 +425,22 @@ export function ApprovalSheet({
             {shortfall}
           </p>
         )}
-        <ChainProgress
-          step={
-            chain.step === "confirmed" || (chain.step === "failed" && !failure)
-              ? "idle"
-              : chain.step
-          }
-          signer={signer}
-          txHash={chain.txHash}
-          {...(chain.failedAt !== undefined ? { failedAt: chain.failedAt } : {})}
-          {...(failure
-            ? { error: failure.error, moved: failure.moved, cancelled: failure.cancelled }
-            : {})}
-          mock={mock}
-        />
         <div className="gw-sheet-foot">
+          {/* Here, not above: what went wrong stays in sight over the fixed buttons. */}
+          <ChainProgress
+            step={
+              chain.step === "confirmed" || (chain.step === "failed" && !failure)
+                ? "idle"
+                : chain.step
+            }
+            signer={signer}
+            txHash={chain.txHash}
+            {...(chain.failedAt !== undefined ? { failedAt: chain.failedAt } : {})}
+            {...(failure
+              ? { error: failure.error, moved: failure.moved, cancelled: failure.cancelled }
+              : {})}
+            mock={mock}
+          />
           {topUp ? (
             <button
               type="button"
@@ -465,7 +466,7 @@ export function ApprovalSheet({
                 : chainButtonLabel(chain.step, label, signer, mock, unlock.short, t)}
             </button>
           )}
-          {signer === "passkey" && !shortfall && (
+          {signer === "passkey" && !shortfall && chain.step === "idle" && (
             <p className="gw-saved" data-testid="sheet-hint">
               {t("Your {unlock} confirms it.", { unlock: t(unlock.long) })}{" "}
               {t(PASSKEY_HOME[unlock.platform])}

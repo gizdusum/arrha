@@ -276,8 +276,9 @@ function relayRefusalOf(e: unknown): (Error & { reason: string; code: string }) 
  * calls with RpcTimeout, a server in trouble with a 502, 503 or 504 status.
  */
 function isTransportFailure(e: unknown): boolean {
+  if (isNetworkTrouble(e)) return true;
   for (let cur = e, depth = 0; cur instanceof Error && depth < 5; depth++) {
-    if (cur instanceof TypeError || cur.name === "RpcTimeout") return true;
+    if (cur instanceof TypeError || cur.name === "RpcTimeout" || isNetworkTrouble(cur)) return true;
     const status =
       (cur as { status?: unknown; response?: { status?: unknown } }).status ??
       (cur as { response?: { status?: unknown } }).response?.status;
