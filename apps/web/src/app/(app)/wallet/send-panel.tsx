@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   Address,
   ChainProgress,
@@ -45,8 +46,12 @@ import {
  * brings the input itself above the phone's keyboard, and the error stayed behind the keys
  * (Android retest, 24 Dec).
  */
-function showField(input: HTMLInputElement | null) {
-  input?.focus({ preventScroll: true });
+function showField(input: HTMLInputElement | null, errorId: string) {
+  // On its side a phone has about 100 px left above its keyboard, less than the field and its
+  // error need: there the error takes the focus, and the keyboard goes.
+  const low = window.matchMedia("(max-height: 500px)").matches;
+  const target = low ? document.getElementById(errorId) : input;
+  target?.focus({ preventScroll: true });
   input?.closest(".send-amount")?.scrollIntoView({ block: "start" });
 }
 
@@ -151,8 +156,8 @@ export function SendPanel({
   const submit = () => {
     const problem = addressProblem(to, t);
     if (problem) {
-      setToError(problem);
-      showField(toRef.current);
+      flushSync(() => setToError(problem));
+      showField(toRef.current, `${id}-to-error`);
       return;
     }
     let value: bigint;
@@ -161,8 +166,8 @@ export function SendPanel({
       if (value <= 0n) throw new Error(msg("Enter an amount above 0"));
     } catch (e) {
       edited();
-      setAmountError(errorText(e));
-      showField(amountRef.current);
+      flushSync(() => setAmountError(errorText(e)));
+      showField(amountRef.current, `${id}-amount-error`);
       return;
     }
     setSent(null);
@@ -350,7 +355,7 @@ export function SendPanel({
               {t("Starts with G or C.")}
             </p>
             {toError && (
-              <p className="error" id={`${id}-to-error`} data-testid="send-to-error">
+              <p className="error" id={`${id}-to-error`} tabIndex={-1} data-testid="send-to-error">
                 {toError}
               </p>
             )}
@@ -390,7 +395,12 @@ export function SendPanel({
             {free === null ? t("Loading what you can send…") : sendFreeNote(free, t)}
           </p>
           {amountError && (
-            <p className="error" id={`${id}-amount-error`} data-testid="send-amount-error">
+            <p
+              className="error"
+              id={`${id}-amount-error`}
+              tabIndex={-1}
+              data-testid="send-amount-error"
+            >
               {t.message(amountError)}
             </p>
           )}

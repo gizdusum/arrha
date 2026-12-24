@@ -101,3 +101,37 @@ test("the demo's Charge: neither a second Enter nor a double tap charges", async
   await question.getByRole("button", { name: "Charge $140", exact: true }).click();
   await expect(page.getByTestId("story-charged")).toContainText("$140 charged.");
 });
+
+for (const lang of ["en", "tr"]) {
+  test(`Send on a phone held sideways: an error closes the keyboard and is in sight (${lang})`, async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/wallet?lang=en");
+    await page.getByRole("button", { name: /demo wallet/ }).click();
+    await expect(page.getByTestId("balances")).toBeVisible();
+    await context.addCookies([{ url: page.url(), name: "arrha-lang", value: lang }]);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.reload();
+    await widerText(page);
+    const panel = page.getByTestId("send-panel");
+    await panel.locator("button[aria-expanded]").click();
+    const inSight = async (testId: string) => {
+      const error = page.getByTestId(testId);
+      await expect(error).toBeInViewport({ ratio: 1 });
+      // No field has the focus, so the phone's keyboard is gone.
+      expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("P");
+      await expect(error).toBeFocused();
+      const bar = await page.locator(".topbar").boundingBox();
+      expect((await error.boundingBox())?.y).toBeGreaterThan((bar?.y ?? 0) + (bar?.height ?? 0));
+      await expect(panel.locator("input[aria-invalid=true]")).toBeInViewport({ ratio: 1 });
+    };
+    await panel.locator("input").nth(0).fill("GABC");
+    await panel.locator("input").nth(1).fill("0");
+    await panel.locator("button[type=submit]").click();
+    await inSight("send-to-error");
+    await page.getByTestId("send-demo-chip").click();
+    await panel.locator("button[type=submit]").click();
+    await inSight("send-amount-error");
+  });
+}

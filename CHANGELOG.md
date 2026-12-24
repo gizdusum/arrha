@@ -11,6 +11,7 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   in silence.
 - The guided demo's Charge button sits right under the amount on phones, above the keyboard; a double tap
   or a second Enter never charges.
+- Send's errors are in sight on a phone held sideways: the keyboard closes when the form has one.
 
 ## 24 Dec 2026
 
