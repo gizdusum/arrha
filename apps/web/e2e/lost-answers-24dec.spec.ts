@@ -256,3 +256,93 @@ test("the fixed skies are as tall as the screen without the browser's bar", asyn
   );
   expect(heights).toEqual(["100lvh", "100lvh"]);
 });
+
+// ---- Second retest, 24 Dec: what a row or a page still said after its hold had moved on.
+
+test("the desk: an open Cancel question closes when the guest approves", async ({
+  page,
+  context,
+}) => {
+  const link = await createRequest(page, "20");
+  const row = page.getByTestId("merchant-hold").first();
+  await row.getByRole("button", { name: "Cancel request", exact: true }).click();
+  await expect(row.getByTestId("confirm-action")).toBeVisible();
+  const guest = await context.newPage();
+  await openWallet(guest, link);
+  const sheet = await openApprovalSheet(guest);
+  await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
+  await expect(guest.getByTestId("wallet-receipt")).toBeVisible();
+  await page.bringToFront();
+  await expect(row.getByRole("button", { name: "Release all", exact: true })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Charge", exact: true })).toBeVisible();
+  await expect(row.getByTestId("confirm-action")).toHaveCount(0);
+});
+
+test("the desk: the receipt of a charge goes once another tab charged more", async ({
+  page,
+  context,
+}) => {
+  const link = await createRequest(page, "20");
+  const guest = await context.newPage();
+  await openWallet(guest, link);
+  const sheet = await openApprovalSheet(guest);
+  await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
+  await expect(guest.getByTestId("wallet-receipt")).toBeVisible();
+
+  const charge = async (desk: Page) => {
+    const row = desk.getByTestId("merchant-hold").first();
+    await row.getByLabel("Amount to charge ($, test USDC)", { exact: true }).fill("5");
+    await row.getByRole("checkbox").uncheck();
+    await row.getByRole("button", { name: "Charge", exact: true }).click();
+    await row.getByRole("button", { name: "Charge $5", exact: true }).click();
+    await expect(desk.getByTestId("desk-receipt")).toContainText("Charged $5");
+  };
+  await page.bringToFront();
+  await charge(page);
+  const other = await context.newPage();
+  await other.goto("/merchant");
+  await charge(other);
+  await page.bringToFront();
+  await expect(page.getByTestId("merchant-hold").first()).toContainText("charged $10 of $20");
+  await expect(page.getByTestId("desk-receipt")).toHaveCount(0);
+});
+
+for (const lands of ["9000", "1500"]) {
+  test(`Send: one that lands ${lands} ms later, over a reload, says Sent`, async ({ page }) => {
+    await openWallet(page);
+    await page.getByRole("button", { name: "Send USDC", exact: true }).click();
+    const panel = page.getByTestId("send-panel");
+    await page.getByTestId("send-demo-chip").click();
+    await panel.getByLabel("Send amount ($, test USDC)", { exact: true }).fill("7");
+    await loseNextAnswer(page, lands);
+    await panel.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(panel).toContainText("it may have been sent");
+    // The short one lands while the page is away.
+    await page.goto("about:blank");
+    if (lands === "1500") await page.waitForTimeout(2000);
+    await page.goto("/wallet");
+    await expect(panel.locator("[data-testid=receipt]:visible")).toContainText("$7", {
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId("balances")).toContainText("$243");
+  });
+}
+
+test("the guided demo after a reload never says it waits for a guest who approved", async ({
+  page,
+}) => {
+  await demoCharge(page);
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { seen: string[] }).seen = seen;
+    new MutationObserver(() => {
+      const s = document.querySelector("[data-testid=story]")?.getAttribute("data-screen");
+      if (s && seen.at(-1) !== s) seen.push(s);
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+  await page.reload();
+  await expect(page.getByTestId("story-approved")).toBeVisible();
+  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+  expect(seen).toContain("loading");
+  expect(seen).not.toContain("waiting");
+});

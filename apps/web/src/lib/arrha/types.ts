@@ -85,6 +85,8 @@ export interface PendingAction {
   kind: PendingKind;
   /** When it was sent, or when its answer was lost (ms, this device's clock). */
   at: number;
+  /** A send: what it was, and the sends there before it, so a page can tell when it lands. */
+  send?: { to: string; amount: Amount; known: string[] };
 }
 
 export type HoldVerification =

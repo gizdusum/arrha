@@ -218,7 +218,9 @@ export function StoryDesk() {
   const isMock = backend?.isMock === true;
   const { hold, error: readError, readAt } = useStoryHoldLive(story?.holdId ?? null);
   const now = useClockPast(hold ? [hold.expiresAt] : []);
-  const view = deskView(story, hold, now);
+  // Asked on this page: nothing to wait for, the request is new.
+  const [askedId, setAskedId] = useState<string | null>(null);
+  const view = deskView(story, hold, now, readAt === null && story?.holdId !== askedId);
   const headRef = useRef<HTMLHeadingElement>(null);
 
   // Each new screen is announced and takes focus at its heading.
@@ -269,6 +271,7 @@ export function StoryDesk() {
             wide={wide}
             headRef={headRef}
             onStart={start}
+            onAsked={setAskedId}
             announce={announce}
           />
         </section>
@@ -359,6 +362,7 @@ function DeskScreen({
   wide,
   headRef,
   onStart,
+  onAsked,
   announce,
 }: {
   view: StoryView;
@@ -371,6 +375,8 @@ function DeskScreen({
   wide: boolean;
   headRef: React.Ref<HTMLHeadingElement>;
   onStart: (e: StoryEnding) => void;
+  /** The request was made on this page. */
+  onAsked: (id: string) => void;
   announce: (s: string) => void;
 }) {
   const t = useT();
@@ -411,6 +417,7 @@ function DeskScreen({
         (h) => {
           const b = requireBackend(backend);
           arri.done();
+          onAsked(h.id);
           saveStory({ ...story, holdId: h.id, query: b.shareQuery(h) });
           announce(
             t("Request sent to Room 204 for {amount}.", { amount: formatMoney(h.authorized) }),
@@ -561,6 +568,19 @@ function DeskScreen({
         </div>
       );
     }
+
+    case "loading":
+      return (
+        <div className="demo-screen">
+          <p className="demo-eyebrow">{t("Hotel Galata, Room 204")}</p>
+          <div className="demo-row">
+            <Arri state="timekeeping" size={44} />
+            {head(t("Your demo"))}
+          </div>
+          <Status tone="wait" title={t("Reading where the hold stands…")} testId="story-loading" />
+          {readError && <ActionError message={readError} />}
+        </div>
+      );
 
     case "waiting":
       return (

@@ -11,8 +11,10 @@ import {
   failureCopy,
   isOpen,
   mergeDeskHolds,
+  movedPast,
   outcomeLine,
   overCaptureWarning,
+  questionOver,
   receiptInput,
   remainingOf,
   timeLeft,
@@ -346,4 +348,32 @@ test("a withdrawal refused over an approval on its way never says that nothing w
     0n,
   );
   assert.equal(c.moved, "The request was not cancelled.");
+});
+
+test("an open question is over once the hold is not what it asks about", () => {
+  const cancel = { kind: "cancel" } as const;
+  const release = { kind: "release" } as const;
+  const request = hold({ id: "h", status: "requested" });
+  const held = hold({ id: "h", status: "active" });
+  assert.equal(questionOver(cancel, 0n, request), false);
+  assert.equal(questionOver(cancel, 0n, held), true);
+  assert.equal(questionOver(release, 0n, held), false);
+  assert.equal(questionOver(release, 0n, { ...held, captured: 1n }), true);
+  assert.equal(questionOver(release, 0n, { ...held, status: "expired" }), true);
+  // Pressed while the approval was on its way: nothing is left to withdraw either.
+  const tried = { action: cancel, seen: 0n, lostAt: 1_000, error: "may still land" };
+  assert.equal(tryFate(tried, request, 1_001), "checking");
+  assert.equal(tryFate(tried, held, 1_001), "gone");
+});
+
+test("a row's receipt goes once the hold moved past it, never because of a late read", () => {
+  const cancelled = { status: "cancelled", captured: 0n } as const;
+  const partly = { status: "active", captured: 12n } as const;
+  assert.equal(movedPast(cancelled, { status: "requested", captured: 0n }), false);
+  assert.equal(movedPast(cancelled, { status: "active", captured: 0n }), true);
+  assert.equal(movedPast(partly, { status: "active", captured: 0n }), false);
+  assert.equal(movedPast(partly, partly), false);
+  assert.equal(movedPast(partly, { status: "active", captured: 20n }), true);
+  assert.equal(movedPast(partly, { status: "released", captured: 12n }), true);
+  assert.equal(movedPast({ status: "released", captured: 12n }, partly), false);
 });

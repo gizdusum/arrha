@@ -53,7 +53,10 @@ import { useDeskAction, type DeskAction, type DeskDone } from "@/lib/merchant/us
 import styles from "./desk.module.css";
 
 /** A receipt kept by the desk, so it survives the row moving from Open to Closed. */
-export type DeskReceipt = Omit<ReceiptProps, "onDismiss" | "mock" | "announce">;
+export type DeskReceipt = Omit<ReceiptProps, "onDismiss" | "mock" | "announce"> & {
+  /** The hold as the receipt tells it: it goes once the hold moves past that. */
+  of: Pick<HoldRecord, "status" | "captured">;
+};
 
 /** Ends a message with a full stop, so two joined messages read as two sentences. */
 const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
@@ -117,7 +120,8 @@ export function OpenRow({
           action.kind === "cancel"
             ? { kind: "cancel" as const }
             : receiptInput(before, after, action, since);
-        onReceipt({ ...r, perspective: "merchant", at: new Date().toISOString() });
+        const of = { status: after.status, captured: after.captured };
+        onReceipt({ ...r, of, perspective: "merchant", at: new Date().toISOString() });
       },
       [onReceipt],
     ),
