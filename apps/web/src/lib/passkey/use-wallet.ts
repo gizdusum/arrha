@@ -6,7 +6,8 @@ import { beginArriWork, openPasskeyPrompt, type ArriWorkHandle } from "@/compone
 import { walletErrorText } from "@/app/(app)/wallet/wallet-copy";
 import { errorText } from "@/lib/arrha/action";
 import { config } from "@/lib/arrha/config";
-import { FAUCET_ALREADY_HAD, isFaucetAlreadyGiven } from "./faucet";
+import { unanswered } from "@/lib/arrha/sent";
+import { FAUCET_ALREADY_HAD, FAUCET_NO_ANSWER, isFaucetAlreadyGiven } from "./faucet";
 import { passkeyName } from "./passkey-name";
 import { isStaleWalletError } from "./stale-wallet";
 import { useT } from "@/lib/i18n/client";
@@ -182,36 +183,44 @@ export function useWallet() {
   );
 
   /** Test USDC from the faucet; only for wallets this app's relay deployed, once each. */
-  const drip = useCallback(() => {
-    const address = session?.mode === "passkey" ? session.address : null;
-    if (!address) return;
-    setBusy("drip");
-    setError(null);
-    setNotice(null);
-    const arri = beginArriWork("topup", { say: true });
-    import("@/lib/arrha/chain/instances")
-      .then(({ getRelayClient }) => getRelayClient().drip(address))
-      .then(
-        () => {
-          arri.done();
-          setDripped(true);
-          setNotice(t("Test USDC is on its way to your wallet."));
-        },
-        (e: unknown) => {
-          arri.fail();
-          if (isStaleWalletError(e)) writeStale(address);
-          else if (isFaucetAlreadyGiven(e)) {
-            // Served before (another tab, a reload): not a failure, never red.
+  const drip = useCallback(
+    (onServed?: () => void) => {
+      const address = session?.mode === "passkey" ? session.address : null;
+      if (!address) return;
+      setBusy("drip");
+      setError(null);
+      setNotice(null);
+      const arri = beginArriWork("topup", { say: true });
+      import("@/lib/arrha/chain/instances")
+        .then(({ getRelayClient }) => getRelayClient().drip(address))
+        .then(
+          () => {
+            arri.done();
             setDripped(true);
-            setNotice(t(FAUCET_ALREADY_HAD));
-          } else
-            setError(t("The test USDC faucet failed: {error}", { error: t.message(errorText(e)) }));
-        },
-      )
-      .finally(() => {
-        setBusy(null);
-      });
-  }, [session, t]);
+            onServed?.();
+            setNotice(t("Test USDC is on its way to your wallet."));
+          },
+          (e: unknown) => {
+            arri.fail();
+            if (isStaleWalletError(e)) writeStale(address);
+            else if (isFaucetAlreadyGiven(e)) {
+              // Served before (another tab, a reload): not a failure, never red.
+              setDripped(true);
+              onServed?.();
+              setNotice(t(FAUCET_ALREADY_HAD));
+            } else if (unanswered(e)) setNotice(t(FAUCET_NO_ANSWER));
+            else
+              setError(
+                t("The test USDC faucet failed: {error}", { error: t.message(errorText(e)) }),
+              );
+          },
+        )
+        .finally(() => {
+          setBusy(null);
+        });
+    },
+    [session, t],
+  );
 
   /** `forget`: the stale wallet's kit session is cleared first, so the new one is not undone. */
   const createWallet = useCallback(
@@ -234,7 +243,8 @@ export function useWallet() {
             if (isFaucetAlreadyGiven(e)) {
               setDripped(true);
               setNotice(`${t("Wallet created.")} ${t(FAUCET_ALREADY_HAD)}`);
-            } else
+            } else if (unanswered(e)) setNotice(`${t("Wallet created.")} ${t(FAUCET_NO_ANSWER)}`);
+            else
               setNotice(
                 t("Wallet created, but the test USDC faucet failed: {error}", {
                   error: t.message(errorText(e)),

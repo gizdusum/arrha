@@ -6,7 +6,8 @@ import { beginArriWork, openPasskeyPrompt, type ArriWorkHandle } from "@/compone
 import type { ChainSigner, ChainStep } from "@/components/ui";
 import type { PayerSigner } from "@/lib/arrha";
 import { useT } from "@/lib/i18n/client";
-import { actionFailure, type Failure } from "./wallet-copy";
+import type { T } from "@/lib/i18n/translate";
+import { actionFailure, settledFailure, type Failure } from "./wallet-copy";
 
 /** One guest action's progress, for `ChainProgress` (audit C-01, W-08). */
 export interface ChainState {
@@ -19,6 +20,12 @@ export interface ChainState {
 }
 
 const IDLE: ChainState = { step: "idle", txHash: null };
+
+/** A lost answer, once the chain read late enough does not show the action. */
+export function settledState(state: ChainState, t: T): ChainState {
+  const failure = state.failure ? settledFailure(state.failure, t) : null;
+  return failure ? { ...state, failure } : IDLE;
+}
 
 /**
  * The same signer, reporting when the passkey has signed: from then on the call is with the

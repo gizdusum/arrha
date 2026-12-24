@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { Arri } from "@/components/arri/arri";
-import { beginArriWork } from "@/components/arri/arri-work";
 import {
   Address,
   ChainProgress,
@@ -20,20 +19,17 @@ import {
   type ChainStep,
   type ReceiptProps,
 } from "@/components/ui";
-import { mayHaveBeenSent, settledBy } from "@/lib/arrha/sent";
+import { HOLD_CHANGED, LOST_ANSWER, WAIT_LINE } from "@/lib/arrha/sent";
 import { FxEstimate } from "@/components/fx-estimate";
-import { requireBackend } from "@/components/use-action";
 import {
   closedAt,
   formatMoney,
   formatUsdc,
   parseTyped,
-  type HoldBackend,
   type HoldRecord,
   type MerchantSigner,
 } from "@/lib/arrha";
 import { errorText } from "@/lib/arrha/action";
-import { useHoldBackend } from "@/lib/arrha/react";
 import { useT } from "@/lib/i18n/client";
 import { rich } from "@/lib/i18n/rich";
 import { msg } from "@/lib/i18n/translate";
@@ -43,7 +39,6 @@ import {
   barAmounts,
   confirmInput,
   endsSoon,
-  SETTLED_NO,
   failureCopy,
   outcomeLine,
   overCaptureWarning,
@@ -54,37 +49,14 @@ import {
   verificationNotice,
   type TxLine,
 } from "@/lib/merchant/desk";
+import { useDeskAction, type DeskAction, type DeskDone } from "@/lib/merchant/use-desk-action";
 import styles from "./desk.module.css";
 
 /** A receipt kept by the desk, so it survives the row moving from Open to Closed. */
 export type DeskReceipt = Omit<ReceiptProps, "onDismiss" | "mock" | "announce">;
 
-type Action = MoneyAction | { kind: "cancel" };
-
-type Phase =
-  | { kind: "idle" }
-  | { kind: "confirm"; action: Action }
-  | { kind: "running"; action: Action; step: ChainStep }
-  | {
-      kind: "failed";
-      action: Action;
-      error: string;
-      moved: bigint | null;
-      /** Its answer was lost, at this time (ms): the hold itself says later what became of it. */
-      lostAt: number | null;
-      /** The hold and the moment before the try, for the receipt if it went through after all. */
-      before: HoldRecord;
-      since: string;
-    };
-
 /** Ends a message with a full stop, so two joined messages read as two sentences. */
 const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
-
-/** The desk key signs captures and releases; it loads with the page. */
-function needSigner(s: MerchantSigner | null): MerchantSigner {
-  if (!s) throw new Error(msg("The desk key is still loading. Try again in a moment."));
-  return s;
-}
 
 /** A receipt wrapped so it can take focus when it appears (focus otherwise lands on body). */
 function DeskReceiptView({
@@ -134,9 +106,22 @@ export function OpenRow({
   onDismiss: () => void;
 }) {
   const t = useT();
-  const backend = useHoldBackend();
   const announce = useAnnounce();
-  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const { phase, run, ask, back, waiting, changed, error } = useDeskAction({
+    hold,
+    readAt,
+    signer,
+    onDone: useCallback(
+      ({ action, before, after, since }: DeskDone) => {
+        const r =
+          action.kind === "cancel"
+            ? { kind: "cancel" as const }
+            : receiptInput(before, after, action, since);
+        onReceipt({ ...r, perspective: "merchant", at: new Date().toISOString() });
+      },
+      [onReceipt],
+    ),
+  });
   const chargeRef = useRef<HTMLButtonElement>(null);
   const releaseRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -145,77 +130,13 @@ export function OpenRow({
   const soon = endsSoon(hold.expiresAt, now);
   const signerKind = isMock ? "mock" : "merchant-key";
 
-  const backToTrigger = (action: Action) => {
-    setPhase({ kind: "idle" });
+  const backToTrigger = (action: DeskAction) => {
+    back();
     // By what it does, never by its words: over the limit the charge button reads "Try anyway"
     // (docs/sealed-fixes.md).
     const trigger = { capture: chargeRef, release: releaseRef, cancel: cancelRef }[action.kind];
     window.requestAnimationFrame(() => trigger.current?.focus());
   };
-
-  const run = (action: Action) => {
-    const before = hold;
-    const since = new Date(Date.now() - 1000).toISOString();
-    // The desk key signs in this browser at once, then the backend sends and waits for the
-    // ledger in one call; the desk can only see that call, so it shows "submitted" for it
-    // (docs/LIMITATIONS.md). Mock: one "prepare" step.
-    setPhase({ kind: "running", action, step: isMock ? "signing" : "submitted" });
-    const arri = beginArriWork(
-      action.kind === "capture" ? "charge" : action.kind === "release" ? "release" : "remove",
-    );
-    void (async () => {
-      let b: HoldBackend | null = null;
-      try {
-        b = requireBackend(backend);
-        let after: HoldRecord;
-        if (action.kind === "cancel") after = await b.cancelRequest(hold.id);
-        else if (action.kind === "release") after = await b.release(hold.id, needSigner(signer));
-        else {
-          after = await b.capture(
-            { holdId: hold.id, amount: action.amount, final: action.final },
-            needSigner(signer),
-          );
-        }
-        setPhase({ kind: "idle" });
-        arri.done();
-        if (action.kind === "cancel") {
-          onReceipt({ kind: "cancel", perspective: "merchant", at: new Date().toISOString() });
-          return;
-        }
-        const r = receiptInput(before, after, action, since);
-        onReceipt({ ...r, perspective: "merchant", at: new Date().toISOString() });
-      } catch (e) {
-        // What the chain shows moved during the attempt, read again after the failure.
-        let moved: bigint | null = null;
-        try {
-          const fresh = b ? await b.getHold(hold.id) : null;
-          if (fresh) {
-            moved = fresh.captured > before.captured ? fresh.captured - before.captured : 0n;
-          }
-        } catch {
-          // Unknown: the copy says so instead of claiming nothing moved.
-        }
-        arri.fail();
-        const lostAt = mayHaveBeenSent(e) ? Date.now() : null;
-        setPhase({ kind: "failed", action, error: errorText(e), moved, lostAt, before, since });
-      }
-    })();
-  };
-
-  const lost = phase.kind === "failed" && phase.lostAt !== null ? phase : null;
-  const checking = lost !== null && !settledBy(lost.lostAt ?? 0, readAt);
-  // The charge was made although its answer was lost: the row shows it like any other charge.
-  const landed = lost && lost.action.kind !== "cancel" && hold.captured > lost.before.captured;
-  useEffect(() => {
-    if (!landed || lost.action.kind === "cancel") return;
-    const { before, action, since } = lost;
-    const show = window.setTimeout(() => {
-      const r = receiptInput(before, hold, action, since);
-      onReceipt({ ...r, perspective: "merchant", at: new Date().toISOString() });
-      setPhase({ kind: "idle" });
-    }, 0);
-    return () => window.clearTimeout(show);
-  }, [landed, lost, hold, onReceipt]);
 
   const active = phase.kind === "confirm" || phase.kind === "running" || phase.kind === "failed";
   const step: ChainStep =
@@ -224,15 +145,18 @@ export function OpenRow({
   const action = active ? phase.action : null;
   // Worded here, not when it failed, so it follows the reader's language.
   const copy =
-    phase.kind === "failed"
-      ? failureCopy(phase.action, lost && !checking ? SETTLED_NO : phase.error, phase.moved, t)
+    phase.kind === "failed" && error !== null
+      ? failureCopy(phase.action, error, phase.moved, t)
       : null;
   const failure = copy
     ? { error: `${sentence(copy.title)} ${copy.next}`, moved: copy.moved }
     : null;
   // A charge above what is left, refused by the contract: drawn once, by `Refusal`.
   const refused =
-    action?.kind === "capture" && phase.kind === "failed" && action.amount > remainingOf(hold);
+    action?.kind === "capture" &&
+    phase.kind === "failed" &&
+    !waiting &&
+    action.amount > remainingOf(hold);
 
   return (
     <li
@@ -295,13 +219,25 @@ export function OpenRow({
         />
       )}
 
+      {/* After a reload, or from another tab: the hold says that an action on it is on its way. */}
+      {waiting && !active && (
+        <p className={styles.waitLine} role="status" data-testid="hold-waiting">
+          {t(LOST_ANSWER)} {t(WAIT_LINE)}
+        </p>
+      )}
+      {changed && !active && (
+        <p className={styles.badLine} role="alert" data-testid="hold-changed">
+          {t(HOLD_CHANGED)}
+        </p>
+      )}
+
       {action && (
         <ConfirmAction
           {...(action.kind === "cancel" ? { kind: "cancel" as const } : confirmInput(hold, action))}
           busyLabel={
             busy
               ? chainButtonLabel(step, "", signerKind, undefined, undefined, t)
-              : checking
+              : waiting
                 ? t("Checking the test network…")
                 : null
           }
@@ -343,7 +279,8 @@ export function OpenRow({
           <button
             ref={cancelRef}
             className="btn btn-ghost"
-            onClick={() => setPhase({ kind: "confirm", action: { kind: "cancel" } })}
+            disabled={waiting}
+            onClick={() => ask({ kind: "cancel" })}
           >
             {t("Cancel request")}
           </button>
@@ -356,10 +293,11 @@ export function OpenRow({
           hidden={active}
           hold={hold}
           canCapture={canCapture}
+          waiting={waiting}
           chargeRef={chargeRef}
           releaseRef={releaseRef}
           onAsk={(a) => {
-            setPhase({ kind: "confirm", action: a });
+            ask(a);
             if (a.kind === "capture") {
               const warn = overCaptureWarning(hold, a.amount, t);
               if (warn) announce(warn);
@@ -446,6 +384,7 @@ function CaptureForm({
   hold,
   hidden,
   canCapture,
+  waiting,
   chargeRef,
   releaseRef,
   onAsk,
@@ -453,6 +392,8 @@ function CaptureForm({
   hold: HoldRecord;
   hidden: boolean;
   canCapture: boolean;
+  /** An action on this hold may be on its way. */
+  waiting: boolean;
   /** The two buttons that open the confirmation; "Back" returns focus to the one pressed. */
   chargeRef: Ref<HTMLButtonElement>;
   releaseRef: Ref<HTMLButtonElement>;
@@ -550,7 +491,7 @@ function CaptureForm({
           ref={chargeRef}
           className={over ? "btn" : "btn btn-primary"}
           type="submit"
-          disabled={!canCapture}
+          disabled={!canCapture || waiting}
           aria-describedby={canCapture ? `${id}-help` : `${id}-locked`}
         >
           {over ? t("Try anyway (will be refused)") : t("Charge")}
@@ -559,6 +500,7 @@ function CaptureForm({
           ref={releaseRef}
           className="btn btn-ghost"
           type="button"
+          disabled={waiting}
           onClick={() => onAsk({ kind: "release" })}
         >
           {t("Release all")}

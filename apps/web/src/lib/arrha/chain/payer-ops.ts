@@ -8,7 +8,6 @@
  */
 import { buildHoldRule, buildRemoveRule, buildSpend } from "@arrha/sdk";
 import { formatUsdc } from "../amount.ts";
-import { EARLIER_TRY, mayHaveBeenSent } from "../sent.ts";
 import {
   type Balances,
   HoldError,
@@ -20,22 +19,27 @@ import type { BackendDeps } from "./backend-deps.ts";
 import type { ChainSession } from "./chain-session.ts";
 import { holdRuleName } from "./encoding.ts";
 import { holdWindow } from "./ledger-time.ts";
-import type { LocalStore } from "./local-store.ts";
+import type { GuardedSender } from "./guarded-send.ts";
 import { type ChainHold, chainHoldStatus } from "./reader.ts";
 import type { SharedRequest } from "./requests.ts";
 import { fill, msg } from "../../i18n/translate.ts";
 
+export const approvalKey = (requestId: string) => `approve:${requestId}`;
+export const sendKey = (account: string) => `send:${account}`;
+export const removalKey = (account: string, ruleId: number) =>
+  `remove:${account}:${String(ruleId)}`;
+
 export class PayerOps {
   private readonly d: BackendDeps;
   private readonly session: ChainSession;
-  private readonly sent: Pick<LocalStore, "markSent" | "mayStillLand">;
+  private readonly guard: GuardedSender;
   private readonly now: () => Date;
   /** Removals sent from this tab whose fate is not known yet: `account:ruleId` to hash. */
   private readonly sentRemovals = new Map<string, string>();
 
-  constructor(d: BackendDeps, session: ChainSession, sent: LocalStore, now: () => Date) {
+  constructor(d: BackendDeps, session: ChainSession, guard: GuardedSender, now: () => Date) {
     this.d = d;
-    this.sent = sent;
+    this.guard = guard;
     this.session = session;
     this.now = now;
   }
@@ -60,8 +64,8 @@ export class PayerOps {
     const earlier = await this.findHoldForRequest(payer.address, request);
     if (earlier) return { hold: earlier };
     // A second approval while the first may still land would make a second hold.
-    const key = `approve:${request.id}`;
-    if (this.sent.mayStillLand(key, "")) throw new HoldError("PENDING", EARLIER_TRY);
+    const key = approvalKey(request.id);
+    this.guard.refuse(key, "");
 
     const amount = BigInt(request.amount);
     const { available } = await this.balances(payer.address);
@@ -94,21 +98,26 @@ export class PayerOps {
     });
     let txHash: string;
     try {
-      const res = await this.d.sender.send(() => payer.signHoldRule(params, call), "payer");
-      txHash = res.hash;
-      await this.session.confirm(res.hash, res.status);
+      txHash = (
+        await this.guard.run({
+          key,
+          figure: "",
+          kind: "approve",
+          sign: () => payer.signHoldRule(params, call),
+          signer: "payer",
+        })
+      ).hash;
     } catch (e) {
       // The answer may be lost while the rule landed: adopt it rather than invite a second one.
       const landed = await this.findHoldForRequest(payer.address, request).catch(() => null);
-      if (landed) return { hold: landed };
-      if (mayHaveBeenSent(e)) this.sent.markSent(key, "");
-      throw e;
+      if (!landed) throw e;
+      this.guard.settle(key);
+      return { hold: landed };
     }
 
     // The chain, not the simulation, says which hold now exists.
     const hold = await this.findHoldForRequest(payer.address, request).catch(() => null);
     if (!hold) {
-      this.sent.markSent(key, "");
       throw new HoldError(
         "PENDING",
         msg(
@@ -116,20 +125,32 @@ export class PayerOps {
         ),
       );
     }
+    this.guard.settle(key);
     return { hold, txHash };
   }
 
-  /** Spends free funds through `account.execute`; the relay refuses direct transfers. */
-  async transfer(payer: PayerSigner, token: string, to: string, amount: bigint): Promise<TxResult> {
+  /**
+   * Spends free funds through `account.execute`; the relay refuses direct transfers. `known`:
+   * the hashes of the wallet's sends before this one, or null when they could not be read. A new
+   * one like it on chain settles a send whose answer was lost (the balance does not: a charge or
+   * a top-up moves it too).
+   */
+  async transfer(
+    payer: PayerSigner,
+    token: string,
+    to: string,
+    amount: bigint,
+    known: string[] | null,
+  ): Promise<TxResult> {
     if (amount <= 0n)
       throw new HoldError("INVALID_AMOUNT", msg("Amount must be greater than zero"));
     if (to === payer.address) throw new HoldError("INVALID_AMOUNT", msg("Cannot send to yourself"));
     if (!/^[GC][A-Z2-7]{55}$/.test(to)) {
       throw new HoldError("INVALID_AMOUNT", msg("That is not a Stellar address"));
     }
-    const { available, total } = await this.balances(payer.address);
-    const key = `send:${payer.address}`;
-    if (this.sent.mayStillLand(key, total.toString())) throw new HoldError("PENDING", EARLIER_TRY);
+    const { available } = await this.balances(payer.address);
+    const key = sendKey(payer.address);
+    this.guard.refuse(key, "");
     if (amount > available) {
       throw new HoldError(
         "INSUFFICIENT_FUNDS",
@@ -137,24 +158,28 @@ export class PayerOps {
       );
     }
     const call = buildSpend({ account: payer.address, token, to, amount });
-    try {
-      const res = await this.d.sender.send(() => payer.signSpend(token, to, amount, call), "payer");
-      await this.session.confirm(res.hash, res.status);
-      return { txHash: res.hash };
-    } catch (e) {
-      if (mayHaveBeenSent(e)) this.sent.markSent(key, total.toString());
-      throw e;
-    }
+    const { hash } = await this.guard.run({
+      key,
+      figure: "",
+      kind: "send",
+      note: { to, amount: amount.toString(), ...(known ? { known } : {}) },
+      sign: () => payer.signSpend(token, to, amount, call),
+      signer: "payer",
+    });
+    this.guard.settle(key);
+    return { txHash: hash };
   }
 
   /**
    * Removes the rule of a closed hold. The chain is read first: the hold must be the payer's
    * and no longer active, and it must be gone from the chain once the removal is confirmed.
    * A removal sent earlier from this tab is polled first and never sent twice while it may
-   * still land (the relay also refuses a second one for a minute).
+   * still land (the relay also refuses a second one for a minute); after a reload the mark of
+   * `guarded-send.ts` does the same.
    */
   async removeClosedRule(payer: PayerSigner, ruleId: number): Promise<TxResult> {
     const key = `${payer.address}:${String(ruleId)}`;
+    const mark = removalKey(payer.address, ruleId);
     const earlier = this.sentRemovals.get(key);
     let landed: string | null = null;
     if (earlier) {
@@ -167,6 +192,7 @@ export class PayerOps {
         // It failed on chain: nothing landed, so it may be sent again below.
       }
       this.sentRemovals.delete(key);
+      this.guard.settle(mark);
     }
     const hold = await this.d.reads.getHold(payer.address, ruleId);
     if (!hold && landed) return { txHash: landed };
@@ -177,9 +203,14 @@ export class PayerOps {
       throw new HoldError("BAD_STATE", msg("An active hold cannot be removed"));
     }
     const call = buildRemoveRule({ account: payer.address, ruleId });
-    const res = await this.d.sender.send(() => payer.signRemoveRule(ruleId, call), "payer");
-    this.sentRemovals.set(key, res.hash);
-    await this.session.confirm(res.hash, res.status);
+    const res = await this.guard.run({
+      key: mark,
+      figure: "",
+      kind: "remove",
+      sign: () => payer.signRemoveRule(ruleId, call),
+      signer: "payer",
+      onSent: (hash) => this.sentRemovals.set(key, hash),
+    });
     this.sentRemovals.delete(key);
     if (await this.d.reads.getHold(payer.address, ruleId)) {
       throw new HoldError(
@@ -192,14 +223,12 @@ export class PayerOps {
         ),
       );
     }
+    this.guard.settle(mark);
     return { txHash: res.hash };
   }
 
   /** The payer's live hold made for `request` (matched by rule name), if there is one. */
-  private async findHoldForRequest(
-    payer: string,
-    request: SharedRequest,
-  ): Promise<ChainHold | null> {
+  async findHoldForRequest(payer: string, request: SharedRequest): Promise<ChainHold | null> {
     const name = holdRuleName(request.id);
     for (const h of await this.d.reads.getHolds(payer)) {
       if (h.released || h.merchant !== request.merchant || h.token !== request.token) continue;

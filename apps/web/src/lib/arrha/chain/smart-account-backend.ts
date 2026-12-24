@@ -37,19 +37,22 @@ import {
   type MerchantSigner,
   type PayerSigner,
   type TransferRecord,
+  type PendingAction,
   type TxResult,
 } from "../types.ts";
 import { closedAt } from "../closed-at.ts";
 import type { BackendDeps } from "./backend-deps.ts";
 import { ChainSession } from "./chain-session.ts";
 import { requestIdFromRuleName } from "./encoding.ts";
+import { GuardedSender } from "./guarded-send.ts";
 import { MAX_HOLD_MS } from "./ledger-time.ts";
 import { type HoldRef, LocalStore, type StoredRequest } from "./local-store.ts";
 import { type HoldTarget, type MerchantEvent, MerchantOps } from "./merchant-ops.ts";
 import { scanMerchantHolds } from "./merchant-scan.ts";
-import { PayerOps } from "./payer-ops.ts";
+import { PayerOps, approvalKey, sendKey } from "./payer-ops.ts";
 import type { ChainHold, OutgoingTransferEvent } from "./reader.ts";
 import {
+  chainId,
   chainRecord,
   holdIsOver,
   parseChainId,
@@ -72,6 +75,13 @@ export type { KeyValueStore } from "./local-store.ts";
 /** How far back the first read of a wallet's sends looks: about 7 days, RPC's event window. */
 export const TRANSFER_LOOKBACK_LEDGERS = 120_960;
 
+/** The device's clock and the network's can differ by this much. */
+const CLOCK_SKEW_MS = 5 * 60_000;
+
+const APPROVAL_ON_ITS_WAY = msg(
+  "An approval may have been sent and may still land, so the request stays open until the test network shows it or rules it out.",
+);
+
 /** Merchant scans that may fail in a row (15 s apart) before the desk is told. */
 export const SCAN_FAILURES_TOLERATED = 2;
 
@@ -90,6 +100,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
   private readonly now: () => Date;
   private readonly local: LocalStore;
   private readonly session: ChainSession;
+  private readonly guard: GuardedSender;
   private readonly payer: PayerOps;
   private readonly merchant: MerchantOps;
   private readonly listeners = new Set<() => void>();
@@ -102,8 +113,9 @@ export class SmartAccountHoldBackend implements HoldBackend {
     this.now = deps.now ?? (() => new Date());
     this.local = new LocalStore(deps.store, this.now);
     this.session = new ChainSession(deps.reads, this.now);
-    this.payer = new PayerOps(deps, this.session, this.local, this.now);
-    this.merchant = new MerchantOps(deps, this.session, this.local, this.now);
+    this.guard = new GuardedSender(deps.sender, this.session, this.local);
+    this.payer = new PayerOps(deps, this.session, this.guard, this.now);
+    this.merchant = new MerchantOps(deps, this.session, this.guard, this.now);
   }
 
   get token(): string {
@@ -168,8 +180,9 @@ export class SmartAccountHoldBackend implements HoldBackend {
 
   async cancelRequest(holdId: string): Promise<HoldRecord> {
     // The guest may have approved on their own device already: then there is a hold to release.
+    // Without an answer from the chain nobody knows, so the request stays open.
     const s = this.local.request(holdId);
-    if (s?.status === "requested") await this.reconcile(s, true);
+    if (s?.status === "requested") await this.reconcile(s, true, true);
     if (s?.status === "approved") {
       throw new HoldError(
         "BAD_STATE",
@@ -179,23 +192,40 @@ export class SmartAccountHoldBackend implements HoldBackend {
     return this.closeRequest(holdId, "cancelled", null);
   }
 
-  declineHold(holdId: string, payer: string): Promise<HoldRecord> {
+  async declineHold(holdId: string, payer: string): Promise<HoldRecord> {
+    // The hold may be there already: approved a moment ago, here or on another device.
+    const s = this.local.request(holdId);
+    const hold =
+      s?.status === "requested" ? await this.payer.findHoldForRequest(payer, s.request) : null;
+    if (s && hold) {
+      this.adopt(s, payer, hold);
+      throw new HoldError(
+        "BAD_STATE",
+        msg("This hold is already approved, so it can no longer be declined"),
+      );
+    }
     return this.closeRequest(holdId, "declined", payer);
   }
 
+  /**
+   * Closes a request nobody approved. The caller read the chain just now and found no hold; while
+   * an approval from this browser may still land that proves nothing, so it is refused (Android
+   * retest, 24 Dec: "Nothing was held", and the hold landed).
+   */
   private closeRequest(
     holdId: string,
     status: "cancelled" | "declined",
     payer: string | null,
-  ): Promise<HoldRecord> {
+  ): HoldRecord {
     const s = this.local.request(holdId);
-    if (!s) return Promise.reject(new HoldError("NOT_FOUND", msg("Hold request not found")));
-    if (s.status !== "requested") {
-      return Promise.reject(new HoldError("BAD_STATE", `Request is ${s.status}`));
+    if (!s) throw new HoldError("NOT_FOUND", msg("Hold request not found"));
+    if (s.status !== "requested") throw new HoldError("BAD_STATE", `Request is ${s.status}`);
+    if (this.local.pending(approvalKey(holdId), "")) {
+      throw new HoldError("PENDING", APPROVAL_ON_ITS_WAY);
     }
     this.local.update(s, { status, payer }, { kind: status });
     this.emit();
-    return Promise.resolve(requestRecord(s));
+    return requestRecord(s);
   }
 
   // ------------------------------------------------------------------ payer
@@ -207,7 +237,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
     if (new Date(s.request.expiresAt) <= this.now()) {
       throw new HoldError("EXPIRED", msg("This request has expired"));
     }
-    const { hold, txHash } = await this.payer.approve(s.request, payer);
+    const { hold, txHash } = await this.telling(this.payer.approve(s.request, payer));
     this.local.update(
       s,
       { status: "approved", payer: payer.address, ruleId: hold.rule_id },
@@ -232,9 +262,33 @@ export class SmartAccountHoldBackend implements HoldBackend {
   ): Promise<TxResult> {
     if (token !== this.token)
       throw new HoldError("BAD_STATE", msg("Only testnet USDC can be sent here"));
-    const res = await this.payer.transfer(payer, token, to, amount);
+    // The sends as they are now: they settle an earlier one, and tell this one from it later.
+    const sends = await this.listTransfers(payer.address, token).catch(() => null);
+    const known =
+      sends?.filter((s) => s.to === to && s.amount === amount).map((s) => s.txHash) ?? null;
+    const res = await this.telling(this.payer.transfer(payer, token, to, amount, known));
     this.emit();
     return res;
+  }
+
+  pendingSend(account: string): PendingAction | null {
+    const mark = this.local.pending(sendKey(account), "");
+    return mark && { kind: "send", at: mark.at };
+  }
+
+  /** Settles a send whose answer was lost once the chain lists one like it that is new. */
+  private settleSend(account: string, transfers: readonly OutgoingTransferEvent[]): void {
+    const mark = this.local.pending(sendKey(account), "");
+    const known = mark?.known;
+    if (!mark || !known) return;
+    const landed = transfers.some(
+      (s) =>
+        s.to === mark.to &&
+        s.amount.toString() === mark.amount &&
+        !known.includes(s.txHash) &&
+        Date.parse(s.at) >= mark.at - CLOCK_SKEW_MS,
+    );
+    if (landed) this.guard.settle(sendKey(account));
   }
 
   async removeClosedHold(holdId: string, payer: PayerSigner): Promise<TxResult> {
@@ -275,6 +329,10 @@ export class SmartAccountHoldBackend implements HoldBackend {
       captureTxs: new Set([...scan.captureTxs, ...res.captureTxs]),
     };
     this.transferScans.set(account, next);
+    this.settleSend(
+      account,
+      next.transfers.filter((t) => !next.captureTxs.has(t.txHash)),
+    );
     // The same read tells when each hold's steps happened: the holds are listed again with them.
     if (this.local.addSteps(res.steps)) this.emit();
     return next.transfers
@@ -295,23 +353,46 @@ export class SmartAccountHoldBackend implements HoldBackend {
     const { target, stored } = await this.locate(input.holdId);
     // Each step is logged as soon as the chain shows it, so a failed release never hides the
     // capture before it.
-    this.log(stored, await this.merchant.capture(target, input.amount, merchant));
+    this.log(
+      stored,
+      await this.telling(this.merchant.capture(target, input.amount, input.capturedSeen, merchant)),
+    );
     if (input.final ?? true) {
-      const released = await this.merchant.releaseRest(target, merchant);
+      const released = await this.telling(this.merchant.releaseRest(target, merchant));
       if (released) this.log(stored, released);
     }
     return this.mustGet(input.holdId);
   }
 
-  async release(holdId: string, merchant: MerchantSigner): Promise<HoldRecord> {
+  async release(
+    holdId: string,
+    merchant: MerchantSigner,
+    capturedSeen: bigint,
+  ): Promise<HoldRecord> {
     const { target, stored } = await this.locate(holdId, "release");
-    this.log(stored, await this.merchant.release(target, merchant));
+    this.log(stored, await this.telling(this.merchant.release(target, merchant, capturedSeen)));
     return this.mustGet(holdId);
   }
 
   // ---------------------------------------------------------------- listing
 
   async getHold(holdId: string): Promise<HoldRecord | null> {
+    const h = await this.readHold(holdId);
+    return h && this.withPending(h);
+  }
+
+  /** Says on the record that an action on it from this browser may still land. */
+  private withPending(h: HoldRecord): HoldRecord {
+    const mark =
+      h.status === "requested"
+        ? this.local.pending(approvalKey(h.id), "")
+        : h.status === "active" && h.payer !== null && h.ruleId !== null
+          ? this.local.pending(chainId(h.payer, h.ruleId), h.captured.toString())
+          : null;
+    return mark ? { ...h, pending: { kind: mark.kind ?? "capture", at: mark.at } } : h;
+  }
+
+  private async readHold(holdId: string): Promise<HoldRecord | null> {
     const stored = this.local.request(holdId) ?? null;
     if (stored?.status === "requested") await this.reconcile(stored, false);
     if (stored && (stored.status !== "approved" || !stored.payer || stored.ruleId === null)) {
@@ -347,7 +428,9 @@ export class SmartAccountHoldBackend implements HoldBackend {
     }
     const statuses = filter.status;
     if (statuses) records = records.filter((h) => statuses.includes(h.status));
-    return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return records
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((h) => this.withPending(h));
   }
 
   private async payerHolds(payer: string): Promise<HoldRecord[]> {
@@ -374,10 +457,13 @@ export class SmartAccountHoldBackend implements HoldBackend {
   }
 
   /** Scans for the merchant's holds and counts failures in a row, for {@link listWarning}. */
-  private async scanMerchant(merchant: string, latest: number): Promise<HoldRef[]> {
+  private async scanMerchant(merchant: string, latest: number, strict = false): Promise<HoldRef[]> {
     const { holds, error } = await scanMerchantHolds(this.d.reads, this.local, merchant, latest);
     const failures = error === null ? 0 : (this.scanFailures.get(merchant) ?? 0) + 1;
     this.scanFailures.set(merchant, failures);
+    if (strict && error !== null) {
+      throw error instanceof Error ? error : new Error("The network could not be read");
+    }
     if (failures === SCAN_FAILURES_TOLERATED + 1) console.warn("Hold scan keeps failing", error);
     return holds;
   }
@@ -452,7 +538,9 @@ export class SmartAccountHoldBackend implements HoldBackend {
    */
   private adopt(stored: StoredRequest, account: string, hold: ChainHold): boolean {
     const r = stored.request;
-    if (stored.status !== "requested" || !holdMatches(r, hold)) return false;
+    if (!answerable(stored, this.now()) || !holdMatches(r, hold)) return false;
+    // The chain wins: a decline here that an approval from another device overtook never held.
+    stored.events = stored.events.filter((e) => e.kind !== "declined");
     this.local.update(
       stored,
       { status: "approved", payer: account, ruleId: hold.rule_id },
@@ -464,14 +552,15 @@ export class SmartAccountHoldBackend implements HoldBackend {
 
   /**
    * Merchant side: looks for the request's hold among the scanned ones and adopts it. With
-   * `scan`, scans the chain first when no scanned hold names the request yet.
+   * `scan`, scans the chain first when no scanned hold names the request yet; `strict` throws
+   * when that scan could not be done.
    */
-  private async reconcile(stored: StoredRequest, scan: boolean): Promise<void> {
+  private async reconcile(stored: StoredRequest, scan: boolean, strict = false): Promise<void> {
     const id = stored.request.id;
     let ref = this.local.refFor(id);
     if (!ref && scan) {
       const { latest } = await this.session.clock();
-      await this.scanMerchant(stored.request.merchant, latest);
+      await this.scanMerchant(stored.request.merchant, latest, strict);
       ref = this.local.refFor(id);
     }
     if (!ref) return;
@@ -493,12 +582,12 @@ export class SmartAccountHoldBackend implements HoldBackend {
 
   /**
    * Payer side: the local request behind one of the payer's holds. A hold approved on another
-   * device is matched by its rule name, read only while some request here is still open.
+   * device is matched by its rule name, read only while some request here could still get one.
    */
   private async payerRequest(payer: string, hold: ChainHold): Promise<StoredRequest | null> {
     const known = this.local.requestFor(payer, hold.rule_id);
     if (known) return known;
-    if (!this.local.requests().some((s) => s.status === "requested")) return null;
+    if (!this.local.requests().some((s) => answerable(s, this.now()))) return null;
     let id: string | null;
     try {
       id = requestIdFromRuleName((await this.d.reads.contextRule(payer, hold.rule_id)).name);
@@ -573,6 +662,16 @@ export class SmartAccountHoldBackend implements HoldBackend {
     return h;
   }
 
+  /** Tells every screen when an action ends badly: it may be pending now, or the hold changed. */
+  private async telling<T>(action: Promise<T>): Promise<T> {
+    try {
+      return await action;
+    } catch (e) {
+      this.emit();
+      throw e;
+    }
+  }
+
   private log(stored: StoredRequest | null, e: MerchantEvent): void {
     if (stored) {
       this.local.update(
@@ -592,6 +691,14 @@ export class SmartAccountHoldBackend implements HoldBackend {
   private emit(): void {
     for (const l of this.listeners) l();
   }
+}
+
+/** Whether an approval of the request can still turn up: it is open, or declined on this device. */
+function answerable(s: StoredRequest, now: Date): boolean {
+  return (
+    s.status === "requested" ||
+    (s.status === "declined" && Date.parse(s.request.expiresAt) > now.getTime())
+  );
 }
 
 /** Whether a hold is for the request's merchant, token and amount. */

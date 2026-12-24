@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LOST_ANSWER } from "../arrha/sent.ts";
+import { EARLIER_TRY, LOST_ANSWER, SETTLE_MS } from "../arrha/sent.ts";
 import type { HoldRecord } from "../arrha/types.ts";
 import {
   AnnouncedOnce,
@@ -16,6 +16,7 @@ import {
   receiptInput,
   remainingOf,
   timeLeft,
+  tryFate,
   txEvents,
   verificationNotice,
 } from "./desk.ts";
@@ -316,4 +317,33 @@ test("the announced set keeps one entry per hold and stays bounded", () => {
   // The oldest holds were dropped first; the newest are still known.
   assert.equal(once.first("h0", "k"), true);
   assert.equal(once.first(`h${String(AnnouncedOnce.LIMIT + 49)}`, "k"), false);
+});
+
+test("what became of a try whose answer was lost, by the hold as read now", () => {
+  const lostAt = 1_000;
+  const late = lostAt + SETTLE_MS;
+  const action = { kind: "capture", amount: 20_0000000n, final: true } as const;
+  const tried = { action, seen: 0n, lostAt, error: LOST_ANSWER };
+  const held = hold({ id: "h", status: "active" });
+  assert.equal(tryFate(tried, held, lostAt + 1), "checking");
+  assert.equal(tryFate(tried, held, null), "checking");
+  assert.equal(tryFate(tried, held, late), "not-sent");
+  // This browser still says that it may land (another tab tried again).
+  const pending = { kind: "capture", at: late } as const;
+  assert.equal(tryFate(tried, { ...held, pending }, late), "checking");
+  assert.equal(tryFate(tried, { ...held, captured: 20_0000000n }, lostAt + 1), "landed");
+  const release = { ...tried, action: { kind: "release" } as const };
+  assert.equal(tryFate(release, { ...held, status: "released" }, lostAt + 1), "landed");
+  // Never sent, because of an earlier one: nothing to say once that is settled.
+  assert.equal(tryFate({ ...tried, error: EARLIER_TRY }, held, late), "gone");
+  assert.equal(tryFate({ ...tried, lostAt: null }, held, late), "failed");
+});
+
+test("a withdrawal refused over an approval on its way never says that nothing was held", () => {
+  const c = failureCopy(
+    { kind: "cancel" },
+    "An approval may have been sent and may still land",
+    0n,
+  );
+  assert.equal(c.moved, "The request was not cancelled.");
 });

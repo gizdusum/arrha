@@ -12,14 +12,13 @@
  */
 import { decodeArrhaError } from "@arrha/sdk";
 import { formatUsdc } from "../amount.ts";
-import { EARLIER_TRY, mayHaveBeenSent } from "../sent.ts";
+import { HOLD_CHANGED, mayHaveBeenSent } from "../sent.ts";
 import { HoldError, type HoldVerification, type MerchantSigner } from "../types.ts";
 import type { BackendDeps } from "./backend-deps.ts";
 import type { ChainSession } from "./chain-session.ts";
-import type { LocalStore } from "./local-store.ts";
+import type { GuardedSender } from "./guarded-send.ts";
 import { type ChainHold, chainHoldStatus } from "./reader.ts";
 import { chainId } from "./records.ts";
-import type { RelayResult } from "./relay-client.ts";
 import { verifyErrorCode, verifyMessage } from "./verify.ts";
 import { holdStateKey, mayReuseCheck, VerificationCache } from "./verify-cache.ts";
 import { fill, msg } from "../../i18n/translate.ts";
@@ -42,22 +41,26 @@ export interface MerchantEvent {
 export class MerchantOps {
   private readonly d: BackendDeps;
   private readonly session: ChainSession;
-  private readonly sent: Pick<LocalStore, "markSent" | "mayStillLand">;
+  private readonly guard: GuardedSender;
   private readonly now: () => Date;
   private readonly verified: VerificationCache;
 
-  constructor(d: BackendDeps, session: ChainSession, sent: LocalStore, now: () => Date) {
+  constructor(d: BackendDeps, session: ChainSession, guard: GuardedSender, now: () => Date) {
     this.d = d;
-    this.sent = sent;
+    this.guard = guard;
     this.session = session;
     this.now = now;
     this.verified = new VerificationCache(() => this.now().getTime());
   }
 
-  /** Captures `amount`; returns once the hold shows it. */
+  /**
+   * Captures `amount`; returns once the hold shows it. `seen` is the captured figure the
+   * merchant decided on: with another one on chain nothing is signed or sent.
+   */
   async capture(
     target: HoldTarget,
     amount: bigint,
+    seen: bigint,
     merchant: MerchantSigner,
   ): Promise<MerchantEvent> {
     const { account, ruleId, request } = target;
@@ -81,25 +84,25 @@ export class MerchantOps {
     }
     this.verified.forget(chainId(account, ruleId));
     const before = check.hold.captured;
-    this.refuseWhilePending(account, ruleId, before);
+    if (before !== seen) throw new HoldError("CHANGED", HOLD_CHANGED);
+    const key = chainId(account, ruleId);
 
-    let res: RelayResult;
+    let res: { hash: string };
     try {
-      res = await this.d.sender.send(
-        () => this.d.merchantCalls.capture(merchant, account, ruleId, amount),
-        "merchant",
-      );
+      res = await this.guard.run({
+        key,
+        figure: before.toString(),
+        kind: "capture",
+        sign: () => this.d.merchantCalls.capture(merchant, account, ruleId, amount),
+        signer: "merchant",
+      });
     } catch (e) {
       // Unknown fate stays unknown: the hold as read now may be from before the charge lands.
-      if (mayHaveBeenSent(e)) throw this.pending(account, ruleId, before, e);
+      if (mayHaveBeenSent(e)) throw e;
       throw await this.explainCaptureFailure(account, ruleId, amount, e);
     }
-    await this.session.confirm(res.hash, res.status).catch((e: unknown) => {
-      throw mayHaveBeenSent(e) ? this.pending(account, ruleId, before, e) : e;
-    });
     const after = await this.d.reads.getHold(account, ruleId).catch(() => null);
     if (!after || after.captured < before + amount) {
-      this.sent.markSent(chainId(account, ruleId), before.toString());
       throw new HoldError(
         "PENDING",
         fill(
@@ -110,6 +113,7 @@ export class MerchantOps {
         ),
       );
     }
+    this.guard.settle(key);
     return { kind: "captured", amount, txHash: res.hash };
   }
 
@@ -122,7 +126,12 @@ export class MerchantOps {
     return this.submitRelease(merchant, account, ruleId, hold.captured);
   }
 
-  async release(target: HoldTarget, merchant: MerchantSigner): Promise<MerchantEvent> {
+  /** Frees what is left; `seen` as in {@link capture}: the merchant agreed to free that much. */
+  async release(
+    target: HoldTarget,
+    merchant: MerchantSigner,
+    seen: bigint,
+  ): Promise<MerchantEvent> {
     const { account, ruleId } = target;
     const hold = await this.d.reads.getHold(account, ruleId);
     if (!hold) throw new HoldError("NOT_FOUND", msg("Hold not found on chain"));
@@ -131,7 +140,7 @@ export class MerchantOps {
     }
     const status = chainHoldStatus(hold, (await this.session.clock(true)).latest);
     if (status !== "active") throw new HoldError("BAD_STATE", `Hold is ${status}`);
-    this.refuseWhilePending(account, ruleId, hold.captured);
+    if (hold.captured !== seen) throw new HoldError("CHANGED", HOLD_CHANGED);
     return this.submitRelease(merchant, account, ruleId, hold.captured);
   }
 
@@ -166,34 +175,21 @@ export class MerchantOps {
     return result;
   }
 
-  /** A charge or release that may still land keeps the next one waiting: two could both land. */
-  private refuseWhilePending(account: string, ruleId: number, captured: bigint): void {
-    if (this.sent.mayStillLand(chainId(account, ruleId), captured.toString()))
-      throw new HoldError("PENDING", EARLIER_TRY);
-  }
-
-  private pending(account: string, ruleId: number, captured: bigint, e: HoldError): HoldError {
-    this.sent.markSent(chainId(account, ruleId), captured.toString());
-    return e;
-  }
-
   private async submitRelease(
     merchant: MerchantSigner,
     account: string,
     ruleId: number,
     captured: bigint,
   ): Promise<MerchantEvent> {
-    let res: RelayResult;
-    try {
-      res = await this.d.sender.send(
-        () => this.d.merchantCalls.release(merchant, account, ruleId),
-        "merchant",
-      );
-      this.verified.forget(chainId(account, ruleId));
-      await this.session.confirm(res.hash, res.status);
-    } catch (e) {
-      throw mayHaveBeenSent(e) ? this.pending(account, ruleId, captured, e) : e;
-    }
+    const key = chainId(account, ruleId);
+    const res = await this.guard.run({
+      key,
+      figure: captured.toString(),
+      kind: "release",
+      sign: () => this.d.merchantCalls.release(merchant, account, ruleId),
+      signer: "merchant",
+    });
+    this.verified.forget(key);
     const after = await this.d.reads.getHold(account, ruleId).catch(() => null);
     if (!after?.released) {
       throw new HoldError(
@@ -206,6 +202,7 @@ export class MerchantOps {
         ),
       );
     }
+    this.guard.settle(key);
     return { kind: "released", amount: after.authorized - after.captured, txHash: res.hash };
   }
 

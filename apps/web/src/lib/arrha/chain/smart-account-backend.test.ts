@@ -56,6 +56,26 @@ class FakeChain {
   /** The next submission's answer is lost as the sender reports it; it lands on `land()` only. */
   lostInFlight = false;
   land: () => Promise<unknown> = () => Promise.resolve();
+  /** The next submission gets no answer at all: the page is reloaded while it waits. */
+  hang = false;
+  /** The lost submission lands just before this many more chain reads, as testnet did. */
+  landsInReads: number | null = null;
+  spends = 0;
+
+  async landUnlessItDid(): Promise<void> {
+    if (this.landsInReads === null) return;
+    this.landsInReads = null;
+    await this.land();
+  }
+
+  /** Every read of holds passes here, so what is on chain can change between two of them. */
+  private async read<T>(value: () => T): Promise<T> {
+    if (this.landsInReads !== null && this.landsInReads-- === 0) {
+      this.landsInReads = null;
+      await this.land();
+    }
+    return value();
+  }
   /** Release submissions fail. */
   refuseReleases = false;
   /** Hashes whose fate the network does not know yet. */
@@ -102,11 +122,12 @@ class FakeChain {
               : Promise.resolve(),
         balance: () => Promise.resolve(this.balance),
         heldTotal: () => Promise.resolve(this.held()),
-        getHolds: () => Promise.resolve([...this.holds.values()].map((h) => ({ ...h }))),
-        getHold: (_a, id) => {
-          const h = this.hideHolds.has(id) ? undefined : this.holds.get(id);
-          return Promise.resolve(h ? { ...h } : null);
-        },
+        getHolds: () => this.read(() => [...this.holds.values()].map((h) => ({ ...h }))),
+        getHold: (_a, id) =>
+          this.read(() => {
+            const h = this.hideHolds.has(id) ? undefined : this.holds.get(id);
+            return h ? { ...h } : null;
+          }),
         contextRule: (_a, id) => Promise.resolve({ name: this.ruleNames.get(id) ?? "unknown" }),
         holdCreatedEvents: () =>
           Promise.resolve({ events: [], steps: [], latestLedger: this.ledger }),
@@ -124,9 +145,10 @@ class FakeChain {
       verifier: {
         verifyHold: (i) => {
           this.verifyCalls.push(i);
-          const h = this.holds.get(i.ruleId);
-          return Promise.resolve(
-            this.verifyResult ??
+          return this.read(() => {
+            const h = this.holds.get(i.ruleId);
+            return (
+              this.verifyResult ??
               (h
                 ? {
                     ok: true,
@@ -136,8 +158,9 @@ class FakeChain {
                       validUntilLedger: h.valid_until,
                     },
                   }
-                : { ok: false, reason: "HOLD_NOT_FOUND", detail: "none" }),
-          );
+                : { ok: false, reason: "HOLD_NOT_FOUND", detail: "none" })
+            );
+          });
         },
       },
       merchantCalls: {
@@ -151,6 +174,11 @@ class FakeChain {
         send: async (sign) => {
           for (let attempt = 0; ; attempt++) {
             const call = await sign();
+            if (this.hang) {
+              this.hang = false;
+              this.land = () => this.relay(call.func);
+              return new Promise(() => undefined);
+            }
             if (this.lostInFlight) {
               this.lostInFlight = false;
               this.land = () => this.relay(call.func);
@@ -220,8 +248,18 @@ class FakeChain {
       return Promise.resolve({ hash, status: pending ? "PENDING" : "SUCCESS" });
     }
     if (kind === "spend") {
-      this.balance -= BigInt(rest[0] ?? "0");
-      return Promise.resolve({ hash: "spend", status: "SUCCESS" });
+      const amount = BigInt(rest[0] ?? "0");
+      this.balance -= amount;
+      const hash = `spend-${String(++this.spends)}`;
+      const at = this.time.toISOString();
+      this.transferEvents.push({
+        to: rest[1] ?? "",
+        amount,
+        at,
+        ledger: this.ledger,
+        txHash: hash,
+      });
+      return Promise.resolve({ hash, status: "SUCCESS" });
     }
     this.submitted.push({ func, auth: [] });
     const hash = `tx-${this.submitted.length}`;
@@ -257,9 +295,9 @@ class FakeChain {
           auth: [],
         });
       },
-      signSpend: (_t, _to, amount, expected) => {
+      signSpend: (_t, to, amount, expected) => {
         calls.push(expected);
-        return Promise.resolve({ func: `spend:${amount}`, auth: [] });
+        return Promise.resolve({ func: `spend:${amount}:${to}`, auth: [] });
       },
       signRemoveRule: (ruleId, expected) => {
         calls.push(expected);
@@ -374,7 +412,7 @@ test("capture verifies the hold first and never submits an unverified one", asyn
   await b.approveHold(req.id, chain.payer());
   chain.verifyResult = { ok: false, reason: "NOT_FACTORY_ACCOUNT", detail: "not vouched" };
   await assert.rejects(
-    b.capture({ holdId: req.id, amount: 5n * USDC, final: false }, merchant),
+    b.capture({ holdId: req.id, amount: 5n * USDC, final: false, capturedSeen: 0n }, merchant),
     /not created by the Arrha wallet factory/,
   );
   assert.equal(chain.submitted.length, 0);
@@ -392,7 +430,10 @@ test("partial capture keeps the rest held; final capture releases it", async () 
   const req = await requested(b);
   await b.approveHold(req.id, chain.payer());
 
-  let h = await b.capture({ holdId: req.id, amount: 5n * USDC, final: false }, merchant);
+  let h = await b.capture(
+    { holdId: req.id, amount: 5n * USDC, final: false, capturedSeen: 0n },
+    merchant,
+  );
   assert.equal(h.status, "active");
   assert.equal(h.captured, 5n * USDC);
   assert.deepEqual(
@@ -400,7 +441,10 @@ test("partial capture keeps the rest held; final capture releases it", async () 
     [`capture:1:${5n * USDC}`],
   );
 
-  h = await b.capture({ holdId: req.id, amount: 3n * USDC, final: true }, merchant);
+  h = await b.capture(
+    { holdId: req.id, amount: 3n * USDC, final: true, capturedSeen: 5n * USDC },
+    merchant,
+  );
   assert.equal(h.status, "released");
   assert.equal(h.captured, 8n * USDC);
   assert.deepEqual(chain.submitted.map((s) => s.func).slice(1), [
@@ -422,9 +466,12 @@ test("an over-capture refused by the network says how much is left", async () =>
   const b = new SmartAccountHoldBackend(chain.deps());
   const req = await requested(b);
   await b.approveHold(req.id, chain.payer());
-  await b.capture({ holdId: req.id, amount: 5n * USDC, final: false }, merchant);
+  await b.capture({ holdId: req.id, amount: 5n * USDC, final: false, capturedSeen: 0n }, merchant);
   await assert.rejects(
-    b.capture({ holdId: req.id, amount: 16n * USDC, final: false }, merchant),
+    b.capture(
+      { holdId: req.id, amount: 16n * USDC, final: false, capturedSeen: 5n * USDC },
+      merchant,
+    ),
     (e: unknown) =>
       e instanceof Error &&
       "code" in e &&
@@ -439,10 +486,10 @@ test("only the hold's merchant can release", async () => {
   const b = new SmartAccountHoldBackend(chain.deps());
   const req = await requested(b);
   await b.approveHold(req.id, chain.payer());
-  await assert.rejects(b.release(req.id, merchantSigner(OTHER)), {
+  await assert.rejects(b.release(req.id, merchantSigner(OTHER), 0n), {
     code: "WRONG_SIGNER",
   });
-  const h = await b.release(req.id, merchant);
+  const h = await b.release(req.id, merchant, 0n);
   assert.equal(h.status, "released");
 });
 
@@ -613,7 +660,7 @@ test("a passed check is reused while the hold is unchanged; a failed one is chec
   // A capture runs its own check first, and changes the hold, so the state after it is
   // checked once more (by the capture's own read back); later polls reuse that.
   await merchantSide.capture(
-    { holdId: req.id, amount: 5n * USDC, final: false },
+    { holdId: req.id, amount: 5n * USDC, final: false, capturedSeen: 0n },
     merchantSigner(MERCHANT),
   );
   assert.equal(chain.verifyCalls.length, afterFirst + 2);
@@ -652,7 +699,7 @@ test("capture checks the chain again even when the desk shows a reused pass", as
   const submitted = chain.submitted.length;
   chain.verifyResult = { ok: false, reason: "NOT_FACTORY_ACCOUNT", detail: "not vouched" };
   await assert.rejects(
-    b.capture({ holdId: req.id, amount: 5n * USDC, final: false }, merchant),
+    b.capture({ holdId: req.id, amount: 5n * USDC, final: false, capturedSeen: 0n }, merchant),
     /not created by the Arrha wallet factory/,
   );
   assert.equal(chain.verifyCalls.length, calls + 1);
@@ -844,7 +891,7 @@ test("a capture the relay only sent is not logged, and nothing is released, unti
   await b.approveHold(req.id, chain.payer());
   chain.pendingThenFail = true;
   await assert.rejects(
-    b.capture({ holdId: req.id, amount: 5n * USDC, final: true }, merchant),
+    b.capture({ holdId: req.id, amount: 5n * USDC, final: true, capturedSeen: 0n }, merchant),
     (e: unknown) => e instanceof ChainError && e.code === "TX_FAILED",
   );
   // No release was sent after the failed capture, and the history shows no capture.
@@ -879,9 +926,12 @@ test("a capture confirmed on chain but not visible in the hold is reported as pe
   });
   const req = await requested(b);
   await b.approveHold(req.id, chain.payer());
-  await assert.rejects(b.capture({ holdId: req.id, amount: 5n * USDC, final: true }, merchant), {
-    code: "PENDING",
-  });
+  await assert.rejects(
+    b.capture({ holdId: req.id, amount: 5n * USDC, final: true, capturedSeen: 0n }, merchant),
+    {
+      code: "PENDING",
+    },
+  );
   const h = await b.getHold(req.id);
   assert.equal(
     h?.events.some((e) => e.kind === "captured" || e.kind === "released"),
@@ -954,9 +1004,12 @@ test("requests over 31 days are refused, and captures stop at the shown time", a
   const req = await requested(b);
   await b.approveHold(req.id, chain.payer());
   now = new Date(NOW.getTime() + 3600_000);
-  await assert.rejects(b.capture({ holdId: req.id, amount: USDC, final: false }, merchant), {
-    code: "EXPIRED",
-  });
+  await assert.rejects(
+    b.capture({ holdId: req.id, amount: USDC, final: false, capturedSeen: 0n }, merchant),
+    {
+      code: "EXPIRED",
+    },
+  );
   assert.equal(chain.submitted.length, 0);
 });
 
@@ -982,7 +1035,7 @@ test("a capture stays in the history when the final release after it fails", asy
   await b.approveHold(req.id, chain.payer());
   chain.refuseReleases = true;
   await assert.rejects(
-    b.capture({ holdId: req.id, amount: 5n * USDC, final: true }, merchant),
+    b.capture({ holdId: req.id, amount: 5n * USDC, final: true, capturedSeen: 0n }, merchant),
     /relay unavailable/,
   );
   const h = await b.getHold(req.id);
@@ -1009,7 +1062,7 @@ test("an over-capture the policy itself raised is named, with what is left", asy
     new ChainCallError(`HostError: contract:${POLICY}, topics:[error, Error(Contract, #8)]`, []),
   ];
   await assert.rejects(
-    b.capture({ holdId: req.id, amount: 5n * USDC, final: false }, merchant),
+    b.capture({ holdId: req.id, amount: 5n * USDC, final: false, capturedSeen: 0n }, merchant),
     (e: unknown) =>
       e instanceof Error &&
       "code" in e &&
@@ -1051,7 +1104,7 @@ test("a hold approved on another device can be captured and released by the merc
   assert.equal((await merchantSide.getHold(req.id))?.status, "active");
 
   const captured = await merchantSide.capture(
-    { holdId: req.id, amount: 5n * USDC, final: false },
+    { holdId: req.id, amount: 5n * USDC, final: false, capturedSeen: 0n },
     merchant,
   );
   assert.equal(captured.captured, 5n * USDC);
@@ -1062,7 +1115,7 @@ test("a hold approved on another device can be captured and released by the merc
     ["requested", "approved", "captured"],
   );
 
-  const released = await merchantSide.release(req.id, merchant);
+  const released = await merchantSide.release(req.id, merchant, 5n * USDC);
   assert.equal(released.status, "released");
   assert.deepEqual(
     chain.submitted.map((s) => s.func),
@@ -1078,7 +1131,10 @@ test("a merchant can capture a hold approved elsewhere before listing it", async
   await guest.approveHold(req.id, chain.payer());
 
   // The detail view before any scan still shows the request; the capture finds the hold itself.
-  const h = await merchantSide.capture({ holdId: req.id, amount: 20n * USDC }, merchant);
+  const h = await merchantSide.capture(
+    { holdId: req.id, amount: 20n * USDC, capturedSeen: 0n },
+    merchant,
+  );
   assert.equal(h.status, "captured");
   assert.equal(h.payer, PAYER);
 });
@@ -1107,7 +1163,10 @@ test("a hold that does not match the request is never taken as its approval", as
     await merchantSide.listHolds({ merchant: MERCHANT });
     assert.equal((await merchantSide.getHold(req.id))?.status, "requested");
     await assert.rejects(
-      merchantSide.capture({ holdId: req.id, amount: 5n * USDC, final: false }, merchant),
+      merchantSide.capture(
+        { holdId: req.id, amount: 5n * USDC, final: false, capturedSeen: 0n },
+        merchant,
+      ),
       { code: "BAD_STATE" },
     );
     assert.equal(chain.submitted.length, 0);
@@ -1147,10 +1206,13 @@ test("a request approved elsewhere cannot be cancelled; one cancelled first can 
   await guest.openSharedRequest(new URLSearchParams(merchantSide.shareQuery(late)));
   await guest.approveHold(late.id, chain.payer());
   await merchantSide.listHolds({ merchant: MERCHANT });
-  await assert.rejects(merchantSide.capture({ holdId: late.id, amount: 5n * USDC }, merchant), {
-    code: "BAD_STATE",
-  });
-  await merchantSide.release(late.id, merchant);
+  await assert.rejects(
+    merchantSide.capture({ holdId: late.id, amount: 5n * USDC, capturedSeen: 0n }, merchant),
+    {
+      code: "BAD_STATE",
+    },
+  );
+  await merchantSide.release(late.id, merchant, 0n);
   assert.equal(chain.holds.get(2)?.released, true);
   assert.equal(chain.holds.get(2)?.captured, 0n);
 });
@@ -1161,7 +1223,7 @@ test("the payer removes a closed hold's rule with exactly the SDK's call", async
   const req = await requested(merchantSide);
   await guest.openSharedRequest(new URLSearchParams(merchantSide.shareQuery(req)));
   await guest.approveHold(req.id, chain.payer());
-  await merchantSide.capture({ holdId: req.id, amount: 5n * USDC }, merchant);
+  await merchantSide.capture({ holdId: req.id, amount: 5n * USDC, capturedSeen: 0n }, merchant);
 
   const calls: ExpectedCall[] = [];
   const res = await guest.removeClosedHold(req.id, chain.payer([], calls));
@@ -1204,7 +1266,7 @@ test("expired and fully captured holds can be removed", async () => {
   const c = await requested(b);
   await b.approveHold(a.id, chain.payer());
   await b.approveHold(c.id, chain.payer());
-  await b.capture({ holdId: c.id, amount: 20n * USDC, final: false }, merchant);
+  await b.capture({ holdId: c.id, amount: 20n * USDC, final: false, capturedSeen: 0n }, merchant);
   await b.removeClosedHold(c.id, chain.payer()); // captured in full, still within its time
   await assert.rejects(b.removeClosedHold(a.id, chain.payer()), { code: "BAD_STATE" });
   chain.ledger += 10_000; // past valid_until
@@ -1262,7 +1324,7 @@ test("a removal of unknown fate is polled, never sent twice", async () => {
   const b = new SmartAccountHoldBackend(chain.deps());
   const req = await requested(b);
   await b.approveHold(req.id, chain.payer());
-  await b.release(req.id, merchant);
+  await b.release(req.id, merchant, 0n);
 
   const calls: ExpectedCall[] = [];
   chain.pendingRemoval = { lands: true };
@@ -1280,7 +1342,7 @@ test("a removal that failed on chain is sent again", async () => {
   const b = new SmartAccountHoldBackend(chain.deps());
   const req = await requested(b);
   await b.approveHold(req.id, chain.payer());
-  await b.release(req.id, merchant);
+  await b.release(req.id, merchant, 0n);
 
   const calls: ExpectedCall[] = [];
   chain.pendingRemoval = { lands: false };
@@ -1506,21 +1568,21 @@ test("a charge, a release and a send of unknown fate keep the next one waiting",
   const b = new SmartAccountHoldBackend(chain.deps());
   const req = await requested(b);
   await b.approveHold(req.id, chain.payer());
-  const five = { holdId: req.id, amount: 5n * USDC, final: false };
+  const five = { holdId: req.id, amount: 5n * USDC, final: false, capturedSeen: 0n };
 
   chain.lostInFlight = true;
   await assert.rejects(b.capture(five, merchant), pending);
   await assert.rejects(b.capture(five, merchant), pending);
-  await assert.rejects(b.release(req.id, merchant), pending);
+  await assert.rejects(b.release(req.id, merchant, 0n), pending);
   assert.deepEqual(chain.submitted, []);
   await chain.land();
   // It landed: the desk may go on at once, and the guest paid it once.
   assert.equal((await b.getHold(req.id))?.captured, 5n * USDC);
   chain.lostInFlight = true;
-  await assert.rejects(b.release(req.id, merchant), pending);
-  await assert.rejects(b.capture(five, merchant), pending);
+  await assert.rejects(b.release(req.id, merchant, 5n * USDC), pending);
+  await assert.rejects(b.capture({ ...five, capturedSeen: 5n * USDC }, merchant), pending);
   chain.time = new Date(NOW.getTime() + SETTLE_MS);
-  assert.equal((await b.release(req.id, merchant)).status, "released");
+  assert.equal((await b.release(req.id, merchant, 5n * USDC)).status, "released");
 
   chain.lostInFlight = true;
   const send = () => b.payerTransfer(chain.payer(), TOKEN, OTHER, USDC);
@@ -1530,4 +1592,207 @@ test("a charge, a release and a send of unknown fate keep the next one waiting",
   await chain.land();
   await send();
   assert.equal(chain.balance, 43n * USDC);
+});
+
+// ---- Android retest, 24 Dec: another button, a reload, a stale screen. What is on chain changes
+// between two reads, as it did on testnet.
+
+const changed = { code: "CHANGED" };
+const settled = new Date(NOW.getTime() + SETTLE_MS);
+const kindsOf = (h: HoldRecord | undefined) => h?.events.map((e) => e.kind);
+
+/** Lets a call that will never answer get as far as it can. */
+const turns = () => new Promise((r) => setTimeout(r, 5));
+
+/** An approval whose answer was lost (or never came), and the wallet page opened again. */
+async function lostApproval(how: "lost" | "reloaded in the middle") {
+  const chain = new FakeChain();
+  const store = memoryStore();
+  const b = new SmartAccountHoldBackend(chain.deps(store));
+  const req = await requested(b);
+  if (how === "lost") {
+    chain.lostInFlight = true;
+    await assert.rejects(b.approveHold(req.id, chain.payer()), pending);
+  } else {
+    chain.hang = true;
+    void b.approveHold(req.id, chain.payer());
+    await turns();
+  }
+  return { chain, id: req.id, after: new SmartAccountHoldBackend(chain.deps(store)) };
+}
+
+for (const how of ["lost", "reloaded in the middle"] as const) {
+  test(`decline, approval ${how}, not landed yet: refused, and the hold is found when it lands`, async () => {
+    const { chain, id, after } = await lostApproval(how);
+    const [open] = await after.listHolds({ status: ["requested"] });
+    assert.equal(open?.pending?.kind, "approve");
+    await assert.rejects(after.declineHold(id, PAYER), pending);
+    await assert.rejects(after.cancelRequest(id), pending);
+    await chain.land();
+    const [h] = await after.listHolds({ payer: PAYER });
+    assert.equal(h?.id, id);
+    assert.equal(h.status, "active");
+    assert.equal(h.pending, undefined);
+    assert.deepEqual(kindsOf(h), ["requested", "approved"]);
+  });
+
+  test(`decline, approval ${how}, landed before the page opened again: the hold is the answer`, async () => {
+    const { chain, id, after } = await lostApproval(how);
+    await chain.land();
+    await assert.rejects(after.declineHold(id, PAYER), /already approved/);
+    const [h] = await after.listHolds({ payer: PAYER });
+    assert.deepEqual([h?.id, h?.status], [id, "active"]);
+    assert.deepEqual(kindsOf(h), ["requested", "approved"]);
+  });
+
+  test(`decline, approval ${how}, never landed: accepted once the chain rules it out`, async () => {
+    const { chain, id, after } = await lostApproval(how);
+    chain.time = settled;
+    assert.equal((await after.listHolds({ status: ["requested"] }))[0]?.pending, undefined);
+    assert.equal((await after.declineHold(id, PAYER)).status, "declined");
+    assert.equal(chain.holds.size, 0);
+  });
+}
+
+test("decline: the approval lands between its two looks at the chain, whichever read that is", async () => {
+  for (let reads = 0; reads < 4; reads++) {
+    const { chain, id, after } = await lostApproval("lost");
+    chain.landsInReads = reads;
+    await assert.rejects(after.declineHold(id, PAYER));
+    await after.listHolds({ payer: PAYER });
+    await after.listHolds({ payer: PAYER });
+    const [h] = await after.listHolds({ payer: PAYER });
+    assert.deepEqual(kindsOf(h), ["requested", "approved"], String(reads));
+  }
+});
+
+test("neither side closes a request while the chain cannot be read", async () => {
+  const chain = new FakeChain();
+  const deps = chain.deps();
+  const down = () => Promise.reject(new Error("fetch failed"));
+  const b = new SmartAccountHoldBackend({
+    ...deps,
+    reads: { ...deps.reads, getHolds: down, holdCreatedEvents: down },
+  });
+  const req = await requested(b);
+  await assert.rejects(b.declineHold(req.id, PAYER), /fetch failed/);
+  await assert.rejects(b.cancelRequest(req.id), /fetch failed/);
+  assert.equal((await b.getHold(req.id))?.status, "requested");
+});
+
+test("a hold approved on another device wins over a decline here", async () => {
+  const chain = new FakeChain();
+  const phone = new SmartAccountHoldBackend(chain.deps());
+  const tablet = new SmartAccountHoldBackend(chain.deps());
+  const req = await requested(phone);
+  const query = new URLSearchParams(phone.shareQuery(req));
+  await tablet.openSharedRequest(query);
+  assert.equal((await phone.declineHold(req.id, PAYER)).status, "declined");
+  await tablet.approveHold(req.id, chain.payer());
+  const holds = await phone.listHolds({ payer: PAYER });
+  assert.deepEqual(holds.map(kindsOf), [["requested", "approved"]]);
+});
+
+/** A hold whose $5 charge lost its answer (or never got one), and the desk opened again. */
+async function lostCharge(how: "lost" | "reloaded in the middle") {
+  const chain = new FakeChain();
+  const store = memoryStore();
+  const b = new SmartAccountHoldBackend(chain.deps(store));
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  const five = { holdId: req.id, amount: 5n * USDC, final: false, capturedSeen: 0n };
+  if (how === "lost") {
+    chain.lostInFlight = true;
+    await assert.rejects(b.capture(five, merchant), pending);
+  } else {
+    chain.hang = true;
+    void b.capture(five, merchant);
+    await turns();
+  }
+  return { chain, five, id: req.id, b, after: new SmartAccountHoldBackend(chain.deps(store)) };
+}
+
+for (const how of ["lost", "reloaded in the middle"] as const) {
+  test(`charge ${how}, landed: a screen that still shows the old hold charges nothing more`, async () => {
+    const { chain, five, id, b, after } = await lostCharge(how);
+    for (const desk of [b, after]) await assert.rejects(desk.capture(five, merchant), pending);
+    await chain.land();
+    for (const desk of [b, after]) {
+      await assert.rejects(desk.capture(five, merchant), changed);
+      await assert.rejects(desk.release(id, merchant, 0n), changed);
+    }
+    assert.equal(chain.submitted.length, 1);
+    assert.equal(chain.holds.get(1)?.captured, 5n * USDC);
+    // The screen that shows the charge may go on.
+    const seen = await after.getHold(id);
+    assert.equal(seen?.pending, undefined);
+    await after.capture({ ...five, capturedSeen: seen?.captured ?? 0n }, merchant);
+    assert.equal(chain.holds.get(1)?.captured, 10n * USDC);
+  });
+
+  test(`charge ${how}, never landed: every screen waits, then it may be charged once`, async () => {
+    const { chain, five, id, after } = await lostCharge(how);
+    assert.equal((await after.getHold(id))?.pending?.kind, "capture");
+    chain.time = settled;
+    assert.equal((await after.getHold(id))?.pending, undefined);
+    await after.capture(five, merchant);
+    assert.equal(chain.holds.get(1)?.captured, 5n * USDC);
+  });
+}
+
+test("a charge that lands between any two reads is never made twice from one screen", async () => {
+  for (let reads = 0; reads < 8; reads++) {
+    const { chain, five, after } = await lostCharge("lost");
+    chain.landsInReads = reads;
+    for (let tap = 0; tap < 4; tap++) await assert.rejects(after.capture(five, merchant));
+    await chain.landUnlessItDid();
+    assert.equal(chain.holds.get(1)?.captured, 5n * USDC, String(reads));
+  }
+});
+
+test("a final charge that landed without its release: the rest is released, not charged again", async () => {
+  const { chain, five, id, after } = await lostCharge("lost");
+  await chain.land();
+  await assert.rejects(after.capture({ ...five, final: true }, merchant), changed);
+  assert.equal((await after.release(id, merchant, 5n * USDC)).status, "released");
+  assert.equal(chain.holds.get(1)?.captured, 5n * USDC);
+});
+
+test("a lost send is not settled by a charge or a top-up that moves the balance meanwhile", async () => {
+  const chain = new FakeChain();
+  const store = memoryStore();
+  const b = new SmartAccountHoldBackend(chain.deps(store));
+  const send = (from: SmartAccountHoldBackend) =>
+    from.payerTransfer(chain.payer(), TOKEN, OTHER, USDC);
+  await send(b);
+  chain.lostInFlight = true;
+  await assert.rejects(send(b), pending);
+  chain.balance += 100n * USDC;
+  const after = new SmartAccountHoldBackend(chain.deps(store));
+  assert.equal(after.pendingSend(PAYER)?.kind, "send");
+  await assert.rejects(send(after), pending);
+  await chain.land();
+  await after.listTransfers(PAYER, TOKEN);
+  assert.equal(after.pendingSend(PAYER), null);
+  assert.equal(chain.spends, 2);
+});
+
+test("a cancelled passkey leaves nothing pending; a removal of unknown fate is not sent again after a reload", async () => {
+  const chain = new FakeChain();
+  const store = memoryStore();
+  const b = new SmartAccountHoldBackend(chain.deps(store));
+  const req = await requested(b);
+  const cancelled = {
+    ...chain.payer(),
+    signHoldRule: () => Promise.reject(new Error("cancelled")),
+  };
+  await assert.rejects(b.approveHold(req.id, cancelled), /cancelled/);
+  assert.equal((await b.getHold(req.id))?.pending, undefined);
+  await b.approveHold(req.id, chain.payer());
+  await b.release(req.id, merchant, 0n);
+  chain.lostInFlight = true;
+  await assert.rejects(b.removeClosedHold(req.id, chain.payer()), pending);
+  const after = new SmartAccountHoldBackend(chain.deps(store));
+  await assert.rejects(after.removeClosedHold(req.id, chain.payer()), pending);
+  assert.equal(chain.removals, 0);
 });

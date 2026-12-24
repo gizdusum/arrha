@@ -10,6 +10,11 @@ import { msg } from "../i18n/translate.ts";
 /** Said instead of the refusal, calmly. */
 export const FAUCET_ALREADY_HAD = msg("You already have your test dollars.");
 
+/** Its answer was lost, so nobody here knows; asking again never pays twice (the relay checks). */
+export const FAUCET_NO_ANSWER = msg(
+  "The answer was lost on the way, so your test dollars may be coming. If they are not here in two minutes, ask again.",
+);
+
 /** True when the error is the relay's "already received test USDC" refusal (or wraps it). */
 export function isFaucetAlreadyGiven(e: unknown): boolean {
   for (let cur = e, depth = 0; cur instanceof Error && depth < 5; depth++) {

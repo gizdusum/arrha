@@ -16,27 +16,37 @@ import {
   parseTyped,
   type HoldRecord,
   type PayerSigner,
+  type PendingAction,
   type TransferRecord,
 } from "@/lib/arrha";
 import { errorText } from "@/lib/arrha/action";
 import { useHoldBackend, type Live } from "@/lib/arrha/react";
-import { settledBy } from "@/lib/arrha/sent";
+import { LOST_ANSWER, WAIT_LINE, settledBy } from "@/lib/arrha/sent";
 import { useUnlockWords } from "@/lib/device/use-unlock-words";
 import { useT } from "@/lib/i18n/client";
 import { rich } from "@/lib/i18n/rich";
 import { msg } from "@/lib/i18n/translate";
 import { DEMO_RECIPIENT_COPY, recipientName } from "./demo-recipient";
-import { useChainAction } from "./use-chain-action";
+import { settledState, useChainAction } from "./use-chain-action";
 import {
   addressProblem,
   landedSend,
-  settledFailure,
   type TriedSend,
   heldRefusal,
   normalAddress,
   isHeldRefusal,
   sendFreeNote,
 } from "./wallet-copy";
+
+/**
+ * Focus on a field with an error under it, its label at the top of the screen: the browser only
+ * brings the input itself above the phone's keyboard, and the error stayed behind the keys
+ * (Android retest, 24 Dec).
+ */
+function showField(input: HTMLInputElement | null) {
+  input?.focus({ preventScroll: true });
+  input?.closest(".send-amount")?.scrollIntoView({ block: "start" });
+}
 
 /**
  * Payer spend, collapsed behind "Send USDC" (audit W-06). Always routed through the account's
@@ -53,6 +63,7 @@ export function SendPanel({
   free,
   active,
   transfers,
+  sending,
   demoRecipient = null,
 }: {
   signer: () => Promise<PayerSigner | null>;
@@ -61,6 +72,8 @@ export function SendPanel({
   active: HoldRecord[];
   /** The wallet's sends as the chain shows them: they settle one whose answer was lost. */
   transfers: Live<TransferRecord[] | null>;
+  /** A send from this browser that may still land, also from before a reload. */
+  sending: PendingAction | null;
   /** Arrha's own test account behind "Send to a demo hotel"; null hides the chip. */
   demoRecipient?: string | null;
 }) {
@@ -89,17 +102,17 @@ export function SendPanel({
   // it again.
   const lost = state.failure?.pending === true;
   const landed = lost && tried ? landedSend(tried, transfers.value ?? []) : null;
-  const checking =
-    lost &&
-    !landed &&
-    !settledBy(state.failedOn ?? 0, transfers.error ? null : transfers.updatedAt);
+  const settled =
+    lost && !landed && settledBy(state.failedOn ?? 0, transfers.error ? null : transfers.updatedAt);
+  const checking = (lost && !landed && !settled) || (sending !== null && !busy);
   if (landed) {
     setSent({ amount: landed.amount, to: landed.to, tx: mock ? null : landed.txHash });
     setAmount("");
     setTried(null);
     reset();
   }
-  const failure = lost && !checking ? settledFailure(t) : state.failure;
+  const chain = settled ? settledState(state, t) : state;
+  const failure = chain.failure;
   /** Another amount or address is another send: what is said of the last one goes. */
   const edited = () => {
     setRefused(null);
@@ -117,7 +130,7 @@ export function SendPanel({
     const problem = addressProblem(to, t);
     if (problem) {
       setToError(problem);
-      toRef.current?.focus();
+      showField(toRef.current);
       return;
     }
     let value: bigint;
@@ -127,7 +140,7 @@ export function SendPanel({
     } catch (e) {
       edited();
       setAmountError(errorText(e));
-      amountRef.current?.focus();
+      showField(amountRef.current);
       return;
     }
     setSent(null);
@@ -368,16 +381,21 @@ export function SendPanel({
           </div>
         )}
 
+        {checking && !lost && (
+          <p className="hint" role="status" data-testid="send-waiting">
+            {t(LOST_ANSWER)} {t(WAIT_LINE)}
+          </p>
+        )}
         <button className="btn btn-primary btn-block" type="submit" disabled={busy || checking}>
           {checking
             ? t("Checking the test network…")
             : chainButtonLabel(state.step, t("Send"), chainSigner, undefined, unlock, t)}
         </button>
         <ChainProgress
-          step={state.step === "confirmed" ? "idle" : state.step}
+          step={chain.step === "confirmed" ? "idle" : chain.step}
           signer={chainSigner}
-          txHash={state.txHash}
-          {...(state.failedAt !== undefined ? { failedAt: state.failedAt } : {})}
+          txHash={chain.txHash}
+          {...(chain.failedAt !== undefined ? { failedAt: chain.failedAt } : {})}
           {...(failure
             ? { error: failure.error, moved: failure.moved, cancelled: failure.cancelled }
             : {})}

@@ -136,15 +136,31 @@ export interface Failure {
   cancelled: boolean;
   /** It was sent, or may have been: no second try until the chain settles it (lib/arrha/sent.ts). */
   pending?: true;
+  /** Refused because of an earlier try, so this one was never sent. */
+  earlier?: true;
 }
 
-/** An action of unknown fate that the chain, read late enough, does not show. */
-export function settledFailure(t: T = en): Failure {
+/**
+ * What to say of `f` once the chain, read late enough, settled it without showing it: nothing
+ * for a try that was never sent (the earlier one is settled), otherwise that it did not land.
+ */
+export function settledFailure(f: Failure, t: T = en): Failure | null {
+  if (f.earlier) return null;
   return {
     error: t("It did not go through: the test network has no trace of it."),
     moved: t("Nothing moved."),
     cancelled: false,
   };
+}
+
+/**
+ * Why a decline did not close the request. It never says that nothing was held: only the chain
+ * knows, and it was not read, or it shows the hold (Android retest, 24 Dec).
+ */
+export function declineFailure(e: unknown, t: T = en): string {
+  const said = t.message(errorText(e));
+  if (e instanceof HoldError && (e.code === "PENDING" || e.code === "BAD_STATE")) return said;
+  return `${withStop(said)} ${t("The request is still open.")}`;
 }
 
 /** C-04: an approve, send or removal that did not go through. */
@@ -182,6 +198,7 @@ export function actionFailure(
           moved: t(WAIT_LINE),
           cancelled: false,
           pending: true,
+          ...(e.message === EARLIER_TRY ? { earlier: true as const } : {}),
         };
       case "EXPIRED":
         return {
@@ -194,6 +211,7 @@ export function actionFailure(
       case "NOT_FOUND":
       case "OVER_CAPTURE":
       case "WRONG_SIGNER":
+      case "CHANGED":
         return {
           error: withStop(t.message(e.message)),
           moved: t("Nothing moved."),

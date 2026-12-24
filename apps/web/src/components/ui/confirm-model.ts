@@ -79,7 +79,9 @@ export function confirmText(c: ConfirmInput, t: T = en): ConfirmText {
         question: t("Cancel this hold request?"),
         confirm: t("Cancel request"),
         back: t("Keep it"),
-        note: t("The link stops working. Nothing was held."),
+        note: t(
+          "The network is checked first. If the guest approved it already, it stays and you see the hold here.",
+        ),
       };
     case "remove": {
       const count = c.count ?? 1;

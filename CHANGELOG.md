@@ -37,6 +37,12 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   answer is lost on the way, the app says the payment may have been sent, checks the chain and lets
   nothing be sent twice; Android's back closes an open dialog; the approval sheet shows its errors
   over the buttons and all its terms on a phone held sideways.
+- Found by a second Android test: the guided demo could charge twice after a lost answer. Now a
+  charge or release goes out only if the hold is still as the screen showed it, a request cannot be
+  declined or withdrawn while an approval may still land, and the wait survives a reload on every
+  screen. The demo also ends a request nobody answered.
+- The error under Send's amount stays above the phone's keyboard, and the sky fills the screen while
+  Android's address bar folds.
 - Two merchants with the same name are told apart by address; Send checks the amount first; the
   tables on `/developers` fit a phone.
 

@@ -64,6 +64,17 @@ export const demo: Dictionary = {
   "QR code of the guest's link": "Misafir bağlantısının QR kodu",
   "Scan it with a second phone to be the guest there. This screen updates when they approve.":
     "İkinci bir telefonla okutun, misafir orada siz olun. Onay gelince bu ekran güncellenir.",
+  "The request ran out": "İsteğin süresi doldu",
+  "Nobody answered in time, so nothing is held.":
+    "Kimse zamanında yanıt vermedi, para bloke edilmedi.",
+  "The guest can no longer approve this request. Send a new one to go on.":
+    "Misafir bu isteği artık onaylayamaz. Devam etmek için yeni bir istek gönderin.",
+  "Ask for a new hold": "Yeni ön provizyon iste",
+  "{charged} was charged once. {left} is still held.":
+    "{charged} bir kez tahsil edildi. {left} hâlâ blokede.",
+  "Release the rest and it is the guest's again right away.":
+    "Kalanı serbest bırakın, hemen yeniden misafirin olur.",
+  "Release {amount} to the guest": "{amount} tutarını misafire serbest bırak",
   "The guest said no": "Misafir reddetti",
   "Nothing was held and nothing moved.": "Para bloke edilmedi, hareket de etmedi.",
   "A guest can always decline. The hotel would ask again or take another payment.":

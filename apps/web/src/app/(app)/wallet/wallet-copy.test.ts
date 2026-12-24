@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseUsdc } from "../../../lib/arrha/amount.ts";
 import { errorText } from "../../../lib/arrha/action.ts";
-import { LOST_ANSWER, SETTLE_MS, settledBy } from "../../../lib/arrha/sent.ts";
+import { EARLIER_TRY, LOST_ANSWER, SETTLE_MS, settledBy } from "../../../lib/arrha/sent.ts";
 import { HoldError, type HoldRecord } from "../../../lib/arrha/types.ts";
 import {
   actionFailure,
+  declineFailure,
   hasNamesake,
   landedSend,
   settledFailure,
@@ -564,7 +565,17 @@ test("Android test, 24 Dec: a lost answer may have been sent; only a late read o
   assert.equal(settledBy(1_000, null), false);
   assert.equal(settledBy(1_000, 1_000 + SETTLE_MS - 1), false);
   assert.equal(settledBy(1_000, 1_000 + SETTLE_MS), true);
-  assert.equal(settledFailure().moved, "Nothing moved.");
+  const f = actionFailure(new HoldError("PENDING", LOST_ANSWER), {});
+  assert.equal(settledFailure(f)?.moved, "Nothing moved.");
+  // A try that was never sent, because of an earlier one: nothing is left to say about it.
+  assert.equal(settledFailure(actionFailure(new HoldError("PENDING", EARLIER_TRY), {})), null);
+});
+
+test("a decline that did not go through never says that nothing was held", () => {
+  const say = (e: unknown) => declineFailure(e);
+  assert.equal(say(new HoldError("PENDING", EARLIER_TRY)), EARLIER_TRY);
+  assert.match(say(new Error("fetch failed")), /The request is still open\.$/);
+  assert.match(say(new HoldError("BAD_STATE", "This hold is already approved")), /approved$/);
 });
 
 test("a lost send is found among the wallet's sends, never an earlier one like it", () => {

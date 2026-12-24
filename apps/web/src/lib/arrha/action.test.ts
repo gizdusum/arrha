@@ -71,7 +71,10 @@ test("a failed capture surfaces a message and moves no funds", async () => {
   });
   await b.approveHold(h.id, payer);
   const out = await runAction(() =>
-    b.capture({ holdId: h.id, amount: 201n * USDC }, mockMerchantSigner(MERCHANT)),
+    b.capture(
+      { holdId: h.id, amount: 201n * USDC, capturedSeen: 0n },
+      mockMerchantSigner(MERCHANT),
+    ),
   );
   assert.deepEqual(out, {
     ok: false,

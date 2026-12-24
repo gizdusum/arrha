@@ -950,7 +950,10 @@ body:has(.site-page) .page {
   --shore: rgb(0 0 0 / 0.82);
   position: fixed;
   z-index: -2;
-  inset: 0;
+  /* As tall as the screen without the browser's bar: with `inset: 0` the page's bare colour showed
+     at the bottom while Android's address bar folded (docs/sealed-fixes.md). */
+  inset: 0 0 auto;
+  height: 100lvh;
   overflow: clip;
   pointer-events: none;
   background: linear-gradient(180deg, var(--water-top), var(--water-low) 70%);
