@@ -255,3 +255,16 @@ for (const height of [664, 780]) {
     await expect(sea).not.toHaveCSS("background-image", /repeating-linear-gradient/);
   });
 }
+
+test("dawn: the quay in a page's head is a faint shade, not a white block", async ({ page }) => {
+  await atDawn(page);
+  await page.goto("/how-it-works");
+  const fill = (part: string) =>
+    page
+      .locator(part)
+      .first()
+      .evaluate((el) => getComputedStyle(el).fill);
+  // Seen through: "color(srgb … / 0.16)". The water is the page's own sea.
+  expect(await fill(".hs-skyline")).toMatch(/\/ 0\.\d+\)$/);
+  expect(await fill(".hs-water rect")).toBe("rgba(0, 0, 0, 0)");
+});
