@@ -3,6 +3,13 @@
 Notable changes, newest first. Arrha has no tagged releases yet: everything below is on `main`
 and runs on Stellar testnet only. Dates are Istanbul time.
 
+## 25 Dec 2026
+
+### Fixed
+
+- A send that never reached the network says so after a reload, once that is certain, instead of ending
+  in silence.
+
 ## 24 Dec 2026
 
 ### Security

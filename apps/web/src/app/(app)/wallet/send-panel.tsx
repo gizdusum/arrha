@@ -12,9 +12,11 @@ import {
 import { requireBackend } from "@/components/use-action";
 import {
   HOLD_TOKEN,
+  formatMoney,
   formatUsdc,
   parseTyped,
   type HoldRecord,
+  type OpenSend,
   type PayerSigner,
   type PendingAction,
   type TransferRecord,
@@ -65,6 +67,8 @@ export function SendPanel({
   transfers,
   sending,
   lastSend,
+  failedSend,
+  onFailedSendSeen,
   demoRecipient = null,
 }: {
   signer: () => Promise<PayerSigner | null>;
@@ -76,7 +80,10 @@ export function SendPanel({
   /** A send from this browser that may still land, also from before a reload. */
   sending: PendingAction | null;
   /** The last such send, also once it is settled. */
-  lastSend: PendingAction | null;
+  lastSend: OpenSend | null;
+  /** The same, once it is certain that it never landed. */
+  failedSend: OpenSend | null;
+  onFailedSendSeen: () => void;
   /** Arrha's own test account behind "Send to a demo hotel"; null hides the chip. */
   demoRecipient?: string | null;
 }) {
@@ -117,7 +124,7 @@ export function SendPanel({
     reset();
   }
   // A send from before a reload: this page did not make it, but it says when it lands.
-  if (lastSend?.send && tried === null && told !== lastSend.at) {
+  if (lastSend && tried === null && told !== lastSend.at) {
     const { to: target, amount: value, known } = lastSend.send;
     const before = { to: target, amount: value, at: lastSend.at, known: new Set(known) };
     const found = landedSend(before, transfers.value ?? []);
@@ -207,6 +214,27 @@ export function SendPanel({
     />
   );
 
+  // A send this page made says so in its own progress; this is for one from before a reload.
+  const neverLanded = failedSend && tried === null && (
+    <div className="refusal" role="status" data-testid="send-never-landed">
+      <span className="refusal-mark" aria-hidden="true" />
+      <div>
+        <p className="refusal-title">
+          {t("Your send of {amount} did not go through. It was for {who}.", {
+            amount: t.money(formatMoney(failedSend.send.amount)),
+            who: recipientName(failedSend.send.to, demoRecipient, t),
+          })}
+        </p>
+        <p className="refusal-detail">
+          {t("The test network has no trace of it, and it can no longer arrive. Nothing moved.")}
+        </p>
+        <button type="button" className="btn" onClick={onFailedSendSeen}>
+          {t("OK")}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <section
       className={open ? "card" : "send-closed"}
@@ -234,6 +262,7 @@ export function SendPanel({
           {t(open ? "Close" : "Send USDC")}
         </button>
       </header>
+      {neverLanded}
       {!open && receipt}
       <form
         id={`${id}-form`}

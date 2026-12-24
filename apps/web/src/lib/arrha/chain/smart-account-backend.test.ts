@@ -95,6 +95,8 @@ class FakeChain {
   time = NOW;
   /** `outgoingTransfers` fails, like an RPC that does not answer. */
   transfersDown = false;
+  /** Ledgers a read of the sends stops short of the latest one. */
+  readsBehind = 0;
   transferReads: number[] = [];
   /** Runs once the next hold is on chain, before the approval's answer comes back. */
   onHoldLanded: (() => Promise<unknown>) | null = null;
@@ -140,7 +142,7 @@ class FakeChain {
             transfers: this.transferEvents.filter((t) => t.ledger >= start),
             captureTxs: [...this.captureTxs],
             steps: this.steps.filter((x) => x.ledger >= start),
-            latestLedger: this.ledger,
+            latestLedger: this.ledger - this.readsBehind,
           });
         },
       },
@@ -1779,6 +1781,49 @@ test("a lost send is not settled by a charge or a top-up that moves the balance 
   await after.listTransfers(PAYER, TOKEN);
   assert.equal(after.pendingSend(PAYER), null);
   assert.equal(chain.spends, 2);
+});
+
+test("a send that never landed: said only after a full read that starts once it cannot land", async () => {
+  const chain = new FakeChain();
+  const store = memoryStore();
+  const b = new SmartAccountHoldBackend(chain.deps(store));
+  chain.lostInFlight = true;
+  await assert.rejects(b.payerTransfer(chain.payer(), TOKEN, OTHER, USDC), pending);
+  const after = new SmartAccountHoldBackend(chain.deps(store));
+  const never = async () => {
+    await after.listTransfers(PAYER, TOKEN).catch(() => null);
+    return after.openSend(PAYER)?.neverLanded;
+  };
+  assert.equal(await never(), false, "it may still land");
+  chain.time = new Date(chain.time.getTime() + SETTLE_MS - 1000);
+  assert.equal(await never(), false, "a second too early");
+  chain.time = new Date(chain.time.getTime() + 2000);
+  chain.transfersDown = true;
+  assert.equal(await never(), false, "the chain did not answer");
+  chain.transfersDown = false;
+  chain.readsBehind = 1;
+  assert.equal(await never(), false, "the read stopped before the latest ledger");
+  chain.readsBehind = 0;
+  assert.equal(await never(), true);
+  after.forgetSend(PAYER);
+  assert.equal(after.openSend(PAYER), null);
+});
+
+test("a send that landed while the page was away is never called lost, and an old one is not judged", async () => {
+  for (const away of [SETTLE_MS * 3, 2 * 86_400_000]) {
+    const chain = new FakeChain();
+    const store = memoryStore();
+    const b = new SmartAccountHoldBackend(chain.deps(store));
+    chain.lostInFlight = true;
+    await assert.rejects(b.payerTransfer(chain.payer(), TOKEN, OTHER, USDC), pending);
+    const lands = away < 86_400_000;
+    if (lands) await chain.land();
+    chain.time = new Date(chain.time.getTime() + away);
+    const after = new SmartAccountHoldBackend(chain.deps(store));
+    assert.equal(after.openSend(PAYER) !== null, lands, "the page can still say that it landed");
+    await after.listTransfers(PAYER, TOKEN);
+    assert.equal(after.openSend(PAYER), null);
+  }
 });
 
 test("a cancelled passkey leaves nothing pending; a removal of unknown fate is not sent again after a reload", async () => {

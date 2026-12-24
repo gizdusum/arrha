@@ -89,6 +89,13 @@ export interface PendingAction {
   send?: { to: string; amount: Amount; known: string[] };
 }
 
+/** A send of this browser that this browser never saw the end of. */
+export interface OpenSend extends PendingAction {
+  send: NonNullable<PendingAction["send"]>;
+  /** True once it is certain: it can no longer land, and a later read of the chain lacks it. */
+  neverLanded: boolean;
+}
+
 export type HoldVerification =
   /** All four on-chain checks passed at `at`. */
   | { state: "verified"; at: string }
@@ -297,6 +304,10 @@ export interface HoldBackend {
   release(holdId: string, merchant: MerchantSigner, capturedSeen: Amount): Promise<HoldRecord>;
   /** A send of this wallet from this browser that may still land; no second one goes till then. */
   pendingSend(account: string): PendingAction | null;
+  /** The last send without a known end, also once it can no longer land; `listTransfers` settles it. */
+  openSend(account: string): OpenSend | null;
+  /** The reader was told that it never landed. */
+  forgetSend(account: string): void;
 
   listHolds(filter?: ListHoldsFilter): Promise<HoldRecord[]>;
   /**

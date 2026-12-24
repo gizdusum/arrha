@@ -8,6 +8,7 @@ import type {
   HoldBackend,
   HoldRecord,
   ListHoldsFilter,
+  OpenSend,
   PendingAction,
   TransferRecord,
 } from "./types.ts";
@@ -162,8 +163,10 @@ export interface WalletLive {
   transfers: Live<TransferRecord[] | null>;
   /** A send from this browser that may still land; read after the sends, which settle it. */
   sending: PendingAction | null;
-  /** The last send seen on its way, kept once settled: the page can say that it landed. */
-  lastSend: PendingAction | null;
+  /** The last send without a known end, kept once settled: the page can say that it landed. */
+  lastSend: OpenSend | null;
+  /** The same, once it is certain that it never landed and until the reader was told. */
+  failedSend: OpenSend | null;
 }
 
 const notLoaded = <T>(value: T): Live<T> => ({
@@ -184,7 +187,8 @@ export function useWalletLive(account: string | null, token: string): WalletLive
   const [snapshot, setSnapshot] = useState(() => notLoaded<PayerSnapshot | null>(null));
   const [transfers, setTransfers] = useState(() => notLoaded<TransferRecord[] | null>(null));
   const [sending, setSending] = useState<PendingAction | null>(null);
-  const [lastSend, setLastSend] = useState<PendingAction | null>(null);
+  const [lastSend, setLastSend] = useState<OpenSend | null>(null);
+  const [failedSend, setFailedSend] = useState<OpenSend | null>(null);
   const seq = useRef(0);
   // One sends scan at a time: a cold scan takes seconds on testnet, and dropping it for every
   // newer change could starve it. A change during a scan runs one more scan after it.
@@ -201,9 +205,9 @@ export function useWalletLive(account: string | null, token: string): WalletLive
       do {
         scan.current.again = false;
         // Before the read too: the read settles it, and the page says so then.
-        const before = backend.pendingSend(account);
-        setSending(before);
-        if (before?.send) setLastSend(before);
+        setSending(backend.pendingSend(account));
+        const before = backend.openSend(account);
+        if (before) setLastSend(before);
         try {
           const value = await backend.listTransfers(account, token);
           setTransfers({ value, error: null, loaded: true, updatedAt: Date.now() });
@@ -211,6 +215,8 @@ export function useWalletLive(account: string | null, token: string): WalletLive
           setTransfers((prev) => ({ ...prev, error: errorText(e), loaded: true }));
         }
         setSending(backend.pendingSend(account));
+        const after = backend.openSend(account);
+        setFailedSend(after?.neverLanded ? after : null);
         // Set by a change that arrived during the scan (a call TS cannot narrow away).
       } while (rescan());
       scan.current.busy = false;
@@ -242,5 +248,5 @@ export function useWalletLive(account: string | null, token: string): WalletLive
     );
   }, [backend, account, token, readTransfers]);
   usePolling(account === null ? null : backend, refresh);
-  return { snapshot, transfers, sending, lastSend };
+  return { snapshot, transfers, sending, lastSend, failedSend };
 }

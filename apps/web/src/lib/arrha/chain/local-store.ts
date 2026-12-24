@@ -228,6 +228,13 @@ export class LocalStore {
     return this.now().getTime() - mark.at < SETTLE_MS ? mark : null;
   }
 
+  /** The action on `key` that nothing settled yet, however old. */
+  unsettled(key: string): SentMark | null {
+    this.merge();
+    const mark = this.state.sent[key];
+    return mark && !mark.settled ? mark : null;
+  }
+
   private addStep(key: string, step: StoredEvent): boolean {
     const list = (this.state.steps[key] ??= []);
     if (list.some((e) => e.kind === step.kind && e.txHash === step.txHash)) return false;

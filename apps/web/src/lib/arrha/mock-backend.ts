@@ -33,6 +33,7 @@ import {
   type ListHoldsFilter,
   type MerchantSigner,
   type PayerSigner,
+  type OpenSend,
   type PendingAction,
   type TransferRecord,
   type TxResult,
@@ -63,6 +64,8 @@ interface State {
   transfers: Record<string, TransferRecord[]>;
   /** Actions whose answer was lost, by what they act on. Saved, so a reload does not lose them. */
   lost: Record<string, LostAct>;
+  /** Sends that never landed, by account, until the reader was told. */
+  failedSends: Record<string, LostAct>;
 }
 
 /** MOCK: what an action does once it "lands". Plain data, so it can land after a reload. */
@@ -100,6 +103,7 @@ const emptyState = (): State => ({
   removed: {},
   transfers: {},
   lost: {},
+  failedSends: {},
 });
 
 export class MockHoldBackend implements HoldBackend {
@@ -365,6 +369,7 @@ export class MockHoldBackend implements HoldBackend {
     if (to === payer.address) throw new HoldError("INVALID_AMOUNT", msg("Cannot send to yourself"));
     const account = payer.address;
     this.refuseWhilePending(account);
+    this.dropFailedSend(account);
     const bal = await this.getBalances(account, token);
     // On chain: the guard rejects execute(token, transfer) that leaves balance < held_total.
     if (amount > bal.available) {
@@ -385,6 +390,26 @@ export class MockHoldBackend implements HoldBackend {
     // It has not landed, so every send there now was there before it.
     const known = (this.state.transfers[spentKey(account, act.token)] ?? []).map((s) => s.txHash);
     return { ...pending, send: { to: act.to, amount: act.amount, known } };
+  }
+
+  openSend(account: string): OpenSend | null {
+    const lost = this.state.lost[account];
+    const l = lost ?? this.state.failedSends[account];
+    if (l?.act.kind !== "send") return null;
+    const { to, amount, token } = l.act;
+    const known = (this.state.transfers[spentKey(account, token)] ?? []).map((s) => s.txHash);
+    return { kind: "send", at: l.at, send: { to, amount, known }, neverLanded: !lost };
+  }
+
+  forgetSend(account: string): void {
+    this.dropFailedSend(account);
+    this.commit();
+  }
+
+  private dropFailedSend(account: string): void {
+    this.state.failedSends = Object.fromEntries(
+      Object.entries(this.state.failedSends).filter(([k]) => k !== account),
+    );
   }
 
   async listTransfers(account: string, token: string): Promise<TransferRecord[]> {
@@ -445,6 +470,7 @@ export class MockHoldBackend implements HoldBackend {
       const landed = l.lands !== null && l.lands <= now;
       if (!landed && now - l.at < SETTLE_MS) continue;
       if (landed) this.apply(l.act);
+      else if (l.act.kind === "send") this.state.failedSends[key] = l;
       this.state.lost = Object.fromEntries(
         Object.entries(this.state.lost).filter(([k]) => k !== key),
       );
