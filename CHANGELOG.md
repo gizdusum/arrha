@@ -18,6 +18,8 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 - Four property tests for the policy, one for each promise of a hold. The contracts did not change.
 - The server checks every 15 minutes, without spending, that its fee sponsor could still pay for a new
   wallet (`/api/health`, not open to the internet), and the public alarm reports it when it cannot.
+- A weekly scan for known advisories in the contracts' and the server's dependencies, which mails the
+  owner ([`docs/OPERATIONS.md`](docs/OPERATIONS.md)).
 
 ### Security
 

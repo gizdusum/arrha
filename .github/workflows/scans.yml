@@ -1,0 +1,110 @@
+# Known advisories in what Arrha depends on. Apart from CI on purpose: it blocks and slows nothing
+# there. A failing weekly run makes GitHub mail the person who last changed the cron line below.
+# What to do then: docs/OPERATIONS.md, "The advisory mail came". No secrets.
+# A triaged advisory is ignored by its id with a reason (contracts/deny.toml, or auditConfig in
+# pnpm-workspace.yaml), never with a blanket switch.
+name: Dependency scans
+
+on:
+  schedule:
+    - cron: "23 7 * * 2"
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    paths:
+      - contracts/Cargo.lock
+      - contracts/deny.toml
+      - pnpm-lock.yaml
+      - .github/workflows/scans.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scans-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    name: Contracts (cargo-deny)
+    if: github.repository == 'gizdusum/arrha'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - name: Install cargo-deny (release binary, checksum pinned)
+        env:
+          VERSION: "0.22.3"
+          SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+        run: |
+          name="cargo-deny-$VERSION-x86_64-unknown-linux-musl"
+          cd "$RUNNER_TEMP"
+          curl -sSfL --retry 3 -o deny.tar.gz \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/$VERSION/$name.tar.gz"
+          echo "$SHA256  deny.tar.gz" | sha256sum --check
+          mkdir bin
+          tar xzf deny.tar.gz -C bin --strip-components 1 "$name/cargo-deny"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Advisories, licences, sources
+        working-directory: contracts
+        run: cargo deny --locked check
+
+  npm:
+    name: npm (pnpm audit, production, high or worse)
+    if: github.repository == 'gizdusum/arrha'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: Audit the lockfile
+        # Three tries: a registry that does not answer fails the same way as a finding.
+        run: |
+          for wait in 20 60 0; do
+            pnpm audit --prod --audit-level high && exit 0
+            sleep "$wait"
+          done
+          exit 1
+
+  scout:
+    # By hand only. CoinFabrik's own image, by digest: their action builds on the tag "latest", so
+    # its SHA would pin nothing. The image has the detectors built in. Findings do not fail the job,
+    # they are triaged in docs/static-scan.md; a red job means that Scout did not finish.
+    name: Contracts (Scout, by hand)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scout 0.3.19
+        env:
+          IMAGE: coinfabrik/scout@sha256:cd0cf6ae9687a340b8a511449c6594a7618475a94addacfb42ed233dd566647a
+        # SCOUT_OFFLINE: no usage report to the vendor. Only contracts/ is given to it.
+        run: |
+          mkdir "$RUNNER_TEMP/scout"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/contracts:/scoutme" \
+            -v "$RUNNER_TEMP/scout:/output" \
+            -e SCOUT_OFFLINE=1 \
+            -e INPUT_TARGET=/scoutme \
+            -e INPUT_SCOUT_ARGS="--output-format md --output-path /output/report.md" \
+            "$IMAGE"
+          test -s "$RUNNER_TEMP/scout/report.md"
+      - name: Report in the job summary
+        run: |
+          {
+            echo "Scout 0.3.19 on \`contracts/\` at $GITHUB_SHA. Untriaged: see docs/static-scan.md."
+            echo
+            head -c 900000 "$RUNNER_TEMP/scout/report.md"
+          } >> "$GITHUB_STEP_SUMMARY"
