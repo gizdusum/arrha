@@ -67,6 +67,33 @@ export class SdkHoldVerifier implements HoldVerifier {
   }
 }
 
+/** Waits between looks: about 6 s, time for a lagging node to catch up a few ledgers' reads. */
+const LOOK_AGAIN_MS = [1_000, 2_000, 3_000] as const;
+/** Not an answer about the hold: a read failed, or RPC nodes answered from ledgers too far apart. */
+const NOT_READ: ReadonlySet<VerifyFailure> = new Set<VerifyFailure>([
+  "READ_FAILED",
+  "INCONSISTENT_READS",
+]);
+
+/**
+ * The check before a capture. When the network could not be read, the whole check runs again, a
+ * few times over some seconds: each look stands alone and must pass in full, and a refusal is
+ * final at once. Nothing is signed or sent yet, so looking again can move nothing.
+ */
+export async function verifyBeforeCapture(
+  verifier: HoldVerifier,
+  input: VerifyHoldInput,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+): Promise<VerifyHoldResult> {
+  let check = await verifier.verifyHold(input);
+  for (const ms of LOOK_AGAIN_MS) {
+    if (check.ok || !NOT_READ.has(check.reason)) break;
+    await sleep(ms);
+    check = await verifier.verifyHold(input);
+  }
+  return check;
+}
+
 /** A failed check, for the merchant: what it means and what to do. */
 export function verifyMessage(reason: VerifyFailure): string {
   switch (reason) {

@@ -49,6 +49,11 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 - On phones, the picture on the "How it works" page leaves together with the last step's words.
 - The guided demo's waiting desk reads the network less often after the first minute.
 - The site's Menu opens at once on a slow connection, before the page's scripts have arrived.
+- The guest wallet no longer nests a proof link's block inside a paragraph (React's hydration error).
+- A charge no longer stops at the first unreliable read of the network: the check before it looks again for
+  a few seconds. The SDK's merchant client does the same.
+- After a testnet reset the beta home no longer lists old holds as held, and a network answer without a ledger
+  number is never taken for a reset.
 
 ## 24 Dec 2026
 

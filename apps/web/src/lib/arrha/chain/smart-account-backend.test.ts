@@ -744,6 +744,65 @@ test("a hold near its end is checked on every read", async () => {
   });
 });
 
+test("a charge looks again when the network could not be read, and sends once", async () => {
+  const charge = async (answers: VerifyHoldResult["ok"][] | "never" | "refused") => {
+    const chain = new FakeChain();
+    const waits: number[] = [];
+    const deps = chain.deps();
+    let looks = 0;
+    const b = new SmartAccountHoldBackend({
+      ...deps,
+      sleep: (ms) => {
+        waits.push(ms);
+        return Promise.resolve();
+      },
+      verifier: {
+        verifyHold: (i) => {
+          looks += 1;
+          if (answers === "refused") {
+            const reason = "RULE_SIGNERS_MISMATCH" as const;
+            return Promise.resolve({ ok: false as const, reason, detail: "no" });
+          }
+          if (answers !== "never" && (answers[looks - 1] ?? true)) {
+            return deps.verifier.verifyHold(i);
+          }
+          const reason = looks % 2 ? ("INCONSISTENT_READS" as const) : ("READ_FAILED" as const);
+          return Promise.resolve({ ok: false as const, reason, detail: "ledgers 1..9" });
+        },
+      },
+    });
+    const req = await requested(b);
+    await b.approveHold(req.id, chain.payer());
+    looks = 0;
+    const sent = chain.submitted.length;
+    const input = { holdId: req.id, amount: 5n * USDC, final: false, capturedSeen: 0n };
+    const error = await b.capture(input, merchantSigner(MERCHANT)).then(
+      () => null,
+      (e: unknown) => (e as Error).message,
+    );
+    return {
+      looks: error === null ? null : looks,
+      waits,
+      sent: chain.submitted.length - sent,
+      error,
+    };
+  };
+  const twice = await charge([false, false]);
+  assert.equal(twice.error, null);
+  assert.deepEqual(twice.waits, [1_000, 2_000]);
+  assert.equal(twice.sent, 1);
+  // It gives up after some seconds, with nothing signed or sent.
+  const never = await charge("never");
+  assert.match(never.error ?? "", /could not be read reliably/);
+  assert.equal(never.looks, 4);
+  assert.equal(never.sent, 0);
+  // A real refusal is final at the first look.
+  const refused = await charge("refused");
+  assert.match(refused.error ?? "", /^Not captured/);
+  assert.equal(refused.looks, 1);
+  assert.deepEqual([refused.waits, refused.sent], [[], 0]);
+});
+
 test("a slow pass that lands after a newer failure is not kept", async () => {
   const chain = new FakeChain();
   const deps = chain.deps();
@@ -2006,6 +2065,28 @@ test("the home's recent holds: approved on another phone, then charged", async (
     merchantSigner(MERCHANT),
   );
   assert.deepEqual(await states(1), [[req.id, "captured"]]);
+});
+
+test("the home's recent holds after a testnet reset: the old ones are gone", async () => {
+  const chain = new FakeChain();
+  chain.ledger = 3_000_000;
+  const { open, later } = waitingDesk(chain);
+  const desk = open();
+  const req = await requested(desk);
+  const phone = await onSecondPhone(chain, desk, req);
+  await phone.approveHold(req.id, chain.payer());
+  later();
+  const states = async () => (await open().listHolds({ recent: 5 })).map((h) => [h.id, h.status]);
+  assert.deepEqual(await states(), [[req.id, "active"]]);
+
+  chain.holds.clear();
+  chain.ledger = 0; // A node that has no ledger to tell yet: no reason to forget anything.
+  assert.deepEqual(await states(), [[req.id, "active"]]);
+  assert.equal(open().lostHolds(MERCHANT), false);
+
+  chain.ledger = 5_000;
+  assert.deepEqual(await states(), []);
+  assert.equal(open().lostHolds(MERCHANT), true, "the desk is still told");
 });
 
 test("F1: a hold with other terms is never taken, and does not hide the real one", async () => {
