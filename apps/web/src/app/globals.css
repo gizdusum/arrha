@@ -2487,6 +2487,9 @@ select:focus-visible,
   .history li > :first-child {
     grid-column: span 2;
   }
+  .history li > span:first-child:empty {
+    display: none;
+  }
   /* One row on phones: wordmark, short persona labels, the testnet dot (audit G-03). */
   .topbar-inner {
     gap: var(--sp-2);
