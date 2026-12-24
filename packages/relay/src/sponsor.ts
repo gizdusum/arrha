@@ -121,6 +121,30 @@ export function pollAttempts(arrived: number, now: number): number {
   return Math.min(POLL_ATTEMPTS, Math.max(1, fit));
 }
 
+/** How long one ledger read serves every request: a ledger takes about 5 s. */
+export const LEDGER_CACHE_MS = 1_000;
+
+const ledgers = new WeakMap<StellarNetwork, { readonly at: number; read: Promise<number> }>();
+
+/**
+ * The latest ledger, read at most once per {@link LEDGER_CACHE_MS}: requests that come together
+ * share one lookup, so a flood of calls the allowlist refuses cannot become a flood of RPC calls.
+ * A failed read is not kept. At most a ledger behind, which {@link MIN_AUTH_MARGIN_LEDGERS}
+ * covers, and which can only make a hold look still open, never closed.
+ */
+async function sharedLatestLedger(net: StellarNetwork, now: number): Promise<number> {
+  const kept = ledgers.get(net);
+  if (kept !== undefined && now >= kept.at && now - kept.at < LEDGER_CACHE_MS) return kept.read;
+  const fresh = { at: now, read: net.latestLedger() };
+  ledgers.set(net, fresh);
+  try {
+    return await fresh.read;
+  } catch (e) {
+    if (ledgers.get(net) === fresh) ledgers.delete(net);
+    throw e;
+  }
+}
+
 const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -544,15 +568,7 @@ export async function sponsorCall(
   const { config: cfg, network: net, sponsor } = deps;
   const now = deps.now?.() ?? Date.now();
 
-  let latestLedger: number;
-  try {
-    latestLedger = await net.latestLedger();
-  } catch {
-    return deny("NETWORK_UNAVAILABLE");
-  }
-  const allowed = checkRelayCall(call, cfg, { latestLedger, sponsor: sponsor.publicKey() });
-  if (!allowed.ok) return allowed;
-
+  // Before any lookup: a client that keeps sending junk costs no RPC call at all.
   const fails = failureCounter(
     deps.limits,
     "relay",
@@ -561,6 +577,15 @@ export async function sponsorCall(
     now,
   );
   if (await fails.blocked()) return deny("RATE_LIMIT_FAILURES");
+
+  let latestLedger: number;
+  try {
+    latestLedger = await sharedLatestLedger(net, now);
+  } catch {
+    return deny("NETWORK_UNAVAILABLE");
+  }
+  const allowed = checkRelayCall(call, cfg, { latestLedger, sponsor: sponsor.publicKey() });
+  if (!allowed.ok) return allowed;
 
   const rules = meta.unmetered === true ? [] : relayRules(cfg, allowed, meta.ip);
   const counted = await hitAll(deps.limits, rules, now);
