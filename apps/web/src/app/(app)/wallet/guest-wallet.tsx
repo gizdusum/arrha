@@ -60,6 +60,7 @@ import {
   settledFailure,
   closedRequestText,
   shortfallText,
+  hasNamesake,
   hasShortfall,
   shortfallWay,
   canTopUp,
@@ -390,6 +391,9 @@ function saveDismissed(address: string, ids: readonly string[]) {
     // Private mode: dismissed for this page only.
   }
 }
+const chargedYet = (holds: readonly HoldRecord[], id: string) =>
+  holds.some((h) => h.id === id && h.captured > 0n);
+
 function readClosedSeen(address: string): Readonly<Record<string, number>> {
   try {
     return parseClosedSeen(window.localStorage.getItem(closedSeenKey(address)));
@@ -528,7 +532,11 @@ function SignedIn({
   if (approval && hashed) {
     setApproval({ ...approval, receipt: { ...approval.receipt, txHash: approvalTx(hashed) } });
   }
-  const receipt = approval && !closed.some((h) => h.id === approval.hold) ? approval.receipt : null;
+  // The same once part of it is charged: "Nothing was sent" is over then (Android test, 24 Dec).
+  const receipt =
+    approval && !closed.some((h) => h.id === approval.hold) && !chargedYet(mine, approval.hold)
+      ? approval.receipt
+      : null;
   // Exactly one current state (Android QA, 22 Dec): the receipt, the request, a closed link's
   // card, or the latest result; never two of them stacked.
   const shown = pickCurrent({
@@ -707,7 +715,7 @@ function SignedIn({
             )}
           </p>
         ) : (
-          active.map((h) => <ActiveHold key={h.id} hold={h} />)
+          active.map((h) => <ActiveHold key={h.id} hold={h} namesake={hasNamesake(h, active)} />)
         )}
       </section>
 
@@ -995,6 +1003,7 @@ function Approval({
     funded,
     canTopUp: canTopUp(total, lastTopUp(address), now),
     arriving: askedFaucet && wallet.dripped,
+    asking: askedFaucet && wallet.busy === "drip",
   });
   const shortfall =
     free !== null && hasShortfall(state.step, free, hold.authorized)

@@ -546,9 +546,12 @@ export function shortfallWay(s: {
   canTopUp?: boolean;
   /** The faucet sent from this sheet: the money is on its way, not missing. */
   arriving?: boolean;
+  /** The faucet was asked from this sheet and has not answered yet (seconds): keep its offer. */
+  asking?: boolean;
 }): ShortfallWay {
   if (!s.onChain) return "demo";
   if (s.arriving === true) return "arriving";
+  if (s.asking === true) return s.funded ? "topup" : "faucet";
   if (!s.passkey || s.dripped || s.faucetFailed) return "stuck";
   if (!s.funded) return "faucet";
   return s.canTopUp === true ? "topup" : "stuck";
@@ -864,20 +867,37 @@ export function expiryLine(
       });
 }
 
-/** The legend under the wallet bar: who holds what, and what is free to use. */
+/** Whether another merchant with this very name holds money too: names are not verified. */
+export function hasNamesake(
+  h: Pick<HoldRecord, "merchant" | "merchantName">,
+  active: readonly Pick<HoldRecord, "merchant" | "merchantName">[],
+): boolean {
+  return active.some((o) => o.merchantName === h.merchantName && o.merchant !== h.merchant);
+}
+
+/**
+ * The legend under the wallet bar: who holds what, and what is free to use. Merchants are told
+ * apart by address: anyone can type a name (Android test, 24 Dec: two of them read as one).
+ */
 export function walletLegend(
   free: Amount,
-  active: readonly Pick<HoldRecord, "merchantName" | "authorized" | "captured">[],
+  active: readonly Pick<HoldRecord, "merchant" | "merchantName" | "authorized" | "captured">[],
   t: T = en,
 ): { held: string | null; free: string } {
   const left = active.map((h) => h.authorized - h.captured).filter((a) => a > 0n);
   const total = left.reduce((a, b) => a + b, 0n);
-  const names = [...new Set(active.map((h) => h.merchantName))];
+  const merchants = new Set(active.map((h) => h.merchant));
   const held =
     total === 0n
       ? null
-      : names.length === 1
-        ? t("{amount} on hold for {merchant}", { amount: usdc(total), merchant: names[0] ?? "" })
-        : t("{amount} on hold for {count} merchants", { amount: usdc(total), count: names.length });
+      : merchants.size === 1
+        ? t("{amount} on hold for {merchant}", {
+            amount: usdc(total),
+            merchant: active[0]?.merchantName ?? "",
+          })
+        : t("{amount} on hold for {count} merchants", {
+            amount: usdc(total),
+            count: merchants.size,
+          });
   return { held, free: t("{amount} free to use", { amount: usdc(free) }) };
 }
