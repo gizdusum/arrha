@@ -5,7 +5,7 @@
 import { Account, Operation, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
 import { READ_ONLY_SOURCE } from "./constants.ts";
 import { ChainCallError } from "./errors.ts";
-import { createRpcReader, type ChainReader, type RpcReaderOptions } from "./reader.ts";
+import { createRpcReader, rpcServer, type ChainReader, type RpcReaderOptions } from "./reader.ts";
 
 /** One contract event, undecoded. */
 export interface ChainEvent {
@@ -62,7 +62,7 @@ export interface ArrhaChain extends ChainReader {
  */
 export function createRpcChain(opts: RpcReaderOptions): ArrhaChain {
   const reader = createRpcReader(opts);
-  const server = new rpc.Server(opts.rpcUrl, { allowHttp: opts.allowHttp ?? false });
+  const server = rpcServer(opts);
   return {
     ...reader,
     async networkPassphrase() {

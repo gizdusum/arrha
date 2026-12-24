@@ -204,6 +204,7 @@ export async function setupMerchantAccount(
   } catch {
     const r = await fetch(
       `https://friendbot.stellar.org?addr=${encodeURIComponent(kp.publicKey())}`,
+      { signal: AbortSignal.timeout(30_000) },
     );
     // Friendbot funds an address once. It refuses when an earlier request for this same desk just
     // landed (a page reloaded during its setup): then the account is there, only a moment late.

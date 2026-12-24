@@ -123,7 +123,10 @@ export async function readReflector(
 
 /** Simulation against the configured testnet RPC, from a throwaway source account. */
 function rpcSimulate(rpcUrl: string, passphrase: string): Simulate {
-  const server = new rpc.Server(rpcUrl, { allowHttp: rpcUrl.startsWith("http://") });
+  const server = new rpc.Server(rpcUrl, {
+    allowHttp: rpcUrl.startsWith("http://"),
+    timeout: FX_TIMEOUT_MS,
+  });
   return async (contractId, fn, args) => {
     // Simulation does not load or charge the source account; it only has to be well formed.
     const source = new Account(Keypair.random().publicKey(), "0");

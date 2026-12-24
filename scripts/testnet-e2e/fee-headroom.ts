@@ -74,7 +74,7 @@ const FACTORY_WASM_HASH = "1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac237
 const BID = 100; // the relay's inclusion bid, added to the resource fee
 const U = 10_000_000n;
 
-const server = new rpc.Server(RPC_URL);
+const server = new rpc.Server(RPC_URL, { timeout: 30_000 });
 
 function cannot(what: string, e: unknown): never {
   console.error(

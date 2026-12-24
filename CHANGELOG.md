@@ -34,6 +34,9 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 - When the network's answer to a sent transaction is lost, the fee sponsor follows it by its hash and
   says it is pending. It no longer forgets a wallet it made, which the faucet then refused for good,
   and cannot pay for the same rule removal twice.
+- A Stellar server that takes a request and never answers no longer holds up everyone: the fee sponsor
+  gives each call 10 seconds and each request about 40 seconds of its single queue at most. The SDK's
+  RPC clients give up after 30 seconds (`timeoutMs`), the pages' after 20.
 - The wallet asks for the same wallet once more after every kind of lost answer, instead of calling
   it failed, which could lead to a second wallet.
 - Public statements checked against the code and the chain: the safety page says the reviews were
