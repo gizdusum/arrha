@@ -307,3 +307,21 @@ for (const press of ["mouse", "finger"] as const) {
     await expect(error).toBeVisible();
   });
 }
+
+test("a failed decline's message follows a change of language", async ({ page }) => {
+  await openRequest(page);
+  await page.getByRole("button", { name: "Türkçeye geç" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "tr");
+  await page.evaluate(() => {
+    // The language is kept in a cookie, so refusing every save touches only the decline.
+    Storage.prototype.setItem = () => {
+      throw new Error("Hold not found");
+    };
+  });
+  await page.getByRole("button", { name: "Reddet", exact: true }).click();
+  await page.getByRole("button", { name: "İsteği reddet", exact: true }).click();
+  await expect(page.getByText("Ön provizyon bulunamadı. İstek hâlâ açık.")).toBeVisible();
+  await page.getByRole("button", { name: "Switch to English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByText("Hold not found. The request is still open.")).toBeVisible();
+});

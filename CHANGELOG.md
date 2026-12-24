@@ -34,6 +34,7 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 
 ### Fixed
 
+- The message of a decline that failed follows a change of language.
 - The first tap on Max or Send counts when the address is wrong; the error used to move the button away.
 - The quay in the pages' heads is a soft shade in the light theme, not a white block.
 - In the light theme the landing's Arri covers no letter on a phone and his reflection no longer cuts the slogan.

@@ -954,7 +954,8 @@ function Approval({
   const { state, run } = useChainAction();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [declining, setDeclining] = useState(false);
-  const [declineError, setDeclineError] = useState<string | null>(null);
+  // Kept as it was thrown and worded where it is shown: it follows the reader's language.
+  const [declineError, setDeclineError] = useState<{ thrown: unknown } | null>(null);
   const [askedFaucet, setAskedFaucet] = useState(false);
   const approvedTx = (rec: HoldRecord) => (mock ? null : approvalTx(rec));
 
@@ -1016,7 +1017,7 @@ function Approval({
       },
       (e: unknown) => {
         setDeclining(false);
-        if (!wallet.reportStale(e)) setDeclineError(declineFailure(e, t));
+        if (!wallet.reportStale(e)) setDeclineError({ thrown: e });
       },
     );
   };
@@ -1089,7 +1090,7 @@ function Approval({
           onReview={() => setSheetOpen(true)}
           onDecline={decline}
         />
-        <ActionError message={declineError} />
+        <ActionError message={declineError && declineFailure(declineError.thrown, t)} />
       </RequestCard>
       <ApprovalSheet
         hold={hold}
