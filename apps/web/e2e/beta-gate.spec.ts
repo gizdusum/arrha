@@ -404,6 +404,8 @@ test("the /app phone QR hands the unlock to another device, then leaves the addr
   await page.goto("/merchant");
   const more = page.getByTestId("phone-qr-more");
   await expect(more.getByTestId("phone-qr")).toHaveCount(0);
+  const fold = await more.getByText("Continue on your phone").boundingBox();
+  expect(fold?.height ?? 0, "a full tap target on a phone").toBeGreaterThanOrEqual(44);
   await more.getByText("Continue on your phone").click();
   await expect(more.getByTestId("phone-qr")).toHaveAttribute("data-url", /\/wallet\?handoff=h1\./);
   const before = await usageOf(request, BETA_TEST_LABELS.a);

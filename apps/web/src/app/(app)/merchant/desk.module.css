@@ -132,6 +132,12 @@
   padding: var(--sp-2, 8px) 0;
 }
 
+/* A link in a sentence with a full tap target: the padding widens it without moving the text. */
+.deskLink {
+  padding-block: 14px;
+  white-space: nowrap;
+}
+
 .stale {
   margin: 0 0 var(--sp-3, 12px);
   padding: var(--sp-2, 8px) var(--sp-3, 12px);

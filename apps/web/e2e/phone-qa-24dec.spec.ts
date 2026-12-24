@@ -269,3 +269,25 @@ test("a ledger row keeps its whole link inside the card on every phone", async (
     }
   }
 });
+
+test("the footer's links and the pause are 44 px targets, and the footer is no taller", async ({
+  page,
+}) => {
+  for (const lang of LANGS) {
+    await page.goto(`/privacy?lang=${lang}`);
+    const pause = await page.getByTestId("motion-switch").boundingBox();
+    expect(Math.min(pause?.width ?? 0, pause?.height ?? 0)).toBeGreaterThanOrEqual(44);
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 800 });
+      const m = await page.locator("footer").evaluate((el) => ({
+        small: [...el.querySelectorAll("a")]
+          .filter((a) => a.getBoundingClientRect().height < 44)
+          .map((a) => a.textContent),
+        lists: el.querySelector(".footer-cols")?.getBoundingClientRect().height ?? 999,
+      }));
+      expect(m.small, `${lang} at ${width}`).toEqual([]);
+      // 379 px before, with 32 px links.
+      expect(m.lists, `${lang} at ${width}`).toBeLessThan(440);
+    }
+  }
+});

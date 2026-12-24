@@ -242,3 +242,25 @@ test("an unreadable record fails closed: kept aside, Send off until set aside", 
     ),
   ).toBe("[{broken");
 });
+
+test("the way back to the desk is a full tap target (iPhone test, 24 Dec)", async ({ page }) => {
+  // The mock desk is always set up, so its empty state is put together here with the page's own
+  // stylesheet: the sentence, and the link in it.
+  await page.goto("/merchant/settlement");
+  await expect(page.getByTestId("fystack-panel")).toBeVisible();
+  const height = await page.evaluate(() => {
+    const names = [...document.styleSheets].flatMap((sheet) =>
+      [...sheet.cssRules].map((r) => (r as CSSStyleRule).selectorText ?? ""),
+    );
+    const name = names.map((s) => /^\.([\w-]*deskLink[\w-]*)$/.exec(s)?.[1]).find(Boolean);
+    const p = document.createElement("p");
+    const a = document.createElement("a");
+    a.href = "/merchant";
+    a.textContent = "Go to the front desk";
+    if (name) a.className = name;
+    p.append("Set up the front desk in this tab first, then come back here. ", a);
+    document.querySelector("[data-testid=settlement-page]")?.append(p);
+    return a.getBoundingClientRect().height;
+  });
+  expect(height).toBeGreaterThanOrEqual(44);
+});

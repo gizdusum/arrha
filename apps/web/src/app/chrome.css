@@ -752,17 +752,16 @@ body:has(.site-page) .page {
   .footer-cols {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: auto auto 1fr;
-    gap: var(--sp-5) var(--sp-6);
+    /* Each link is a full tap target; its own air stands in for the space between the lists, so
+       the footer stays as short as it was with closer links. */
+    gap: var(--sp-2) var(--sp-6);
   }
   .footer-col:nth-child(2) {
     grid-column: 2;
     grid-row: 1 / -1;
   }
   .footer-title {
-    margin-bottom: var(--sp-1);
-  }
-  .footer-col a {
-    min-height: 32px;
+    margin-bottom: 0;
   }
 }
 

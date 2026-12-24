@@ -54,7 +54,9 @@ export function SettlementConsole() {
       ) : (
         <p className={styles.empty} data-testid="settlement-needs-desk">
           {t("Set up the front desk in this tab first, then come back here.")}{" "}
-          <Link href="/merchant">{t("Go to the front desk")}</Link>
+          <Link href="/merchant" className={styles.deskLink}>
+            {t("Go to the front desk")}
+          </Link>
         </p>
       )}
     </div>
