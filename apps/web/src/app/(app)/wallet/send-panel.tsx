@@ -97,12 +97,16 @@ export function SendPanel({
   const id = useId();
   const [open, setOpen] = useState(false);
   const [to, setTo] = useState("");
+  /** In English, translated where it is shown: it follows the reader's language. */
   const [toError, setToError] = useState<string | null>(null);
   /** The demo hotel is picked: its name replaces the address field (the address is in Details). */
   const demoPicked = demoRecipient !== null && to === demoRecipient;
   const toRef = useRef<HTMLInputElement>(null);
   const opened = useRef(false);
-  const [amount, setAmount] = useState("");
+  // What was typed, or the figure "Max" filled in: that one is written the reader's way.
+  const [filled, setAmount] = useState<string | bigint>("");
+  const amount =
+    typeof filled === "string" ? filled : t.number(formatUsdc(filled).replace(/,/g, ""));
   const [amountError, setAmountError] = useState<string | null>(null);
   const [refused, setRefused] = useState<bigint | null>(null);
   // The last try, with the sends known before it.
@@ -154,7 +158,7 @@ export function SendPanel({
   }, [open]);
 
   const submit = () => {
-    const problem = addressProblem(to, t);
+    const problem = addressProblem(to);
     if (problem) {
       flushSync(() => setToError(problem));
       showField(toRef.current, `${id}-to-error`);
@@ -342,7 +346,7 @@ export function SendPanel({
                 edited();
               }}
               onBlur={() => {
-                if (to.trim() !== "") setToError(addressProblem(to, t));
+                if (to.trim() !== "") setToError(addressProblem(to));
               }}
               required
               spellCheck={false}
@@ -356,7 +360,7 @@ export function SendPanel({
             </p>
             {toError && (
               <p className="error" id={`${id}-to-error`} tabIndex={-1} data-testid="send-to-error">
-                {toError}
+                {t.message(toError)}
               </p>
             )}
           </div>
@@ -383,7 +387,7 @@ export function SendPanel({
               className="btn"
               disabled={free === null || free <= 0n || busy}
               onClick={() => {
-                if (free !== null) setAmount(t.number(formatUsdc(free).replace(/,/g, "")));
+                if (free !== null) setAmount(free);
                 edited();
                 amountRef.current?.focus();
               }}
@@ -423,7 +427,7 @@ export function SendPanel({
                   type="button"
                   className="btn"
                   onClick={() => {
-                    setAmount(t.number(formatUsdc(free).replace(/,/g, "")));
+                    setAmount(free);
                     setRefused(null);
                     amountRef.current?.focus();
                   }}

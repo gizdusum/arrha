@@ -140,3 +140,42 @@ test("home: a request whose time is over no longer waits for the guest", async (
   await expect(list).toContainText("Expired");
   await expect(list).not.toContainText("Waiting for the guest");
 });
+
+test("an error and a filled-in amount follow a change of language", async ({ page }) => {
+  await openRequest(page);
+  const sheet = await openApprovalSheet(page);
+  await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
+  await expect(page.getByTestId("wallet-receipt")).toBeVisible();
+  await page.goto("/merchant");
+  // A charge that keeps the hold open, so that what is left has cents.
+  const row = page.getByTestId("merchant-hold").first();
+  await row.getByLabel("Amount to charge ($, test USDC)").fill("4.50");
+  await row.getByLabel("Release the rest").uncheck();
+  await row.getByRole("button", { name: "Charge", exact: true }).click();
+  await row.getByRole("button", { name: /^Charge \$4/ }).click();
+  const field = row.locator("input[inputmode=decimal]");
+  await expect(field).toHaveValue("15.50");
+  await page.getByRole("button", { name: "Türkçeye geç" }).click();
+  await expect(field).toHaveValue("15,50");
+  // What the merchant typed stays as typed.
+  await field.fill("7");
+  await page.getByRole("button", { name: "Switch to English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(field).toHaveValue("7");
+
+  await page.goto("/wallet");
+  const panel = page.getByTestId("send-panel");
+  await panel.locator("button[aria-expanded]").click();
+  const to = page.getByLabel("Send to (Stellar address)");
+  await to.fill("X");
+  await to.blur();
+  const error = page.getByTestId("send-to-error");
+  await panel.getByRole("button", { name: "Max", exact: true }).click();
+  const amount = panel.locator("input[inputmode=decimal]");
+  const max = await amount.inputValue();
+  expect(max).toMatch(/\.\d\d$/);
+  await expect(error).toHaveText("A Stellar address starts with G or C.");
+  await page.getByRole("button", { name: "Türkçeye geç" }).click();
+  await expect(error).toHaveText(/G ya da C ile başlar/);
+  await expect(amount).toHaveValue(max.replace(".", ","));
+});
