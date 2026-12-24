@@ -112,7 +112,7 @@ export function walletErrorText(e: unknown, action: "connect" | "create", t: T =
   if (isStaleWalletError(e)) {
     return action === "connect"
       ? t(
-          "The wallet of this passkey is from an older version of Arrha, so it can no longer be opened. Create a new wallet to keep testing. Test money only, nothing real is lost.",
+          "The wallet of this passkey is from an older version of Arrha, or from before the test network was reset, so it can no longer be opened. Create a new wallet to keep testing. Test money only, nothing real is lost.",
         )
       : t.message(STALE_WALLET_LINE);
   }

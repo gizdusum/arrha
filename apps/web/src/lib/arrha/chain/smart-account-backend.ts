@@ -475,6 +475,15 @@ export class SmartAccountHoldBackend implements HoldBackend {
       : null;
   }
 
+  lostHolds(merchant: string): boolean {
+    return this.local.lostHolds(merchant);
+  }
+
+  lostHoldsSeen(merchant: string): void {
+    this.local.lostHoldsSeen(merchant);
+    this.emit();
+  }
+
   /** Scans for the merchant's holds and counts failures in a row, for {@link listWarning}. */
   private async scanMerchant(merchant: string, latest: number, strict = false): Promise<HoldRef[]> {
     const { holds, error } = await scanMerchantHolds(this.d.reads, this.local, merchant, latest);
