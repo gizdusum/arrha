@@ -313,7 +313,8 @@ export function closedOutcome(
 /** One history row: what happened and the signed amount (W-10). */
 export interface HistoryRow {
   id: string;
-  at: string;
+  /** When it happened, or null when nobody knows: then no time is shown. */
+  at: string | null;
   text: string;
   /** "−$140", "+$60 free", or "" when nothing moved. */
   amount: string;
@@ -332,7 +333,7 @@ export interface HistoryGroup {
   title: string | null;
   /** "Room 204 · $200", for a hold. */
   detail: string | null;
-  /** The newest event in the group, for ordering. */
+  /** The newest event in the group whose time is known, for ordering. */
   at: string;
   rows: HistoryRow[];
 }
@@ -404,16 +405,14 @@ export function historyGroups(
     const rows = h.events
       .map((e, i) => ({ e, i }))
       .filter(({ e }) => e.kind !== "requested")
-      .map(({ e, i }) => holdEventRow(h, e, i, t))
-      .sort((a, b) => a.at.localeCompare(b.at));
-    const last = rows.at(-1);
-    if (!last) return [];
+      .map(({ e, i }) => holdEventRow(h, e, i, t));
+    if (rows.length === 0) return [];
     return [
       {
         id: h.id,
         title: h.merchantName,
         detail: [h.reference, t.money(usdc(h.authorized))].filter((x) => x !== "").join(" · "),
-        at: last.at,
+        at: rows.flatMap((r) => r.at ?? []).at(-1) ?? h.createdAt,
         rows,
       },
     ];

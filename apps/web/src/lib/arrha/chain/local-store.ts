@@ -7,6 +7,7 @@
  * are updated in place (an operation in flight keeps its reference).
  */
 import type { HoldEvent } from "../types.ts";
+import type { HoldStepEvent } from "./reader.ts";
 import type { SharedRequest } from "./requests.ts";
 
 export interface KeyValueStore {
@@ -50,12 +51,19 @@ export interface MerchantScan {
 interface LocalState {
   requests: Record<string, StoredRequest>;
   scans: Record<string, MerchantScan>;
+  /**
+   * When each step of a hold really happened, by `account:ruleId`, as the chain's events told it.
+   * Kept because the RPC forgets events after about 7 days.
+   */
+  steps: Record<string, StoredEvent[]>;
 }
+
+const stepsKey = (account: string, ruleId: number) => `${account}:${String(ruleId)}`;
 
 export const STORAGE_KEY = "arrha.smart-account-backend.v1";
 
 export class LocalStore {
-  private state: LocalState = { requests: {}, scans: {} };
+  private state: LocalState = { requests: {}, scans: {}, steps: {} };
   private readonly store: KeyValueStore | null;
   private readonly now: () => Date;
 
@@ -140,6 +148,34 @@ export class LocalStore {
     this.commit();
   }
 
+  /** The steps of one hold whose times are known. */
+  steps(account: string, ruleId: number): readonly StoredEvent[] {
+    return this.state.steps[stepsKey(account, ruleId)] ?? [];
+  }
+
+  /** Keeps what the chain's events said about holds; true when any of it was new. */
+  addSteps(steps: readonly HoldStepEvent[]): boolean {
+    let added = false;
+    for (const s of steps) {
+      const event = { kind: s.kind, at: s.at, amount: s.amount.toString(), txHash: s.txHash };
+      added = this.addStep(stepsKey(s.account, s.ruleId), event) || added;
+    }
+    if (added) this.commit();
+    return added;
+  }
+
+  /** Keeps when a hold ended by itself: no transaction does that, so no event tells it later. */
+  addExpiry(account: string, ruleId: number, at: string): void {
+    if (this.addStep(stepsKey(account, ruleId), { kind: "expired", at })) this.commit();
+  }
+
+  private addStep(key: string, step: StoredEvent): boolean {
+    const list = (this.state.steps[key] ??= []);
+    if (list.some((e) => e.kind === step.kind && e.txHash === step.txHash)) return false;
+    list.push(step);
+    return true;
+  }
+
   private commit(): void {
     this.merge();
     this.store?.setItem(STORAGE_KEY, JSON.stringify(this.state));
@@ -158,6 +194,9 @@ export class LocalStore {
       const hash = approvalHash(ours) ?? approvalHash(theirs);
       if ((theirs.rev ?? 0) > (ours.rev ?? 0)) Object.assign(ours, theirs);
       oneApproval(ours, hash);
+    }
+    for (const [key, theirs] of Object.entries(stored.steps)) {
+      for (const step of theirs) this.addStep(key, step);
     }
     for (const [merchant, theirs] of Object.entries(stored.scans)) {
       const ours = this.state.scans[merchant];
@@ -212,11 +251,15 @@ export function addRef(
 
 function readState(store: KeyValueStore | null): LocalState {
   const raw = store?.getItem(STORAGE_KEY);
-  if (!raw) return { requests: {}, scans: {} };
+  if (!raw) return { requests: {}, scans: {}, steps: {} };
   try {
     const parsed = JSON.parse(raw) as Partial<LocalState>;
-    return { requests: parsed.requests ?? {}, scans: parsed.scans ?? {} };
+    return {
+      requests: parsed.requests ?? {},
+      scans: parsed.scans ?? {},
+      steps: parsed.steps ?? {},
+    };
   } catch {
-    return { requests: {}, scans: {} };
+    return { requests: {}, scans: {}, steps: {} };
   }
 }

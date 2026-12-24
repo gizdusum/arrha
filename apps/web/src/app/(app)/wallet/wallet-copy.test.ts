@@ -523,3 +523,26 @@ test("Android QA round 2: the Test USDC row tells the top-up rule, never 'once p
     for (const next of [null, "22 Dec, 09:21"])
       assert.doesNotMatch(faucetRowText(u(t), next).line, /once/);
 });
+
+test("Android test, 24 Dec: a step nobody dated has no time in the history, and keeps its place", () => {
+  const [g] = historyGroups([
+    hold({
+      status: "released",
+      captured: u("140"),
+      events: [
+        { kind: "approved", at: EXPIRES },
+        { kind: "captured", at: null, amount: u("140") },
+        { kind: "released", at: null, amount: u("60") },
+      ],
+    }),
+  ]);
+  assert.deepEqual(
+    g?.rows.map((r) => [r.text, r.at]),
+    [
+      ["You approved", EXPIRES],
+      ["Merchant charged", null],
+      ["Merchant released the rest", null],
+    ],
+  );
+  assert.equal(g.at, EXPIRES);
+});

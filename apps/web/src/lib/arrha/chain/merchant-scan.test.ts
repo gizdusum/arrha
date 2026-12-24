@@ -50,6 +50,7 @@ class FakeEvents implements ScanReads {
       events: this.created
         .filter((e) => e.ledger >= startLedger && e.ledger <= this.latest)
         .map((e) => ({ account: PAYER, ruleId: e.ruleId })),
+      steps: [],
       latestLedger: this.latest,
     });
   }

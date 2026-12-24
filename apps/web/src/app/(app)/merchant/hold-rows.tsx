@@ -23,6 +23,7 @@ import {
 import { FxEstimate } from "@/components/fx-estimate";
 import { requireBackend } from "@/components/use-action";
 import {
+  closedAt,
   formatMoney,
   formatUsdc,
   parseTyped,
@@ -549,6 +550,7 @@ export function ClosedRow({
   const t = useT();
   // Every transaction of the hold, minus the one the fresh receipt already links.
   const txs = txEvents(hold, t).filter((x) => x.txHash !== receipt?.txHash);
+  const closed = closedAt(hold);
   const hasBar =
     hold.status === "captured" || hold.status === "released" || hold.status === "expired";
   return (
@@ -577,9 +579,11 @@ export function ClosedRow({
         {outcomeLine(hold, t)}
       </p>
       {hasBar && <HoldBar {...barAmounts(hold)} />}
-      <p className={styles.meta}>
-        {t("Closed {date}", { date: formatDate(hold.updatedAt, { t }) })}
-      </p>
+      {closed !== null && (
+        <p className={styles.meta} data-testid="closed-time">
+          {t("Closed {date}", { date: formatDate(closed, { t }) })}
+        </p>
+      )}
       {receipt && (
         <DeskReceiptView
           receipt={receipt}

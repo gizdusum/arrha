@@ -93,6 +93,20 @@ export interface HoldCreatedEvent {
   ledger: number;
 }
 
+const HoldCapturedSchema = z.object({ rule_id: z.number().int().nonnegative(), amount: i128 });
+const HoldReleasedSchema = z.object({ rule_id: z.number().int().nonnegative(), released: i128 });
+
+/** One step of a hold as the policy's events tell it: when it really happened, and its hash. */
+export interface HoldStepEvent {
+  kind: "approved" | "captured" | "released";
+  account: string;
+  ruleId: number;
+  amount: bigint;
+  /** ISO time the ledger closed. */
+  at: string;
+  txHash: string;
+}
+
 /** Ledgers sampled to measure the close pace (about 10 minutes). */
 const CLOCK_SAMPLE = 120;
 
@@ -253,34 +267,49 @@ export class ChainReader {
   }
 
   /**
-   * `hold_created` events from `startLedger` up to now, for one merchant or one account.
+   * `hold_created` events from `startLedger` up to now, for one merchant or one account, and
+   * every step (approval, charge, release) of its holds in the same read.
    * RPC keeps about 7 days of events, so the start is clamped into that window. Pages through
    * until it reaches the latest ledger; `latestLedger` is how far the read really got.
    */
   async holdCreatedEvents(
     filter: { merchant: string } | { account: string },
     startLedger: number,
-  ): Promise<{ events: HoldCreatedEvent[]; latestLedger: number }> {
-    const topic = [
-      sym("arrha").toXdr("base64"),
-      sym("hold_created").toXdr("base64"),
-      "account" in filter ? addr(filter.account).toXdr("base64") : "*",
-      "merchant" in filter ? addr(filter.merchant).toXdr("base64") : "*",
-    ];
-    const filters: rpc.Api.EventFilter[] = [
-      { type: "contract", contractIds: [this.cfg.policyId], topics: [topic] },
-    ];
+  ): Promise<{ events: HoldCreatedEvent[]; steps: HoldStepEvent[]; latestLedger: number }> {
+    const filters = [this.holdFilter(filter)];
     const events: HoldCreatedEvent[] = [];
+    const steps: HoldStepEvent[] = [];
     const start = await this.eventStart(startLedger);
     let page = await this.server.getEvents({ startLedger: start, filters, limit: 100 });
     // An empty page does not mean the end: RPC scans a bounded ledger range per request.
     // Follow the cursor until it reaches the latest ledger.
     for (let i = 0; i < 50; i++) {
-      for (const e of page.events) events.push(parseHoldCreated(e));
+      for (const e of page.events) {
+        const step = parseHoldStep(e);
+        steps.push(step);
+        if (step.kind === "approved") events.push(parseHoldCreated(e));
+      }
       if (cursorLedger(page.cursor) >= page.latestLedger) break;
       page = await this.server.getEvents({ cursor: page.cursor, filters, limit: 100 });
     }
-    return { events, latestLedger: reachedLedger(page) };
+    return { events, steps, latestLedger: reachedLedger(page) };
+  }
+
+  /** The policy's three hold events, for one merchant or one account. */
+  private holdFilter(of: { merchant: string } | { account: string }): rpc.Api.EventFilter {
+    const who = [
+      "account" in of ? addr(of.account).toXdr("base64") : "*",
+      "merchant" in of ? addr(of.merchant).toXdr("base64") : "*",
+    ];
+    return {
+      type: "contract",
+      contractIds: [this.cfg.policyId],
+      topics: Object.keys(STEP_OF).map((name) => [
+        sym("arrha").toXdr("base64"),
+        sym(name).toXdr("base64"),
+        ...who,
+      ]),
+    };
   }
 
   /**
@@ -295,37 +324,71 @@ export class ChainReader {
   /**
    * Token `transfer` events from `account` since `startLedger` (clamped into the RPC's event
    * window), and the transactions that also emitted `hold_captured` for it. A transfer in one of
-   * those transactions is a merchant capture, not a send by the payer.
+   * those transactions is a merchant capture, not a send by the payer. `steps` are the account's
+   * hold steps, from the same read.
    */
   async outgoingTransfers(
     account: string,
     startLedger: number,
-  ): Promise<{ transfers: OutgoingTransferEvent[]; captureTxs: string[]; latestLedger: number }> {
+  ): Promise<{
+    transfers: OutgoingTransferEvent[];
+    captureTxs: string[];
+    steps: HoldStepEvent[];
+    latestLedger: number;
+  }> {
     const who = addr(account).toXdr("base64");
     const transfer = sym("transfer").toXdr("base64");
     const filters: rpc.Api.EventFilter[] = [
       // Stellar Asset Contract: transfer, from, to, asset.
       { type: "contract", contractIds: [this.cfg.token], topics: [[transfer, who, "*", "*"]] },
-      {
-        type: "contract",
-        contractIds: [this.cfg.policyId],
-        topics: [[sym("arrha").toXdr("base64"), sym("hold_captured").toXdr("base64"), who, "*"]],
-      },
+      this.holdFilter({ account }),
     ];
     const start = await this.eventStart(startLedger);
     const transfers: OutgoingTransferEvent[] = [];
     const captureTxs: string[] = [];
+    const steps: HoldStepEvent[] = [];
     let page = await this.server.getEvents({ startLedger: start, filters, limit: 100 });
     for (let i = 0; i < 200; i++) {
       for (const e of page.events) {
-        if (e.contractId?.contractId() === this.cfg.policyId) captureTxs.push(e.txHash);
-        else transfers.push(parseTransfer(e));
+        if (e.contractId?.contractId() === this.cfg.policyId) {
+          const step = parseHoldStep(e);
+          steps.push(step);
+          if (step.kind === "captured") captureTxs.push(e.txHash);
+        } else transfers.push(parseTransfer(e));
       }
       if (cursorLedger(page.cursor) >= page.latestLedger) break;
       page = await this.server.getEvents({ cursor: page.cursor, filters, limit: 100 });
     }
-    return { transfers, captureTxs, latestLedger: reachedLedger(page) };
+    return { transfers, captureTxs, steps, latestLedger: reachedLedger(page) };
   }
+}
+
+/** The policy's hold events and the step each one is. */
+const STEP_OF: Record<string, HoldStepEvent["kind"]> = {
+  hold_created: "approved",
+  hold_captured: "captured",
+  hold_released: "released",
+};
+
+function parseHoldStep(e: rpc.Api.EventResponse): HoldStepEvent {
+  const [, name, account] = e.topic.map((t) => scValToNative(t) as unknown);
+  const kind = STEP_OF[z.string().parse(name)];
+  if (!kind) throw new ChainError("READ_FAILED", "Unexpected hold event");
+  const value: unknown = scValToNative(e.value);
+  const body =
+    kind === "released"
+      ? HoldReleasedSchema.transform((v) => ({ rule_id: v.rule_id, amount: v.released })).parse(
+          value,
+        )
+      : HoldCapturedSchema.parse(value);
+  return {
+    kind,
+    account: strkey.parse(account),
+    ruleId: body.rule_id,
+    amount: body.amount,
+    at: new Date(e.ledgerClosedAt).toISOString(),
+    txHash: e.txHash,
+  };
 }
 
 const TransferValueSchema = z.union([i128, z.object({ amount: i128 })]);

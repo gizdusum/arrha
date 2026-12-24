@@ -19,6 +19,7 @@ import { requireBackend } from "@/components/use-action";
 import {
   HOLD_TOKEN,
   MAX_HOLDS_PER_ACCOUNT,
+  closedAt,
   formatMoney,
   formatUsdc,
   type HoldRecord,
@@ -36,8 +37,11 @@ import { CLOSED, ClosedHolds } from "./closed-holds";
 import { SendPanel } from "./send-panel";
 import { StoryGuestBar, StoryGuestFoot, useStoryHold } from "./story-guest";
 import {
+  addClosedSeen,
   addDismissed,
+  closedSeenKey,
   dismissedKey,
+  parseClosedSeen,
   parseDismissed,
   pickCurrent,
   requestOver,
@@ -381,7 +385,20 @@ function saveDismissed(address: string, ids: readonly string[]) {
     // Private mode: dismissed for this page only.
   }
 }
-const closedAt = (h: HoldRecord) => h.events.at(-1)?.at ?? h.updatedAt;
+function readClosedSeen(address: string): Readonly<Record<string, number>> {
+  try {
+    return parseClosedSeen(window.localStorage.getItem(closedSeenKey(address)));
+  } catch {
+    return {};
+  }
+}
+function saveClosedSeen(address: string, seen: Readonly<Record<string, number>>) {
+  try {
+    window.localStorage.setItem(closedSeenKey(address), JSON.stringify(seen));
+  } catch {
+    // Private mode: the result card may show once more after a reload.
+  }
+}
 
 function SignedIn({
   session,
@@ -427,6 +444,11 @@ function SignedIn({
   useEffect(() => {
     saveDismissed(session.address, dismissed);
   }, [session.address, dismissed]);
+  // When this browser first saw each hold closed: a result is news for a while from then.
+  const [seenAt, setSeenAt] = useState(() => readClosedSeen(session.address));
+  useEffect(() => {
+    saveClosedSeen(session.address, seenAt);
+  }, [session.address, seenAt]);
   const sheetRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
@@ -452,6 +474,12 @@ function SignedIn({
   // The fold stays once shown, so a removal's receipt inside it is still seen.
   const [closedSeen, setClosedSeen] = useState(false);
   if (closed.length > 0 && !closedSeen) setClosedSeen(true);
+  const nowSeen = addClosedSeen(
+    seenAt,
+    closed.map((h) => h.id),
+    snapshot.updatedAt ?? 0,
+  );
+  if (nowSeen !== seenAt) setSeenAt(nowSeen);
   const [now] = useState(() => Date.now());
   // The faucet's note, with the balance when it was said: it goes once the money is in.
   const [said, setSaid] = useState<{ text: string; total: bigint | null } | null>(null);
@@ -503,7 +531,11 @@ function SignedIn({
         !answered.has(linked.id) &&
         !requests.some((h) => h.id === linked.id) &&
         !mine.some((h) => h.id === linked.id)),
-    results: closed.map((h) => ({ id: h.id, closedAt: closedAt(h) })),
+    results: closed.map((h) => ({
+      id: h.id,
+      closedAt: closedAt(h),
+      seenAt: seenAt[h.id] ?? null,
+    })),
     dismissed: new Set(dismissed),
     now,
   });

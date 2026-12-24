@@ -170,7 +170,8 @@ export function receiptInput(
   txHash: string | null;
 } {
   const hashOf = (kind: HoldEvent["kind"]) =>
-    [...after.events].reverse().find((e) => e.kind === kind && e.at >= since)?.txHash ?? null;
+    [...after.events].reverse().find((e) => e.kind === kind && e.at !== null && e.at >= since)
+      ?.txHash ?? null;
   if (action.kind === "release") {
     return { kind: "release", amount: remainingOf(before), txHash: hashOf("released") };
   }

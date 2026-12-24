@@ -39,6 +39,7 @@ import {
   type TransferRecord,
   type TxResult,
 } from "../types.ts";
+import { closedAt } from "../closed-at.ts";
 import type { BackendDeps } from "./backend-deps.ts";
 import { ChainSession } from "./chain-session.ts";
 import { requestIdFromRuleName } from "./encoding.ts";
@@ -274,6 +275,8 @@ export class SmartAccountHoldBackend implements HoldBackend {
       captureTxs: new Set([...scan.captureTxs, ...res.captureTxs]),
     };
     this.transferScans.set(account, next);
+    // The same read tells when each hold's steps happened: the holds are listed again with them.
+    if (this.local.addSteps(res.steps)) this.emit();
     return next.transfers
       .filter((t) => !next.captureTxs.has(t.txHash))
       .map((t) => ({ to: t.to, amount: t.amount, at: t.at, txHash: t.txHash }))
@@ -515,14 +518,20 @@ export class SmartAccountHoldBackend implements HoldBackend {
     verification: HoldRecord["verification"],
     freshClock = false,
   ): Promise<HoldRecord> {
-    return chainRecord({
+    const steps = this.local.steps(account, hold.rule_id);
+    const record = chainRecord({
       account,
       hold,
       stored,
+      steps,
       clock: await this.session.clock(freshClock),
       now: this.now(),
       verification,
     });
+    // Dated once, close to the end, so the time shown does not move with the next read.
+    const ended = record.status === "expired" ? closedAt(record) : null;
+    if (ended !== null) this.local.addExpiry(account, hold.rule_id, ended);
+    return record;
   }
 
   private async locate(
