@@ -218,3 +218,15 @@ test("the demo-only box keeps its top line under the charge question", async ({ 
   });
   expect(gap).toBeGreaterThan(painted - 0.5);
 });
+
+const atDawn = (page: Page) =>
+  page.addInitScript(() => {
+    window.localStorage.setItem("arrha-theme", "dawn");
+  });
+
+test("dawn: the step numbers of how it works are in the gold ink", async ({ page }) => {
+  await atDawn(page);
+  await page.goto("/how-it-works");
+  // --amber at dawn, 7:1 on the paper; the yellow was 1.6:1.
+  await expect(page.locator(".close-step-n").first()).toHaveCSS("color", "rgb(107, 80, 0)");
+});

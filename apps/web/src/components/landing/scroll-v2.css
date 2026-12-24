@@ -164,7 +164,8 @@ html:not([data-js]) .close-step {
   padding-block: 1.5rem;
 }
 .close-step-n {
-  color: #ffc629;
+  margin-bottom: var(--sp-2, 0.5rem);
+  color: var(--amber);
   font: 650 0.85rem / 1 var(--mono, ui-monospace, monospace);
   letter-spacing: 0.12em;
 }
