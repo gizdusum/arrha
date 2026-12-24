@@ -83,9 +83,22 @@ jobs:
         run: pnpm build
 
   e2e:
-    name: E2E (Playwright, Chromium)
+    # Side by side: one job took 14 to 20 minutes. The main project is halved; the beta gate and
+    # the Fystack server count and limit across their tests, so both stay whole, on a runner of
+    # their own. A project added to playwright.config.ts needs a place here.
+    name: E2E (Playwright, ${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: chromium-1
+            args: --project=chromium --shard=1/2
+          - part: chromium-2
+            args: --project=chromium --shard=2/2
+          - part: gate-and-fystack
+            args: --project=chromium-beta-gate --project=fystack-mock
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -111,15 +124,15 @@ jobs:
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: pnpm --filter @arrha/web exec playwright install-deps chromium
       - name: E2E
-        run: pnpm test:e2e
-      - name: Upload Playwright report
-        if: failure()
+        run: pnpm test:e2e ${{ matrix.args }}
+      - name: Upload traces
+        # Also after a cancel, and for a test that passed only on its retry.
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
-          path: |
-            apps/web/playwright-report
-            apps/web/test-results
+          name: playwright-${{ matrix.part }}
+          path: apps/web/test-results
+          if-no-files-found: ignore
           retention-days: 7
 
   deploy-node22:

@@ -174,6 +174,53 @@ test("a guest who declines on the phone finds the way back to the desk", async (
 });
 
 /**
+ * Sealed (docs/sealed-fixes.md, 25 Dec): signing in on a phone drew the request at the scroll
+ * offset of the button just tapped and jumped to the top a frame later, so a tap on "Decline" the
+ * moment it appeared fell beside it and nothing happened.
+ */
+for (const lang of ["en", "tr"] as const) {
+  test(`the request's buttons are where they first appear, ${lang}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __offsets: number[]; __tops: number[] };
+      w.__offsets = [];
+      w.__tops = [];
+      const look = () => {
+        const bar = document.querySelector('[data-testid="sheet-action-bar"]');
+        const button = bar?.querySelector(".btn-ghost");
+        if (bar?.querySelector('[data-testid="decline-confirm"]')) return; // answered: other buttons
+        if (button) w.__tops.push(Math.round(button.getBoundingClientRect().top));
+        else w.__offsets.push(window.scrollY);
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/app/demo?lang=${lang}`);
+    // Slower than this Mac, about a mid-range phone: the wrong frame was then drawn every time.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    const [start, ask] =
+      lang === "en"
+        ? ["Start at the front desk", "Ask to hold $200"]
+        : ["Resepsiyondan başla", "200 $ ön provizyon iste"];
+    await page.getByRole("button", { name: start, exact: true }).click();
+    await page.getByRole("button", { name: ask, exact: true }).click();
+    await page.getByTestId("switch-to-guest").click();
+    await page.locator(".button-col .btn-primary").click();
+    const decline = page.getByTestId("sheet-action-bar").locator(".btn-ghost");
+    await expect(page.getByTestId("balances")).toContainText("250");
+    await decline.click();
+    await expect(page.getByTestId("decline-confirm")).toBeVisible();
+    const seen = await page.evaluate(() => {
+      const w = window as unknown as { __offsets: number[]; __tops: number[] };
+      return { scrolled: Math.max(...w.__offsets), tops: w.__tops };
+    });
+    expect(seen.scrolled, "the sign-in button was below the fold").toBeGreaterThan(100);
+    expect([...new Set(seen.tops)], "one place from the first frame on").toHaveLength(1);
+  });
+}
+
+/**
  * Both ways a guest can arrive. Opening the demo wallet saves its session a moment after the tap
  * (it loads code first), so the wallet is waited for: leaving at once made the next page signed
  * in or signed out by chance (docs/sealed-fixes.md).

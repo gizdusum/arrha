@@ -1,7 +1,15 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import {
   ActionError,
   Address,
@@ -592,8 +600,10 @@ function SignedIn({
 
   // A2-20: after sign-in the page starts at the top with focus on the request (or the page
   // title), not at the scroll offset of the button that was tapped.
+  // Before the paint: after it, the page's buttons were drawn once at the old scroll offset, and a
+  // tap in that moment missed them.
   const arrivalDone = useRef(!arrived);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (arrivalDone.current || !snapshot.loaded) return;
     arrivalDone.current = true;
     window.scrollTo({ top: 0 });
