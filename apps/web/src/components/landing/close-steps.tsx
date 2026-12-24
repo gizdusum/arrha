@@ -51,9 +51,10 @@ export function CloseSteps() {
     let mids: number[] = [];
     // Set on every measure, so a fresh layout is read once even if the page has not scrolled.
     let dirty = true;
-    // Where the figure leaves: the bottom of its column, its own height and resting top, and the
-    // bar's bottom edge. As its column scrolls away the figure fades out before it reaches the
-    // bar, so the bar never cuts it.
+    // Where the figure leaves: the bottom of the steps, its own height and resting top, and the
+    // bar's bottom edge. As the steps end the figure fades out before it reaches the bar, so the
+    // bar never cuts it. Measured on the whole block, never on the figure's column: on a phone
+    // that has no height, and the figure was gone from the first step (iPhone test, 24 Dec).
     const sticky = stickyRef.current;
     let colBottom = 0;
     let stickyH = 0;
@@ -63,11 +64,12 @@ export function CloseSteps() {
     const measure = () => {
       narrow = window.innerWidth < 720;
       mids = items.map((el) => docTop(el) + el.offsetHeight / 2);
-      const col = sticky?.parentElement;
-      if (sticky && col) {
-        colBottom = docTop(col) + col.offsetHeight;
+      const block = sticky?.closest<HTMLElement>(".close-steps");
+      if (sticky?.parentElement && block) {
+        colBottom = docTop(block) + block.offsetHeight;
         stickyH = sticky.offsetHeight;
-        rest = parseFloat(getComputedStyle(sticky).top) || 0;
+        // On a phone the column itself is what sticks.
+        rest = parseFloat(getComputedStyle(narrow ? sticky.parentElement : sticky).top) || 0;
         bar = document.querySelector(".topbar-inner")?.getBoundingClientRect().bottom ?? 0;
       }
       dirty = true;
@@ -83,10 +85,11 @@ export function CloseSteps() {
       if (!moved && !dirty) return;
       dirty = false;
       if (sticky) {
-        // The figure's top on screen once its column pushes it up; at rest it sits at `rest`.
-        const top = Math.min(rest, colBottom - stickyH - y);
-        const span = Math.max(1, rest - bar);
-        const on = Math.min(1, Math.max(0, (top - bar) / span));
+        // The figure's top on screen as the end of the steps pushes it up: far below `rest` while
+        // it rests, so it shows whole. It rests right under the bar on a phone, held upright or
+        // sideways, and fades there over a part of its own height instead.
+        const span = Math.max(rest - bar, stickyH * (rest - bar < 24 ? 0.15 : 0));
+        const on = Math.min(1, Math.max(0, (colBottom - stickyH - y - bar) / Math.max(1, span)));
         sticky.style.setProperty("--leave", on.toFixed(3));
       }
       // The step whose middle is nearest the reading line: a little above the middle on wide
