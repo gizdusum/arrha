@@ -65,7 +65,11 @@ export function SiteMenu() {
         className="menu-button"
         aria-haspopup="dialog"
         data-testid="menu-button"
-        onClick={() => sheet.current?.showModal()}
+        // Before React runs, public/theme-init.js answers these two buttons.
+        data-menu="open"
+        onClick={() => {
+          if (!sheet.current?.open) sheet.current?.showModal();
+        }}
       >
         {t("Menu")}
       </button>
@@ -74,6 +78,8 @@ export function SiteMenu() {
         className="menu-sheet"
         aria-labelledby="menu-title"
         data-testid="menu-sheet"
+        // An early tap has set `open` before React reads the page.
+        suppressHydrationWarning
         onClick={(e) => {
           // A click on the backdrop (the dialog itself, outside its panel) closes it.
           if (e.target === e.currentTarget) e.currentTarget.close();
@@ -87,6 +93,7 @@ export function SiteMenu() {
             <button
               type="button"
               className="btn btn-ghost menu-close"
+              data-menu="close"
               onClick={() => sheet.current?.close()}
             >
               {t("Close")}

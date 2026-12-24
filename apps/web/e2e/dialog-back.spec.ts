@@ -1,5 +1,6 @@
 import { devices, expect, test, type Page } from "@playwright/test";
 import { hydrated } from "./helpers/hydrated";
+import { holdScripts } from "./helpers/slow-scripts";
 
 /**
  * A step in the browser's history lands later than the call that asks for it
@@ -125,6 +126,41 @@ test("a menu opened before the page's first effects is not shut by them", async 
   await page.goBack();
   await expect(page.getByTestId("menu-sheet")).toBeHidden();
   await expect(page).toHaveURL(/\/how-it-works$/);
+});
+
+test("the menu works before the page's scripts arrive, and stays open when they do", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  await page.goto("/safety");
+  const letIn = await holdScripts(page);
+  await page.goto("/how-it-works", { waitUntil: "commit" });
+  const menu = page.getByTestId("menu-sheet");
+  const quick = { timeout: 2_000 };
+  await page.getByTestId("menu-button").click();
+  await expect(menu).toBeVisible(quick);
+  await menu.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(menu).toBeHidden(quick);
+  await page.getByTestId("menu-button").click();
+  await expect(menu).toBeVisible(quick);
+  letIn();
+  await hydrated(page, "menu-button");
+  // From here on it is the dialog it always was: one entry of its own, and back closes it.
+  await expect.poll(() => onDialogEntry(page)).toBe(true);
+  await expect(menu).toBeVisible();
+  await page.goBack();
+  await expect(menu).toBeHidden();
+  await expect(page).toHaveURL(/\/how-it-works$/);
+  await page.getByTestId("menu-button").click();
+  await expect(menu).toBeVisible();
+  await menu.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(menu).toBeHidden();
+  await expect.poll(() => onDialogEntry(page)).toBe(false);
+  expect(errors).toEqual([]);
 });
 
 test("a dialog closed while it waits leaves nothing in the history", async ({ page }) => {

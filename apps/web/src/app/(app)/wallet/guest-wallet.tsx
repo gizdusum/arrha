@@ -435,7 +435,10 @@ function SignedIn({
   const mock = backend?.isMock ?? false;
   const chainSigner: ChainSigner = session.mode === "passkey" && !mock ? "passkey" : "mock";
   // One poll for holds, balances, open requests and sends (C-06, A2-45).
-  const { snapshot, transfers, sending, lastSend } = useWalletLive(session.address, HOLD_TOKEN);
+  const { snapshot, transfers, sending, lastSend, failedSend } = useWalletLive(
+    session.address,
+    HOLD_TOKEN,
+  );
   const balances = snapshot.value?.balances ?? null;
   const mine = snapshot.value?.holds ?? [];
   // MOCK convenience: the mock shows every open request in this browser. A
@@ -767,6 +770,8 @@ function SignedIn({
               transfers={transfers}
               sending={sending}
               lastSend={lastSend}
+              failedSend={failedSend}
+              onFailedSendSeen={() => backend?.forgetSend(session.address)}
               demoRecipient={demoRecipient}
             />
           </li>

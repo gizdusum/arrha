@@ -329,6 +329,44 @@ for (const lands of ["9000", "1500"]) {
   });
 }
 
+for (const lang of ["en", "tr"]) {
+  test(`Send: one that never landed says so after a reload, once it is certain (${lang})`, async ({
+    page,
+    context,
+  }) => {
+    await page.clock.install();
+    await openWallet(page);
+    await page.getByRole("button", { name: "Send USDC", exact: true }).click();
+    const panel = page.getByTestId("send-panel");
+    await page.getByTestId("send-demo-chip").click();
+    await panel.getByLabel("Send amount ($, test USDC)", { exact: true }).fill("7");
+    await loseNextAnswer(page, "never");
+    await panel.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(panel).toContainText("it may have been sent");
+    await context.addCookies([{ url: page.url(), name: "arrha-lang", value: lang }]);
+    await page.reload();
+    await expect(page.getByTestId("balances")).toBeVisible();
+    const said = page.getByTestId("send-never-landed");
+    await page.clock.fastForward("01:00");
+    await expect(said).toHaveCount(0);
+    await page.clock.fastForward("01:00");
+    await expect(said).toContainText(
+      lang === "tr" ? "7 $ gönderiminiz gerçekleşmedi." : "Your send of $7",
+    );
+    await expect(said).toContainText(lang === "tr" ? "Para hareketi olmadı." : "Nothing moved.");
+    await expect(page.getByTestId("balances")).toContainText("250");
+    // It stays until it is read, and then it is gone for good.
+    await page.reload();
+    await expect(said).toBeVisible();
+    await said.getByRole("button").click();
+    await expect(said).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId("balances")).toBeVisible();
+    await page.clock.fastForward("00:20");
+    await expect(said).toHaveCount(0);
+  });
+}
+
 test("the guided demo after a reload never says it waits for a guest who approved", async ({
   page,
 }) => {

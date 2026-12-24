@@ -519,6 +519,15 @@
     background: var(--bg);
   }
 
+  /* The charge: right under its amount, above the keyboard. */
+  .demo-foot-inline {
+    position: static;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
   /* "Charge $140?" takes the button's place at the foot, so its answer is in reach too. */
   .demo-screen > .confirm-action {
     position: sticky;
