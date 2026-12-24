@@ -3,6 +3,7 @@
  * fix is undone.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   DEFAULT_ADD_HOLD_FEE_CEILING_STROOPS,
@@ -172,5 +173,31 @@ describe("sealed: contract TTL (22 Dec, the policy had 6 days left)", () => {
     assert.ok(past);
     assert.equal(past.daysLeft, 0);
     assert.equal(past.ok, false);
+  });
+});
+
+describe("sealed: dependencies with known faults stay out of the lockfile (25 Dec)", () => {
+  const lock = readFileSync(new URL("../../../pnpm-lock.yaml", import.meta.url), "utf8");
+  /** Every version of `name` the lockfile installs, as numbers. */
+  const versions = (name: string) =>
+    [...lock.matchAll(new RegExp(`^  ${name}@(\\d+)\\.(\\d+)\\.(\\d+)`, "gm"))].map((m) =>
+      m.slice(1).map(Number),
+    );
+  const below = (v: readonly number[], min: readonly number[]) => {
+    const i = v.findIndex((n, at) => n !== min[at]);
+    return i >= 0 && (v[i] ?? 0) < (min[i] ?? 0);
+  };
+
+  it("axios is 1.22.0 or later (GHSA-6746-99mh-37fc, GHSA-26pv-57r2-4g6r)", () => {
+    const found = versions("axios");
+    assert.ok(found.length > 0);
+    for (const v of found) assert.ok(!below(v, [1, 22, 0]), `axios ${v.join(".")}`);
+  });
+
+  it("minimatch is 11.0.8 or later, or older than the fault (GHSA-c859-jr93-m5j4)", () => {
+    const found = versions("minimatch");
+    assert.ok(found.length > 0);
+    for (const v of found)
+      assert.ok(below(v, [7, 0, 0]) || !below(v, [11, 0, 8]), `minimatch ${v.join(".")}`);
   });
 });
