@@ -49,6 +49,15 @@
     --end: 0.12;
   }
 }
+/* At dawn the glass has dark tips, and one lay on the wordmark's last letter: a little smaller
+   and higher there. */
+@container story (max-aspect-ratio: 21/20) {
+  :root[data-theme="dawn"] .st-stage[data-live] .hero-arri {
+    --hy: -26cqh;
+    --hw: calc(var(--A) * 0.6);
+    --end: 0.142;
+  }
+}
 @media (max-width: 700px) {
   .hero-arri {
     --hz: 26cqh;
@@ -130,6 +139,17 @@
     );
   mask: radial-gradient(closest-side, #000 30%, transparent);
   opacity: calc((1 - var(--e)) * 0.75);
+}
+/* Dawn's water is pale: dark lines there cut the slogan and the passkey line, so only the light
+   itself is left. */
+:root[data-theme="dawn"] .ha-sea {
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgb(255 198 41 / 0.3) 12%,
+    rgb(255 198 41 / 0.12) 55%,
+    transparent 90%
+  );
 }
 
 /* Its light across the wordmark: a soft warm glow over the letters near it, breathing slowly. */

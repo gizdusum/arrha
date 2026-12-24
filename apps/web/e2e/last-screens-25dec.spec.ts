@@ -230,3 +230,28 @@ test("dawn: the step numbers of how it works are in the gold ink", async ({ page
   // --amber at dawn, 7:1 on the paper; the yellow was 1.6:1.
   await expect(page.locator(".close-step-n").first()).toHaveCSS("color", "rgb(107, 80, 0)");
 });
+
+for (const height of [664, 780]) {
+  test(`dawn: Arri stays off the wordmark and its light off the slogan, ${String(height)} px high`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height });
+    await atDawn(page);
+    await page.goto("/");
+    const stage = page.locator(".st-stage[data-live]");
+    await expect(stage).toBeVisible();
+    // How far down the last letter's line the picture's box ends. Its lowest tip is above the
+    // box's edge, and the letter starts at about 0.4 of its line: up to 0.6 nothing touches.
+    const reach = () =>
+      stage.evaluate((s) => {
+        const glass = s.querySelector(".ha-move")?.getBoundingClientRect();
+        const letters = s.querySelectorAll(".st-letter");
+        const last = letters[4]?.getBoundingClientRect();
+        return glass && last ? (glass.bottom - last.top) / last.height : 9;
+      });
+    await expect.poll(reach).toBeLessThan(0.6);
+    // The light on the water has no dark ripple lines, which struck the slogan through.
+    const sea = stage.locator(".ha-sea");
+    await expect(sea).not.toHaveCSS("background-image", /repeating-linear-gradient/);
+  });
+}

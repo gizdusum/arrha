@@ -34,6 +34,7 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 
 ### Fixed
 
+- In the light theme the landing's Arri covers no letter on a phone and his reflection no longer cuts the slogan.
 - The step numbers of How it works can be read in the light theme.
 - The guided demo's demo-only box keeps its top line under the charge question.
 - The empty front desk says that a desk opened in another tab stays in that tab.
