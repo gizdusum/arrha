@@ -72,3 +72,63 @@ test("only an address that names a request can hold a broken request link", asyn
     await expect(refused, query).toBeVisible();
   }
 });
+
+/** Every phone width the finding named, and the ones around it. */
+const WIDTHS = [320, 360, 375, 393, 412, 430] as const;
+
+test.describe("How it works, on the real screens", () => {
+  for (const lang of LANGS) {
+    test(`the step names have room and the desk card is whole on every phone (${lang})`, async ({
+      page,
+    }) => {
+      await page.goto(`/how-it-works?lang=${lang}`);
+      const stage = page.getByTestId("hold-stage");
+      // Motion on: its pause button shares the controls with the steps.
+      await expect(stage.getByTestId("motion-toggle")).toBeVisible();
+      // The last step rests here: its bar has two lines.
+      await stage.locator(".stage-step").nth(3).click();
+      await expect(stage).toHaveAttribute("data-step", "3");
+      // The card slides in; measured once it has landed.
+      await stage
+        .locator(".stage-laptop")
+        .evaluate((el) =>
+          Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => null),
+        );
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 780 });
+        const m = await stage.evaluate((el) => {
+          const text = (n: Element) => {
+            const r = document.createRange();
+            r.selectNodeContents(n);
+            return r.getBoundingClientRect();
+          };
+          const pause = el.querySelector("[data-testid=motion-toggle]");
+          const desk = el.querySelector(".stage-laptop");
+          const phone = el.querySelector(".stage-phone");
+          if (!pause || !desk || !phone) throw new Error("the stage's controls and devices");
+          const boxes = [...[...el.querySelectorAll(".stage-step-name")].map(text), text(pause)];
+          const gaps: number[] = [];
+          boxes.forEach((a, i) => {
+            for (const b of boxes.slice(i + 1)) {
+              const x = Math.max(a.left, b.left) - Math.min(a.right, b.right);
+              const y = Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom);
+              gaps.push(Math.max(x, y));
+            }
+          });
+          return {
+            gap: Math.min(...gaps),
+            left: Math.min(...boxes.map((b) => b.left)),
+            right: Math.max(...boxes.map((b) => b.right)),
+            cut: desk.scrollHeight - desk.clientHeight,
+            phone: phone.getBoundingClientRect().right,
+          };
+        });
+        expect(m.gap, `step names at ${width}`).toBeGreaterThanOrEqual(4);
+        expect(m.left, `left edge at ${width}`).toBeGreaterThanOrEqual(0);
+        expect(m.right, `right edge at ${width}`).toBeLessThanOrEqual(width);
+        expect(m.cut, `the desk card at ${width}`).toBeLessThanOrEqual(0);
+        expect(m.phone, `the guest's phone at ${width}`).toBeLessThanOrEqual(width);
+      }
+    });
+  }
+});
