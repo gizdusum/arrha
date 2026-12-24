@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { restore, run, verify } from "../../deploy/ops/backup.mjs";
-import { allStates, newestBackup } from "../../deploy/ops/status.mjs";
+import { allStates, newestBackup, readHealth, TTL_HOURS } from "../../deploy/ops/status.mjs";
 import {
   Alarm,
   attempt,
@@ -21,7 +21,7 @@ import {
   codeKey,
   instanceKey,
   judgeChain,
-  judgeLedger,
+  judgeReset,
   judgeStatus,
   judgeTtl,
   LEDGER_FLOOR,
@@ -59,9 +59,9 @@ test("ledger keys have the shape the RPC expects", () => {
 });
 
 test("a reset, a short TTL and an archived entry raise their alarms", () => {
-  assert.throws(() => judgeLedger(1200), section("reset"));
   const at = LEDGER_FLOOR;
-  assert.match(judgeLedger(at), /at ledger/);
+  assert.match(judgeReset(at, []), /at ledger/);
+  assert.throws(() => judgeReset(1200, ["policy"]), section("reset"));
   assert.match(judgeTtl([{ name: "policy", liveUntil: at + 15 * 17_280 }], at), /15\.0 days/);
   assert.throws(
     () => judgeTtl([{ name: "policy", liveUntil: at + 13 * 17_280 }], at),
@@ -73,7 +73,11 @@ test("a reset, a short TTL and an archived entry raise their alarms", () => {
 test("the server's status: well, one bad check, too old, not readable", () => {
   const now = Date.parse("2027-01-10T12:00:00Z");
   const body = { time: "2027-01-10T11:50:00Z", ok: true, checks: { units: true, ttl: true } };
-  assert.match(judgeStatus(body, now), /all well/);
+  assert.match(judgeStatus(body, now), /^WARNING: all well.*fee sponsor/, "an app without health");
+  const full = { ...body, checks: { ...body.checks, relay: true } };
+  assert.equal(judgeStatus(full, now), "the server reports all well (units, ttl, relay)");
+  const stuck = { ...full, ok: false, checks: { ...full.checks, relay: false } };
+  assert.throws(() => judgeStatus(stuck, now), /reports: relay$/);
   const bad = { ...body, ok: false, checks: { units: true, ttl: false } };
   assert.throws(() => judgeStatus(bad, now), /reports: ttl$/);
   assert.throws(
@@ -103,12 +107,30 @@ test("one slow answer is no alarm, a lasting one is", async () => {
   assert.equal((await attempt("status", down, [1])).section, "site");
 });
 
-test("a reset is reported alone, and one cause only once", () => {
+test("after the recovery the low ledger is no alarm any more", () => {
+  assert.match(judgeReset(1200, []), /Arrha is back/);
+  // Circle's contract may need days more; everything else missing is still an alarm.
+  const entries = (name) => [
+    { name: "policy", liveUntil: 1200 + 180 * 17_280 },
+    { name, liveUntil: null },
+  ];
+  assert.match(judgeTtl(entries("USDC"), 1200), /^WARNING/);
+  assert.throws(() => judgeTtl(entries("factory"), 1200), section("ttl"));
+  assert.throws(() => judgeTtl(entries("USDC"), LEDGER_FLOOR), section("ttl"));
+});
+
+test("a reset hides only what it explains, and one cause is said once", () => {
   const r = (s) => ({ name: s, ok: false, text: s, section: s });
-  assert.deepEqual(
-    report([r("ttl"), r("reset"), r("sponsor")]).map((a) => a.reason),
-    ["reset"],
-  );
+  const said = (...names) => report(names.map(r)).map((a) => a.reason);
+  assert.deepEqual(said("ttl", "reset", "sponsor", "chain"), ["reset"]);
+  assert.deepEqual(said("site", "reset", "cert", "status", "rpc", "ttl"), [
+    "site",
+    "reset",
+    "cert",
+    "status",
+    "rpc",
+  ]);
+  assert.deepEqual(said("ttl", "sponsor"), ["ttl", "sponsor"]);
   assert.equal(report([r("rpc"), r("rpc"), r("site")]).length, 2);
   assert.match(report([r("ttl")])[0].link, /#a-contract-is-close-to-archival$/);
 });
@@ -125,6 +147,21 @@ test("the networks page: none planned, a date, a changed page", () => {
     dates: [],
     none: false,
   });
+});
+
+test("the relay's health answer: well, refused, silent, or a release without one", () => {
+  assert.equal(readHealth(200, { ok: true }), "ok");
+  assert.equal(readHealth(503, { ok: false, reason: "LANE_STUCK" }), "bad");
+  assert.equal(readHealth(200, null), "bad");
+  assert.equal(readHealth(502, null), "bad");
+  assert.equal(readHealth(405, null), "absent");
+});
+
+test("one bad night of the TTL job is no alarm: a week without success is", () => {
+  assert.equal(TTL_HOURS, 168);
+  const status = repo("deploy/ops/status.mjs");
+  assert.match(status, /^const NOT_FAILED = \["arrha-backup\.service"\];$/m);
+  assert.match(repo("deploy/app/arrha-ttl-extend.service"), /^RestartPreventExitStatus=3$/m);
 });
 
 test("the status file's helpers", () => {
