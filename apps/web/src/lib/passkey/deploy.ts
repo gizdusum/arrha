@@ -8,11 +8,13 @@
  *   ask the relay once more, which answers `EXISTS` and records a deployment it sent itself.
  * - A refusal or network error while the factory already vouches for the wallet (someone sent
  *   the same deployment) counts as created, after the same one retry.
- * - No readable answer (the connection dropped, a proxy gave up): the deployment may still be on
+ * - No answer that says what happened (the connection dropped, a proxy gave up, the relay lost the
+ *   network or failed; `unanswered` in lib/arrha/sent.ts): the deployment may still be on
  *   its way, so the same one is asked for once more before anything is called a failure. The
  *   address follows from the passkey, so asking twice can never make a second wallet.
  */
 import type { WalletDeployResult } from "@/lib/arrha/chain/relay-client";
+import { unanswered } from "../arrha/sent.ts";
 import { msg } from "../i18n/translate.ts";
 
 export interface DeployDeps {
@@ -57,12 +59,6 @@ export async function deployThroughRelay(d: DeployDeps): Promise<{ registered: b
     return { registered: again.registered };
   }
   return { registered: false };
-}
-
-/** No answer from the relay itself, so nobody knows yet whether it sent the deployment. */
-function unanswered(e: unknown): boolean {
-  const reason = e instanceof Error && "reason" in e ? e.reason : undefined;
-  return reason === "NETWORK" || reason === "BAD_RESPONSE";
 }
 
 async function sendChecked(d: DeployDeps): Promise<WalletDeployResult> {
