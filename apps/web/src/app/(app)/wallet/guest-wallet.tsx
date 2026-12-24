@@ -189,7 +189,8 @@ export function GuestWallet({
 type Wallet = ReturnType<typeof useWallet>;
 
 /**
- * The saved wallet is from a factory a redeploy (21 or 24 Dec) retired: the relay refuses it
+ * The saved wallet is from a factory a redeploy (21 or 24 Dec) retired, or from before a testnet
+ * reset: the relay refuses it
  * (`NOT_ARRHA_WALLET`), so the account would only fail. One calm card instead, with the code
  * kept under Details.
  */
@@ -217,7 +218,7 @@ function StaleWallet({ wallet, address }: { wallet: Wallet; address: string }) {
           <summary>{t("Details")}</summary>
           <p className="fineprint">
             {t(
-              "The test network service refuses this wallet ({code}): the wallet factory it came from was retired.",
+              "The test network service refuses this wallet ({code}): the wallet factory it came from was retired, or the test network was reset since.",
               { code: STALE_WALLET_CODE },
             )}
           </p>

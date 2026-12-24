@@ -207,3 +207,60 @@ test("a rule made just now that the asked node does not have yet is read again",
   assert.equal(next.error, null);
   assert.equal(next.holds[0]?.requestId, "request6");
 });
+
+test("after a testnet reset the desk forgets the old holds, says so, and finds new ones", async () => {
+  const chain = new FakeEvents();
+  const store = memoryStore();
+  const desk = tab(store);
+  const guest = tab(store); // A second window that never scans.
+  const request = (id: string) => ({
+    v: 1 as const,
+    id,
+    merchant: MERCHANT,
+    merchantName: "Hotel",
+    reference: "204",
+    token: "T",
+    amount: "1",
+    expiresAt: "2027-01-10T10:00:00Z",
+  });
+  const old = desk.addRequest(request("old"));
+  desk.update(old, { status: "approved", payer: PAYER, ruleId: 1 }, { kind: "approved" });
+  desk.addRequest(request("open"));
+  chain.created.push({ ruleId: 1, ledger: T0 });
+  await scan(chain, desk);
+  guest.reload();
+  assert.equal(desk.lostHolds(MERCHANT), false);
+
+  // The network starts over; its ledgers count from 1.
+  chain.created = [];
+  chain.latest = 5_000;
+  assert.deepEqual(rules(await scan(chain, desk)), []);
+  assert.equal(desk.lostHolds(MERCHANT), true);
+  assert.deepEqual(
+    desk.requests().map((r) => r.request.id),
+    ["open"],
+  );
+  // The other window's old memory does not bring them back.
+  guest.addRequest(request("new"));
+  assert.equal(guest.request("old"), undefined);
+  assert.equal(guest.lostHolds(MERCHANT), true);
+
+  // A hold approved on another phone a while before the next look is found.
+  chain.created.push({ ruleId: 9, ledger: 5_010 });
+  chain.latest = 5_100;
+  assert.deepEqual(rules(await scan(chain, desk)), [9]);
+
+  desk.lostHoldsSeen(MERCHANT);
+  guest.reload();
+  assert.equal(guest.lostHolds(MERCHANT), false);
+  assert.equal(tab(store).lostHolds(MERCHANT), false);
+});
+
+test("an RPC node hours behind is not a reset", async () => {
+  const chain = new FakeEvents();
+  const desk = tab(memoryStore());
+  chain.created.push({ ruleId: 1, ledger: T0 });
+  await scan(chain, desk);
+  chain.latest -= DAY / 2;
+  assert.deepEqual(rules(await scan(chain, desk)), [1]);
+});

@@ -193,7 +193,8 @@ each needs its evidence linked here first.
 ## 8. Rent and TTL upkeep
 
 - **State:** partly. Shared contracts are extended by a daily timer; users' wallets are not.
-- **Evidence:** `deploy/app/arrha-ttl-extend.timer`, with a cap of 5 XLM a run. `pnpm check:fees`
+- **Evidence:** `deploy/app/arrha-ttl-extend.timer`, with a cap of 100 XLM a run, about 180 days
+  ahead. `pnpm check:fees`
   fails under 14 days of TTL, but a person has to run it. On 22 Dec the policy was found 6 days
   from archival (`docs/sealed-fixes.md`). A wallet's own instance and a new hold's rule get only
   7 days and nothing extends them, so a longer hold can run on archived entries; what the capture

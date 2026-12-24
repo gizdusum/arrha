@@ -14,9 +14,14 @@
 //
 // Run (dry run, prints TTLs and costs):  pnpm --filter @arrha/relay ttl:extend
 // Send:                                  pnpm --filter @arrha/relay ttl:extend --send
-// Options: --policy-days N (keep the policy at about N days, default 30),
-//          --max-xlm X (refuse, sending nothing, if the total would cost more; default 60).
-// Exit 0 when done (or nothing was due), 1 with one line on stderr when it refuses or fails.
+// Options: --policy-days N (keep the policy at about N days, default 180, like the factory),
+//          --max-xlm X (refuse, sending nothing, if the total would cost more; default 100).
+//
+// The policy is kept as far ahead as the network allows, so months without this timer, or a rent
+// spike during which it refuses, do not archive it. From 30 to 180 days cost 32 XLM on 24 Dec 2026.
+//
+// Exit 0 when done (or nothing was due), 1 with one line on stderr when it refuses or fails, 3 when
+// testnet was reset: then there is nothing to extend, and testnet:recover puts the contracts back.
 // The sponsor secret comes from ~/.arrha/testnet.env or ARRHA_SPONSOR_SECRET and is never printed.
 import {
   Address,
@@ -29,11 +34,18 @@ import {
 } from "@stellar/stellar-sdk";
 import { loadConfig, loadSponsor, readEnv } from "../src/config.ts";
 import { hex } from "../src/xdr.ts";
+import {
+  DEFAULT_MAX_XLM,
+  DEFAULT_POLICY_DAYS,
+  RESET_EXIT_CODE,
+  TestnetResetError,
+  missingContract,
+} from "./testnet-reset.ts";
 
-// Any failure or refusal: one line on stderr and exit 1 (systemd logs it and marks the run failed).
+// Any failure or refusal: one line on stderr and exit 1, or 3 after a testnet reset (systemd logs it and marks the run failed).
 process.setUncaughtExceptionCaptureCallback((e: unknown) => {
   console.error(`ttl-extend: ${e instanceof Error ? e.message : String(e)}`);
-  process.exit(1);
+  process.exit(e instanceof TestnetResetError ? RESET_EXIT_CODE : 1);
 });
 
 const DAY = 17_280;
@@ -45,8 +57,8 @@ function num(flag: string, fallback: number): number {
   if (!Number.isFinite(v) || v <= 0) throw new Error(`${flag} must be a positive number`);
   return v;
 }
-const policyDays = num("--policy-days", 30);
-const maxStroops = BigInt(Math.round(num("--max-xlm", 60) * 1e7));
+const policyDays = num("--policy-days", DEFAULT_POLICY_DAYS);
+const maxStroops = BigInt(Math.round(num("--max-xlm", DEFAULT_MAX_XLM) * 1e7));
 
 const env = readEnv();
 const cfg = loadConfig(env);
@@ -67,7 +79,7 @@ const codeKey = (hash: string): xdr.LedgerKey =>
 async function entries(id: string, latest: number) {
   const inst = instanceKey(id);
   const [entry] = (await server.getLedgerEntries(inst)).entries;
-  if (entry?.val.type !== "contractData") throw new Error(`${id}: no contract instance`);
+  if (entry?.val.type !== "contractData") throw await missingContract(id, cfg.horizonUrl);
   const val = entry.val.contractData.val;
   if (val.type !== "scvContractInstance") throw new Error(`${id}: not a contract instance`);
   const exe = val.instance.executable;

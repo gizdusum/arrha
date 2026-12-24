@@ -558,6 +558,17 @@ async function oneEntry(
     ? `${e.name} (#${String(e.code)}) from the policy`
     : `${e.kind}: ${JSON.stringify(e)}`;
 }
+/** Whether a contract exists on this network. */
+async function onChain(id: string): Promise<boolean> {
+  const key = xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({
+      contract: Address.fromString(id).toScAddress(),
+      key: xdr.ScVal.scvLedgerKeyContractInstance(),
+      durability: xdr.ContractDataDurability.persistent,
+    }),
+  );
+  return (await retry("look", () => rawServer.getLedgerEntries(key))).entries.length > 0;
+}
 /** `remove_policy(the next rule id, the policy's id)` on `wallet`. */
 async function stripNextRule(wallet: string, walletPolicy: string, next: number) {
   const id = await readCall(ops, wallet, "get_policy_id", [addr(walletPolicy)]);
@@ -579,13 +590,19 @@ if (policy !== OLD_POLICY) {
     await oneEntry(account, policy, renameGuard),
     "accepted",
   );
-  const old = await makeWallet(OLD_POLICY);
-  await submit(issuer, invokeOp(token, "mint", [addr(old.account), i128(1n * U)]), "mint old");
-  expectEq(
-    "the same attack on a wallet with the 21 Dec policy",
-    await oneEntry(old.account, OLD_POLICY, await stripNextRule(old.account, OLD_POLICY, 1)),
-    "accepted",
-  );
+  // A testnet reset deletes the old policy, and nothing brings it back: then this control is out.
+  if (await onChain(OLD_POLICY)) {
+    const old = await makeWallet(OLD_POLICY);
+    await submit(issuer, invokeOp(token, "mint", [addr(old.account), i128(1n * U)]), "mint old");
+    expectEq(
+      "the same attack on a wallet with the 21 Dec policy",
+      await oneEntry(old.account, OLD_POLICY, await stripNextRule(old.account, OLD_POLICY, 1)),
+      "accepted",
+    );
+  } else {
+    log.push({ step: "the same attack on the 21 Dec policy", result: "skipped: not on testnet" });
+    console.log(log[log.length - 1]);
+  }
   expectEq("held_total after the attempts", await heldTotal(), 200n);
 }
 

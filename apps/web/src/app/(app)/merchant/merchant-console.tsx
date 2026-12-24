@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PhoneQrDetails } from "@/components/beta/phone-qr";
 import { FlowSteps, type FlowStep } from "@/components/flow-steps/flow-steps";
-import { ActionError, Address, MockBanner, useAnnounce } from "@/components/ui";
+import { ActionError, Address, Card, MockBanner, useAnnounce } from "@/components/ui";
 import { formatMoney, type HoldRecord } from "@/lib/arrha";
 import { config } from "@/lib/arrha/config";
 import { useHoldList } from "@/lib/arrha/react";
@@ -243,6 +243,9 @@ export function MerchantConsole() {
             {t("Go to open holds")}
             {open.length > 0 ? ` (${String(open.length)})` : ""}
           </a>
+          {address && backend?.lostHolds?.(address) && (
+            <NetworkReset onSeen={() => backend.lostHoldsSeen?.(address)} />
+          )}
           <FlowSteps
             current={stepOf(focusHold)}
             label={
@@ -262,6 +265,27 @@ export function MerchantConsole() {
         </>
       )}
     </div>
+  );
+}
+
+/** The test network was reset, so this desk's holds are gone: said once, in the open. */
+function NetworkReset({ onSeen }: { onSeen: () => void }) {
+  const t = useT();
+  return (
+    <Card title={t("The test network was reset")}>
+      <div data-testid="network-reset" className="stack">
+        <p>
+          {t(
+            "Stellar starts its test network over a few times a year. The holds this desk had are gone with it, so they are no longer listed. Test money only, nothing real is lost. New holds work as usual.",
+          )}
+        </p>
+        <div>
+          <button type="button" className="btn" onClick={onSeen}>
+            {t("Got it")}
+          </button>
+        </div>
+      </div>
+    </Card>
   );
 }
 

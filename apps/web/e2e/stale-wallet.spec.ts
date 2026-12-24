@@ -34,7 +34,9 @@ for (const phone of PHONES) {
       await seedStaleWallet(page);
       await page.goto("/wallet");
       const card = page.getByTestId("stale-wallet");
-      await expect(card).toContainText("This test wallet is from an older version of Arrha.");
+      await expect(card).toContainText(
+        "This test wallet is from an older version of Arrha, or from before the test network was reset.",
+      );
       await expect(card).toContainText("Test money only, nothing real is lost.");
       await expect(page.getByRole("button", { name: "Get test USDC" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Create a new wallet" })).toBeVisible();

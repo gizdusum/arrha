@@ -23,6 +23,7 @@ Environment=NODE_ENV=production
 # nothing. At most 100 XLM a run: raising the policy from 29 to 180 days was quoted at 37 XLM
 # (25 Dec 2026), a normal day costs well under 1. A refusal means rent rose sharply: read the
 # quote in the journal, then run it by hand with a higher --max-xlm (docs/OPERATIONS.md).
+# Exit code 3: testnet was reset, run testnet:recover (docs/RUNBOOK.md).
 ExecStart=/usr/bin/node --experimental-strip-types --no-warnings scripts/ttl-extend.ts --send --policy-days 180 --max-xlm 100
 # Reached only after a success: arrha-status reads this file's time.
 ExecStartPost=/usr/bin/touch /srv/arrha/ops/ttl.ok
@@ -30,6 +31,8 @@ TimeoutStartSec=5min
 # One slow RPC answer must not cost a day: up to 3 more tries, 15 minutes apart.
 Restart=on-failure
 RestartSec=15min
+# After a reset there is nothing to extend until testnet:recover ran.
+RestartPreventExitStatus=3
 
 # Files: reads the release, writes only its success mark. ProtectHome hides any ~/.arrha/testnet.env.
 UMask=0077

@@ -67,7 +67,7 @@ test("no screen text carries the raw code; the card says what to do in plain wor
     assert.ok(!t.includes(String.fromCharCode(0x2014)), t);
   }
   assert.equal(errorText(relayStale()), STALE_WALLET_LINE);
-  assert.match(STALE_WALLET_COPY.body, /older version of Arrha/);
+  assert.match(STALE_WALLET_COPY.body, /older version of Arrha, or from before the .* was reset/);
   assert.match(STALE_WALLET_COPY.body, /nothing real is lost/);
   assert.equal(actionFailure(relayStale(), {}).moved, "Nothing moved.");
 });

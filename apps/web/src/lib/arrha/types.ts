@@ -304,6 +304,9 @@ export interface HoldBackend {
    * new ones keeps failing), or null. The holds it did list are current.
    */
   listWarning?(filter: ListHoldsFilter): string | null;
+  /** Whether a reset of the test network took holds this merchant's desk has not read about. */
+  lostHolds?(merchant: string): boolean;
+  lostHoldsSeen?(merchant: string): void;
   getBalances(account: string, token: string): Promise<Balances>;
   /**
    * Payer spend signed with `payer.signSpend`. Fails if it would take the

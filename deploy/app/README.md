@@ -234,7 +234,8 @@ The arrha-policy never extends its own TTL, and the arrha-factory extends its ow
 the cost of the first wallet deployment after it falls due (which the relay's fee ceiling then
 refuses). `arrha-ttl-extend.timer` runs `packages/relay/scripts/ttl-extend.ts` daily, so neither
 happens: it extends only the instance and code entries of those two contracts
-(`ExtendFootprintTTL`), keeps both near the network maximum (about 180 days), and pays from the sponsor key in `/etc/arrha/app.env`. Each release carries its own
+(`ExtendFootprintTTL`), keeps the policy and the factory near the network maximum (about 180
+days), and pays from the sponsor key in `/etc/arrha/app.env`. Each release carries its own
 copy of the relay package in `tools/relay` (`build.sh`), so the server needs no dev toolchain to
 run it, only `node`.
 
@@ -252,7 +253,10 @@ Each run sends at most 100 XLM (`--send --policy-days 180 --max-xlm 100`). Raisi
 to 180 days cost at most 37 XLM on 25 Dec 2026; a normal day is far below that. When the total would be
 higher it sends nothing, logs one line starting `ttl-extend: refused:` and exits 1. After a failure the
 unit tries 3 more times, 15 minutes apart, and then shows as failed, which the public alarm reports
-([`docs/OPERATIONS.md`](../../docs/OPERATIONS.md)). A refusal means that testnet rent rose sharply. Run it once by hand with a higher
+([`docs/OPERATIONS.md`](../../docs/OPERATIONS.md)). A refusal means that testnet rent rose sharply; the contracts are
+kept about 180 days ahead, so it can wait. After a testnet reset it logs
+`ttl-extend: testnet was reset, run testnet:recover` and exits 3, with no more tries
+([`docs/RUNBOOK.md`](../../docs/RUNBOOK.md)). Run it once by hand with a higher
 cap, as the service user and with the same settings (look at the dry-run cost first):
 
 ```bash
@@ -352,7 +356,8 @@ is `nginx-arrha.app.conf`.
 
 `arrha-refill.timer` runs `sponsor-refill.mjs` every 10 minutes and keeps the fee sponsor above
 200,000 test XLM with Friendbot. It needs only the sponsor's public address, in
-`/etc/arrha/refill.env` (`ARRHA_SPONSOR_ADDRESS=G...`).
+`/etc/arrha/refill.env` (`ARRHA_SPONSOR_ADDRESS=G...`). After a testnet reset the account is gone; the
+next run asks Friendbot for it again.
 
 ```bash
 install -D -m 644 deploy/app/sponsor-refill.mjs /srv/arrha/apps/refill/sponsor-refill.mjs
