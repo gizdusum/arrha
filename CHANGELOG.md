@@ -52,6 +52,11 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   Android's address bar folds.
 - Two merchants with the same name are told apart by address; Send checks the amount first; the
   tables on `/developers` fit a phone.
+- Found by an iPhone test with Face ID: after an approval the buttons answer at once, where they are
+  drawn; when other holds keep the money, the approval sheet says how much, until when, and what to
+  do; the header is whole at Safari's 125% and 150% text; deleting a beta code keeps its prefix;
+  Arri's top point and the scene words are drawn clean; a demo reload without its scripts no longer
+  stays blank.
 
 ## 23 Dec 2026
 
