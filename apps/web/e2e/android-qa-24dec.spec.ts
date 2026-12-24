@@ -1,4 +1,5 @@
 import { devices, expect, test, type Locator, type Page } from "@playwright/test";
+import { hydrated } from "./helpers/hydrated";
 import { approveHold, openApprovalSheet, settled } from "./helpers/wallet";
 
 /**
@@ -183,6 +184,7 @@ test.describe("Android's back closes the open dialog, not the page", () => {
   test("the site menu, also after it was closed by its button", async ({ page }) => {
     await page.goto("/safety");
     await page.goto("/how-it-works");
+    await hydrated(page, "menu-button");
     const menu = page.getByTestId("menu-sheet");
     await page.getByTestId("menu-button").click();
     await expect(menu).toBeVisible();
@@ -203,6 +205,7 @@ test.describe("Android's back closes the open dialog, not the page", () => {
 
   test("a link in the menu still opens its page, and one back returns", async ({ page }) => {
     await page.goto("/how-it-works");
+    await hydrated(page, "menu-button");
     await page.getByTestId("menu-button").click();
     await page.getByTestId("menu-sheet").locator('a[href="/safety"]').first().click();
     await expect(page).toHaveURL(/\/safety$/);

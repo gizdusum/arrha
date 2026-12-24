@@ -360,6 +360,7 @@ export function ApprovalSheet({
     <dialog
       ref={ref}
       className="gw-sheet"
+      data-shortfall={shortfall ? "" : undefined}
       aria-labelledby={`${id}-t`}
       data-testid="approval-sheet"
       // Escape and the scrim close the sheet, except while the approval is on its way.

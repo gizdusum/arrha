@@ -58,7 +58,10 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   Arri's top point and the scene words are drawn clean; a demo reload without its scripts no longer
   stays blank.
 - Found by the retest: the picture beside "Approve, hold, release." stays through the three steps on
-  phones; the desk's step names and the held-money notice are whole in Turkish.
+  phones; the desk's step names are whole in Turkish, and the held-money notice is whole on small
+  screens in a wider font too.
+- The menu no longer shuts itself when it is tapped while the page is still starting; a dialog opened
+  right after another one closed stays open, and back still closes it.
 
 ## 23 Dec 2026
 
