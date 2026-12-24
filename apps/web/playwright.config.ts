@@ -38,7 +38,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? "github" : "list",
+  // "github" alone names nothing until the end, so a cancelled run hid what had failed.
+  reporter: process.env.CI ? [["list"], ["github"]] : "list",
   use: {
     baseURL: `http://localhost:${String(PORT)}`,
     trace: "retain-on-failure",
