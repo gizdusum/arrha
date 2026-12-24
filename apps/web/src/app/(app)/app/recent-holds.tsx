@@ -10,6 +10,8 @@ import type { HoldRecord, HoldStatus } from "@/lib/arrha/types";
 import { useT } from "@/lib/i18n/client";
 import { intlTag } from "@/lib/i18n/locale";
 import { msg, type T } from "@/lib/i18n/translate";
+import { requestOver } from "../wallet/current-state";
+import { useClockPast } from "../wallet/use-clock-past";
 
 const LABEL: Record<HoldStatus, string> = {
   requested: msg("Waiting for the guest"),
@@ -40,11 +42,16 @@ function amountOf(h: HoldRecord): string {
   return formatMoney(h.status === "active" ? h.authorized - h.captured : h.authorized);
 }
 
-/** "Charged $140" once a charged hold has ended, however the rest went back; else its state. */
-function stateOf(h: HoldRecord, t: T): { text: string; tone: HoldStatus } {
-  return chargedAndClosed(h)
-    ? { text: t("Charged {amount}", { amount: formatMoney(h.captured) }), tone: "captured" }
-    : { text: t(LABEL[h.status]), tone: h.status };
+/**
+ * "Charged $140" once a charged hold has ended, however the rest went back; else its state. A
+ * request nobody answered in time stays "requested" on testnet, so its end is checked here.
+ */
+function stateOf(h: HoldRecord, now: number, t: T): { text: string; tone: HoldStatus } {
+  if (chargedAndClosed(h)) {
+    return { text: t("Charged {amount}", { amount: formatMoney(h.captured) }), tone: "captured" };
+  }
+  const status = requestOver(h, now) ? "expired" : h.status;
+  return { text: t(LABEL[status]), tone: status };
 }
 
 /**
@@ -55,6 +62,7 @@ export function RecentHolds() {
   const t = useT();
   const list = useHoldList({ recent: SHOWN });
   const holds = list.value;
+  const now = useClockPast(holds.map((h) => h.expiresAt));
 
   return (
     <section
@@ -92,8 +100,8 @@ export function RecentHolds() {
                 </small>
               </span>
               <span className="home-activity-amount">{t.money(amountOf(h))}</span>
-              <span className={`home-activity-state is-${stateOf(h, t).tone}`}>
-                {stateOf(h, t).text}
+              <span className={`home-activity-state is-${stateOf(h, now, t).tone}`}>
+                {stateOf(h, now, t).text}
               </span>
             </li>
           ))}

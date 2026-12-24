@@ -34,6 +34,7 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 
 ### Fixed
 
+- The home page says "Expired" for a request nobody answered in time; it said "Waiting for the guest".
 - While the final charge runs, the desk no longer offers the hotel the rest that is on its way back to the guest.
 - One tap on × puts the guest's receipt away after an approval; it took two.
 - The public alarm stops once Arrha is back after a testnet reset, a reset no longer hides trouble with

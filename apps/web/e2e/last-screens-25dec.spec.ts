@@ -125,3 +125,18 @@ test("the front desk never offers the rest while the final charge runs", async (
   await expect(row.getByTestId("outcome")).toHaveText("Charged $14 · released $6");
   expect(await seen()).toEqual([]);
 });
+
+test("home: a request whose time is over no longer waits for the guest", async ({ page }) => {
+  await page.clock.install();
+  await createRequest(page, "20");
+  await page.goto("/app");
+  const list = page.getByTestId("recent-holds");
+  await expect(list).toContainText("Waiting for the guest");
+  // On the network nothing closes such a request, so no read ever says that it is over.
+  await page.evaluate(() => {
+    window.localStorage.setItem("arrha.mock-read-latency", "2000000000");
+  });
+  await page.clock.fastForward(8 * 24 * 60 * 60 * 1000);
+  await expect(list).toContainText("Expired");
+  await expect(list).not.toContainText("Waiting for the guest");
+});
