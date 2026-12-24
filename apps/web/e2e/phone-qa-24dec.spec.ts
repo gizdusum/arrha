@@ -215,3 +215,57 @@ test.describe("the pause control on a phone", () => {
     });
   }
 });
+
+test("a ledger row keeps its whole link inside the card on every phone", async ({ page }) => {
+  const item = (i: number, kind: string, more: object = {}) => ({
+    id: `e${String(i)}`,
+    kind,
+    amount: "600000000",
+    account: "C".padEnd(56, "A"),
+    merchant: "G".padEnd(56, "B"),
+    at: "2026-12-24T09:33:00Z",
+    txHash: "ab".repeat(32),
+    ...more,
+  });
+  await page.route("**/api/chain/ledger", (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        fetchedAt: "2026-12-24T09:34:00Z",
+        items: [
+          item(1, "release"),
+          item(2, "capture", { remaining: "600000000" }),
+          item(3, "hold"),
+        ],
+      },
+    }),
+  );
+  for (const lang of LANGS) {
+    await page.goto(`/ledger?lang=${lang}`);
+    const feed = page.getByTestId("ledger-feed");
+    await expect(feed).toHaveAttribute("data-state", "ready");
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 667 });
+      const rows = await feed.locator(".feed-row").evaluateAll((els) =>
+        els.map((el) => {
+          const box = (s: string) => {
+            const n = el.querySelector(s);
+            if (!n) throw new Error(s);
+            return n.getBoundingClientRect();
+          };
+          const link = box(".tx-link");
+          return {
+            room: el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight),
+            right: Math.max(link.right, box(".tx-link svg, .tx-link > :last-child").right),
+            gap: link.left - box(".feed-time").right,
+          };
+        }),
+      );
+      expect(rows).toHaveLength(3);
+      for (const r of rows) {
+        expect(r.right, `${lang} at ${width}`).toBeLessThanOrEqual(r.room + 0.5);
+        expect(r.gap, `${lang} at ${width}, beside the time`).toBeGreaterThanOrEqual(4);
+      }
+    }
+  }
+});
