@@ -154,25 +154,33 @@ for (const [name, width, height] of [
     await page.setViewportSize({ width, height });
     await page.goto("/how-it-works");
     const figure = page.locator(".close-steps-sticky");
+    const quick = { timeout: 1000 };
     for (const n of [1, 2, 3]) {
-      // The step in its reading place, the picture beside or above it.
-      await page.getByTestId(`close-step-${String(n)}`).evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        const line = window.innerWidth < 720 ? 0.72 : 0.45;
-        window.scrollTo({
-          top: r.top + window.scrollY + r.height / 2 - window.innerHeight * line,
-          behavior: "instant",
+      // Again from the scroll if fonts or pictures still moved the page after it.
+      await expect(async () => {
+        // The step in its reading place, the picture beside or above it.
+        await page.getByTestId(`close-step-${String(n)}`).evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const line = window.innerWidth < 720 ? 0.72 : 0.45;
+          window.scrollTo({
+            top: r.top + window.scrollY + r.height / 2 - window.innerHeight * line,
+            behavior: "instant",
+          });
         });
-      });
-      await expect(page.getByTestId(`close-step-${String(n)}`)).toHaveAttribute("data-active", "");
-      await expect(figure).toHaveCSS("opacity", "1");
-      const box = await figure.boundingBox();
-      const arri = await figure.locator("svg.arri").boundingBox();
-      // Whole on the screen, and inside its own box: never on the words.
-      expect(box && box.y + box.height).toBeLessThanOrEqual(height);
-      expect(arri && box && arri.y + arri.height).toBeLessThanOrEqual(
-        (box?.y ?? 0) + (box?.height ?? 0) + 1,
-      );
+        await expect(page.getByTestId(`close-step-${String(n)}`)).toHaveAttribute(
+          "data-active",
+          "",
+          quick,
+        );
+        await expect(figure).toHaveCSS("opacity", "1", quick);
+        const box = await figure.boundingBox();
+        const arri = await figure.locator("svg.arri").boundingBox();
+        // Whole on the screen, and inside its own box: never on the words.
+        expect(box && box.y + box.height).toBeLessThanOrEqual(height);
+        expect(arri && box && arri.y + arri.height).toBeLessThanOrEqual(
+          (box?.y ?? 0) + (box?.height ?? 0) + 1,
+        );
+      }).toPass();
     }
     // It leaves with the last step, before the next section comes under the bar.
     await page.locator(".close-steps").evaluate((el) => {
