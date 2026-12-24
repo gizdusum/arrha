@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { SETUP_KEY, clearSetupMark, deskSetup } from "./desk-setup.ts";
 
@@ -124,4 +125,16 @@ test("another desk's mark is not ours, and no storage still works", async () => 
   const { n, page } = network(null);
   await page().setup();
   assert.deepEqual([n.created, n.done], [1, 1]);
+});
+
+test("the empty desk says, outside Details, that another tab's desk stays there", () => {
+  // The set-up screen needs the test network, so the offline check reads its source; the testnet
+  // run looks at the page (e2e/desk-reload.testnet.spec.ts).
+  const page = readFileSync(
+    new URL("../../app/(app)/merchant/merchant-console.tsx", import.meta.url),
+    "utf8",
+  );
+  const firstRun = page.slice(page.indexOf("function FirstRun("));
+  const hint = firstRun.indexOf("A front desk you opened in another tab stays in that tab.");
+  assert.ok(hint > 0 && hint < firstRun.indexOf("<details"));
 });

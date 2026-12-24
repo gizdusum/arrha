@@ -123,6 +123,8 @@ export const desk: Dictionary = {
     "Resepsiyon için, içinde test XLM olan ve test USDC alabilen bir Stellar testnet hesabı açılır.",
   "Its demo key lasts only for this tab. Closing the tab starts a new demo desk.":
     "Demo anahtarı yalnızca bu sekmede geçerlidir. Sekmeyi kapatırsanız yeni bir demo resepsiyon başlar.",
+  "A front desk you opened in another tab stays in that tab.":
+    "Başka bir sekmede açtığınız resepsiyon o sekmede kalır.",
   "Desk account": "Resepsiyon hesabı",
   "No holds yet. Your first request will appear here.":
     "Henüz ön provizyon yok. İlk isteğiniz burada görünecek.",

@@ -493,8 +493,10 @@ function SignedIn({
     approvingAfter(approving.id, approving.lostAt, snapshot.updatedAt) === null
   )
     setApproving(null);
-  // The page was reloaded meanwhile: the request says so, and the wait goes on.
-  const underway = requests.find((h) => h.pending?.kind === "approve");
+  // The page was reloaded meanwhile: the request says so, and the wait goes on. Not for one
+  // answered here: its last read still says "pending", and waiting for it again brought the
+  // dismissed receipt back (iPhone, 25 Dec).
+  const underway = requests.find((h) => h.pending?.kind === "approve" && !answered.has(h.id));
   if (underway?.pending && !approving) {
     const again = approvingAfter(underway.id, underway.pending.at, snapshot.updatedAt);
     if (again) setApproving(again);

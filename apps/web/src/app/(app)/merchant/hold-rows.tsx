@@ -85,7 +85,7 @@ function DeskReceiptView({
 }
 
 export function OpenRow({
-  hold,
+  hold: read,
   now,
   isMock,
   signer,
@@ -110,8 +110,17 @@ export function OpenRow({
 }) {
   const t = useT();
   const announce = useAnnounce();
-  const { phase, run, ask, back, waiting, changed, error } = useDeskAction({
-    hold,
+  const {
+    phase,
+    shown: hold,
+    run,
+    ask,
+    back,
+    waiting,
+    changed,
+    error,
+  } = useDeskAction({
+    hold: read,
     readAt,
     signer,
     onDone: useCallback(
@@ -408,7 +417,9 @@ function CaptureForm({
   const plain = formatUsdc(remaining).replace(/,/g, "");
   // The decimal comma where the reader uses one; `parseUsdc` takes it only with cents.
   const max = /\.\d\d$/.test(plain) ? t.number(plain) : plain;
-  const [value, setValue] = useState(max);
+  // Null until something is typed: the filled-in amount is written the reader's way.
+  const [typed, setValue] = useState<string | null>(null);
+  const value = typed ?? max;
   const [releaseRest, setReleaseRest] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -462,7 +473,7 @@ function CaptureForm({
           <button
             type="button"
             className={styles.maxChip}
-            onClick={() => setValue(max)}
+            onClick={() => setValue(null)}
             aria-label={t("Use the full {amount} left", { amount: max })}
           >
             {t("Max")}

@@ -345,6 +345,11 @@ function FirstRun({ merchant }: { merchant: Extract<MerchantState, { kind: "test
                 ? t("Finish setting up")
                 : t("Set up the front desk")}
           </button>
+          {!merchant.settingUp && !merchant.interrupted && (
+            <p className={styles.formNote} data-testid="desk-tab-hint">
+              {t("A front desk you opened in another tab stays in that tab.")}
+            </p>
+          )}
           {merchant.settingUp && (
             <p className={styles.formNote}>{t("Setting up the test account…")}</p>
           )}
