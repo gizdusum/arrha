@@ -25,6 +25,7 @@ import {
   type HoldRecord,
 } from "@/lib/arrha";
 import { useHoldBackend, useWalletLive } from "@/lib/arrha/react";
+import { settledBy } from "@/lib/arrha/sent";
 import { config } from "@/lib/arrha/config";
 import { useUnlockWords } from "@/lib/device/use-unlock-words";
 import { useT } from "@/lib/i18n/client";
@@ -39,12 +40,15 @@ import { StoryGuestBar, StoryGuestFoot, useStoryHold } from "./story-guest";
 import {
   addClosedSeen,
   addDismissed,
+  approvingAfter,
   closedSeenKey,
   dismissedKey,
   parseClosedSeen,
   parseDismissed,
   pickCurrent,
+  requestLeaves,
   requestOver,
+  type Approving,
 } from "./current-state";
 import { useChainAction } from "./use-chain-action";
 import { useClockPast } from "./use-clock-past";
@@ -53,6 +57,7 @@ import { WalletGhost } from "./wallet-ghost";
 import { WalletHistory } from "./wallet-history";
 import {
   cannotCreateText,
+  settledFailure,
   closedRequestText,
   shortfallText,
   hasShortfall,
@@ -462,9 +467,16 @@ function SignedIn({
   // landed) the request still leaves the screen as soon as the chain shows the hold, taking any
   // error with it; the hold on chain is then the answer, so the receipt is shown from it
   // (Android QA round 2, 22 Dec: approved on chain, no "Held $200").
-  const [approving, setApproving] = useState<HoldRecord | null>(null);
+  const [approving, setApproving] = useState<Approving | null>(null);
+  // Lost, and the chain read long enough after does not show it: it never happened.
+  if (
+    approving &&
+    approving.lostAt !== null &&
+    approvingAfter(approving.id, approving.lostAt, snapshot.updatedAt) === null
+  )
+    setApproving(null);
   // A request that ran out leaves too, but never from under a passkey prompt already open.
-  const over = (h: HoldRecord) => requestOver(h, clock) && h.id !== approving?.id;
+  const over = (h: HoldRecord) => requestLeaves(h, clock, approving);
   const open = requests.filter((h) => !answered.has(h.id) && !over(h));
   const current =
     open.find((h) => h.id === picked) ?? open.find((h) => h.id === focusId) ?? open[0] ?? null;
@@ -600,7 +612,11 @@ function SignedIn({
             free={balances?.available ?? null}
             funded={balances !== null && balances.total > 0n}
             total={balances?.total ?? null}
-            onStart={setApproving}
+            readAt={snapshot.updatedAt}
+            onStart={() => setApproving({ id: request.id, lostAt: null })}
+            onFail={(lostAt) =>
+              setApproving(approvingAfter(request.id, lostAt, snapshot.updatedAt))
+            }
             onDone={(r) => {
               setApproving(null);
               setAnswered((prev) => new Set(prev).add(request.id));
@@ -730,6 +746,7 @@ function SignedIn({
               chainSigner={chainSigner}
               free={balances?.available ?? null}
               active={active}
+              transfers={transfers}
               demoRecipient={demoRecipient}
             />
           </li>
@@ -869,8 +886,10 @@ function Approval({
   free,
   funded,
   total,
+  readAt,
   onDone,
   onStart,
+  onFail,
   titleRef,
 }: {
   hold: HoldRecord;
@@ -881,9 +900,13 @@ function Approval({
   funded: boolean;
   /** Everything in the wallet, free and on hold: below $200 the relay may top it up. */
   total: bigint | null;
+  /** When the chain was last read (ms): it settles an approval whose answer was lost. */
+  readAt: number | null;
   onDone: (r: ReceiptProps) => void;
   /** The guest asked to approve this request (before the passkey). */
-  onStart: (hold: HoldRecord) => void;
+  onStart: () => void;
+  /** It ended without an approval; the time when nobody knows yet whether it was sent. */
+  onFail: (lostAt: number | null) => void;
   titleRef: Ref<HTMLHeadingElement>;
 }) {
   const t = useT();
@@ -898,7 +921,7 @@ function Approval({
 
   const approve = () => {
     setDeclineError(null);
-    onStart(hold);
+    onStart();
     void run(
       async (track) => {
         const b = requireBackend(backend);
@@ -923,9 +946,14 @@ function Approval({
           txHash: approvedTx(out.value),
           at: new Date().toISOString(),
         });
-      }
+      } else onFail(out.pending ? Date.now() : null);
     });
   };
+
+  // Its answer was lost: nothing may ask again until the chain has shown it or ruled it out.
+  const lost = state.failure?.pending === true;
+  const checking = lost && !settledBy(state.failedOn ?? 0, readAt);
+  const chain = lost && !checking ? { ...state, failure: settledFailure(t) } : state;
 
   const decline = () => {
     setDeclining(true);
@@ -1002,6 +1030,7 @@ function Approval({
           merchantName={hold.merchantName}
           declining={declining}
           busy={chainBusy(state.step) || declining}
+          checking={checking}
           onReview={() => setSheetOpen(true)}
           onDecline={decline}
         />
@@ -1012,7 +1041,8 @@ function Approval({
         onChain={!mock}
         open={sheetOpen}
         onClose={closeSheet}
-        chain={state}
+        chain={chain}
+        checking={checking}
         signer={chainSigner}
         mock={mock}
         onApprove={approve}

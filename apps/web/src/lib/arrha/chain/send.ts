@@ -16,7 +16,8 @@
  */
 import { type ChainReader as SdkReader, withNextLedgerRetry } from "@arrha/sdk";
 import { Account, Operation, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
-import type { SignedCall } from "../types.ts";
+import { LOST_ANSWER } from "../sent.ts";
+import { HoldError, type SignedCall } from "../types.ts";
 import { ChainError } from "./errors.ts";
 import { READ_SOURCE } from "./reader.ts";
 import { RelayRefusal, type RelayResult } from "./relay-client.ts";
@@ -59,6 +60,12 @@ export function fromEnvelope(envelope: string): SignedCall {
   };
 }
 
+/**
+ * Relay outcomes that do not say whether the call was sent: the line or the answer broke on the
+ * way here, or between the relay and the network after it signed (packages/relay sponsor.ts).
+ */
+const NO_ANSWER = new Set(["NETWORK", "BAD_RESPONSE", "NETWORK_UNAVAILABLE", "INTERNAL"]);
+
 export interface RelaySenderDeps {
   /** Ledger reads for the retry's wait (`@arrha/sdk` reader). */
   ledgers: SdkReader;
@@ -91,6 +98,9 @@ export class RelaySender implements CallSender {
     try {
       return await this.d.relay.submit(call.func, call.auth);
     } catch (e) {
+      // The signed call left this device and no answer says what became of it.
+      if (e instanceof RelayRefusal && NO_ANSWER.has(e.reason))
+        throw new HoldError("PENDING", LOST_ANSWER);
       if (!(e instanceof RelayRefusal) || e.reason !== "SIMULATION_ERROR") throw e;
       // Our own simulation of the same call says which contract refused it, and why. If it
       // passes now, the relay's refusal stands.

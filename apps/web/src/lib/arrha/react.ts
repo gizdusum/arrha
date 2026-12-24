@@ -63,7 +63,10 @@ function usePolling(backend: HoldBackend | null, refresh: () => void): void {
       if (!hidden()) refresh();
     });
     document.addEventListener("visibilitychange", onVisibility);
+    // Back on the line: what happened meanwhile is read at once, not at the next tick.
+    window.addEventListener("online", onVisibility);
     return () => {
+      window.removeEventListener("online", onVisibility);
       unsub();
       stop();
       document.removeEventListener("visibilitychange", onVisibility);

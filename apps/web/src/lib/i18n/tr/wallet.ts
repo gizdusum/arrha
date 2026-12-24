@@ -111,17 +111,25 @@ export const wallet: Dictionary = {
   // What went wrong, and whether money moved
   "Nothing was signed.": "Hiçbir şey imzalanmadı.",
   "Nothing moved.": "Para hareketi olmadı.",
-  "Nothing else moved.": "Başka para hareketi olmadı.",
   "No funds moved.": "Para hareketi olmadı.",
   "Approval cancelled.": "Onaydan vazgeçildi.",
   "You have {free} free, less than the {amount} needed. Add test USDC and try again.":
     "Kullanılabilir bakiyeniz {free}, gereken tutar ise {amount}. Test USDC ekleyip tekrar deneyin.",
   "Add test USDC and try again.": "Test USDC ekleyip tekrar deneyin.",
-  "Sent, but not confirmed yet. It may still land; check again in a minute.":
-    "Gönderildi ama ağ henüz doğrulamadı. İşlem yine de tamamlanabilir; bir dakika sonra yeniden bakın.",
+  "Sent, but not confirmed yet. It may still land within a minute.":
+    "Gönderildi ama ağ henüz doğrulamadı. İşlem bir dakika içinde yine de tamamlanabilir.",
   "This request has expired.":
     "Bu isteğin süresi doldu. İşletmeden yeni bir istek göndermesini isteyin.",
   "That did not go through.": "İşlem tamamlanamadı.",
+  "The answer was lost on the way, so it may have been sent. It may still land within a minute.":
+    "Yanıt yolda kayboldu, işlem gönderilmiş olabilir. Bir dakika içinde yine de tamamlanabilir.",
+  "An earlier try may have been sent and may still land. Nothing new was sent.":
+    "Önceki deneme gönderilmiş olabilir ve yine de tamamlanabilir. Yeni bir işlem gönderilmedi.",
+  "This page checks again by itself, so wait before you try again.":
+    "Bu sayfa kendiliğinden yeniden kontrol ediyor, tekrar denemeden önce bekleyin.",
+  "Checking the test network…": "Test ağı kontrol ediliyor…",
+  "It did not go through: the test network has no trace of it.":
+    "İşlem gerçekleşmedi: test ağında hiçbir izi yok.",
   "The test network did not answer. Try again in a moment.":
     "Test ağı yanıt vermedi. Biraz sonra tekrar deneyin.",
 

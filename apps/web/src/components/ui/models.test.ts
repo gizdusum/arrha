@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { parseUsdc } from "../../lib/arrha/amount.ts";
 import {
@@ -44,6 +45,16 @@ describe("chain progress", () => {
     );
     assert.equal(chainStages("signing", "merchant-key")[0]?.label, "Sign");
     assert.equal(chainStages("signing", "mock")[0]?.label, "Prepare");
+  });
+
+  it("Android test, 24 Dec: every wallet button that waits for a passkey names this device's unlock", () => {
+    // Without it the button said "Waiting for Face ID or fingerprint" on Android.
+    for (const file of ["send-panel.tsx", "approval-sheet.tsx"]) {
+      const code = readFileSync(new URL(`../../app/(app)/wallet/${file}`, import.meta.url), "utf8");
+      const calls = [...code.matchAll(/chainButtonLabel\(([^;]*?), t\)/g)].map((m) => m[1] ?? "");
+      assert.ok(calls.length > 0, file);
+      for (const c of calls) assert.match(c, /, unlock(\.short)?$/, `${file}: ${c}`);
+    }
   });
 
   it("labels the button for every step", () => {

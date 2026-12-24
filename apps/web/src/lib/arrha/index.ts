@@ -32,8 +32,18 @@ function mockLatency(): Promise<void> {
   return ms > 0 ? new Promise((done) => window.setTimeout(done, ms)) : Promise.resolve();
 }
 
+/**
+ * MOCK: the next action's answer gets lost if this browser asks for it ("arrha.mock-lost"): the
+ * action lands that many ms later, or never. The e2e tests look at what the page says meanwhile.
+ */
+function mockLostAnswer(): number | "never" | null {
+  const v = window.localStorage.getItem("arrha.mock-lost");
+  window.localStorage.removeItem("arrha.mock-lost");
+  return v === null ? null : v === "never" ? v : Number(v);
+}
+
 function createMockBackend(): HoldBackend {
-  const mock = new MockHoldBackend(window.localStorage, undefined, mockLatency);
+  const mock = new MockHoldBackend(window.localStorage, undefined, mockLatency, mockLostAnswer);
   // Keep merchant and guest tabs in sync.
   window.addEventListener("storage", (e) => {
     if (e.key?.startsWith("arrha.mock-backend")) mock.reload();

@@ -102,8 +102,8 @@ export class SmartAccountHoldBackend implements HoldBackend {
     this.now = deps.now ?? (() => new Date());
     this.local = new LocalStore(deps.store, this.now);
     this.session = new ChainSession(deps.reads, this.now);
-    this.payer = new PayerOps(deps, this.session, this.now);
-    this.merchant = new MerchantOps(deps, this.session, this.now);
+    this.payer = new PayerOps(deps, this.session, this.local, this.now);
+    this.merchant = new MerchantOps(deps, this.session, this.local, this.now);
   }
 
   get token(): string {

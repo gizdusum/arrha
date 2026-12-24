@@ -155,6 +155,7 @@ export function MerchantConsole() {
                 hold={h}
                 now={now}
                 isMock={isMock}
+                readAt={chain.error ? null : chain.updatedAt}
                 signer={merchant.signer}
                 onShare={() => setShared(h)}
                 receipt={receipts[h.id] ?? null}

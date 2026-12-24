@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { SETTLE_MS } from "../../../lib/arrha/sent.ts";
 import {
   DISMISSED_MAX,
   RESULT_MAX_AGE_MS,
   RESULT_WINDOW_MS,
   addClosedSeen,
   addDismissed,
+  approvingAfter,
   parseClosedSeen,
   parseDismissed,
   pickCurrent,
+  requestLeaves,
   requestOver,
 } from "./current-state.ts";
 
@@ -120,4 +123,15 @@ test("a request nobody answered is over at its end, though it still says request
   assert.equal(requestOver(h, end), true);
   // An approved hold ends by its own rules, not by this.
   assert.equal(requestOver({ ...h, status: "active" }, end + 1), false);
+});
+
+test("a request that ran out leaves after a cancelled prompt, never from under an open one", () => {
+  const h = { id: "r", status: "requested", expiresAt: "2026-12-24T09:37:00.000Z" };
+  const late = Date.parse(h.expiresAt) + 1;
+  assert.equal(requestLeaves(h, late, { id: "r", lostAt: null }), false);
+  // Cancelled or refused: nothing is under way any more.
+  assert.equal(requestLeaves(h, late, approvingAfter("r", null, late)), true);
+  // Maybe sent: it waits for the chain, and no longer.
+  assert.equal(requestLeaves(h, late, approvingAfter("r", late, late + 1)), false);
+  assert.equal(requestLeaves(h, late, approvingAfter("r", late, late + SETTLE_MS)), true);
 });

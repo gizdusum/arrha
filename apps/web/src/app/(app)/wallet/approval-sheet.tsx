@@ -309,6 +309,7 @@ export function ApprovalSheet({
   open,
   onClose,
   chain,
+  checking,
   signer,
   mock,
   onApprove,
@@ -320,6 +321,8 @@ export function ApprovalSheet({
   open: boolean;
   onClose: () => void;
   chain: ChainState;
+  /** An approval may be on its way: Approve waits until the chain settles it. */
+  checking: boolean;
   signer: ChainSigner;
   mock: boolean;
   onApprove: () => void;
@@ -453,11 +456,13 @@ export function ApprovalSheet({
                 shortfall ? "btn btn-block gw-big-btn" : "btn btn-primary btn-block gw-big-btn"
               }
               onClick={onApprove}
-              disabled={busy || shortfall !== null}
+              disabled={busy || checking || shortfall !== null}
               aria-describedby={shortfall ? `${id}-short` : undefined}
             >
               {signer === "passkey" && chain.step === "idle" && <UnlockIcon glyph={unlock.glyph} />}
-              {chainButtonLabel(chain.step, label, signer, mock, unlock.short, t)}
+              {checking
+                ? t("Checking the test network…")
+                : chainButtonLabel(chain.step, label, signer, mock, unlock.short, t)}
             </button>
           )}
           {signer === "passkey" && !shortfall && (
@@ -512,12 +517,15 @@ export function RequestActions({
   merchantName,
   declining,
   busy,
+  checking,
   onReview,
   onDecline,
 }: {
   merchantName: string;
   declining: boolean;
   busy: boolean;
+  /** An approval may be on its way: declining now could contradict it. */
+  checking: boolean;
   onReview: () => void;
   onDecline: () => void;
 }) {
@@ -592,7 +600,7 @@ export function RequestActions({
             ref={declineRef}
             className="btn btn-ghost btn-block"
             onClick={() => setAsking(true)}
-            disabled={busy}
+            disabled={busy || checking}
           >
             {t("Decline")}
           </button>

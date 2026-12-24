@@ -4,7 +4,8 @@
  */
 import { formatMoney } from "../arrha/amount.ts";
 import type { Amount, HoldEvent, HoldRecord } from "../arrha/types.ts";
-import { en, type T } from "../i18n/translate.ts";
+import { EARLIER_TRY, LOST_ANSWER } from "../arrha/sent.ts";
+import { en, msg, type T } from "../i18n/translate.ts";
 
 /**
  * The merchant's holds: the chain-backed list plus the requests kept in this browser.
@@ -225,6 +226,9 @@ export interface FailureCopy {
   next: string;
 }
 
+/** A charge or release of unknown fate that the chain, read late enough, does not show. */
+export const SETTLED_NO = msg("It did not go through: the test network has no trace of it.");
+
 /** `message` is the English one: it is matched on here, and shown in the reader's language. */
 export function failureCopy(
   action: MoneyAction | { kind: "cancel" } | { kind: "create" },
@@ -260,6 +264,9 @@ export function failureCopy(
     }
     return { title: said, moved: nothing, next: t("Try again in a moment.") };
   }
+  if (message === SETTLED_NO) {
+    return { title: said, moved: nothing, next: t("Try again in a moment.") };
+  }
   if (m.includes("larger than") || m.includes("more than") || m.includes("over")) {
     return {
       title: m.includes("refus") ? said : t("The network refused it: {error}", { error: said }),
@@ -275,9 +282,14 @@ export function failureCopy(
     };
   }
   if (m.includes("pending") || m.includes("not confirmed") || m.includes("may still land")) {
+    // A final charge can land and only the release after it get lost.
+    const landing = t("It may still land within a minute.");
     return {
-      title: t("Sent, but not confirmed yet."),
-      moved: t("It may still land within a minute."),
+      title:
+        message === LOST_ANSWER || message === EARLIER_TRY
+          ? t("The answer was lost on the way, so it may have been sent.")
+          : t("Sent, but not confirmed yet."),
+      moved: moved !== null && moved > 0n ? `${movedText} ${landing}` : landing,
       next: t("Wait for this row to update before you try again."),
     };
   }

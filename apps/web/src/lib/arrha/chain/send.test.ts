@@ -8,6 +8,7 @@ import {
   buildCapture,
 } from "@arrha/sdk";
 import type { SignedCall } from "../types.ts";
+import { mayHaveBeenSent } from "../sent.ts";
 import { RelayRefusal, type RelayResult } from "./relay-client.ts";
 import { RelaySender, fromEnvelope, toEnvelope } from "./send.ts";
 
@@ -134,4 +135,24 @@ test("a simulation refusal that our own simulation cannot explain stays the rela
   const { sign } = signer();
   const { s } = sender([() => Promise.reject(refusedInSimulation)], () => Promise.resolve());
   await assert.rejects(s.send(sign, "payer"), (e: unknown) => e === refusedInSimulation);
+});
+
+test("Android test, 24 Dec: a lost answer is told as maybe sent and never retried; a refusal stays one", async () => {
+  const outcome = async (reason: string, code: string) => {
+    const { sign, count } = signer();
+    const { s } = sender([() => Promise.reject(new RelayRefusal("x", reason, code))], () =>
+      Promise.reject(policyRaised(16)),
+    );
+    const e: unknown = await s.send(sign, "payer").then(
+      () => null,
+      (err: unknown) => err,
+    );
+    assert.equal(count(), 1, reason);
+    return mayHaveBeenSent(e);
+  };
+  // The relay answers NETWORK_UNAVAILABLE also when the network took the transaction in silence.
+  for (const reason of ["NETWORK", "BAD_RESPONSE", "NETWORK_UNAVAILABLE", "INTERNAL"])
+    assert.equal(await outcome(reason, "UNAVAILABLE"), true, reason);
+  for (const reason of ["RATE_LIMIT_WALLET", "NETWORK_BUSY", "CHAIN_STATE_UNAVAILABLE"])
+    assert.equal(await outcome(reason, "UNAVAILABLE"), false, reason);
 });

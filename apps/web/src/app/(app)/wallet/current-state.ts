@@ -5,6 +5,7 @@
  * replaces them, and a dismissed result stays dismissed (per wallet, saved in this browser).
  * Pure, so the node test runner checks it.
  */
+import { settledBy } from "../../../lib/arrha/sent.ts";
 
 export type CurrentKind = "receipt" | "request" | "closed-link" | "result" | "none";
 
@@ -69,6 +70,34 @@ export function pickCurrent(s: {
  */
 export function requestOver(h: { status: string; expiresAt: string }, now: number): boolean {
   return h.status === "requested" && Date.parse(h.expiresAt) <= now;
+}
+
+/** The request being approved; `lostAt` (ms) once its answer was lost on the way. */
+export interface Approving {
+  readonly id: string;
+  readonly lostAt: number | null;
+}
+
+/**
+ * What stays of an approval that ended without one: nothing after a refusal or a cancelled
+ * prompt, and the wait for the chain when it may have been sent. Read late enough, the chain
+ * settles that too.
+ */
+export function approvingAfter(
+  id: string,
+  lostAt: number | null,
+  readAt: number | null,
+): Approving | null {
+  return lostAt === null || settledBy(lostAt, readAt) ? null : { id, lostAt };
+}
+
+/** A request that ran out leaves the screen, but never from under an approval under way. */
+export function requestLeaves(
+  h: { id: string; status: string; expiresAt: string },
+  now: number,
+  approving: Approving | null,
+): boolean {
+  return requestOver(h, now) && h.id !== approving?.id;
 }
 
 /** Saved dismissals per wallet: at most this many ids, newest kept. */

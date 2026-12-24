@@ -14,7 +14,8 @@ import {
 import type { ChainStep } from "../../../components/ui/chain-progress-model.ts";
 import { en, msg, type T } from "../../../lib/i18n/translate.ts";
 import { formatMoney, parseUsdc } from "../../../lib/arrha/amount.ts";
-import { errorText } from "../../../lib/arrha/action.ts";
+import { UNANSWERED, errorText } from "../../../lib/arrha/action.ts";
+import { EARLIER_TRY, LOST_ANSWER, WAIT_LINE } from "../../../lib/arrha/sent.ts";
 import { isNetworkTrouble } from "../../../lib/passkey/network-trouble.ts";
 import { STALE_WALLET_LINE, isStaleWalletError } from "../../../lib/passkey/stale-wallet.ts";
 import {
@@ -133,6 +134,17 @@ export interface Failure {
   error: string;
   moved: string;
   cancelled: boolean;
+  /** It was sent, or may have been: no second try until the chain settles it (lib/arrha/sent.ts). */
+  pending?: true;
+}
+
+/** An action of unknown fate that the chain, read late enough, does not show. */
+export function settledFailure(t: T = en): Failure {
+  return {
+    error: t("It did not go through: the test network has no trace of it."),
+    moved: t("Nothing moved."),
+    cancelled: false,
+  };
 }
 
 /** C-04: an approve, send or removal that did not go through. */
@@ -163,9 +175,13 @@ export function actionFailure(
         };
       case "PENDING":
         return {
-          error: t("Sent, but not confirmed yet. It may still land; check again in a minute."),
-          moved: t("Nothing else moved."),
+          error:
+            e.message === LOST_ANSWER || e.message === EARLIER_TRY
+              ? t(e.message)
+              : t("Sent, but not confirmed yet. It may still land within a minute."),
+          moved: t(WAIT_LINE),
           cancelled: false,
+          pending: true,
         };
       case "EXPIRED":
         return {
@@ -213,7 +229,33 @@ export function actionFailure(
   };
 }
 
-const UNANSWERED = msg("The test network did not answer. Try again in a moment.");
+/** A send the guest just tried, with the hashes of the sends known before it. */
+export interface TriedSend {
+  to: string;
+  amount: Amount;
+  /** When it was tried (ms, this device's clock). */
+  at: number;
+  known: ReadonlySet<string>;
+}
+
+/** The device's clock and the network's can differ by this much. */
+const CLOCK_SKEW_MS = 5 * 60_000;
+
+/** The try as the chain shows it, if it went through although its answer was lost. */
+export function landedSend(
+  tried: TriedSend,
+  transfers: readonly TransferRecord[],
+): TransferRecord | null {
+  return (
+    transfers.find(
+      (s) =>
+        s.to === tried.to &&
+        s.amount === tried.amount &&
+        !tried.known.has(s.txHash) &&
+        Date.parse(s.at) >= tried.at - CLOCK_SKEW_MS,
+    ) ?? null
+  );
+}
 
 /** Relay reasons that mean the sponsor or the chain did not answer (relay-client, relay errors). */
 const UNANSWERED_RELAY = new Set(["NETWORK", "BAD_RESPONSE", "CHAIN_STATE_UNAVAILABLE"]);
