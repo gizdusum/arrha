@@ -81,7 +81,8 @@ function dayKey(date: Date, timeZone?: string): string {
 
 /**
  * When a hold ends, in words a guest reads at a glance: "Ends today at 17:20", "Ends tomorrow
- * at 09:00", "Ends Tue 23 Dec at 14:00" (year added when it is another year). "Ended" once past.
+ * at 09:00", "Ends Tue 23 Dec at 14:00" (year added when it is another year). Once past, "Ended at
+ * 16:00", with the day too when that was not today.
  */
 export function formatEnds(
   at: string | number | Date,
@@ -91,10 +92,12 @@ export function formatEnds(
   if (Number.isNaN(date.getTime())) return "";
   const { now = new Date(), timeZone, t = en } = opts;
   const time = formatTime(date, { t, ...(timeZone ? { timeZone } : {}) });
-  if (date.getTime() <= now.getTime()) return t("Ended at {time}", { time });
+  const past = date.getTime() <= now.getTime();
   const day = dayKey(date, timeZone);
-  if (day === dayKey(now, timeZone)) return t("Ends today at {time}", { time });
-  if (day === dayKey(new Date(now.getTime() + 86_400_000), timeZone)) {
+  if (day === dayKey(now, timeZone)) {
+    return t(past ? "Ended at {time}" : "Ends today at {time}", { time });
+  }
+  if (!past && day === dayKey(new Date(now.getTime() + 86_400_000), timeZone)) {
     return t("Ends tomorrow at {time}", { time });
   }
   const otherYear = yearIn(date, timeZone) !== yearIn(now, timeZone);
@@ -105,5 +108,8 @@ export function formatEnds(
     year: otherYear ? "numeric" : undefined,
     timeZone,
   }).format(date);
-  return t("Ends {day} at {time}", { day: label.replace(/,/g, ""), time });
+  return t(past ? "Ended {day} at {time}" : "Ends {day} at {time}", {
+    day: label.replace(/,/g, ""),
+    time,
+  });
 }

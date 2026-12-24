@@ -11,6 +11,7 @@ import {
   Receipt,
   chainBusy,
   errorText,
+  formatEnds,
   type ChainSigner,
   type ReceiptProps,
 } from "@/components/ui";
@@ -34,8 +35,15 @@ import { ActiveHold, HoldResult, WalletBalance } from "./hold-story";
 import { CLOSED, ClosedHolds } from "./closed-holds";
 import { SendPanel } from "./send-panel";
 import { StoryGuestBar, StoryGuestFoot, useStoryHold } from "./story-guest";
-import { addDismissed, dismissedKey, parseDismissed, pickCurrent } from "./current-state";
+import {
+  addDismissed,
+  dismissedKey,
+  parseDismissed,
+  pickCurrent,
+  requestOver,
+} from "./current-state";
 import { useChainAction } from "./use-chain-action";
+import { useClockPast } from "./use-clock-past";
 import { Freshness } from "./freshness";
 import { WalletGhost } from "./wallet-ghost";
 import { WalletHistory } from "./wallet-history";
@@ -68,13 +76,16 @@ function useSharedRequest(): {
   const backend = useHoldBackend();
   const params = useSearchParams();
   const query = params.toString();
+  // Only a query that names a request: the hold (mock) or the request (testnet) parameter. The
+  // language or a phone's hand-off is no request link (iPhone test, 24 Dec).
+  const asked = params.has("req") || params.has("hold");
   const [state, setState] = useState<{
     hold: HoldRecord | null;
     error: string | null;
     query: string | null;
   }>({ hold: null, error: null, query: null });
   useEffect(() => {
-    if (!backend || query === "") return;
+    if (!backend || !asked) return;
     let live = true;
     backend.openSharedRequest(new URLSearchParams(query)).then(
       (h) => {
@@ -99,12 +110,11 @@ function useSharedRequest(): {
     return () => {
       live = false;
     };
-  }, [backend, query]);
+  }, [backend, asked, query]);
   return {
     hold: state.hold,
-    error: state.error,
-    // Only a link the page can open: the hold (mock) or the request (testnet) parameter.
-    opening: (params.has("req") || params.has("hold")) && state.query !== query,
+    error: asked ? state.error : null,
+    opening: asked && state.query !== query,
   };
 }
 
@@ -206,14 +216,25 @@ function StaleWallet({ wallet, address }: { wallet: Wallet; address: string }) {
   );
 }
 
-/** A link to a request that is no longer open says so, instead of an empty page. */
+/**
+ * A link to a request that is no longer open says so, instead of an empty page. One that ran out
+ * says when, and that only the merchant can make a new one.
+ */
 function ClosedRequest({ hold }: { hold: HoldRecord }) {
   const t = useT();
+  const status = hold.status === "requested" ? "expired" : hold.status;
   return (
     <Card title={t("This request is closed")}>
-      <p className="muted" data-testid="closed-request">
-        {closedRequestText(hold, t)}
-      </p>
+      <div role="status" className="stack">
+        <p className="muted" data-testid="closed-request">
+          {closedRequestText({ ...hold, status }, t)}
+        </p>
+        {status === "expired" && (
+          <p data-testid="closed-request-next">
+            {formatEnds(hold.expiresAt, { t })}. {t("Ask the merchant for a new link or QR code.")}
+          </p>
+        )}
+      </div>
     </Card>
   );
 }
@@ -221,12 +242,14 @@ function ClosedRequest({ hold }: { hold: HoldRecord }) {
 function SignedOut({ wallet, hold }: { wallet: Wallet; hold: HoldRecord | null }) {
   const t = useT();
   const backend = useHoldBackend();
-  const open = hold?.status === "requested";
+  const now = useClockPast(hold ? [hold.expiresAt] : []);
+  const over = hold !== null && requestOver(hold, now);
+  const open = hold?.status === "requested" && !over;
   const storyId = useStoryHold();
   const story = storyId !== null && hold?.id === storyId ? hold : null;
   return (
     <>
-      {story && <StoryGuestBar status={story.status} />}
+      {story && <StoryGuestBar status={over ? "cancelled" : story.status} />}
       {hold && open && (
         <RequestCard hold={hold} onChain={backend?.isMock === false}>
           <p className="gw-next">
@@ -412,7 +435,15 @@ function SignedIn({
   // Requests answered on this page leave at once, before the next snapshot drops them: a
   // second Decline or Approve on an answered request could only fail or prompt again.
   const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
-  const open = requests.filter((h) => !answered.has(h.id));
+  const clock = useClockPast([...requests, ...(linked ? [linked] : [])].map((h) => h.expiresAt));
+  // The request being approved. If its answer is lost (a timeout, a failed read after the hold
+  // landed) the request still leaves the screen as soon as the chain shows the hold, taking any
+  // error with it; the hold on chain is then the answer, so the receipt is shown from it
+  // (Android QA round 2, 22 Dec: approved on chain, no "Held $200").
+  const [approving, setApproving] = useState<HoldRecord | null>(null);
+  // A request that ran out leaves too, but never from under a passkey prompt already open.
+  const over = (h: HoldRecord) => requestOver(h, clock) && h.id !== approving?.id;
+  const open = requests.filter((h) => !answered.has(h.id) && !over(h));
   const current =
     open.find((h) => h.id === picked) ?? open.find((h) => h.id === focusId) ?? open[0] ?? null;
   const others = open.filter((h) => h.id !== current?.id);
@@ -433,18 +464,14 @@ function SignedIn({
   const linkClosed =
     snapshot.loaded &&
     linked !== null &&
-    linked.status !== "requested" &&
-    !requests.some((h) => h.id === linked.id) &&
+    (over(linked)
+      ? !answered.has(linked.id)
+      : linked.status !== "requested" && !requests.some((h) => h.id === linked.id)) &&
     !mine.some((h) => h.id === linked.id)
       ? linked
       : null;
   // One current state: once the approved hold is charged, released or ended, its result card
   // says what happened, so the approval's receipt goes away (owner's iPhone, 22 Dec).
-  // The request being approved. If its answer is lost (a timeout, a failed read after the hold
-  // landed) the request still leaves the screen as soon as the chain shows the hold, taking any
-  // error with it; the hold on chain is then the answer, so the receipt is shown from it
-  // (Android QA round 2, 22 Dec: approved on chain, no "Held $200").
-  const [approving, setApproving] = useState<HoldRecord | null>(null);
   const landed =
     approving && approval?.hold !== approving.id
       ? mine.find((h) => h.id === approving.id && h.status === "active")
@@ -496,6 +523,8 @@ function SignedIn({
       ? null
       : (mine.find((h) => h.id === storyId) ?? requests.find((h) => h.id === storyId) ?? null);
   const storyHold = storyFound?.status === "declined" && linked === null ? null : storyFound;
+  // Run out before an answer: nothing was held, so back to the desk, as after a withdrawal.
+  const storyStatus = storyHold && over(storyHold) ? "cancelled" : storyHold?.status;
 
   // A2-20: after sign-in the page starts at the top with focus on the request (or the page
   // title), not at the scroll offset of the button that was tapped.
@@ -518,7 +547,7 @@ function SignedIn({
 
   return (
     <>
-      {storyHold && <StoryGuestBar status={storyHold.status} />}
+      {storyStatus && <StoryGuestBar status={storyStatus} />}
       {outcome && (
         <div
           ref={receiptRef}
@@ -738,7 +767,7 @@ function SignedIn({
           </li>
         </ul>
       </section>
-      {storyHold && <StoryGuestFoot status={storyHold.status} />}
+      {storyStatus && <StoryGuestFoot status={storyStatus} />}
     </>
   );
 }

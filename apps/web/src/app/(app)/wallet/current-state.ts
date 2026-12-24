@@ -51,6 +51,14 @@ export function pickCurrent(s: {
     : { kind: "none", result: null, request: false };
 }
 
+/**
+ * A request nobody answered, past its end. The saved request still says "requested" then: on
+ * testnet nothing closes it, so the page checks the time itself (iPhone test, 24 Dec).
+ */
+export function requestOver(h: { status: string; expiresAt: string }, now: number): boolean {
+  return h.status === "requested" && Date.parse(h.expiresAt) <= now;
+}
+
 /** Saved dismissals per wallet: at most this many ids, newest kept. */
 export const DISMISSED_MAX = 64;
 export const dismissedKey = (address: string) => `arrha.wallet.dismissed.${address}`;

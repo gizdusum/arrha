@@ -303,6 +303,14 @@ describe("formatEnds", () => {
   });
   it("says Ended once past, and nothing for a bad date", () => {
     assert.equal(formatEnds("2026-12-20T13:00:00Z", { now, timeZone }), "Ended at 16:00");
+    assert.equal(
+      formatEnds("2026-12-19T13:00:00Z", { now, timeZone }),
+      "Ended Sat 19 Dec at 16:00",
+    );
+    assert.equal(
+      formatEnds("2025-12-20T13:00:00Z", { now, timeZone }),
+      "Ended Sat 20 Dec 2025 at 16:00",
+    );
     assert.equal(formatEnds("not a date", { now, timeZone }), "");
   });
 });

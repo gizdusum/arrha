@@ -6,6 +6,7 @@ import {
   addDismissed,
   parseDismissed,
   pickCurrent,
+  requestOver,
 } from "./current-state.ts";
 
 const now = Date.parse("2026-12-22T02:00:00Z");
@@ -85,4 +86,13 @@ test("live, 22 Dec: while a link is opening, no past result stands in as the cur
   assert.equal(pickCurrent({ ...base, opening: true, request: true }).kind, "request");
   assert.equal(pickCurrent({ ...base, opening: true, receipt: true }).kind, "receipt");
   assert.equal(pickCurrent({ ...base, opening: false }).kind, "result");
+});
+
+test("a request nobody answered is over at its end, though it still says requested", () => {
+  const h = { status: "requested", expiresAt: "2026-12-24T09:37:00.000Z" };
+  const end = Date.parse(h.expiresAt);
+  assert.equal(requestOver(h, end - 1), false);
+  assert.equal(requestOver(h, end), true);
+  // An approved hold ends by its own rules, not by this.
+  assert.equal(requestOver({ ...h, status: "active" }, end + 1), false);
 });

@@ -96,6 +96,8 @@ export const wallet: Dictionary = {
   "This hold request link is not valid. Ask the merchant for a new link or QR code.":
     "Bu ön provizyon bağlantısı geçerli değil. İşletmeden yeni bir bağlantı ya da QR kod isteyin.",
   "This request is closed": "Bu istek kapandı",
+  "Ask the merchant for a new link or QR code.":
+    "İşletmeden yeni bir bağlantı ya da QR kod isteyin.",
   "The {amount} request from {merchant}{ref} is closed: {how}.":
     "{merchant}, {amount} ön provizyon istemişti{ref}. İstek kapandı: {how}.",
   "it is still open": "hâlâ açık",
