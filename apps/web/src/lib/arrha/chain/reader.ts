@@ -107,6 +107,12 @@ export interface HoldStepEvent {
   txHash: string;
 }
 
+/**
+ * One RPC request gives up after this. A browser would wait minutes on a server that took the
+ * request and never answers, with the page still "loading".
+ */
+export const READ_TIMEOUT_MS = 20_000;
+
 /** Ledgers sampled to measure the close pace (about 10 minutes). */
 const CLOCK_SAMPLE = 120;
 
@@ -125,7 +131,7 @@ export class ChainReader {
       throw new ChainError("NOT_TESTNET", msg("Arrha runs on Stellar testnet only"));
     }
     this.cfg = cfg;
-    this.server = server ?? new rpc.Server(cfg.rpcUrl);
+    this.server = server ?? new rpc.Server(cfg.rpcUrl, { timeout: READ_TIMEOUT_MS });
   }
 
   async latestLedger(): Promise<number> {

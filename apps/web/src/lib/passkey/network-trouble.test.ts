@@ -9,7 +9,11 @@ test("an RPC error object and a dropped request are network trouble, a cancel is
   assert.equal(isNetworkTrouble(rpcError), true);
   assert.equal(isNetworkTrouble(new TypeError("Load failed")), true);
   assert.equal(isNetworkTrouble(new TypeError("Failed to fetch")), true);
+  assert.equal(isNetworkTrouble(new Error("timeout of 20000 ms exceeded")), true);
+  assert.equal(isNetworkTrouble(new DOMException("signal timed out", "TimeoutError")), true);
   assert.equal(isNetworkTrouble(new DOMException("not allowed", "NotAllowedError")), false);
+  const closed = "The operation either timed out or was not allowed.";
+  assert.equal(isNetworkTrouble(new DOMException(closed, "NotAllowedError")), false);
   assert.equal(isNetworkTrouble(new Error("No Arrha wallet was made with this passkey.")), false);
 });
 

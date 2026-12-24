@@ -15,7 +15,8 @@ import { readFeed, type Feed } from "@/lib/public-chain/feed";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const server = () => new rpc.Server(config.rpcUrl);
+/** Under the caches' own limits below, so a silent RPC leaves no open requests behind. */
+const server = () => new rpc.Server(config.rpcUrl, { timeout: 8_000 });
 const at = () => new Date().toISOString();
 
 const holder = globalThis as typeof globalThis & {
