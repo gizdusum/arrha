@@ -14,6 +14,18 @@ const entryOf = (state: unknown): string | null => {
   return typeof v[KEY] === "string" ? v[KEY] : null;
 };
 
+/** Once a dialog's entry is gone, the reader's next tap or key gives the page's own entry its
+ * scroll restoration back: by then the browser is done with the step back. */
+function giveRestorationBack(): void {
+  const events = ["pointerdown", "keydown"] as const;
+  const reset = () => {
+    if (entryOf(window.history.state) !== null) return;
+    for (const e of events) window.removeEventListener(e, reset, true);
+    window.history.scrollRestoration = "auto";
+  };
+  for (const e of events) window.addEventListener(e, reset, true);
+}
+
 /**
  * Android's back (and the browser's) closes an open modal dialog instead of leaving the page
  * (Android test, 24 Dec). While the dialog is open the history has one more entry for the same
@@ -24,6 +36,12 @@ const entryOf = (state: unknown): string | null => {
  *   returns to the entry and the dialog stays, so nothing is lost or repeated.
  * - A link followed inside the dialog keeps the entry, because going back would undo the
  *   navigation; it is skipped when back reaches it later.
+ *
+ * Taking the entry back must not move the page. The browser restores the scroll of the entry it
+ * lands on, and on iOS that met the page's own scroll to what replaced the dialog (the receipt of
+ * an approval): Safari then drew the page at one place and took taps at another until it was
+ * scrolled (iPhone test, 24 Dec). So the browser restores nothing here, except for a dialog with
+ * links of its own (the menu): a reader who comes back from one expects the old place.
  *
  * It watches the dialog's `open` attribute, so pages open and close their dialogs as before.
  */
@@ -44,6 +62,10 @@ export function useDialogBack(ref: RefObject<HTMLDialogElement | null>, busy = f
         entry = `${String(Date.now())}-${String(++opened)}`;
         live.add(entry);
         following = false;
+        if (!dialog.querySelector('a[href]:not([target="_blank"])')) {
+          window.history.scrollRestoration = "manual";
+          giveRestorationBack();
+        }
         window.history.pushState({ [KEY]: entry }, "");
       } else if (!dialog.open && entry !== null) {
         const mine = entryOf(window.history.state) === entry;
