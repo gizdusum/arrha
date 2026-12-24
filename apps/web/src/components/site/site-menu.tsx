@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { useDialogBack } from "@/components/ui/use-dialog-back";
 import { useT } from "@/lib/i18n/client.tsx";
 import { LangToggle } from "./lang-toggle";
 import { PRIMARY_LINKS } from "./links";
@@ -42,6 +43,8 @@ export function SiteMenu() {
   const t = useT();
   const path = usePathname();
   const sheet = useRef<HTMLDialogElement>(null);
+
+  useDialogBack(sheet);
 
   // A link inside the sheet navigates: close it on the new page.
   useEffect(() => {

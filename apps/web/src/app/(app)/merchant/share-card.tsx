@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Arri } from "@/components/arri/arri";
 import { CopyButton, TestUsdcNote, formatEnds } from "@/components/ui";
+import { useDialogBack } from "@/components/ui/use-dialog-back";
 import { formatMoney, formatUsdc, type HoldRecord } from "@/lib/arrha";
 import { useHoldBackend } from "@/lib/arrha/react";
 import { useGuestLinkPass, withGuestPass } from "@/lib/beta/use-guest-link-pass";
@@ -22,6 +23,7 @@ export function ShareCard({ hold, onDone }: { hold: HoldRecord; onDone: () => vo
   const backend = useHoldBackend();
   const headRef = useRef<HTMLHeadingElement>(null);
   const bigRef = useRef<HTMLDialogElement>(null);
+  useDialogBack(bigRef);
   // The QR is a convenience; if it cannot be drawn, the link below still works.
   const [qr, setQr] = useState<{ dataUrl: string } | "failed" | null>(null);
   const origin = useSyncExternalStore(

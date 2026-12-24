@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { useBetaGuestOnly } from "@/components/beta/beta-gate";
 import { ThemeToggle } from "@/components/site/theme-toggle";
+import { useDialogBack } from "@/components/ui/use-dialog-back";
 import { useT } from "@/lib/i18n/client";
 import { msg } from "@/lib/i18n/translate";
 import { LeaveBeta } from "./app-nav";
@@ -55,6 +56,8 @@ export function AppMore() {
       trigger.current?.focus();
     }
   }, [open]);
+
+  useDialogBack(ref);
 
   // A route change (a row was followed) closes the menu.
   const [seenPath, setSeenPath] = useState(path);

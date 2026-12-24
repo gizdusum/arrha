@@ -13,6 +13,7 @@ import {
   formatEnds,
   type ChainSigner,
 } from "@/components/ui";
+import { useDialogBack } from "@/components/ui/use-dialog-back";
 import { FxEstimate } from "@/components/fx-estimate";
 import { formatMoney, formatUsdc, type Amount, type HoldRecord } from "@/lib/arrha";
 import type { DevicePlatform, UnlockGlyph } from "@/lib/device/unlock-words";
@@ -344,6 +345,8 @@ export function ApprovalSheet({
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
   }, [open]);
+
+  useDialogBack(ref, busy);
 
   // The refusal is already said in the shortfall line: the progress panel would say it twice.
   const failure = shortfall !== null && chain.step === "failed" ? null : chain.failure;
