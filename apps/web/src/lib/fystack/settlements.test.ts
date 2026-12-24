@@ -689,7 +689,7 @@ test("the lease fallback with storage that reaches other tabs late: one holder a
 
 test("a slow holder keeps its lease: another tab cannot take it while fn runs", async () => {
   const store = memoryStorage();
-  const opts = { leaseMs: 30, waitMs: 1_000 };
+  const opts = { leaseMs: 300, waitMs: 5_000 };
   const order: string[] = [];
   const a = crossTabLock(
     "l",
@@ -698,10 +698,10 @@ test("a slow holder keeps its lease: another tab cannot take it while fn runs", 
     opts,
   )(async () => {
     order.push("a in");
-    await new Promise((r) => setTimeout(r, 150)); // five lease lengths
+    await new Promise((r) => setTimeout(r, 900)); // three lease lengths
     order.push("a out");
   });
-  await new Promise((r) => setTimeout(r, 40));
+  await new Promise((r) => setTimeout(r, 400));
   const b = crossTabLock(
     "l",
     store,

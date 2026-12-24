@@ -5,6 +5,7 @@ import { LiveRegionProvider } from "@/components/ui/live-region";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { TR } from "@/lib/i18n/tr";
+import { SITE_URL } from "@/lib/site";
 import { SITE_DESCRIPTION } from "@/lib/slogan";
 import "./globals.css";
 import "./chrome.css";
@@ -15,6 +16,15 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: t("Arrha - Secure the promise, not the money."),
     description: t(SITE_DESCRIPTION),
+    metadataBase: new URL(SITE_URL),
+    // The link preview; each page's own title and description are filled in by Next.
+    openGraph: {
+      type: "website",
+      siteName: "Arrha",
+      locale: t.locale === "tr" ? "tr_TR" : "en_US",
+      images: [{ url: "/emblem/preview.jpg", width: 1200, height: 630, alt: "Arrha" }],
+    },
+    twitter: { card: "summary_large_image", site: "@arrhaapp" },
   };
 }
 

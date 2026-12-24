@@ -46,6 +46,7 @@ export async function scanMerchantHolds(
   merchant: string,
   latest: number,
 ): Promise<ScanResult> {
+  store.forgetOldNetwork(latest);
   const scan = store.scan(merchant, Math.max(1, latest - FIRST_SCAN_LEDGERS));
   // Same-browser approvals are known before the event scan reaches them.
   for (const s of store.requests()) {

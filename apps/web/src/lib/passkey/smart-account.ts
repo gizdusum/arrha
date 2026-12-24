@@ -278,6 +278,13 @@ async function waitUntilDeployed(params: WalletParams, timeoutMs = 60_000): Prom
 /** The configured factory must run the arrha-factory wasm: a fake one could vouch for anything. */
 async function assertTrustedFactory(): Promise<void> {
   const { value } = await sdkReader().contractWasmHash(config.factoryId);
+  if (value === null)
+    throw new PasskeyWalletError(
+      "NOT_CONFIGURED",
+      msg(
+        "Arrha’s contracts are not on the test network right now. It was probably reset, and they have to be put back first. Test money only, nothing real is lost. Try again later.",
+      ),
+    );
   if (value !== FACTORY_WASM_HASH)
     throw new PasskeyWalletError(
       "NOT_CONFIGURED",
@@ -420,14 +427,18 @@ async function openByAssertion(kit: SmartAccountKit, assertion: Assertion): Prom
 
 /**
  * False when the current factory does not vouch for `address` (a wallet of the retired factory,
- * which the relay refuses with `NOT_ARRHA_WALLET`), or the account runs another wasm. A read
+ * which the relay refuses with `NOT_ARRHA_WALLET`), the account runs another wasm, or neither the
+ * account nor the factory exists any more (a testnet reset). A read
  * error is thrown: the caller then knows nothing and shows the wallet as usual.
  */
 export async function isCurrentArrhaWallet(address: string): Promise<boolean> {
   const reader = sdkReader();
   const { value: wasm } = await reader.contractWasmHash(address);
-  // An old account may be archived on testnet (null): the factory's answer below decides.
+  // An old account may be archived on testnet (null): the factory's answer below decides. With
+  // the factory gone as well the network was reset, and no wallet from before it is left.
   if (wasm !== null && wasm !== config.smartAccountWasmHash) return false;
+  if (wasm === null && (await reader.contractWasmHash(config.factoryId)).value === null)
+    return false;
   const res = await reader.call(config.factoryId, "is_arrha_account", [
     Address.fromString(address).toScVal().toXdr("base64"),
   ]);

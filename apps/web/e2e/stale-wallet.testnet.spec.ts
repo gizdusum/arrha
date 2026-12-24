@@ -52,7 +52,9 @@ for (const phone of [
         await openSavedOldWallet(page, old.wallet);
         const card = page.getByTestId("stale-wallet");
         await expect(card).toBeVisible({ timeout: 60_000 });
-        await expect(card).toContainText("This test wallet is from an older version of Arrha.");
+        await expect(card).toContainText(
+          "This test wallet is from an older version of Arrha, or from before the test network was reset.",
+        );
         expect(await page.locator("main").innerText()).not.toMatch(/\b[A-Z]{2,}_[A-Z_]+\b/);
         await expect(page.getByRole("button", { name: "Get test USDC" })).toHaveCount(0);
         // The verdict is saved: a reload shows the card again.

@@ -37,6 +37,7 @@ import {
   type MerchantSigner,
   type PayerSigner,
   type TransferRecord,
+  type OpenSend,
   type PendingAction,
   type TxResult,
 } from "../types.ts";
@@ -46,7 +47,7 @@ import { ChainSession } from "./chain-session.ts";
 import { requestIdFromRuleName } from "./encoding.ts";
 import { GuardedSender } from "./guarded-send.ts";
 import { MAX_HOLD_MS } from "./ledger-time.ts";
-import { type HoldRef, LocalStore, type StoredRequest } from "./local-store.ts";
+import { type HoldRef, LocalStore, type SentMark, type StoredRequest } from "./local-store.ts";
 import { type HoldTarget, type MerchantEvent, MerchantOps } from "./merchant-ops.ts";
 import { scanMerchantHolds } from "./merchant-scan.ts";
 import { PayerOps, approvalKey, sendKey } from "./payer-ops.ts";
@@ -78,6 +79,9 @@ export const TRANSFER_LOOKBACK_LEDGERS = 120_960;
 
 /** The device's clock and the network's can differ by this much. */
 const CLOCK_SKEW_MS = 5 * 60_000;
+
+/** Past this age a send is not judged: an RPC may keep the chain's events for a day only. */
+const JUDGE_WITHIN_MS = 86_400_000;
 
 const APPROVAL_ON_ITS_WAY = msg(
   "An approval may have been sent and may still land, so the request stays open until the test network shows it or rules it out.",
@@ -111,6 +115,8 @@ export class SmartAccountHoldBackend implements HoldBackend {
   private readonly merchant: MerchantOps;
   private readonly listeners = new Set<() => void>();
   private readonly transferScans = new Map<string, TransferScan>();
+  /** Sends the chain does not have, by account: when each was marked. */
+  private readonly neverLanded = new Map<string, number>();
   /** Merchant scans that failed in a row, per merchant. */
   private readonly scanFailures = new Map<string, number>();
   /** The search for approvals running now, per merchant: when it began, or null if it failed. */
@@ -293,9 +299,38 @@ export class SmartAccountHoldBackend implements HoldBackend {
     return { kind: "send", at, send: { to, amount: BigInt(amount), known } };
   }
 
+  openSend(account: string): OpenSend | null {
+    const mark = this.unsettledSend(account);
+    if (!mark?.known || mark.to === undefined || mark.amount === undefined) return null;
+    const { at, to, amount, known } = mark;
+    const neverLanded = this.neverLanded.get(account) === at;
+    return { kind: "send", at, send: { to, amount: BigInt(amount), known }, neverLanded };
+  }
+
+  forgetSend(account: string): void {
+    this.guard.settle(sendKey(account));
+    this.emit();
+  }
+
+  private unsettledSend(account: string): SentMark | null {
+    const mark = this.local.unsettled(sendKey(account));
+    return mark && this.now().getTime() - mark.at < JUDGE_WITHIN_MS ? mark : null;
+  }
+
+  /**
+   * The ledger a read must reach to rule out this account's open send, or null while it may still
+   * land (or there is none). Asked for before that read.
+   */
+  private async ruleOutFrom(account: string): Promise<{ at: number; ledger: number } | null> {
+    const mark = this.unsettledSend(account);
+    if (!mark?.known || this.neverLanded.get(account) === mark.at) return null;
+    if (this.now().getTime() - mark.at < SETTLE_MS) return null;
+    return { at: mark.at, ledger: (await this.session.clock(true)).latest };
+  }
+
   /** Settles a send whose answer was lost once the chain lists one like it that is new. */
   private settleSend(account: string, transfers: readonly OutgoingTransferEvent[]): void {
-    const mark = this.local.pending(sendKey(account), "");
+    const mark = this.unsettledSend(account);
     const known = mark?.known;
     if (!mark || !known) return;
     const landed = transfers.some(
@@ -334,6 +369,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
         captureTxs: new Set(),
       };
     }
+    const ruling = await this.ruleOutFrom(account);
     // A failed read throws before anything is kept, so the next call reads the same range again.
     const res = await this.d.reads.outgoingTransfers(account, scan.fromLedger);
     const seen = new Set(scan.transfers.map((t) => `${t.txHash}|${t.to}|${String(t.amount)}`));
@@ -350,6 +386,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
       account,
       next.transfers.filter((t) => !next.captureTxs.has(t.txHash)),
     );
+    if (ruling && res.latestLedger >= ruling.ledger) this.neverLanded.set(account, ruling.at);
     // The same read tells when each hold's steps happened: the holds are listed again with them.
     if (this.local.addSteps(res.steps)) this.emit();
     return next.transfers
@@ -437,7 +474,8 @@ export class SmartAccountHoldBackend implements HoldBackend {
 
   async listHolds(filter: ListHoldsFilter = {}): Promise<HoldRecord[]> {
     let records: HoldRecord[];
-    if (filter.payer !== undefined) records = await this.payerHolds(filter.payer);
+    if (filter.recent !== undefined) records = await this.recentHolds(filter.recent);
+    else if (filter.payer !== undefined) records = await this.payerHolds(filter.payer);
     else if (filter.merchant !== undefined) records = await this.merchantHolds(filter.merchant);
     else {
       records = this.local
@@ -450,6 +488,17 @@ export class SmartAccountHoldBackend implements HoldBackend {
     return records
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((h) => this.withPending(h));
+  }
+
+  /** Fails as a whole when a hold cannot be read: its last state here may be out of date. */
+  private async recentHolds(count: number): Promise<HoldRecord[]> {
+    const newest = this.local
+      .requests()
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, count);
+    return Promise.all(
+      newest.map(async (s) => (await this.readHold(s.request.id, true)) ?? requestRecord(s)),
+    );
   }
 
   private async payerHolds(payer: string): Promise<HoldRecord[]> {
@@ -473,6 +522,15 @@ export class SmartAccountHoldBackend implements HoldBackend {
     return failures > SCAN_FAILURES_TOLERATED
       ? "New approvals cannot be read from the network right now."
       : null;
+  }
+
+  lostHolds(merchant: string): boolean {
+    return this.local.lostHolds(merchant);
+  }
+
+  lostHoldsSeen(merchant: string): void {
+    this.local.lostHoldsSeen(merchant);
+    this.emit();
   }
 
   /** Scans for the merchant's holds and counts failures in a row, for {@link listWarning}. */

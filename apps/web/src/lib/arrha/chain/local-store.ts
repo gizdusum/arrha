@@ -59,6 +59,10 @@ interface LocalState {
   steps: Record<string, StoredEvent[]>;
   /** Actions signed here, by what they act on: they may still land (`guarded-send.ts`). */
   sent: Record<string, SentMark>;
+  /** How many network resets this browser has seen; the higher one wins when tabs merge. */
+  resets: number;
+  /** Merchants whose holds went with a reset: true until the desk has read it. */
+  lost: Record<string, boolean>;
 }
 
 /** An action that was signed and may be on its way (`guarded-send.ts`). */
@@ -80,12 +84,27 @@ export interface SentMark {
 /** About 5 minutes: how much a page opened again may have to scan once more. */
 const SAVE_EVERY_LEDGERS = 60;
 
+/**
+ * A scan position this far beyond the newest ledger (about 7 days) is from an older network:
+ * a reset testnet counts its ledgers from 1 again. No RPC node is ever that far behind.
+ */
+export const RESET_GAP_LEDGERS = 120_960;
+
+const emptyState = (): LocalState => ({
+  requests: {},
+  scans: {},
+  steps: {},
+  sent: {},
+  resets: 0,
+  lost: {},
+});
+
 const stepsKey = (account: string, ruleId: number) => `${account}:${String(ruleId)}`;
 
 export const STORAGE_KEY = "arrha.smart-account-backend.v1";
 
 export class LocalStore {
-  private state: LocalState = { requests: {}, scans: {}, steps: {}, sent: {} };
+  private state: LocalState = emptyState();
   private readonly store: KeyValueStore | null;
   private readonly now: () => Date;
 
@@ -98,6 +117,38 @@ export class LocalStore {
   /** Takes in what another tab wrote. */
   reload(): void {
     this.merge();
+  }
+
+  /**
+   * Forgets what the chain said before a testnet reset. Without this the scan would start at
+   * the newest ledger for months and miss new approvals, and holds that are gone would still
+   * count as held. Open and closed requests stay: they never were on the chain.
+   */
+  forgetOldNetwork(latest: number): void {
+    this.merge();
+    const { requests, scans } = this.state;
+    if (!Object.values(scans).some((s) => s.fromLedger > latest + RESET_GAP_LEDGERS)) return;
+    const gone = Object.values(requests).filter((s) => s.status === "approved");
+    this.state = {
+      ...emptyState(),
+      requests: Object.fromEntries(
+        Object.entries(requests).filter(([, s]) => s.status !== "approved"),
+      ),
+      resets: this.state.resets + 1,
+      lost: Object.fromEntries(gone.map((s) => [s.request.merchant, true])),
+    };
+    this.commit();
+  }
+
+  /** Whether a reset took holds of `merchant` that its desk has not been told about. */
+  lostHolds(merchant: string): boolean {
+    return this.state.lost[merchant] === true;
+  }
+
+  /** The desk has read it. */
+  lostHoldsSeen(merchant: string): void {
+    this.state.lost[merchant] = false;
+    this.commit();
   }
 
   request(id: string): StoredRequest | undefined {
@@ -228,6 +279,13 @@ export class LocalStore {
     return this.now().getTime() - mark.at < SETTLE_MS ? mark : null;
   }
 
+  /** The action on `key` that nothing settled yet, however old. */
+  unsettled(key: string): SentMark | null {
+    this.merge();
+    const mark = this.state.sent[key];
+    return mark && !mark.settled ? mark : null;
+  }
+
   private addStep(key: string, step: StoredEvent): boolean {
     const list = (this.state.steps[key] ??= []);
     if (list.some((e) => e.kind === step.kind && e.txHash === step.txHash)) return false;
@@ -242,6 +300,13 @@ export class LocalStore {
 
   private merge(): void {
     const stored = readState(this.store);
+    // Another tab saw a reset first: its state is the whole truth. The other way round, what is
+    // stored is from before the reset this tab saw.
+    if (stored.resets > this.state.resets) this.state = stored;
+    if (stored.resets < this.state.resets) return;
+    for (const [merchant, open] of Object.entries(stored.lost)) {
+      this.state.lost[merchant] = open && (this.state.lost[merchant] ?? true);
+    }
     for (const [id, theirs] of Object.entries(stored.requests)) {
       const ours = this.state.requests[id];
       if (!ours) {
@@ -314,7 +379,7 @@ export function addRef(
 
 function readState(store: KeyValueStore | null): LocalState {
   const raw = store?.getItem(STORAGE_KEY);
-  if (!raw) return { requests: {}, scans: {}, steps: {}, sent: {} };
+  if (!raw) return emptyState();
   try {
     const parsed = JSON.parse(raw) as Partial<LocalState>;
     return {
@@ -322,8 +387,10 @@ function readState(store: KeyValueStore | null): LocalState {
       scans: parsed.scans ?? {},
       steps: parsed.steps ?? {},
       sent: parsed.sent ?? {},
+      resets: parsed.resets ?? 0,
+      lost: parsed.lost ?? {},
     };
   } catch {
-    return { requests: {}, scans: {}, steps: {}, sent: {} };
+    return emptyState();
   }
 }

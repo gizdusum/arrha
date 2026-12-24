@@ -1611,6 +1611,11 @@ select:focus-visible,
   margin: 0;
 }
 
+/* Takes the focus on a phone held sideways, to close the keyboard; it is no control. */
+.send-amount .error:focus {
+  outline: none;
+}
+
 .refusal {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

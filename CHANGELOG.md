@@ -5,6 +5,14 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 
 ## 25 Dec 2026
 
+### Added
+
+- `pnpm testnet:recover` brings the contracts back at the same addresses after a Stellar testnet
+  reset, and `--check` says what is missing. Rehearsed on testnet with throwaway keys, not yet used
+  after a real reset ([`docs/RUNBOOK.md`](docs/RUNBOOK.md)).
+- The testnet deploy data and the exact wasm are in [`deploy/testnet`](deploy/testnet/README.md), and
+  a copy of every cited testnet transaction is in [`docs/evidence`](docs/evidence/README.md).
+
 ### Security
 
 - The fee sponsor no longer pays for captures and releases signed by a contract (`C…`) merchant,
@@ -24,6 +32,23 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   internal and that Circle's USDC can be frozen but has clawback off today; the developers page lists
   all seven checks of `verifyHold` and starts with `ArrhaMerchant`; the SDK's examples use the port
   `pnpm demo` serves (3100); test counts, devices tried and testnet fees are current in the documents.
+- After a testnet reset the fee sponsor's account is funded again by itself, and the daily rent
+  upkeep says that testnet was reset. It keeps the policy about 180 days ahead, not 30, and may
+  spend 100 test XLM a run, not 5.
+- After a testnet reset an old test wallet gets the "new test wallet" card, a front desk says that
+  its holds are gone and finds new approvals again, and creating a wallet before the contracts are
+  back gives the reason in plain words.
+- A send that never reached the network says so after a reload, once that is certain, instead of ending
+  in silence.
+- The guided demo's Charge button sits right under the amount on phones, above the keyboard; a double tap
+  or a second Enter never charges.
+- Send's errors are in sight on a phone held sideways: the keyboard closes when the form has one.
+- The beta home shows a hold approved on another phone as held, and keeps approved and charged holds listed.
+- Links to arrha.app show a picture and the page's own title, in both languages; a sitemap, `robots.txt` and a
+  web manifest are there, and the app stays out of search engines.
+- On phones, the picture on the "How it works" page leaves together with the last step's words.
+- The guided demo's waiting desk reads the network less often after the first minute.
+- The site's Menu opens at once on a slow connection, before the page's scripts have arrived.
 
 ## 24 Dec 2026
 

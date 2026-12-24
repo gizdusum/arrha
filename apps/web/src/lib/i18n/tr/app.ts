@@ -454,6 +454,8 @@ export const app: Dictionary = {
     "Cüzdanın kurulumu henüz doğrulanmadı. Bir dakika sonra tekrar deneyin.",
   "The configured wallet factory is not Arrha's":
     "Ayarlanan cüzdan oluşturma sözleşmesi Arrha'nın değil",
+  "Arrha’s contracts are not on the test network right now. It was probably reset, and they have to be put back first. Test money only, nothing real is lost. Try again later.":
+    "Arrha'nın sözleşmeleri şu anda test ağında yok. Ağ büyük olasılıkla sıfırlandı, sözleşmelerin yeniden yüklenmesi gerekiyor. Yalnızca test parası; gerçek bir kaybınız yok. Daha sonra tekrar deneyin.",
   "This wallet was not created in this browser. Create a new wallet here.":
     "Bu cüzdan bu tarayıcıda oluşturulmamış. Burada yeni bir cüzdan oluşturun.",
   "The Arrha wallet factory does not vouch for this wallet":
@@ -466,12 +468,12 @@ export const app: Dictionary = {
     "Cüzdan, Arrha'nın beklediğinden farklı bir işlem hazırladı. Hiçbir şey imzalanmadı.",
   "Arrha policy contract is not configured": "Arrha sözleşmesi ayarlanmamış",
   "Time for a new test wallet": "Yeni bir test cüzdanı gerekiyor",
-  "This test wallet is from an older version of Arrha. Create a new one to keep testing. Test money only, nothing real is lost.":
-    "Bu test cüzdanı Arrha'nın eski bir sürümünden kalma. Denemeye devam etmek için yenisini oluşturun. Yalnızca test parası; gerçek bir kaybınız yok.",
+  "This test wallet is from an older version of Arrha, or from before the test network was reset. Create a new one to keep testing. Test money only, nothing real is lost.":
+    "Bu test cüzdanı Arrha'nın eski bir sürümünden ya da test ağı sıfırlanmadan öncesinden kalma. Denemeye devam etmek için yenisini oluşturun. Yalnızca test parası; gerçek bir kaybınız yok.",
   "Create a new wallet": "Yeni cüzdan oluştur",
   "Creating wallet…": "Cüzdan oluşturuluyor…",
-  "This test wallet is from an older version of Arrha, so it can no longer be used. Create a new wallet to keep testing. Test money only, nothing real is lost.":
-    "Bu test cüzdanı Arrha'nın eski bir sürümünden kalma, artık kullanılamıyor. Denemeye devam etmek için yeni bir cüzdan oluşturun. Yalnızca test parası; gerçek bir kaybınız yok.",
+  "This test wallet is from an older version of Arrha, or from before the test network was reset, so it can no longer be used. Create a new wallet to keep testing. Test money only, nothing real is lost.":
+    "Bu test cüzdanı Arrha'nın eski bir sürümünden ya da test ağı sıfırlanmadan öncesinden kalma, artık kullanılamıyor. Denemeye devam etmek için yeni bir cüzdan oluşturun. Yalnızca test parası; gerçek bir kaybınız yok.",
   "No passkey wallet found on this device.": "Bu cihazda geçiş anahtarlı bir cüzdan bulunamadı.",
   "Test USDC is on its way to your wallet.": "Test USDC cüzdanınıza gönderiliyor.",
   "The test USDC faucet failed: {error}": "Test USDC gönderilemedi: {error}",

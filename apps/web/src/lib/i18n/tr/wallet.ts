@@ -82,14 +82,14 @@ export const wallet: Dictionary = {
     "Geçiş anahtarı kullanılmadı. Bu cihazda Arrha cüzdanınız varsa tekrar deneyin, yoksa yeni bir cüzdan oluşturun.",
   "No passkey was made, so no wallet was created. Try again when you are ready.":
     "Geçiş anahtarı oluşturulmadığı için cüzdan da oluşturulmadı. Hazır olduğunuzda tekrar deneyin.",
-  "The wallet of this passkey is from an older version of Arrha, so it can no longer be opened. Create a new wallet to keep testing. Test money only, nothing real is lost.":
-    "Bu geçiş anahtarının cüzdanı Arrha'nın eski bir sürümünden kaldığı için artık açılamıyor. Denemeye devam etmek için yeni bir cüzdan oluşturun. İçindeki yalnızca test parasıydı, gerçek bir kaybınız yok.",
+  "The wallet of this passkey is from an older version of Arrha, or from before the test network was reset, so it can no longer be opened. Create a new wallet to keep testing. Test money only, nothing real is lost.":
+    "Bu geçiş anahtarının cüzdanı Arrha'nın eski bir sürümünden ya da test ağı sıfırlanmadan öncesinden kaldığı için artık açılamıyor. Denemeye devam etmek için yeni bir cüzdan oluşturun. İçindeki yalnızca test parasıydı, gerçek bir kaybınız yok.",
   "Your passkey could not be used here. Nothing was opened. Try again, or create a wallet.":
     "Geçiş anahtarınız burada kullanılamadı. Cüzdan açılmadı. Tekrar deneyin ya da yeni bir cüzdan oluşturun.",
   "The passkey could not be made on this device. Nothing was created. Try again.":
     "Bu cihazda geçiş anahtarı oluşturulamadı. Cüzdan da oluşturulmadı. Tekrar deneyin.",
-  "The test network service refuses this wallet ({code}): the wallet factory it came from was retired.":
-    "Test ağı hizmeti bu cüzdanı kabul etmiyor ({code}): cüzdanı oluşturan sözleşme kullanımdan kaldırıldı.",
+  "The test network service refuses this wallet ({code}): the wallet factory it came from was retired, or the test network was reset since.":
+    "Test ağı hizmeti bu cüzdanı kabul etmiyor ({code}): cüzdanı oluşturan sözleşme kullanımdan kaldırıldı ya da test ağı o zamandan beri sıfırlandı.",
 
   // Links
   "This hold request link is not valid. Ask the merchant for a new link or QR code.":
@@ -134,6 +134,11 @@ export const wallet: Dictionary = {
   "Checking the test network…": "Test ağı kontrol ediliyor…",
   "It did not go through: the test network has no trace of it.":
     "İşlem gerçekleşmedi: test ağında hiçbir izi yok.",
+  "Your send of {amount} did not go through. It was for {who}.":
+    "{amount} gönderiminiz gerçekleşmedi. Alıcı: {who}.",
+  "The test network has no trace of it, and it can no longer arrive. Nothing moved.":
+    "Test ağında hiçbir izi yok ve artık ulaşamaz. Para hareketi olmadı.",
+  OK: "Tamam",
   "The test network did not answer. Try again in a moment.":
     "Test ağı yanıt vermedi. Biraz sonra tekrar deneyin.",
 

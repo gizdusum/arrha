@@ -86,6 +86,10 @@ export const desk: Dictionary = {
   "Live · checks every 15 s": "15 sn'de bir yenilenir",
   "Could not refresh the list: {error} It may be out of date; it retries every 15 s.":
     "Liste yenilenemedi: {error} Gördüğünüz liste güncel olmayabilir; 15 saniyede bir yeniden denenir.",
+  "The test network was reset": "Test ağı sıfırlandı",
+  "Stellar starts its test network over a few times a year. The holds this desk had are gone with it, so they are no longer listed. Test money only, nothing real is lost. New holds work as usual.":
+    "Stellar test ağını yılda birkaç kez sıfırlar. Bu resepsiyonun ön provizyonları da silindi, bu yüzden artık listede yoklar. Yalnızca test parası; gerçek bir kaybınız yok. Yeni ön provizyonlar her zamanki gibi çalışır.",
+  "Got it": "Anladım",
   "Loading this desk’s holds…": "Resepsiyonun ön provizyonları yükleniyor…",
   "No open holds. New requests appear here as soon as you create them.":
     "Açık ön provizyon yok. Yeni istekler oluşturduğunuz anda burada görünür.",

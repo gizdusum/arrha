@@ -1,0 +1,45 @@
+{
+  "note": "Public data only. A contract's address depends on the network, the deployer's address and the salt, so these values bring the same addresses back after a testnet reset (docs/RUNBOOK.md).",
+  "network": {
+    "name": "testnet",
+    "passphrase": "Test SDF Network ; September 2015"
+  },
+  "sponsors": {
+    "live": "GAEVWSXKHOPGTNRFDXFBSTRB7IZOIO7KNZHVXWQ4HHRDN44I3TSR5PHG"
+  },
+  "usdc": {
+    "code": "USDC",
+    "issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    "contract": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+  },
+  "walletWasm": {
+    "sha256": "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1",
+    "file": "contracts/fixtures/sak-0.11.1-account.wasm"
+  },
+  "verifier": {
+    "contract": "CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F",
+    "deployer": "GAAH4OT36RRCCAGKARGPN2HLHT2NOBVFHO4GUHA6CF7UKQ4MMV24WQ4N",
+    "deployerSeedText": "openzeppelin-smart-account-kit",
+    "salt": "0915ec3d53c90485f75152051e54424315372f9062257b1c3db563990ce071f5",
+    "wasmSha256": "e63a030d0f1a1481e36059a4837c433083b33e704c1f9625b7314795b6d72b76",
+    "file": "deploy/testnet/wasm/webauthn-verifier.wasm",
+    "deployTx": "b497f83d53017d57f653c1a8ce401c929132964c1972629bedbe157a63f9ab26"
+  },
+  "deployer": "GACZXHZ7SC7KXBYWNATLW4BAWXF7WVWBZ3KTKCDAJT76AEKN3D4ZKZZM",
+  "policy": {
+    "contract": "CDO56TTNYVURFM4VZB2ASQHKHXYGGVUC7LNPSCNRNFPZMLH54XTHST3V",
+    "salt": "389670c4b4666ba3f17d40a76f5bd111d57df8417e50a875e732e6b04b8546d6",
+    "wasmSha256": "356f330280768deff5765fecad3775b27e6323b421d3b583e78e893c7770d48f",
+    "file": "deploy/testnet/wasm/arrha-policy.wasm",
+    "constructorArgs": [],
+    "deployTx": "b77e452af22ac595fc4b24da7bb9c84536e5f771041f1402d50f7072045d0d88"
+  },
+  "factory": {
+    "contract": "CAZIOK6IKD7X6CAIHIDUGI5DLCW44ZKKRNIRI2Q3UVRCC7O4M54UPJID",
+    "salt": "bf1e93e359fc5bd83be22bdd41059d1f603aac9f8160740d8817ebbc6072845d",
+    "wasmSha256": "1179ee0f17667be798cb00841c3a04a1e4ae9a647638edf5ac2370b5c7904ca8",
+    "file": "deploy/testnet/wasm/arrha-factory.wasm",
+    "constructorArgs": ["walletWasm.sha256", "policy.contract", "usdc.contract"],
+    "deployTx": "04befd3ee45f87edf3a24b8e13ab10f048f6f88e4869522eaabf909a90c47a47"
+  }
+}

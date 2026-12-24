@@ -89,6 +89,13 @@ export interface PendingAction {
   send?: { to: string; amount: Amount; known: string[] };
 }
 
+/** A send of this browser that this browser never saw the end of. */
+export interface OpenSend extends PendingAction {
+  send: NonNullable<PendingAction["send"]>;
+  /** True once it is certain: it can no longer land, and a later read of the chain lacks it. */
+  neverLanded: boolean;
+}
+
 export type HoldVerification =
   /** All four on-chain checks passed at `at`. */
   | { state: "verified"; at: string }
@@ -252,6 +259,11 @@ export interface ListHoldsFilter {
   payer?: string;
   merchant?: string;
   status?: HoldStatus[];
+  /**
+   * Only the newest so many requests this browser knows, approved or not, each read as
+   * `getHold` reads it: an approval made on another device counts too.
+   */
+  recent?: number;
 }
 
 export type BackendKind = "mock" | "smart-account";
@@ -297,6 +309,10 @@ export interface HoldBackend {
   release(holdId: string, merchant: MerchantSigner, capturedSeen: Amount): Promise<HoldRecord>;
   /** A send of this wallet from this browser that may still land; no second one goes till then. */
   pendingSend(account: string): PendingAction | null;
+  /** The last send without a known end, also once it can no longer land; `listTransfers` settles it. */
+  openSend(account: string): OpenSend | null;
+  /** The reader was told that it never landed. */
+  forgetSend(account: string): void;
 
   listHolds(filter?: ListHoldsFilter): Promise<HoldRecord[]>;
   /**
@@ -304,6 +320,9 @@ export interface HoldBackend {
    * new ones keeps failing), or null. The holds it did list are current.
    */
   listWarning?(filter: ListHoldsFilter): string | null;
+  /** Whether a reset of the test network took holds this merchant's desk has not read about. */
+  lostHolds?(merchant: string): boolean;
+  lostHoldsSeen?(merchant: string): void;
   getBalances(account: string, token: string): Promise<Balances>;
   /**
    * Payer spend signed with `payer.signSpend`. Fails if it would take the

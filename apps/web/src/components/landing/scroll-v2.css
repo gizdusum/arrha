@@ -252,6 +252,10 @@ html:not([data-js]) .close-step {
     justify-content: flex-start;
     padding-top: 4svh;
   }
+  /* As high as its words: the picture leaves at the end of this step, so with them. */
+  .close-step:last-child {
+    min-height: 0;
+  }
   html:not([data-js]) .close-steps-list {
     padding-top: 0;
   }

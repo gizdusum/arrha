@@ -17,6 +17,7 @@ Start with the [README](../README.md); this page lists everything else.
 | Document                                        | What it covers                                                         |
 | ----------------------------------------------- | ---------------------------------------------------------------------- |
 | [Testnet deployment](testnet.md)                | Contract IDs, wasm hashes, every recorded run and its transactions     |
+| [Evidence kept](evidence/README.md)             | A copy of every cited testnet transaction, for when testnet is reset   |
 | [Adversarial test coverage](test-coverage.md)   | Each required attack case mapped to the exact tests                    |
 | [Mainnet readiness](mainnet-readiness.md)       | Not ready: the gates before any mainnet deployment, each with evidence |
 | [Submission readiness](submission-readiness.md) | A clean-clone run of "How to run" and the pre-public sweep             |
@@ -39,6 +40,7 @@ Start with the [README](../README.md); this page lists everything else.
 | Document                                         | What it covers                                         |
 | ------------------------------------------------ | ------------------------------------------------------ |
 | [Deployment](../DEPLOYMENT.md)                   | Testnet contracts and how the hosted app is deployed   |
+| [Runbook](RUNBOOK.md)                            | Testnet reset, rent spike, empty sponsor: what to do   |
 | [App deployment steps](../deploy/app/README.md)  | Server setup, releases, the beta access gate, rollback |
 | [Operations](OPERATIONS.md)                      | The alarm mail, backups, certificates, disk, reboot    |
 | [Holding page and waitlist](../deploy/README.md) | The arrha.app holding page and early-access waitlist   |

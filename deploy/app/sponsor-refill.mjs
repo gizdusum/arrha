@@ -2,7 +2,8 @@
 /**
  * Keeps the testnet fee sponsor funded. When its balance is under LOW_XLM, fresh throwaway
  * accounts are funded by Friendbot (10,000 test XLM each) and merged into it, one at a time, a
- * few per run. It knows only the sponsor's public address, never its secret, and refuses any
+ * few per run. When the account does not exist at all (a testnet reset deleted it), Friendbot funds
+ * it directly first. It knows only the sponsor's public address, never its secret, and refuses any
  * network but testnet. No dependencies: the server runs it with plain Node from a systemd timer
  * (arrha-refill.timer).
  *
@@ -86,8 +87,13 @@ async function getJson(url, init) {
   return r.json();
 }
 
+/** Test XLM of an account, or null when testnet has no such account. */
 async function balanceOf(address) {
-  const a = await getJson(`${HORIZON}/accounts/${address}`);
+  const url = `${HORIZON}/accounts/${address}`;
+  const r = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`);
+  const a = await r.json();
   return Number(a.balances.find((b) => b.asset_type === "native")?.balance ?? 0);
 }
 
@@ -101,12 +107,17 @@ async function refillOnce(sponsor) {
   await getJson(`${HORIZON}/transactions`, { method: "POST", body: new URLSearchParams({ tx }) });
 }
 
-async function main() {
-  const sponsor = process.env.ARRHA_SPONSOR_ADDRESS ?? "";
+/** One run; the exit code. */
+export async function refill(sponsor) {
   fromAddress(sponsor);
   const root = await getJson(HORIZON);
   if (root.network_passphrase !== PASSPHRASE) throw new Error("not testnet: nothing sent");
   let balance = await balanceOf(sponsor);
+  if (balance === null) {
+    console.log("sponsor is not on testnet (was testnet reset?): asking Friendbot to fund it");
+    await getJson(`${FRIENDBOT}?addr=${sponsor}`);
+    balance = (await balanceOf(sponsor)) ?? 0;
+  }
   let refills = 0;
   while (balance < LOW_XLM && refills < PER_RUN) {
     try {
@@ -116,13 +127,15 @@ async function main() {
       break;
     }
     refills++;
-    balance = await balanceOf(sponsor);
+    balance = (await balanceOf(sponsor)) ?? 0;
   }
   console.log(`sponsor ${Math.floor(balance)} XLM, ${refills} refills`);
   if (balance < ALARM_XLM) {
     console.error(`ALARM: sponsor under ${ALARM_XLM} XLM`);
-    process.exitCode = 1;
+    return 1;
   }
+  return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  process.exitCode = await refill(process.env.ARRHA_SPONSOR_ADDRESS ?? "");

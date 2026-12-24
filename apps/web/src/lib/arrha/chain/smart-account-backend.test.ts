@@ -95,6 +95,8 @@ class FakeChain {
   time = NOW;
   /** `outgoingTransfers` fails, like an RPC that does not answer. */
   transfersDown = false;
+  /** Ledgers a read of the sends stops short of the latest one. */
+  readsBehind = 0;
   transferReads: number[] = [];
   /** Runs once the next hold is on chain, before the approval's answer comes back. */
   onHoldLanded: (() => Promise<unknown>) | null = null;
@@ -140,7 +142,7 @@ class FakeChain {
             transfers: this.transferEvents.filter((t) => t.ledger >= start),
             captureTxs: [...this.captureTxs],
             steps: this.steps.filter((x) => x.ledger >= start),
-            latestLedger: this.ledger,
+            latestLedger: this.ledger - this.readsBehind,
           });
         },
       },
@@ -1781,6 +1783,49 @@ test("a lost send is not settled by a charge or a top-up that moves the balance 
   assert.equal(chain.spends, 2);
 });
 
+test("a send that never landed: said only after a full read that starts once it cannot land", async () => {
+  const chain = new FakeChain();
+  const store = memoryStore();
+  const b = new SmartAccountHoldBackend(chain.deps(store));
+  chain.lostInFlight = true;
+  await assert.rejects(b.payerTransfer(chain.payer(), TOKEN, OTHER, USDC), pending);
+  const after = new SmartAccountHoldBackend(chain.deps(store));
+  const never = async () => {
+    await after.listTransfers(PAYER, TOKEN).catch(() => null);
+    return after.openSend(PAYER)?.neverLanded;
+  };
+  assert.equal(await never(), false, "it may still land");
+  chain.time = new Date(chain.time.getTime() + SETTLE_MS - 1000);
+  assert.equal(await never(), false, "a second too early");
+  chain.time = new Date(chain.time.getTime() + 2000);
+  chain.transfersDown = true;
+  assert.equal(await never(), false, "the chain did not answer");
+  chain.transfersDown = false;
+  chain.readsBehind = 1;
+  assert.equal(await never(), false, "the read stopped before the latest ledger");
+  chain.readsBehind = 0;
+  assert.equal(await never(), true);
+  after.forgetSend(PAYER);
+  assert.equal(after.openSend(PAYER), null);
+});
+
+test("a send that landed while the page was away is never called lost, and an old one is not judged", async () => {
+  for (const away of [SETTLE_MS * 3, 2 * 86_400_000]) {
+    const chain = new FakeChain();
+    const store = memoryStore();
+    const b = new SmartAccountHoldBackend(chain.deps(store));
+    chain.lostInFlight = true;
+    await assert.rejects(b.payerTransfer(chain.payer(), TOKEN, OTHER, USDC), pending);
+    const lands = away < 86_400_000;
+    if (lands) await chain.land();
+    chain.time = new Date(chain.time.getTime() + away);
+    const after = new SmartAccountHoldBackend(chain.deps(store));
+    assert.equal(after.openSend(PAYER) !== null, lands, "the page can still say that it landed");
+    await after.listTransfers(PAYER, TOKEN);
+    assert.equal(after.openSend(PAYER), null);
+  }
+});
+
 test("a cancelled passkey leaves nothing pending; a removal of unknown fate is not sent again after a reload", async () => {
   const chain = new FakeChain();
   const store = memoryStore();
@@ -1935,6 +1980,32 @@ test("F1: an approval that lands just after the request's end is still found, th
     await desk.getHold(req.id);
     assert.equal(rpc.searches, searches, "nothing can land any more");
   }
+});
+
+test("the home's recent holds: approved on another phone, then charged", async () => {
+  const chain = new FakeChain();
+  const { open, later } = waitingDesk(chain);
+  const desk = open();
+  const older = await requested(desk);
+  chain.time = new Date(chain.time.getTime() + 1_000);
+  const req = await requested(desk);
+  const phone = await onSecondPhone(chain, desk, req);
+  await phone.approveHold(req.id, chain.payer());
+  later();
+  // The home reads nothing else: no desk page, no demo is open to find the approval for it.
+  const home = open();
+  const states = async (n: number) =>
+    (await home.listHolds({ recent: n })).map((h) => [h.id, h.status]);
+  assert.deepEqual(await states(5), [
+    [req.id, "active"],
+    [older.id, "requested"],
+  ]);
+  assert.deepEqual(await states(1), [[req.id, "active"]]);
+  await desk.capture(
+    { holdId: req.id, amount: 20n * USDC, final: true, capturedSeen: 0n },
+    merchantSigner(MERCHANT),
+  );
+  assert.deepEqual(await states(1), [[req.id, "captured"]]);
 });
 
 test("F1: a hold with other terms is never taken, and does not hide the real one", async () => {

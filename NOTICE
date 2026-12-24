@@ -22,6 +22,15 @@ contracts/fixtures/sak-0.11.1-account.wasm
   - Built with the Soroban SDK, https://github.com/stellar/rs-soroban-sdk
     Licensed under the Apache License, Version 2.0.
 
+deploy/testnet/wasm/webauthn-verifier.wasm
+
+  The WebAuthn (passkey) signature verifier that Smart Account Kit uses on Stellar testnet
+  (wasm sha256 e63a030d0f1a1481e36059a4837c433083b33e704c1f9625b7314795b6d72b76), fetched
+  from testnet unchanged and kept to deploy it again after a testnet reset. It is not
+  Arrha's work. It is multisig-webauthn-verifier-example from OpenZeppelin Stellar
+  Contracts, https://github.com/OpenZeppelin/stellar-contracts, licensed under the MIT
+  License, reproduced below, and built with the Soroban SDK (Apache License, Version 2.0).
+
 Libraries installed by pnpm and Cargo are not stored in this repository; each keeps
 its own license, listed in pnpm-lock.yaml and contracts/Cargo.lock.
 
