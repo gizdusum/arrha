@@ -3,17 +3,19 @@
  *
  *   node render.ts [--final]
  *
- * --final leaves out optional shots whose clip is missing (Arri's counter scene before it is on
- * the landing) instead of showing a placeholder, and stops if a required shot has no clip.
+ * --final leaves out optional shots whose clip is missing (the guest's screens on the phone route
+ * when they were not filmed) instead of showing a placeholder, and stops if a required shot has
+ * no clip.
  *
- * Reads storyboard.ts, clips/run.json and clips/*.webm (from record.ts), plus an optional
+ * Reads storyboard.ts, clips/run.json and clips/*.mp4 (from record.ts), plus an optional
  * clips/iphone.json that swaps shots for the owner's iPhone recording:
  *
- *   { "file": "iphone.mov", "shots": { "guest-create": [12.0, 31.5], "approve": [40.0, 52.0] } }
+ *   { "file": "iphone.mov", "shots": { "wallet": [12.0, 31.5], "approve": [40.0, 52.0] } }
  *
  * A shot set to null there is left out (for example "guard" if it was not recorded on the phone).
  *
- * Writes out/arrha-demo.mp4 (1920x1080, 30 fps, H.264, silent) and out/arrha-demo.srt.
+ * Writes out/arrha-demo.mp4 (1920x1080, 30 fps, H.264, silent), out/arrha-demo.srt and
+ * out/stills.png (two frames of every shot, to check the result at a glance).
  *
  * Subtitles are burned in as PNG overlays drawn by Chromium (Playwright), not with ffmpeg's
  * subtitles or drawtext filters: those need ffmpeg built with libass or freetype, which the
@@ -27,7 +29,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { SHOTS, cues, type ClipName, type Shot } from "./storyboard.ts";
+import { SHOTS, cues, timeline, type ClipName, type Shot } from "./storyboard.ts";
 
 const { values: flags } = parseArgs({ options: { final: { type: "boolean", default: false } } });
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -37,6 +39,9 @@ const WORK = join(OUT, "work");
 const W = 1920;
 const H = 1080;
 const FPS = 30;
+/** The picture sits between a line for the tag and a line for the subtitle, so neither covers it. */
+const TOP = 48;
+const PICTURE = { width: 1664, height: 936 };
 /** Above this speed-up the frame says "sped up". */
 const SPEED_LABEL = 1.5;
 
@@ -75,74 +80,85 @@ function at(markers: Record<string, number> | undefined, ref: string): number | 
 
 // ---------- overlays and cards, drawn by Chromium ----------
 
-const FONT = `-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`;
-const MONO = `ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+const manrope = readFileSync(
+  join(HERE, "../../apps/web/src/fonts/manrope/manrope-latin-wght-normal.woff2"),
+).toString("base64");
+const FONT = `Manrope, system-ui, sans-serif`;
+const MONO = `ui-monospace, 'SF Mono', Menlo, Consolas, monospace`;
+const YELLOW = "#ffc629";
+const TEXT = "#f5f5f5";
+const MUTED = "#a3a3a3";
+const GROUND = "#0a0a0a";
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 const page = (body: string, background = "transparent") => `<!doctype html><html><head><style>
+  @font-face { font-family: Manrope; font-weight: 200 800;
+    src: url(data:font/woff2;base64,${manrope}) format("woff2"); }
   html, body { margin: 0; width: ${String(W)}px; height: ${String(H)}px; background: ${background};
-    font-family: ${FONT}; color: #e6edf2; -webkit-font-smoothing: antialiased; overflow: hidden; }
+    font-family: ${FONT}; color: ${TEXT}; -webkit-font-smoothing: antialiased; overflow: hidden; }
 </style></head><body>${body}</body></html>`;
 
 const captionHtml = (text: string) =>
-  page(`<div style="position:absolute;left:0;right:0;bottom:64px;text-align:center;">
-    <span style="display:inline-block;max-width:1500px;padding:16px 34px;border-radius:16px;
-      background:rgba(5,11,18,.86);font-size:46px;font-weight:600;line-height:1.25;
-      letter-spacing:-.01em;">${esc(text)}</span></div>`);
+  page(`<div style="position:absolute;left:0;right:0;bottom:0;height:${String(H - TOP - PICTURE.height)}px;
+    display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;
+    letter-spacing:-.01em;">${esc(text)}</div>`);
 
 const tagHtml = (text: string) =>
-  page(`<div style="position:absolute;left:40px;top:36px;padding:10px 18px;border-radius:999px;
-    background:rgba(5,11,18,.86);border:1px solid #56708a;font:600 22px ${MONO};
-    letter-spacing:.04em;color:#f2a541;text-transform:uppercase;">${esc(text)}</div>`);
-
-const WATER = `background:
-  repeating-linear-gradient(to bottom, transparent 0 36px, rgba(143,184,222,.05) 36px 37px),
-  radial-gradient(ellipse 80% 50% at 50% -10%, rgba(143,184,222,.12), transparent 70%), #050b12;`;
+  page(`<div style="position:absolute;left:${String((W - PICTURE.width) / 2)}px;top:0;height:${String(TOP)}px;
+    display:flex;align-items:center;font:600 21px ${MONO};letter-spacing:.04em;color:${YELLOW};
+    text-transform:uppercase;">${esc(text)}</div>`);
 
 const wordmark = (size: number) =>
-  `<div style="font-size:${String(size)}px;font-weight:800;letter-spacing:-.03em;">Arrha<span style="color:#f2a541">.</span></div>`;
+  `<div style="font-size:${String(size)}px;font-weight:800;letter-spacing:-.045em;line-height:1;">Arrha<span style="color:${YELLOW}">.</span></div>`;
 
-function cardHtml(card: "title" | "honesty" | "outro" | "missing", detail = ""): string {
+function cardHtml(
+  card: "title" | "different" | "honesty" | "outro" | "missing",
+  detail = "",
+): string {
   const centre = (inner: string) =>
-    `<div style="position:absolute;inset:0;${WATER}display:flex;flex-direction:column;
-      align-items:center;justify-content:center;gap:28px;text-align:center;">${inner}</div>`;
-  const line = (text: string, size = 44, colour = "#93a3b3") =>
-    `<div style="font-size:${String(size)}px;color:${colour};max-width:1400px;">${esc(text)}</div>`;
+    page(
+      `<div style="position:absolute;inset:0 0 96px;display:flex;flex-direction:column;
+      align-items:center;justify-content:center;gap:30px;text-align:center;">${inner}</div>`,
+      GROUND,
+    );
+  const line = (text: string, size = 44, colour = MUTED) =>
+    `<div style="font-size:${String(size)}px;font-weight:600;color:${colour};max-width:1500px;line-height:1.3;">${esc(text)}</div>`;
   switch (card) {
     case "title":
-      return page(
-        centre(
-          wordmark(150) +
-            line("Card-style holds for USDC", 52, "#e6edf2") +
-            line("Demo on Stellar testnet", 34, "#f2a541"),
-        ),
+      return centre(
+        wordmark(190) +
+          `<div style="font-size:62px;font-weight:700;letter-spacing:-.02em;">Secure the promise,
+            <span style="color:${YELLOW}">not the money.</span></div>` +
+          line("Card-style holds for USDC. A demo on Stellar testnet.", 36),
+      );
+    case "different":
+      return centre(
+        line("Escrow holds exist, on Base and now on Stellar testnet.", 46) +
+          line("Arrha's hold leaves the money in the payer's own wallet,", 52, TEXT) +
+          line("and it frees itself at the deadline with no transaction.", 52, YELLOW),
       );
     case "honesty":
-      return page(
-        centre(
-          line("What you just saw", 40, "#f2a541") +
-            line("Stellar testnet only. Test USDC, no real funds.", 50, "#e6edf2") +
-            line("The contracts have not been audited.", 50, "#e6edf2") +
-            line("Limitations are listed in docs/LIMITATIONS.md.", 36),
-        ),
+      return centre(
+        line("What you just saw", 40, YELLOW) +
+          line("Stellar testnet and test USDC. No real money.", 54, TEXT) +
+          line("The contracts have not been audited.", 54, TEXT) +
+          line("What is missing is listed in docs/LIMITATIONS.md.", 36),
       );
     case "outro":
-      return page(
-        centre(
-          wordmark(130) +
-            line("Built on Stellar", 48, "#e6edf2") +
-            line("github.com/gizdusum/arrha", 44, "#f2a541"),
-        ),
+      return centre(
+        wordmark(160) +
+          line("Built on Stellar", 50, TEXT) +
+          line("arrha.app", 44, YELLOW) +
+          line("github.com/gizdusum/arrha", 44, YELLOW) +
+          line("Made by two people in Türkiye", 34),
       );
     case "missing":
-      return page(
-        centre(
-          line("Clip missing", 56, "#f3a39a") +
-            detail
-              .split("\n")
-              .map((d, i) => line(d, i === 0 ? 40 : 30, i === 0 ? "#e6edf2" : "#93a3b3"))
-              .join(""),
-        ),
+      return centre(
+        line("Clip missing", 56, "#ff6b6b") +
+          detail
+            .split("\n")
+            .map((d, i) => line(d, i === 0 ? 40 : 30, i === 0 ? TEXT : MUTED))
+            .join(""),
       );
   }
 }
@@ -166,32 +182,36 @@ interface Plan {
 function tagFor(clip: ClipName | "iphone", speed: number): string | null {
   const base: Record<ClipName | "iphone", string | null> = {
     landing: null,
-    merchant: "Scripted run · merchant console · testnet",
-    guest: "Scripted run · virtual passkey, no Face ID · testnet",
-    iphone: "Real iPhone · Face ID · testnet",
-    explorer: "stellar.expert · testnet",
+    story:
+      run?.mode === "phone"
+        ? "Scripted front desk · Stellar testnet"
+        : "Scripted run · virtual passkey, no Face ID or Touch ID · Stellar testnet",
+    iphone: "Real iPhone · Face ID · Stellar testnet",
+    explorer: "stellar.expert · Stellar testnet",
   };
   const label = base[clip];
-  const fast = speed >= SPEED_LABEL ? `Sped up ${String(Math.round(speed))}x` : null;
+  // The landing is an animation the recorder scrolls at its own pace: there is no wait to admit.
+  const fast =
+    clip !== "landing" && speed >= SPEED_LABEL ? `Sped up ${String(Math.round(speed))}x` : null;
   return [label, fast].filter(Boolean).join(" · ") || null;
 }
 
-/** Trim [from, to] of a file and fit it to `seconds`, phone-shaped clips centred in the frame. */
+/** Trim [from, to] of a file and fit it to `seconds`, centred between the tag and the subtitle. */
 function clipPlan(
   file: string,
   from: number,
   to: number,
   seconds: number,
-  phone: boolean,
   clip: ClipName | "iphone",
 ): Plan {
   const span = Math.max(0.1, to - from);
   const speed = span / seconds;
   const timing =
     speed > 1 ? `setpts=${(1 / speed).toFixed(5)}*(PTS-STARTPTS)` : "setpts=PTS-STARTPTS";
-  const frame = phone
-    ? `scale=-2:${String(H - 80)},pad=iw+4:ih+4:2:2:color=0x2c3e52,pad=${String(W)}:${String(H)}:(ow-iw)/2:(oh-ih)/2:color=0x050b12`
-    : `scale=${String(W)}:${String(H)}:force_original_aspect_ratio=decrease,pad=${String(W)}:${String(H)}:(ow-iw)/2:(oh-ih)/2:color=0x050b12`;
+  const { width, height } = PICTURE;
+  const frame =
+    `scale=${String(width)}:${String(height)}:force_original_aspect_ratio=decrease:flags=lanczos,` +
+    `pad=${String(W)}:${String(H)}:(ow-iw)/2:${String(TOP)}:color=0x0a0a0a`;
   return {
     input: ["-ss", from.toFixed(3), "-t", span.toFixed(3), "-i", file],
     picture: `${timing},fps=${String(FPS)},${frame},tpad=stop_mode=clone:stop_duration=${String(seconds)},trim=duration=${String(seconds)},setsar=1`,
@@ -215,26 +235,19 @@ async function planShot(shot: Shot, index: number, p: Page): Promise<Plan> {
 
   const phoneShot = iphone?.shots[shot.id];
   if (iphone && phoneShot && existsSync(join(CLIPS, iphone.file))) {
-    return clipPlan(
-      join(CLIPS, iphone.file),
-      phoneShot[0],
-      phoneShot[1],
-      shot.seconds,
-      true,
-      "iphone",
-    );
+    return clipPlan(join(CLIPS, iphone.file), phoneShot[0], phoneShot[1], shot.seconds, "iphone");
   }
   if (shot.source.kind === "card") return still(shot.source.card);
 
   const { clip, from, to } = shot.source;
-  const file = join(CLIPS, `${clip}.webm`);
+  const file = join(CLIPS, `${clip}.mp4`);
   const markers = run?.markers[clip];
   const a = at(markers, from);
   const b = at(markers, to);
   if (!existsSync(file) || a === null || b === null) {
     return still("missing", `${shot.onScreen}\n${shot.id}: ${clip} ${from} to ${to}`);
   }
-  const plan = clipPlan(file, a, b, shot.seconds, clip === "guest", clip);
+  const plan = clipPlan(file, a, b, shot.seconds, clip);
   console.log(
     `[render]   ${shot.id}: ${(b - a).toFixed(1)} s of ${clip} in ${String(shot.seconds)} s (${((b - a) / shot.seconds).toFixed(1)}x)`,
   );
@@ -307,9 +320,7 @@ function hasClip(shot: Shot): boolean {
   const { clip, from, to } = shot.source;
   const markers = run?.markers[clip];
   return (
-    existsSync(join(CLIPS, `${clip}.webm`)) &&
-    at(markers, from) !== null &&
-    at(markers, to) !== null
+    existsSync(join(CLIPS, `${clip}.mp4`)) && at(markers, from) !== null && at(markers, to) !== null
   );
 }
 
@@ -341,7 +352,7 @@ async function main(): Promise<void> {
   const total = ACTIVE.reduce((sum, s) => sum + s.seconds, 0);
   console.log(`[render] ${String(ACTIVE.length)} shots, ${String(total)} s`);
 
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ channel: "chrome" });
   const p = await browser.newPage({ viewport: { width: W, height: H } });
   const segments: string[] = [];
   for (const [i, shot] of ACTIVE.entries()) segments.push(await renderShot(shot, i, p));
@@ -364,7 +375,32 @@ async function main(): Promise<void> {
     video,
   ]);
   writeFileSync(join(OUT, "arrha-demo.srt"), srt());
+  // Two frames a shot, a quarter and nine tenths of the way in: blank or stuck ones stand out.
+  const at = timeline(ACTIVE).flatMap(({ start, end }) =>
+    [0.25, 0.9].map((f) => start + (end - start) * f),
+  );
+  const stills = at.map((t, i) => {
+    const file = join(WORK, `still-${String(i).padStart(2, "0")}.png`);
+    ffmpeg(["-ss", t.toFixed(2), "-i", video, "-frames:v", "1", "-vf", "scale=640:-1", file]);
+    return file;
+  });
+  const rows = String(Math.ceil(stills.length / 4));
+  ffmpeg([
+    ...["-i", join(WORK, "still-%02d.png"), "-vf", `tile=4x${rows}:padding=6`, "-frames:v", "1"],
+    join(OUT, "stills.png"),
+  ]);
+  const length = execFileSync(
+    "ffprobe",
+    ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video],
+    { encoding: "utf8" },
+  );
+  if (Math.abs(Number(length) - total) > 0.5) {
+    throw new Error(
+      `the video is ${length.trim()} s and the storyboard ${String(total)} s: a shot is short`,
+    );
+  }
   console.log(`[render] ${video}`);
+  console.log(`[render] ${join(OUT, "stills.png")}`);
   console.log(`[render] ${join(OUT, "arrha-demo.srt")}`);
 }
 
