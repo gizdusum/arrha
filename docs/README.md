@@ -17,6 +17,7 @@ Start with the [README](../README.md); this page lists everything else.
 | Document                                        | What it covers                                                         |
 | ----------------------------------------------- | ---------------------------------------------------------------------- |
 | [Testnet deployment](testnet.md)                | Contract IDs, wasm hashes, every recorded run and its transactions     |
+| [Evidence kept](evidence/README.md)             | A copy of every cited testnet transaction, for when testnet is reset   |
 | [Adversarial test coverage](test-coverage.md)   | Each required attack case mapped to the exact tests                    |
 | [Mainnet readiness](mainnet-readiness.md)       | Not ready: the gates before any mainnet deployment, each with evidence |
 | [Submission readiness](submission-readiness.md) | A clean-clone run of "How to run" and the pre-public sweep             |
