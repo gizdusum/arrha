@@ -1,0 +1,51 @@
+# Daily copy of Arrha's own server data: relay.db (SQLite's backup API, safe while the app
+# writes), beta-usage.json and app.env, into /srv/arrha/backups (0700, files 0600), newest 14
+# kept. The waitlist database is left out on purpose (deploy/README.md, "Deletion, copies and
+# removal"). Restore and off-server copy: docs/OPERATIONS.md.
+[Unit]
+Description=Arrha data backup (relay database, beta usage, settings)
+StartLimitIntervalSec=3h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+User=arrha
+Group=arrha
+ExecStart=/usr/bin/node --no-warnings /srv/arrha/apps/ops/backup.mjs run
+TimeoutStartSec=5min
+Restart=on-failure
+RestartSec=10min
+
+# app-data is writable because SQLite needs its -shm file to read a WAL database; the script
+# opens the database read-only.
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/arrha/backups /srv/arrha/app-data
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+MemoryMax=256M
+TasksMax=32
