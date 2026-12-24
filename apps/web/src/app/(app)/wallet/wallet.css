@@ -679,6 +679,56 @@ html:has(dialog[open]) {
   }
 }
 
+/* A phone on its side: what is asked on the left, the decision on the right, so the merchant, the
+   amount and the end are on screen together with Approve (Android test, 24 Dec). */
+@media (min-width: 561px) and (max-height: 500px) {
+  .gw-sheet {
+    width: min(100% - 2 * var(--sp-4) - var(--safe-l) - var(--safe-r), 780px);
+    max-width: 780px;
+    max-height: 96dvh;
+  }
+  .gw-sheet-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 17rem);
+    align-items: start;
+    gap: 6px var(--sp-5);
+    padding: var(--sp-3) var(--sp-4);
+  }
+  .gw-sheet-body > * {
+    grid-column: 1;
+  }
+  .gw-upto {
+    margin-bottom: -6px;
+    font-size: var(--fs-sm);
+  }
+  .gw-amount-sheet {
+    font-size: 2rem;
+  }
+  .gw-terms > div {
+    padding: 6px 0;
+  }
+  .gw-sheet-body .gw-promise {
+    padding: 8px var(--sp-3);
+  }
+  .gw-sheet-body > .gw-sheet-foot {
+    top: var(--sp-3);
+    bottom: auto;
+    grid-column: 2;
+    grid-row: 1 / span 12;
+    max-height: calc(96dvh - 2 * var(--sp-3) - 2px);
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+  }
+  /* The failure's words and the buttons fit together; its three stages say nothing more. */
+  .gw-sheet-foot .chain-failed .chain-stages,
+  .gw-sheet-foot .chain-cancelled .chain-stages {
+    display: none;
+  }
+  .gw-sheet-foot .chain {
+    padding: var(--sp-3);
+  }
+}
+
 /* ---------- after approving ---------- */
 
 .gw-outcome {
