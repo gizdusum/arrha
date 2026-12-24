@@ -297,6 +297,12 @@
   box-shadow: var(--elev-3);
 }
 
+@media (max-width: 310px) {
+  .stage-phone {
+    zoom: 0.7;
+  }
+}
+
 /* The real screens are laid out at 340px and zoomed to the 292px screen (0.86): zoom, unlike a
    transform, lets the frame follow each step's height, so no step is cut or left half empty. */
 .stage-phone-screen {

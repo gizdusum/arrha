@@ -266,6 +266,32 @@
   }
 }
 
+/* Large text (Safari's 125% and 150% leave about 320 and 260 px): first the name goes, the mark
+   stays, then the word on More; both stay the controls' names for screen readers. */
+@media (max-width: 350px) {
+  .app-bar .wordmark > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 310px) {
+  .app-more-btn {
+    min-width: var(--tap);
+    justify-content: center;
+    padding: 0;
+  }
+  .app-more-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 /* The menu: a bottom sheet on phones, clear of the home indicator and the gesture bar. */
 .app-more-sheet {
   width: 100%;
