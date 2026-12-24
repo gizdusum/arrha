@@ -13,6 +13,8 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   or a second Enter never charges.
 - Send's errors are in sight on a phone held sideways: the keyboard closes when the form has one.
 - The beta home shows a hold approved on another phone as held, and keeps approved and charged holds listed.
+- Links to arrha.app show a picture and the page's own title, in both languages; a sitemap, `robots.txt` and a
+  web manifest are there, and the app stays out of search engines.
 
 ## 24 Dec 2026
 

@@ -135,3 +135,62 @@ for (const lang of ["en", "tr"]) {
     await inSight("send-amount-error");
   });
 }
+
+test("link previews: every public page has its own title and one picture, in both languages", async ({
+  request,
+  baseURL,
+}) => {
+  const map = await (await request.get("/sitemap.xml")).text();
+  const pages = [...map.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1] ?? "");
+  expect(pages.length).toBe(22);
+  const titles = new Set<string>();
+  for (const url of pages) {
+    const path = url.replace("https://arrha.app", "").replaceAll("&amp;", "&");
+    const html = await (await request.get(`${path}${path.includes("?") ? "" : "?lang=en"}`)).text();
+    const meta = (name: string) =>
+      new RegExp(`<meta (?:property|name)="${name}" content="([^"]*)"`).exec(html)?.[1] ?? "";
+    expect(meta("robots"), path).not.toContain("noindex");
+    titles.add(meta("og:title"));
+    expect(meta("og:description"), path).not.toBe("");
+    expect(meta("og:image"), path).toBe("https://arrha.app/emblem/preview.jpg");
+    expect(meta("twitter:card"), path).toBe("summary_large_image");
+    expect(meta("og:locale"), path).toBe(path.includes("lang=tr") ? "tr_TR" : "en_US");
+    const canonical = /<link rel="canonical" href="([^"]*)"/.exec(html)?.[1];
+    // The Turkish page must not point search engines at the English one.
+    expect(canonical?.replace(/app$/, "app/"), path).toBe(
+      path.includes("lang=tr") ? undefined : url,
+    );
+  }
+  expect(titles.size, "one title per page and language").toBe(pages.length);
+  const picture = await request.get("/emblem/preview.jpg");
+  expect(picture.headers()["content-type"]).toBe("image/jpeg");
+  expect((await picture.body()).length).toBeLessThan(300_000);
+
+  const robots = await (await request.get("/robots.txt")).text();
+  expect(robots).toContain("Sitemap: https://arrha.app/sitemap.xml");
+  const manifest = (await (await request.get("/manifest.webmanifest")).json()) as {
+    display: string;
+    icons: { src: string }[];
+  };
+  expect(manifest.display, "its own window would hide the wallet kept in Safari").toBe("browser");
+  for (const icon of manifest.icons) {
+    expect((await request.get(new URL(icon.src, baseURL).href)).status()).toBe(200);
+  }
+});
+
+test("the beta door and the app stay out of search", async ({ request }) => {
+  for (const path of [
+    "/beta",
+    "/beta/usage",
+    "/app",
+    "/app/demo",
+    "/merchant",
+    "/merchant/settlement",
+    "/wallet",
+    "/design-system",
+  ]) {
+    const html = await (await request.get(path)).text();
+    expect(html, path).toMatch(/<meta name="robots" content="[^"]*noindex/);
+    expect(html, path).not.toContain('rel="canonical"');
+  }
+});
