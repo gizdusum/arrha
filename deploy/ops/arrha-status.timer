@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh the Arrha public status file every 15 minutes
+
+[Timer]
+OnBootSec=5min
+OnCalendar=*:0/15
+
+[Install]
+WantedBy=timers.target

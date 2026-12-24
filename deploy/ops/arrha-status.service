@@ -1,0 +1,44 @@
+# Writes https://arrha.app/ops/status.json: true or false per coarse check and the time, nothing
+# else. The public alarm (.github/workflows/live-check.yml) reads it. See docs/OPERATIONS.md.
+[Unit]
+Description=Arrha public status file
+
+[Service]
+Type=oneshot
+User=arrha
+Group=arrha
+ExecStart=/usr/bin/node --no-warnings /srv/arrha/apps/ops/status.mjs
+TimeoutStartSec=1min
+
+# Files: writes one folder of the arrha.app web root. The local socket is for systemctl.
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/www/arrha.app/ops
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+MemoryMax=256M
+TasksMax=32
