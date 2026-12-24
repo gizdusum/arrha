@@ -77,6 +77,9 @@ export interface SentMark {
   known?: string[];
 }
 
+/** About 5 minutes: how much a page opened again may have to scan once more. */
+const SAVE_EVERY_LEDGERS = 60;
+
 const stepsKey = (account: string, ruleId: number) => `${account}:${String(ruleId)}`;
 
 export const STORAGE_KEY = "arrha.smart-account-backend.v1";
@@ -110,13 +113,11 @@ export class LocalStore {
     return this.requests().find((s) => s.payer === account && s.ruleId === ruleId) ?? null;
   }
 
-  /** The on-chain hold a merchant scan matched to request `id` by its rule name, if any. */
-  refFor(id: string): HoldRef | null {
-    for (const scan of Object.values(this.state.scans)) {
-      const ref = scan.holds.find((h) => h.requestId === id);
-      if (ref) return ref;
-    }
-    return null;
+  /** The on-chain holds a merchant scan matched to request `id` by their rule name. */
+  refsFor(id: string): HoldRef[] {
+    return Object.values(this.state.scans).flatMap((scan) =>
+      scan.holds.filter((h) => h.requestId === id),
+    );
   }
 
   /** Adds a request seen for the first time (created here or opened from a link). */
@@ -162,8 +163,19 @@ export class LocalStore {
     return this.state.scans[merchant] ?? { fromLedger: startLedger, holds: [] };
   }
 
+  /**
+   * Keeps a scan. One that found nothing new is written down only every few minutes: each write
+   * wakes the other windows (the guest's phone beside the demo reads its whole wallet again).
+   */
   saveScan(merchant: string, scan: MerchantScan): void {
     this.state.scans[merchant] = scan;
+    const saved = readState(this.store).scans[merchant];
+    const known = (h: HoldRef) =>
+      saved?.holds.some(
+        (s) => s.account === h.account && s.ruleId === h.ruleId && s.requestId === h.requestId,
+      );
+    if (saved && scan.fromLedger - saved.fromLedger < SAVE_EVERY_LEDGERS && scan.holds.every(known))
+      return;
     this.commit();
   }
 

@@ -843,3 +843,9 @@
     transition: none;
   }
 }
+
+/* The server's HTML always shows the start screen. In a tab with a demo under way it stays unseen
+   until the page has read the story (public/theme-init.js sets the attribute before the paint). */
+:root[data-story] .demo-unread {
+  visibility: hidden;
+}

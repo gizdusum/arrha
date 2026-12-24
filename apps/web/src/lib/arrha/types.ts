@@ -267,6 +267,10 @@ export interface HoldBackend {
   shareQuery(hold: HoldRecord): string;
   /** The request a shared link points to (it may come from another device), or null. */
   openSharedRequest(query: URLSearchParams): Promise<HoldRecord | null>;
+  /**
+   * One hold, for the desk's side: while it is still a request, this also looks for its approval
+   * on chain, since the guest may approve on another device. Meant to be polled.
+   */
   getHold(holdId: string): Promise<HoldRecord | null>;
   /** Off-chain: merchant withdraws a request the payer has not answered. */
   cancelRequest(holdId: string): Promise<HoldRecord>;

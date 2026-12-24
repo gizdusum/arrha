@@ -67,6 +67,7 @@ import {
   encodeRequest,
   newRequestId,
 } from "./requests.ts";
+import { SETTLE_MS } from "../sent.ts";
 import { msg } from "../../i18n/translate.ts";
 
 export type { BackendDeps, BackendReads } from "./backend-deps.ts";
@@ -84,6 +85,11 @@ const APPROVAL_ON_ITS_WAY = msg(
 
 /** Merchant scans that may fail in a row (15 s apart) before the desk is told. */
 export const SCAN_FAILURES_TOLERATED = 2;
+
+/** A guest needs longer than this to approve, so a request this new is not searched for. */
+const TOO_NEW_MS = 3_000;
+/** How long a read of a request waits for the search; a later answer tells every screen itself. */
+const LOOK_WAIT_MS = 4_000;
 
 /** What has been read of one wallet's sends; later reads start where this one stopped. */
 interface TransferScan {
@@ -107,6 +113,12 @@ export class SmartAccountHoldBackend implements HoldBackend {
   private readonly transferScans = new Map<string, TransferScan>();
   /** Merchant scans that failed in a row, per merchant. */
   private readonly scanFailures = new Map<string, number>();
+  /** The search for approvals running now, per merchant: when it began, or null if it failed. */
+  private readonly looks = new Map<string, Promise<number | null>>();
+  /** Requests past their end that a later search did not find: nothing can still land. */
+  private readonly unapproved = new Set<string>();
+  /** Holds named after a request here but with other terms. A hold's terms never change. */
+  private readonly strangers = new Set<string>();
 
   constructor(deps: BackendDeps) {
     this.d = deps;
@@ -175,7 +187,9 @@ export class SmartAccountHoldBackend implements HoldBackend {
     const known = this.local.request(request.id) !== undefined;
     this.local.addRequest(request);
     if (!known) this.emit();
-    return this.getHold(request.id);
+    // The guest's side: it finds its holds in the account, not by searching the events.
+    const h = await this.readHold(request.id, false);
+    return h && this.withPending(h);
   }
 
   async cancelRequest(holdId: string): Promise<HoldRecord> {
@@ -380,7 +394,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
   // ---------------------------------------------------------------- listing
 
   async getHold(holdId: string): Promise<HoldRecord | null> {
-    const h = await this.readHold(holdId);
+    const h = await this.readHold(holdId, true);
     return h && this.withPending(h);
   }
 
@@ -395,9 +409,11 @@ export class SmartAccountHoldBackend implements HoldBackend {
     return mark ? { ...h, pending: { kind: mark.kind ?? "capture", at: mark.at } } : h;
   }
 
-  private async readHold(holdId: string): Promise<HoldRecord | null> {
+  /** `look`: an open request is searched for on chain, as the guest may approve elsewhere. */
+  private async readHold(holdId: string, look: boolean): Promise<HoldRecord | null> {
     const stored = this.local.request(holdId) ?? null;
     if (stored?.status === "requested") await this.reconcile(stored, false);
+    if (stored?.status === "requested" && look) await this.lookForApproval(stored);
     if (stored && (stored.status !== "approved" || !stored.payer || stored.ruleId === null)) {
       return requestRecord(stored);
     }
@@ -555,32 +571,86 @@ export class SmartAccountHoldBackend implements HoldBackend {
 
   /**
    * Merchant side: looks for the request's hold among the scanned ones and adopts it. With
-   * `scan`, scans the chain first when no scanned hold names the request yet; `strict` throws
+   * `scan`, scans the chain first when no scanned hold is its approval yet; `strict` throws
    * when that scan could not be done.
    */
   private async reconcile(stored: StoredRequest, scan: boolean, strict = false): Promise<void> {
-    const id = stored.request.id;
-    let ref = this.local.refFor(id);
-    if (!ref && scan) {
-      const { latest } = await this.session.clock();
-      await this.scanMerchant(stored.request.merchant, latest, strict);
-      ref = this.local.refFor(id);
+    if ((await this.adoptScanned(stored)) === "adopted" || !scan) return;
+    const { latest } = await this.session.clock();
+    await this.scanMerchant(stored.request.merchant, latest, strict);
+    await this.adoptScanned(stored);
+  }
+
+  /**
+   * Adopts the scanned hold that is the request's approval. "unread": one names the request, but
+   * the network did not return it just now. Holds with other terms are passed over: anyone who
+   * saw the link can name a rule after the request.
+   */
+  private async adoptScanned(stored: StoredRequest): Promise<"adopted" | "unread" | "none"> {
+    let unread = false;
+    for (const ref of this.local.refsFor(stored.request.id)) {
+      const key = `${stored.request.id} ${chainId(ref.account, ref.ruleId)}`;
+      if (this.strangers.has(key)) continue;
+      const hold = await this.d.reads.getHold(ref.account, ref.ruleId);
+      if (!hold) unread = true;
+      else if (!holdMatches(stored.request, hold)) this.strangers.add(key);
+      // Another read may have adopted it meanwhile.
+      else if (this.adopt(stored, ref.account, hold) || stored.status === "approved") {
+        return "adopted";
+      }
     }
-    if (!ref) return;
-    const hold = await this.d.reads.getHold(ref.account, ref.ruleId);
-    if (hold) this.adopt(stored, ref.account, hold);
+    return unread ? "unread" : "none";
+  }
+
+  /**
+   * The desk's wait for one request, on pages that read only that hold (the guided demo): the
+   * guest may approve on another phone, or here with the answer lost, and only the merchant scan
+   * shows it. It never throws, since the next poll tries again, and it stops for good once a
+   * search that began after the last moment an approval could land found nothing.
+   */
+  private async lookForApproval(stored: StoredRequest): Promise<void> {
+    const { id, merchant, expiresAt } = stored.request;
+    const age = this.now().getTime() - Date.parse(stored.createdAt);
+    if (this.unapproved.has(id) || (age >= 0 && age < TOO_NEW_MS)) return;
+    const search = async () => {
+      const began = await this.searchOnce(merchant);
+      const found = await this.adoptScanned(stored);
+      const over = Date.parse(expiresAt) + SETTLE_MS;
+      if (found === "none" && began !== null && began >= over) this.unapproved.add(id);
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const enough = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, LOOK_WAIT_MS);
+    });
+    await Promise.race([search().catch(() => undefined), enough]);
+    clearTimeout(timer);
+  }
+
+  /** One merchant scan at a time for {@link lookForApproval}: when it began, or null: it failed. */
+  private searchOnce(merchant: string): Promise<number | null> {
+    const running = this.looks.get(merchant);
+    if (running) return running;
+    const search = async () => {
+      const began = this.now().getTime();
+      const { latest } = await this.session.clock();
+      // Not counted for `listWarning`, whose tolerance is for the list's slower pace.
+      const { error } = await scanMerchantHolds(this.d.reads, this.local, merchant, latest);
+      return error === null ? began : null;
+    };
+    const look = search().finally(() => this.looks.delete(merchant));
+    this.looks.set(merchant, look);
+    return look;
   }
 
   /** The hold a payer approved for a request this browser cancelled, if it matches the request. */
   private async cancelledHold(
     stored: StoredRequest,
   ): Promise<{ account: string; ruleId: number } | null> {
-    const ref = this.local.refFor(stored.request.id);
-    if (!ref) return null;
-    const hold = await this.d.reads.getHold(ref.account, ref.ruleId);
-    return hold && holdMatches(stored.request, hold)
-      ? { account: ref.account, ruleId: ref.ruleId }
-      : null;
+    for (const { account, ruleId } of this.local.refsFor(stored.request.id)) {
+      const hold = await this.d.reads.getHold(account, ruleId);
+      if (hold && holdMatches(stored.request, hold)) return { account, ruleId };
+    }
+    return null;
   }
 
   /**

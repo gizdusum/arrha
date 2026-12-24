@@ -11,13 +11,16 @@ import { type HoldRef, type LocalStore, addRef } from "./local-store.ts";
 /** First scan looks back about one day. */
 export const FIRST_SCAN_LEDGERS = 17_280;
 
+/** A rule this new (about a minute) may only be missing from an RPC node that is behind. */
+const NEW_RULE_LEDGERS = 12;
+
 export interface ScanReads {
   contextRule(account: string, ruleId: number): Promise<{ name: string }>;
   holdCreatedEvents(
     filter: { merchant: string },
     startLedger: number,
   ): Promise<{
-    events: { account: string; ruleId: number }[];
+    events: { account: string; ruleId: number; ledger?: number }[];
     steps: HoldStepEvent[];
     latestLedger: number;
   }>;
@@ -65,8 +68,10 @@ export async function scanMerchantHolds(
         requestId = requestIdFromRuleName((await reads.contextRule(ev.account, ev.ruleId)).name);
       } catch (e) {
         // A removed rule has no name; the hold record says the rest. Anything but the
-        // contract's answer (a dropped connection) is read again by the next scan.
-        if (!(e instanceof ChainError)) error ??= e;
+        // contract's answer (a dropped connection) is read again by the next scan, and so is a
+        // rule made just now: the node asked may not have it yet.
+        const isNew = latestLedger - (ev.ledger ?? 0) < NEW_RULE_LEDGERS;
+        if (isNew || !(e instanceof ChainError)) error ??= e;
       }
       addRef(scan, ev.account, ev.ruleId, requestId);
     }

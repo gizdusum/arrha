@@ -11,6 +11,8 @@ import {
 } from "../types.ts";
 import { SETTLE_MS, LOST_ANSWER } from "../sent.ts";
 import { closedAt } from "../closed-at.ts";
+import { outcomeLine } from "../../merchant/desk.ts";
+import { deskView, newStory } from "../../story/story.ts";
 import { ChainError } from "./errors.ts";
 import { LocalStore, STORAGE_KEY, type StoredRequest } from "./local-store.ts";
 import type { SharedRequest } from "./requests.ts";
@@ -1797,4 +1799,224 @@ test("a cancelled passkey leaves nothing pending; a removal of unknown fate is n
   const after = new SmartAccountHoldBackend(chain.deps(store));
   await assert.rejects(after.removeClosedHold(req.id, chain.payer()), pending);
   assert.equal(chain.removals, 0);
+});
+
+// ---- Final Android check, 24 Dec (F1): the demo's desk reads one hold only, and never searched
+// the chain, so an approval from a second phone, or one whose answer was lost, never showed.
+
+/** Desk browsers on one store, whose RPC keeps events by ledger, and counts the searches. */
+function waitingDesk(chain: FakeChain) {
+  const store = memoryStore();
+  const writes = { n: 0 };
+  const counted: KeyValueStore = {
+    getItem: (k) => store.getItem(k),
+    setItem: (k, v) => {
+      writes.n++;
+      store.setItem(k, v);
+    },
+  };
+  const landedAt = new Map<number, number>();
+  const rpc = { down: false, searches: 0 };
+  const deps = chain.deps(counted);
+  const open = () =>
+    new SmartAccountHoldBackend({
+      ...deps,
+      reads: {
+        ...deps.reads,
+        holdCreatedEvents: (_f, start) => {
+          rpc.searches++;
+          if (rpc.down) return Promise.reject(new Error("fetch failed"));
+          for (const id of chain.holds.keys()) {
+            if (!landedAt.has(id)) landedAt.set(id, chain.ledger);
+          }
+          return Promise.resolve({
+            events: [...landedAt]
+              .filter(([, ledger]) => ledger >= start)
+              .map(([ruleId, ledger]) => ({ account: PAYER, ruleId, ledger })),
+            steps: [],
+            latestLedger: chain.ledger,
+          });
+        },
+      },
+    });
+  /** The desk's next poll. */
+  const later = (ms = 3_000) => {
+    chain.time = new Date(chain.time.getTime() + ms);
+    chain.ledger += Math.max(1, Math.round(ms / 5_000));
+  };
+  return { open, rpc, later, writes };
+}
+
+async function onSecondPhone(chain: FakeChain, desk: SmartAccountHoldBackend, req: HoldRecord) {
+  const phone = new SmartAccountHoldBackend(chain.deps(memoryStore()));
+  await phone.openSharedRequest(new URLSearchParams(desk.shareQuery(req)));
+  return phone;
+}
+
+const demoScreen = (id: string, h: HoldRecord | null, chain: FakeChain) =>
+  deskView({ ...newStory(), holdId: id, query: "" }, h, chain.time.getTime()).screen;
+
+test("F1: the demo's desk sees an approval made on a second phone", async () => {
+  const chain = new FakeChain();
+  const { open, rpc, later } = waitingDesk(chain);
+  const desk = open();
+  const req = await requested(desk);
+  later();
+  assert.equal(demoScreen(req.id, await desk.getHold(req.id), chain), "waiting");
+  const phone = await onSecondPhone(chain, desk, req);
+  await phone.approveHold(req.id, chain.payer());
+  later();
+  const seen = await desk.getHold(req.id);
+  assert.equal(seen?.status, "active");
+  assert.equal(seen.verification.state, "verified");
+  assert.equal(demoScreen(req.id, seen, chain), "charge");
+  // Known: no more searches.
+  const { searches } = rpc;
+  later();
+  await desk.getHold(req.id);
+  assert.equal(rpc.searches, searches);
+});
+
+test("F1: also after a reload, and after searches that failed", async () => {
+  const chain = new FakeChain();
+  const { open, rpc, later } = waitingDesk(chain);
+  const req = await requested(open());
+  const phone = await onSecondPhone(chain, open(), req);
+  await phone.approveHold(req.id, chain.payer());
+  later();
+  rpc.down = true;
+  const desk = open();
+  for (let i = 0; i < 4; i++) {
+    assert.equal((await desk.getHold(req.id))?.status, "requested", "a failed search never throws");
+    later();
+  }
+  assert.equal(desk.listWarning({ merchant: MERCHANT }), null, "the list's own count is untouched");
+  rpc.down = false;
+  assert.equal((await desk.getHold(req.id))?.status, "active");
+  assert.equal((await open().getHold(req.id))?.status, "active");
+});
+
+test("F1: one phone, the approval's answer lost: the desk finds the hold by itself", async () => {
+  const chain = new FakeChain();
+  const { open, later } = waitingDesk(chain);
+  const b = open();
+  const req = await requested(b);
+  chain.lostInFlight = true;
+  await assert.rejects(b.approveHold(req.id, chain.payer()), { code: "PENDING" });
+  later();
+  const waiting = await open().getHold(req.id);
+  assert.equal(waiting?.pending?.kind, "approve");
+  await chain.land();
+  later();
+  assert.equal((await open().getHold(req.id))?.status, "active");
+});
+
+test("F1: an approval that lands just after the request's end is still found, then the search ends", async () => {
+  const hour = 3600_000;
+  for (const lands of [true, false]) {
+    const chain = new FakeChain();
+    const { open, rpc, later } = waitingDesk(chain);
+    const desk = open();
+    const req = await requested(desk);
+    const phone = await onSecondPhone(chain, desk, req);
+    chain.lostInFlight = lands;
+    if (lands) await assert.rejects(phone.approveHold(req.id, chain.payer()), { code: "PENDING" });
+    chain.time = new Date(NOW.getTime() + hour + 20_000);
+    assert.equal((await desk.getHold(req.id))?.status, "requested");
+    await chain.land();
+    later();
+    const h = await desk.getHold(req.id);
+    assert.equal(h?.status, lands ? "active" : "requested");
+    if (lands) continue;
+    later(SETTLE_MS);
+    await desk.getHold(req.id);
+    const { searches } = rpc;
+    later();
+    await desk.getHold(req.id);
+    assert.equal(rpc.searches, searches, "nothing can land any more");
+  }
+});
+
+test("F1: a hold with other terms is never taken, and does not hide the real one", async () => {
+  for (const change of [
+    { authorized: 19n * USDC },
+    { merchant: OTHER },
+    { token: POLICY },
+  ] satisfies Partial<ChainHold>[]) {
+    const chain = new FakeChain();
+    chain.balance = 100n * USDC;
+    const { open, later } = waitingDesk(chain);
+    const desk = open();
+    const req = await requested(desk);
+    const wrong = {
+      rule_id: 1,
+      token: TOKEN,
+      merchant: MERCHANT,
+      authorized: 20n * USDC,
+      captured: 0n,
+      valid_until: chain.ledger + 500,
+      released: false,
+      ...change,
+    };
+    chain.nextRule = 2;
+    chain.holds.set(1, wrong);
+    chain.ruleNames.set(1, `arrha ${req.id}`);
+    // The right terms under another name are not this request's either.
+    chain.holds.set(9, { ...wrong, rule_id: 9, ...{ authorized: 20n * USDC, merchant: MERCHANT } });
+    chain.ruleNames.set(9, "arrha another1");
+    later();
+    assert.equal((await desk.getHold(req.id))?.status, "requested");
+    const phone = await onSecondPhone(chain, desk, req);
+    await phone.approveHold(req.id, chain.payer());
+    later();
+    const h = await desk.getHold(req.id);
+    assert.equal(h?.status, "active");
+    assert.equal(h.ruleId, 2);
+  }
+});
+
+test("F1: the wait is cheap: one search per poll, few writes, and none on the guest's side", async () => {
+  const chain = new FakeChain();
+  const { open, rpc, later, writes } = waitingDesk(chain);
+  const desk = open();
+  const req = await requested(desk);
+  await desk.getHold(req.id);
+  assert.equal(rpc.searches, 0, "nobody approves within a moment");
+  later();
+  await Promise.all([desk.getHold(req.id), desk.getHold(req.id)]);
+  assert.equal(rpc.searches, 1, "two reads share one search");
+  const before = writes.n;
+  for (let i = 0; i < 20; i++) {
+    later();
+    await desk.getHold(req.id);
+  }
+  assert.equal(rpc.searches, 21);
+  assert.equal(writes.n, before, "each write wakes the other windows");
+
+  const { searches } = rpc;
+  const guest = open();
+  await guest.openSharedRequest(new URLSearchParams(desk.shareQuery(req)));
+  await guest.listHolds({ status: ["requested"] });
+  await guest.listHolds({ payer: PAYER });
+  assert.equal(rpc.searches, searches);
+});
+
+test("a cancelled request that was approved anyway and given back was a hold", async () => {
+  const chain = new FakeChain();
+  const { merchantSide, guest } = twoDevices(chain);
+  const req = await requested(merchantSide);
+  await guest.openSharedRequest(new URLSearchParams(merchantSide.shareQuery(req)));
+  await merchantSide.cancelRequest(req.id);
+  assert.equal((await merchantSide.getHold(req.id))?.status, "cancelled");
+  await guest.approveHold(req.id, chain.payer());
+  await merchantSide.listHolds({ merchant: MERCHANT });
+  assert.equal((await merchantSide.release(req.id, merchant, 0n)).status, "released");
+  // Also once the guest removed the closed hold's rule: only the desk's own log is left.
+  await guest.removeClosedHold(req.id, chain.payer());
+  for (const h of [
+    ...(await merchantSide.listHolds()),
+    ...(await merchantSide.listHolds({ merchant: MERCHANT })),
+  ]) {
+    assert.equal(outcomeLine(h), "Released $20 to the guest");
+  }
 });
