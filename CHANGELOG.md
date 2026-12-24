@@ -16,6 +16,8 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   [monitoring plan](docs/monitoring-plan.md) and a triaged [static scan](docs/static-scan.md) of the
   contracts.
 - Four property tests for the policy, one for each promise of a hold. The contracts did not change.
+- The server checks every 15 minutes, without spending, that its fee sponsor could still pay for a new
+  wallet (`/api/health`, not open to the internet), and the public alarm reports it when it cannot.
 
 ### Security
 
@@ -27,6 +29,8 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 
 ### Fixed
 
+- The public alarm stops once Arrha is back after a testnet reset, a reset no longer hides trouble with
+  the site, the certificate or the server, and one failed night of the TTL job sends no mail.
 - When the network's answer to a sent transaction is lost, the fee sponsor follows it by its hash and
   says it is pending. It no longer forgets a wallet it made, which the faucet then refused for good,
   and cannot pay for the same rule removal twice.

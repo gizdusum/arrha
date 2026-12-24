@@ -60,18 +60,19 @@ The public testnet RPC or Horizon is down. That is not ours: see
 
 ### Testnet was reset
 
-All contracts, wallets and balances on testnet are gone and must be made again: deploy the policy
-and the factory, fund a sponsor, put the new ids in `deploy/app/build.env`, `/etc/arrha/app.env` and
-`scripts/live-check/live-check.mjs`, set `LEDGER_FLOOR` there to a number just under the new ledger,
-and build a release ([`DEPLOYMENT.md`](../DEPLOYMENT.md), [`docs/testnet.md`](testnet.md)). Until
-then the app opens but no hold can be made. Old relay records name wallets that no longer exist:
-move `relay.db` aside, as in "Restoring a backup", and let the app make a new one.
+Testnet started again from nothing and the policy or the factory is not there. Follow the
+[runbook, "Reset day"](RUNBOOK.md#reset-day): one command brings Arrha back at the same addresses, with
+no new release. The alarm stops by itself once both contracts are back.
+
+The mail leaves out what a reset explains (missing contracts, an empty sponsor, reads that fail) and
+still names a problem with the site, the certificate or the server. While Circle's test USDC is
+missing, the run is green with a warning: there is nothing for us to do
+([runbook](RUNBOOK.md#circles-test-usdc-is-not-back)).
 
 ### A testnet reset is announced
 
 The weekly run found a date on [the networks page](https://developers.stellar.org/docs/networks).
-Read the page, put the date in the calendar and plan the section above for that day (resets are at
-17:00 UTC). The mail repeats each Monday until the day has passed. A yellow warning in place of a
+Read the page and follow the [runbook](RUNBOOK.md#the-day-a-reset-is-announced) (resets are at 17:00 UTC). The mail repeats each Monday until the day has passed. A yellow warning in place of a
 failure means only that the page changed and the script could not read it: look once by hand.
 
 ### A contract is close to archival
@@ -84,6 +85,7 @@ journalctl -u arrha-ttl-extend -n 30 --no-pager
 systemctl start arrha-ttl-extend.service
 ```
 
+`testnet was reset` (exit code 3, no more tries) means the runbook comes first.
 `refused: ... is over --max-xlm` means rent rose. The line above it is the quote. If the sponsor can
 pay it, run the job once with a higher cap ([`deploy/app/README.md`](../deploy/app/README.md), "TTL
 upkeep timer"). The verifier, the wallet code and the USDC contract are shared and not ours, and the
@@ -112,18 +114,42 @@ See "Certificates" below.
 
 The reason names the check:
 
-| Check    | It is false when                                                | Do                                                                                    |
-| -------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `units`  | the app, the waitlist or a timer is not active, or a job failed | `systemctl list-units --all 'arrha*' --no-pager`, then the unit's journal             |
-| `ttl`    | the TTL job has not succeeded for 36 hours                      | "A contract is close to archival" (there is time: about 180 days)                     |
-| `refill` | the refill has not succeeded for 3 hours                        | "The sponsor is low"                                                                  |
-| `disk`   | the disk is more than 90% full                                  | "Disk" below                                                                          |
-| `backup` | the newest backup is older than 48 hours                        | `journalctl -u arrha-backup -n 20 --no-pager`, `systemctl start arrha-backup.service` |
+| Check    | It is false when                                                       | Do                                                                                    |
+| -------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `units`  | the app, the waitlist or a timer is not active, or the backup failed   | `systemctl list-units --all 'arrha*' --no-pager`, then the unit's journal             |
+| `ttl`    | the TTL job has not succeeded for 7 days                               | "A contract is close to archival" (there is time: about 170 days)                     |
+| `refill` | the refill has not succeeded for 3 hours                               | "The sponsor is low"                                                                  |
+| `disk`   | the disk is more than 90% full                                         | "Disk" below                                                                          |
+| `backup` | the newest backup is older than 48 hours                               | `journalctl -u arrha-backup -n 20 --no-pager`, `systemctl start arrha-backup.service` |
+| `relay`  | the app's fee sponsor could not have paid for a new wallet for an hour | "The fee sponsor cannot serve" below                                                  |
 
 A file that is old means `arrha-status.timer` has stopped or the server is in trouble:
 `systemctl status arrha-status.timer arrha-status.service --no-pager`. After a repair, refresh it with
 `systemctl start arrha-status.service`. A job that has failed stays "failed" until its next success;
 start it by hand to clear it.
+
+#### The fee sponsor cannot serve
+
+Every 15 minutes the server asks its own app for `/api/health`. The app takes a made-up wallet creation
+through the real checks, simulation, fee ceiling and signature, stops before sending, and looks at
+today's fee budget and at its queue. It spends nothing. The answer is not open to the internet, and an
+app release from before 25 Dec 2026 does not have it: then the check is left out and the run shows a
+warning. The reason is in the journal:
+
+```bash
+journalctl -u arrha-status -n 20 --no-pager | grep relay
+```
+
+| Reason                                           | Meaning                                                                      | Do                                                                                                 |
+| ------------------------------------------------ | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `NOT_CONFIGURED`                                 | a setting in `/etc/arrha/app.env` is wrong, or the database cannot be opened | `journalctl -u arrha-app -n 30 --no-pager`; put back the last good settings ("Restoring a backup") |
+| `LANE_STUCK`, `TIMEOUT`                          | the sponsor's queue does not move                                            | `systemctl restart arrha-app`                                                                      |
+| `FEE_OVER_CEILING`, `FEE_BUDGET_EXHAUSTED`       | testnet is expensive, or today's budget is used up                           | [runbook, "Rent spike"](RUNBOOK.md#rent-spike)                                                     |
+| `NETWORK_UNAVAILABLE`, `CHAIN_STATE_UNAVAILABLE` | testnet does not answer, or the sponsor's account is gone                    | wait; "The sponsor is low"                                                                         |
+| anything else                                    | after a reset, the contracts are missing                                     | the runbook; else the app's journal                                                                |
+
+It proves wallet creation up to the last step, not that the network takes the transaction, and not the
+faucet, captures or releases.
 
 ### GitHub is about to stop the alarm
 

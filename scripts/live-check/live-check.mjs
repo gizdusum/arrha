@@ -41,7 +41,10 @@ const TTL_DAYS = 14;
 const CERT_DAYS = 21; // certbot renews at 30 days left
 const SPONSOR_XLM = 100_000; // the server refills it below 200,000
 const STATUS_MINUTES = 90; // written every 15 minutes
-/** Testnet was past this ledger on 25 Dec 2026. A reset starts again from 1. */
+/**
+ * Testnet was past this ledger on 25 Dec 2026. A reset starts again from 1, so a lower number means
+ * that there was one; it stays lower for about a year, also after Arrha is back (docs/RUNBOOK.md).
+ */
 export const LEDGER_FLOOR = 6_400_000;
 const QUIET_DAYS = 40; // GitHub stops schedules after 60 days without repository activity
 
@@ -127,21 +130,27 @@ async function rpc(method, params) {
 
 const latestLedger = async () => (await rpc("getLatestLedger")).sequence;
 
-export function judgeLedger(latest) {
-  if (latest < LEDGER_FLOOR) {
-    throw new Alarm("reset", `testnet is at ledger ${latest}, below ${LEDGER_FLOOR}: it was reset`);
+/** @param missing names of the Arrha contracts that testnet does not have */
+export function judgeReset(latest, missing) {
+  if (latest >= LEDGER_FLOOR) return `testnet is at ledger ${latest}`;
+  if (missing.length > 0) {
+    throw new Alarm("reset", `testnet was reset (ledger ${latest}): no ${missing.join(", no ")}`);
   }
-  return `testnet is at ledger ${latest}`;
+  return `testnet was reset and Arrha is back (ledger ${latest})`;
 }
 
 /** @param entries name and last live ledger, null when the entry is gone */
 export function judgeTtl(entries, latest) {
   const days = (e) => (e.liveUntil === null ? -1 : (e.liveUntil - latest) / LEDGERS_PER_DAY);
   const lowest = [...entries].sort((a, b) => days(a) - days(b));
-  const bad = lowest.filter((e) => days(e) < TTL_DAYS);
+  // After a reset only Circle can bring its USDC contract back, in days: worth a line, not a mail
+  // every 3 hours.
+  const waiting = (e) => e.name === "USDC" && e.liveUntil === null && latest < LEDGER_FLOOR;
+  const bad = lowest.filter((e) => days(e) < TTL_DAYS && !waiting(e));
   const text = (e) =>
     `${e.name} ${e.liveUntil === null || days(e) < 0 ? "archived or missing" : `${days(e).toFixed(1)} days`}`;
   if (bad.length > 0) throw new Alarm("ttl", `little or no TTL left: ${bad.map(text).join(", ")}`);
+  if (lowest.some(waiting)) return "WARNING: Circle's test USDC is not back after the reset yet";
   return `lowest TTL: ${text(lowest[0])} (${entries.length} entries read)`;
 }
 
@@ -158,7 +167,11 @@ export function judgeStatus(body, now) {
   if (bad.length > 0 || body.ok !== true) {
     throw new Alarm("status", `the server reports: ${bad.map(([k]) => k).join(", ") || "not ok"}`);
   }
-  return `the server reports all well (${Object.keys(body.checks).join(", ")})`;
+  const seen = Object.keys(body.checks).join(", ");
+  if (!("relay" in body.checks)) {
+    return `WARNING: all well (${seen}), but the installed app cannot tell whether its fee sponsor works`;
+  }
+  return `the server reports all well (${seen})`;
 }
 
 /** @param body what /api/chain/contracts answered; the app keeps an answer for 5 minutes */
@@ -192,13 +205,23 @@ const checks = {
   },
   chain: async () => {
     const latest = await latestLedger();
-    judgeLedger(latest);
     return judgeChain(await (await get(`${SITE}/api/chain/contracts`)).json(), latest);
   },
-  reset: async () => judgeLedger(await latestLedger()),
+  reset: async () => {
+    const latest = await latestLedger();
+    if (latest >= LEDGER_FLOOR) return judgeReset(latest, []);
+    const names = ["policy", "factory"];
+    const { entries } = await rpc("getLedgerEntries", {
+      keys: names.map((n) => instanceKey(CONTRACTS[n])),
+    });
+    const found = new Set((entries ?? []).map((e) => e.key));
+    return judgeReset(
+      latest,
+      names.filter((n) => !found.has(instanceKey(CONTRACTS[n]))),
+    );
+  },
   ttl: async () => {
     const latest = await latestLedger();
-    judgeLedger(latest);
     const names = new Map(Object.entries(CONTRACTS).map(([n, id]) => [instanceKey(id), n]));
     const read = async (keys) => {
       const { entries } = await rpc("getLedgerEntries", { keys });
@@ -328,12 +351,15 @@ const anchor = (title) =>
     .replace(/[^a-z0-9 -]/g, "")
     .replaceAll(" ", "-");
 
-/** One line per section: a reset or a dead RPC fails several checks for the same reason. */
+/** What a reset explains by itself: missing contracts, an empty sponsor, reads that fail. */
+const RESET_EXPLAINS = ["ttl", "sponsor", "chain"];
+
+/** One line per section; a reset hides what it explains, and nothing else. */
 export function report(results) {
   const failed = results.filter((r) => !r.ok);
-  // A reset explains missing contracts, an empty sponsor and stale reads: say only that.
-  const reset = failed.find((r) => r.section === "reset");
-  const seen = new Map((reset ? [reset] : failed).map((r) => [r.section, r]));
+  const reset = failed.some((r) => r.section === "reset");
+  const own = failed.filter((r) => !reset || !RESET_EXPLAINS.includes(r.section));
+  const seen = new Map(own.map((r) => [r.section, r]));
   return [...seen.values()].map((r) => ({
     reason: r.text,
     title: SECTIONS[r.section],
