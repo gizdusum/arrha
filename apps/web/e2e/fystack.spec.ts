@@ -250,7 +250,7 @@ test("the way back to the desk is a full tap target (iPhone test, 24 Dec)", asyn
   await expect(page.getByTestId("fystack-panel")).toBeVisible();
   const height = await page.evaluate(() => {
     const names = [...document.styleSheets].flatMap((sheet) =>
-      [...sheet.cssRules].map((r) => (r as CSSStyleRule).selectorText ?? ""),
+      [...sheet.cssRules].map((r) => (r instanceof CSSStyleRule ? r.selectorText : "")),
     );
     const name = names.map((s) => /^\.([\w-]*deskLink[\w-]*)$/.exec(s)?.[1]).find(Boolean);
     const p = document.createElement("p");

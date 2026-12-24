@@ -78,22 +78,11 @@ const WIDTHS = [320, 360, 375, 393, 412, 430] as const;
 
 test.describe("How it works, on the real screens", () => {
   for (const lang of LANGS) {
-    test(`the step names have room and the desk card is whole on every phone (${lang})`, async ({
-      page,
-    }) => {
+    test(`the step names have room on every phone (${lang})`, async ({ page }) => {
       await page.goto(`/how-it-works?lang=${lang}`);
       const stage = page.getByTestId("hold-stage");
       // Motion on: its pause button shares the controls with the steps.
       await expect(stage.getByTestId("motion-toggle")).toBeVisible();
-      // The last step rests here: its bar has two lines.
-      await stage.locator(".stage-step").nth(3).click();
-      await expect(stage).toHaveAttribute("data-step", "3");
-      // The card slides in; measured once it has landed.
-      await stage
-        .locator(".stage-laptop")
-        .evaluate((el) =>
-          Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => null),
-        );
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 780 });
         const m = await stage.evaluate((el) => {
@@ -103,9 +92,8 @@ test.describe("How it works, on the real screens", () => {
             return r.getBoundingClientRect();
           };
           const pause = el.querySelector("[data-testid=motion-toggle]");
-          const desk = el.querySelector(".stage-laptop");
           const phone = el.querySelector(".stage-phone");
-          if (!pause || !desk || !phone) throw new Error("the stage's controls and devices");
+          if (!pause || !phone) throw new Error("the stage's controls and the guest's phone");
           const boxes = [...[...el.querySelectorAll(".stage-step-name")].map(text), text(pause)];
           const gaps: number[] = [];
           boxes.forEach((a, i) => {
@@ -119,15 +107,26 @@ test.describe("How it works, on the real screens", () => {
             gap: Math.min(...gaps),
             left: Math.min(...boxes.map((b) => b.left)),
             right: Math.max(...boxes.map((b) => b.right)),
-            cut: desk.scrollHeight - desk.clientHeight,
             phone: phone.getBoundingClientRect().right,
           };
         });
         expect(m.gap, `step names at ${width}`).toBeGreaterThanOrEqual(4);
         expect(m.left, `left edge at ${width}`).toBeGreaterThanOrEqual(0);
         expect(m.right, `right edge at ${width}`).toBeLessThanOrEqual(width);
-        expect(m.cut, `the desk card at ${width}`).toBeLessThanOrEqual(0);
         expect(m.phone, `the guest's phone at ${width}`).toBeLessThanOrEqual(width);
+      }
+    });
+
+    test(`the desk card shows both lines of its last step (${lang})`, async ({ page }) => {
+      // Reduced motion rests on the last step: "Charged $140" and "Released $60".
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto(`/how-it-works?lang=${lang}`);
+      await expect(page.getByTestId("hold-stage")).toHaveAttribute("data-step", "3");
+      const desk = page.locator(".stage-laptop");
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 780 });
+        const cut = await desk.evaluate((el) => el.scrollHeight - el.clientHeight);
+        expect(cut, `at ${width}`).toBeLessThanOrEqual(0);
       }
     });
   }
@@ -270,13 +269,18 @@ test("a ledger row keeps its whole link inside the card on every phone", async (
   }
 });
 
-test("the footer's links and the pause are 44 px targets, and the footer is no taller", async ({
-  page,
-}) => {
+test("the pause is a 44 px target on a touch screen", async ({ page }) => {
+  await page.goto("/privacy");
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 800 });
+    const box = await page.getByTestId("motion-switch").boundingBox();
+    expect(Math.min(box?.width ?? 0, box?.height ?? 0), `at ${width}`).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test("the footer's links are 44 px targets, and its lists stay short", async ({ page }) => {
   for (const lang of LANGS) {
     await page.goto(`/privacy?lang=${lang}`);
-    const pause = await page.getByTestId("motion-switch").boundingBox();
-    expect(Math.min(pause?.width ?? 0, pause?.height ?? 0)).toBeGreaterThanOrEqual(44);
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 800 });
       const m = await page.locator("footer").evaluate((el) => ({
@@ -286,7 +290,7 @@ test("the footer's links and the pause are 44 px targets, and the footer is no t
         lists: el.querySelector(".footer-cols")?.getBoundingClientRect().height ?? 999,
       }));
       expect(m.small, `${lang} at ${width}`).toEqual([]);
-      // 379 px before, with 32 px links.
+      // 362 px with the 32 px links they had, 430 px now.
       expect(m.lists, `${lang} at ${width}`).toBeLessThan(440);
     }
   }
