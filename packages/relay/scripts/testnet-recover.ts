@@ -179,7 +179,7 @@ async function retry<T>(f: () => Promise<T>): Promise<T> {
 }
 
 const cfg = loadConfig(readEnv());
-const server = new rpc.Server(cfg.rpcUrl);
+const server = new rpc.Server(cfg.rpcUrl, { timeout: 30_000 });
 
 async function horizon(path: string): Promise<unknown> {
   return retry(async () => {

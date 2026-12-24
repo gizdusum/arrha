@@ -8,6 +8,17 @@ Arrha can come back at the same addresses, so nothing has to be rebuilt.
 Type the commands in Terminal on your Mac, in the project folder
 (`cd ~/Projects/arrha`), one at a time.
 
+**On the server** means a second Terminal window, opened like this. The address comes from this Mac's
+own SSH settings, so it is not written here:
+
+```bash
+ssh "root@$(awk '/^Host [0-9]/{print $2; exit}' ~/.ssh/config)"
+```
+
+If that Mac is not at hand: hosting company's panel, the VPS, Browser terminal. The server also runs
+other projects. Type there only the commands from this page and from [`OPERATIONS.md`](OPERATIONS.md),
+and leave with `exit`.
+
 ## Backup
 
 Do this now, and again whenever a key changes. Copy these to a password manager or an encrypted
@@ -35,8 +46,14 @@ disk, never to chat, mail or git:
 2. `git pull && pnpm install`
 3. `pnpm testnet:recover`. It takes a few minutes. It looks first and does only what is missing, so
    if it stops, run it again.
-4. Restart the app on the server, so that it forgets what it remembered of the old network:
-   `sudo systemctl restart arrha-app`. The fee sponsor's account fills itself within 10 minutes.
+4. On the server: `systemctl start arrha-refill`. It funds the fee sponsor's account again (it also
+   does so by itself within 10 minutes).
+5. On the server: `systemctl restart arrha-app`, so that the app forgets what it remembered of the old
+   network.
+6. On the server: `systemctl start arrha-ttl-extend`. It pays the new contracts' storage about 180 days
+   ahead. No message means that it worked; else read `journalctl -u arrha-ttl-extend -n 20 --no-pager`.
+7. On the server: `systemctl start arrha-status`, then `cat /var/www/arrha.app/ops/status.json`.
+   Everything must be `true`. The alarm mails stop with the next run.
 
 What the last lines of step 3 mean:
 
@@ -53,9 +70,11 @@ must be released with that address: this one needs a developer (or Claude).
 ## How to see that it worked
 
 1. `pnpm testnet:recover --check` ends with exit code 0.
-2. On your phone open [arrha.app](https://arrha.app), enter a beta code, create a new wallet, take
+2. `node scripts/live-check/live-check.mjs --quick` shows `ok` on every line. A warning about Circle's
+   test USDC is all right ("Circle's test USDC is not back").
+3. On your phone open [arrha.app](https://arrha.app), enter a beta code, create a new wallet, take
    test USDC, then run the guided demo to the end: approve, charge, done.
-3. Old visitors see "Time for a new test wallet", and an old front desk says "The test network was
+4. Old visitors see "Time for a new test wallet", and an old front desk says "The test network was
    reset". That is right: their test wallets and holds are gone.
 
 ## Circle's test USDC is not back

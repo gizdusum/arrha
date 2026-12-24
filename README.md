@@ -286,8 +286,8 @@ What `pnpm demo` does (`pnpm install --frozen-lockfile`, then
    to the offline demo below.
 2. Makes sure a testnet fee sponsor key exists. On the first run it creates one, funds it with
    friendbot and writes it to `~/.arrha/testnet.env` (mode 600, outside the repository). Only the
-   public key is printed, never the secret. Later runs reuse it, and fund it again after a
-   testnet reset.
+   public key is printed, never the secret. Later runs reuse it, fund it again after a
+   testnet reset, and top it up with friendbot when it runs low.
 3. Starts the app (`pnpm dev`, port 3100).
 
 Every other value is public and has a code default: RPC URL, network passphrase, contract IDs,

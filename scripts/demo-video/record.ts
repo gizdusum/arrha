@@ -1,210 +1,149 @@
 /**
- * Records the demo clips by driving the real Arrha app on Stellar testnet with Playwright.
+ * Records the demo clips by driving the real Arrha app on Stellar testnet, on installed Chrome.
  *
- *   node record.ts [--base http://localhost:3100] [--guest virtual|phone] [--wallet C...]
- *                  [--only landing]
+ *   node record.ts [--base http://localhost:3100] [--guest virtual|phone] [--only landing|explorer]
  *
- * --guest virtual (default): Playwright plays both sides. The guest is a phone-sized page with a
- *   Chromium virtual authenticator standing in for the passkey, so there is no Face ID prompt; the
- *   render labels these shots as a scripted run.
- * --guest phone: Playwright plays the merchant only. When the hold request is on screen, scan its
- *   QR with the iPhone (screen recording on), create the wallet and approve with Face ID. The
- *   script waits for the hold, then captures and releases. The base URL must be one the phone can
- *   open with passkeys (an HTTPS host name, such as the staging site).
- * --only landing: records the landing clip alone and merges its markers into an existing
- *   clips/run.json, so the landing can be taken again without a new testnet run.
+ * The story is the app's own guided demo (/app/demo): the front desk on the left, the guest's
+ * phone (the real wallet page) on the right, in one continuous take.
+ *
+ * --guest virtual (default): the script plays both sides. The guest's passkey is a Chromium
+ *   virtual authenticator, so there is no Face ID prompt; the render says so on these shots.
+ * --guest phone: the script plays the front desk only and shows the demo's QR code. Scan it with
+ *   an iPhone (screen recording on), create the wallet and approve with Face ID. The base URL
+ *   must be an HTTPS host the phone can open.
+ * --only landing|explorer: takes that clip again and merges its markers into clips/run.json, with
+ *   no new testnet run.
  *
  * Environment (read here, never written anywhere):
- * - ARRHA_BETA_CODE: a beta code for a build with the beta gate on (staging). The merchant side
- *   unlocks with it through /api/beta/unlock; the guest uses only the request link's own guest
- *   pass, as the iPhone does. Not needed when the gate is off (the local demo).
+ * - ARRHA_BETA_CODE: only for a build with the beta gate on. The local demo needs none.
  * - ARRHA_HTTP_USER, ARRHA_HTTP_PASSWORD: HTTP authentication in front of the site, if any.
  *
- * Writes clips/<name>.webm and clips/run.json (marker times in seconds from each clip's start,
- * the wallet and merchant addresses, and the run's transaction links). Clips are git-ignored.
+ * Writes clips/<name>.mp4 and clips/run.json (marker times in seconds from each clip's start, the
+ * addresses and the transaction links). Clips are git-ignored.
  */
-import {
-  chromium,
-  expect,
-  request as apiRequest,
-  type Browser,
-  type BrowserContext,
-  type Locator,
-  type Page,
-} from "@playwright/test";
+import { chromium, expect, type Browser, type Locator, type Page } from "@playwright/test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { CHROME_ARGS, VIEW, film, sizeWindow, type Film } from "./screen.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLIPS = join(HERE, "clips");
+const HORIZON = "https://horizon-testnet.stellar.org";
 const CHAIN = { timeout: 180_000 };
 
 const { values: args } = parseArgs({
   options: {
     base: { type: "string", default: "http://localhost:3100" },
     guest: { type: "string", default: "virtual" },
-    wallet: { type: "string" },
     only: { type: "string" },
   },
 });
 const BASE = args.base.replace(/\/$/, "");
 const PHONE_GUEST = args.guest === "phone";
 if (!PHONE_GUEST && args.guest !== "virtual") throw new Error("--guest is virtual or phone");
-if (args.only !== undefined && args.only !== "landing") throw new Error("--only takes landing");
-
-// Videos are captured at the viewport's CSS size; render.ts scales them up to 1920x1080. A
-// 1440x810 desktop keeps the console's text large enough to read in the video.
-const DESKTOP = { width: 1440, height: 810 };
-const PHONE = { width: 393, height: 852 };
-
-const httpCredentials =
-  process.env.ARRHA_HTTP_USER && process.env.ARRHA_HTTP_PASSWORD
-    ? { username: process.env.ARRHA_HTTP_USER, password: process.env.ARRHA_HTTP_PASSWORD }
-    : undefined;
-
-type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
-
-/**
- * Passes the beta gate once, before any recording starts, and returns the cookie as a storage
- * state for the merchant's context. The code is sent to this site only and never printed.
- * With the gate off (the local demo) it returns undefined and nothing is sent.
- */
-async function betaPass(): Promise<StorageState | undefined> {
-  const api = await apiRequest.newContext({
-    baseURL: BASE,
-    ...(httpCredentials ? { httpCredentials } : {}),
-  });
-  try {
-    const status = await api.get("/api/beta/status");
-    // 404: a build from before the gate. Any other failure stops here, before anything is
-    // filmed: a 401 is most likely the HTTP login in front of the site (ARRHA_HTTP_*).
-    if (!status.ok() && status.status() !== 404) {
-      const hint =
-        status.status() === 401
-          ? " The site asks for a login: set ARRHA_HTTP_USER and ARRHA_HTTP_PASSWORD."
-          : "";
-      throw new Error(`${BASE}/api/beta/status answered HTTP ${String(status.status())}.${hint}`);
-    }
-    const body = status.ok() ? ((await status.json()) as { gate?: boolean }) : { gate: false };
-    if (body.gate !== true) {
-      console.log("[record] beta gate: off on this build");
-      return undefined;
-    }
-    const code = process.env.ARRHA_BETA_CODE?.trim();
-    if (!code) {
-      throw new Error(
-        "This build has the beta gate on. Set ARRHA_BETA_CODE in this terminal (not in a file).",
-      );
-    }
-    const res = await api.post("/api/beta/unlock", { data: { code } });
-    if (!res.ok()) {
-      const reason = ((await res.json().catch(() => ({}))) as { error?: string }).error ?? "";
-      throw new Error(`The beta code was refused (HTTP ${String(res.status())}). ${reason}`);
-    }
-    console.log("[record] beta gate: unlocked for the merchant side");
-    return await api.storageState();
-  } finally {
-    await api.dispose();
-  }
-}
-
-interface Recorder {
-  page: Page;
-  context: BrowserContext;
-  markers: Record<string, number>;
-  mark(name: string): void;
-}
-
-/** A recorded context. Times are taken from page creation, which is when its video starts. */
-async function recorder(
-  browser: Browser,
-  phone: boolean,
-  storageState?: StorageState,
-): Promise<Recorder> {
-  const context = await browser.newContext({
-    viewport: phone ? PHONE : DESKTOP,
-    isMobile: phone,
-    hasTouch: phone,
-    ...(httpCredentials ? { httpCredentials } : {}),
-    ...(storageState ? { storageState } : {}),
-    recordVideo: {
-      dir: join(CLIPS, "tmp"),
-      size: phone ? PHONE : DESKTOP,
-    },
-  });
-  // The Next.js dev-mode indicator is a developer tool, not part of the product.
-  await context.addInitScript(() => {
-    const hide = () => {
-      const style = document.createElement("style");
-      style.textContent = "nextjs-portal { display: none !important; }";
-      document.head.append(style);
-    };
-    // The init script can run before <head> exists.
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hide);
-    else hide();
-  });
-  const page = await context.newPage();
-  const t0 = Date.now();
-  const markers: Record<string, number> = {};
-  return {
-    page,
-    context,
-    markers,
-    mark(name) {
-      markers[name] = (Date.now() - t0) / 1000;
-      console.log(`[record] ${name} ${markers[name].toFixed(1)} s`);
-    },
-  };
-}
-
-async function save(rec: Recorder, name: string): Promise<void> {
-  rec.mark("end");
-  const video = rec.page.video();
-  await rec.context.close();
-  if (video) {
-    await video.saveAs(join(CLIPS, `${name}.webm`));
-    await video.delete();
-  }
-}
-
-/** Brings an element to the middle of the screen, clear of the captions at the bottom. */
-async function centre(locator: Locator): Promise<void> {
-  await locator.evaluate((el) => {
-    el.scrollIntoView({ block: "center", behavior: "smooth" });
-  });
-  await new Promise((r) => setTimeout(r, 800));
+if (args.only !== undefined && !["landing", "explorer"].includes(args.only)) {
+  throw new Error("--only takes landing or explorer");
 }
 
 const pause = (page: Page, seconds: number) => page.waitForTimeout(seconds * 1000);
 
-/** Types like a person, so the viewer can read what is entered. */
-async function type(field: Locator, text: string): Promise<void> {
-  await field.fill("");
-  await field.pressSequentially(text, { delay: 110 });
+async function newPage(browser: Browser): Promise<Page> {
+  const { ARRHA_HTTP_USER: username, ARRHA_HTTP_PASSWORD: password } = process.env;
+  const context = await browser.newContext({
+    viewport: null,
+    ...(username && password ? { httpCredentials: { username, password } } : {}),
+  });
+  // A visible pointer (a screencast has none), and no Next.js dev badge: it is a developer tool.
+  await context.addInitScript(() => {
+    const start = () => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(
+        "nextjs-portal{display:none!important}" +
+          "#demo-pointer{position:fixed;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;" +
+          "border-radius:50%;background:rgba(255,255,255,.35);border:2px solid #fff;z-index:2147483647;" +
+          "box-shadow:0 0 0 1px rgba(0,0,0,.5);pointer-events:none;opacity:0;box-sizing:border-box}" +
+          // The app dims the phone when it is the desk's turn; the guest's shots are lit instead.
+          "html.film-guest .demo-phone-col{opacity:1!important}" +
+          "html.film-guest .demo-panel{opacity:.55!important}" +
+          "#demo-pointer.on{opacity:1}#demo-pointer.down{background:#ffc629}",
+      );
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      const dot = document.createElement("div");
+      dot.id = "demo-pointer";
+      dot.setAttribute("aria-hidden", "true");
+      document.documentElement.append(dot);
+      addEventListener("mousemove", (e) => {
+        dot.classList.add("on");
+        dot.style.transform = `translate(${String(e.clientX)}px,${String(e.clientY)}px)`;
+      });
+      // One pointer at a time: the page's goes when the mouse enters the phone's frame, and back.
+      const leave = () => {
+        dot.classList.remove("on");
+      };
+      document.documentElement.addEventListener("mouseleave", leave);
+      addEventListener("mouseover", (e) => {
+        if (e.target instanceof HTMLIFrameElement) leave();
+      });
+      addEventListener("mousedown", () => dot.classList.add("down"));
+      addEventListener("mouseup", () => setTimeout(() => dot.classList.remove("down"), 250));
+    };
+    if (document.readyState === "loading") addEventListener("DOMContentLoaded", start);
+    else start();
+  });
+  const page = await context.newPage();
+  await sizeWindow(page);
+  return page;
 }
 
-/** The guest's balances once they have loaded. The legend leaves Held out while nothing is held. */
-async function balances(page: Page): Promise<Record<string, string>> {
-  const box = page.getByTestId("balances");
-  await expect(box.getByTestId("balance-total")).toHaveText(/\d/, { timeout: 30_000 });
-  const read = async (name: string) => {
-    const value = box.locator(
-      `.hold-bar-legend li:has(.hold-bar-label:text-is("${name}")) .hold-bar-value`,
-    );
-    return (await value.count()) === 0 ? "0.00" : ((await value.textContent()) ?? "").trim();
-  };
-  return {
-    available: await read("Free"),
-    held: await read("Held"),
-    total: ((await box.getByTestId("balance-total").textContent()) ?? "").trim(),
-  };
+/** Passes the beta gate through the site's own door, before filming. Nothing when it is off. */
+async function passGate(page: Page): Promise<void> {
+  const res = await page.request.get(`${BASE}/api/beta/status`);
+  if (!res.ok()) throw new Error(`${BASE}/api/beta/status answered HTTP ${String(res.status())}`);
+  if (((await res.json()) as { gate?: boolean }).gate !== true) return;
+  const code = process.env.ARRHA_BETA_CODE?.trim();
+  if (!code) throw new Error("The beta gate is on. Set ARRHA_BETA_CODE in this terminal only.");
+  const unlocked = await page.request.post(`${BASE}/api/beta/unlock`, { data: { code } });
+  if (!unlocked.ok()) throw new Error(`The beta code was refused (${String(unlocked.status())}).`);
 }
+
+/** Scrolling inside the phone's frame can drag the page around it along: put that back. */
+async function stayPut(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    scrollTo(0, 0);
+  });
+}
+
+/** Brings the balance card to the top of the phone, under the wallet's bar. */
+async function showBalances(page: Page, balances: Locator): Promise<void> {
+  await balances.evaluate((el) => {
+    scrollTo({ top: el.getBoundingClientRect().top + scrollY - 76, behavior: "smooth" });
+  });
+  await stayPut(page);
+}
+
+/** Moves the pointer to a control like a person would, then presses it. */
+async function tap(page: Page, target: Locator): Promise<void> {
+  await expect(target).toBeEnabled(CHAIN);
+  await target.scrollIntoViewIfNeeded();
+  await stayPut(page);
+  await pause(page, 0.3);
+  const box = await target.boundingBox();
+  if (!box) throw new Error("nothing to press");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 24 });
+  await pause(page, 0.35);
+  await page.mouse.down();
+  await pause(page, 0.08);
+  await page.mouse.up();
+}
+
+const button = (scope: Page | Locator | ReturnType<Page["frameLocator"]>, name: string | RegExp) =>
+  scope.getByRole("button", { name, exact: typeof name === "string" });
 
 async function virtualPasskey(page: Page): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.enable", { enableUI: false });
   await cdp.send("WebAuthn.addVirtualAuthenticator", {
     options: {
       protocol: "ctap2",
@@ -217,387 +156,289 @@ async function virtualPasskey(page: Page): Promise<void> {
   });
 }
 
-async function href(link: Locator): Promise<string | null> {
-  return (await link.count()) > 0 ? link.first().getAttribute("href") : null;
-}
-
-// ---------- the landing ----------
-
-/**
- * Where each landing shot looks, most specific first. The landing is being redesigned (design v4:
- * a booking page, then Arri's counter scene), so every shot tries a stable `data-demo-shot` hook
- * first, then today's section ids, and falls back to a scroll position if none is on the page.
- * The run records which one was used (run.json `landing`).
- */
-const LANDING: Record<string, { hooks: string[]; fallback: number }> = {
-  hero: {
-    hooks: ['[data-demo-shot="hero"]', "[data-booking]", ".land-hero", "#hero-title"],
-    fallback: 0,
-  },
-  flow: {
-    hooks: [
-      '[data-demo-shot="flow"]',
-      "section#how",
-      "section[aria-labelledby=how-title]",
-      "section[aria-labelledby=flow-title]",
-    ],
-    fallback: 0.3,
-  },
-  uses: {
-    hooks: [
-      '[data-demo-shot="uses"]',
-      "section#uses",
-      "section[aria-labelledby=uses-title]",
-      "section#problem",
-    ],
-    fallback: 0.5,
-  },
-};
-
-/** Arri's counter scene (design v4); absent until the CounterScene component lands. */
-const COUNTER_HOOKS = [
-  '[data-demo-shot="arri"]',
-  '[data-testid="counter-scene"]',
-  "[data-counter-scene]",
-  '[data-scene="counter"]',
-];
-
-/** The first hook present on the page, or null. */
-async function firstHook(page: Page, hooks: string[]): Promise<string | null> {
-  for (const hook of hooks) {
-    if ((await page.locator(hook).count()) > 0) return hook;
-  }
-  return null;
-}
-
-/** Smoothly scrolls to a hook's top, or to a fraction of the page when no hook is there. */
-async function landingGo(page: Page, shot: string): Promise<string> {
-  const spec = LANDING[shot];
-  if (!spec) throw new Error(`no landing shot ${shot}`);
-  const hook = await firstHook(page, spec.hooks);
-  await page.evaluate(
-    ({ sel, fraction }) => {
-      const el = sel ? document.querySelector(sel) : null;
-      const top = el
-        ? el.getBoundingClientRect().top + window.scrollY - 96
-        : (document.documentElement.scrollHeight - window.innerHeight) * fraction;
-      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
-    },
-    { sel: hook, fraction: spec.fallback },
+async function save(clip: Film, name: string): Promise<Record<string, number>> {
+  const { seconds, longestGap, gapAt } = await clip.save(join(CLIPS, `${name}.mp4`));
+  console.log(
+    `[record] ${name}: ${seconds.toFixed(1)} s, longest still picture ${longestGap.toFixed(1)} s at ${gapAt.toFixed(1)} s`,
   );
-  await pause(page, 1.4);
-  const used = hook ?? `scroll ${String(spec.fallback * 100)}%`;
-  if (!hook) console.warn(`[record] landing ${shot}: no hook found, used ${used}`);
-  return used;
+  return clip.markers;
 }
 
-/**
- * Arri's four moves: the counter scene is scroll-scrubbed, so scroll through it slowly in four
- * equal steps, pausing on each. Marks arri1..arri4 and arriEnd; nothing when the scene is absent,
- * and the render then shows a labelled placeholder for the shot.
- */
-async function landingArri(rec: Recorder): Promise<string | null> {
-  const hook = await firstHook(rec.page, COUNTER_HOOKS);
-  if (!hook) {
-    console.warn("[record] landing arri: no counter scene on this build, shot left out");
-    return null;
-  }
-  const range = await rec.page.evaluate((sel) => {
-    const el = document.querySelector(sel);
-    if (!el) return null;
-    const top = el.getBoundingClientRect().top + window.scrollY;
-    // A pinned scene is taller than the screen: its scrub runs from its top to its end.
-    const length = Math.max(window.innerHeight, el.scrollHeight - window.innerHeight);
-    return { top, length };
-  }, hook);
-  if (!range) return null;
-  await rec.page.evaluate((top) => window.scrollTo({ top, behavior: "smooth" }), range.top);
-  await pause(rec.page, 1.2);
-  for (let move = 1; move <= 4; move++) {
-    rec.mark(`arri${String(move)}`);
-    // Small wheel steps, so a scroll-scrubbed animation plays rather than jumps.
-    const steps = 24;
-    for (let i = 0; i < steps; i++) {
-      await rec.page.mouse.wheel(0, range.length / 4 / steps);
-      await pause(rec.page, 0.08);
-    }
-    await pause(rec.page, 2.5);
-  }
-  rec.mark("arriEnd");
-  return hook;
+/** The landing's opening, then its scroll story: approve a limit, pay the real amount. */
+async function recordLanding(browser: Browser): Promise<Record<string, number>> {
+  const page = await newPage(browser);
+  await page.goto(`${BASE}/`, { waitUntil: "load", timeout: 120_000 });
+  await pause(page, 4);
+  const clip = await film(page, join(CLIPS, "tmp-landing"));
+  clip.mark("hero");
+  await pause(page, 6);
+  clip.mark("story");
+  // An even scroll by the clock, slower than the shot: the render plays it faster, which gives
+  // twice the frames and a smooth picture on a busy machine.
+  await page.evaluate(
+    ({ distance, ms }) =>
+      new Promise<void>((done) => {
+        const t0 = performance.now();
+        const step = (now: number) => {
+          const part = Math.min(1, (now - t0) / ms);
+          scrollTo({ top: distance * part, behavior: "instant" });
+          if (part < 1) requestAnimationFrame(step);
+          else done();
+        };
+        requestAnimationFrame(step);
+      }),
+    { distance: 2_250, ms: 28_000 },
+  );
+  clip.mark("storyEnd");
+  await pause(page, 0.5);
+  const markers = await save(clip, "landing");
+  await page.context().close();
+  return markers;
 }
 
-async function recordLanding(browser: Browser): Promise<{
+/** Lights the guest's phone, or gives the light back to whoever's turn it is. */
+async function lightGuest(page: Page, on: boolean): Promise<void> {
+  await page.evaluate((lit) => {
+    document.documentElement.classList.toggle("film-guest", lit);
+  }, on);
+}
+
+interface Story {
   markers: Record<string, number>;
-  used: Record<string, string | null>;
-}> {
-  // The landing is public: filmed as a first-time visitor sees it, without the beta cookie.
-  const rec = await recorder(browser, false);
-  await rec.page.goto(`${BASE}/`);
-  await rec.page.mouse.move(DESKTOP.width / 2, DESKTOP.height / 2);
-  const used: Record<string, string | null> = {};
-  used.hero = await landingGo(rec.page, "hero");
-  await pause(rec.page, 1);
-  rec.mark("hero");
-  await pause(rec.page, 13); // one full loop of the hold animation
-  used.arri = await landingArri(rec);
-  used.flow = await landingGo(rec.page, "flow");
-  rec.mark("flow");
-  await pause(rec.page, 12);
-  used.uses = await landingGo(rec.page, "uses");
-  rec.mark("uses");
-  await pause(rec.page, 13);
-  await save(rec, "landing");
-  return { markers: rec.markers, used };
+  wallet: string | null;
+  merchant: string | null;
+  approve: string | null;
+  charge: string | null;
 }
 
-// ---------- the run ----------
+async function recordStory(browser: Browser): Promise<Story> {
+  const page = await newPage(browser);
+  await passGate(page);
+  if (!PHONE_GUEST) await virtualPasskey(page);
+  // The wallet page is compiled before filming (`pnpm demo` runs the development server).
+  await page.goto(`${BASE}/wallet`, { waitUntil: "load", timeout: 120_000 });
+  await page.goto(`${BASE}/app/demo`, { waitUntil: "load", timeout: 120_000 });
+  const start = button(page, "Start at the front desk");
+  await expect(start).toBeEnabled({ timeout: 60_000 });
+  await pause(page, 2);
+
+  const clip = await film(page, join(CLIPS, "tmp-story"));
+  await page.mouse.move(VIEW.width / 2, VIEW.height - 40);
+  clip.mark("intro");
+  await pause(page, 6);
+  await tap(page, start);
+
+  // --- The desk asks for $200 (it makes its own testnet account first).
+  const ask = button(page, "Ask to hold $200");
+  await expect(ask).toBeEnabled({ timeout: 60_000 });
+  clip.mark("ask");
+  await pause(page, 2.5);
+  await tap(page, ask);
+  await expect(page.getByTestId("story-waiting")).toContainText(
+    "Waiting for the guest to approve $200",
+    CHAIN,
+  );
+  clip.mark("asked");
+  await pause(page, 2.5);
+
+  const phone = page.frameLocator('[data-testid="story-phone"]');
+  let wallet: string | null = null;
+  let approve: string | null = null;
+  const request = phone.getByTestId("wallet-request").first();
+  await expect(request).toContainText("$200", { timeout: 60_000 });
+  const merchant = await request
+    .getByTestId("pays-to")
+    .locator("code")
+    .first()
+    .getAttribute("title", { timeout: 10_000 });
+  if (PHONE_GUEST) {
+    await tap(page, button(page, "Use a real second phone instead"));
+    console.log("[record] Scan the QR code with the iPhone, create the wallet and approve.");
+  } else {
+    // --- The guest: a passkey wallet, 250 test USDC, one approval.
+    clip.mark("guest");
+    await pause(page, 3);
+    await tap(page, button(phone, /^Create wallet with /));
+    const account = phone.getByTestId("account-details");
+    await expect(account).toContainText("Passkey wallet on Stellar testnet", CHAIN);
+    clip.mark("created");
+    wallet = await account.locator(".address code").first().getAttribute("title");
+    await expect(phone.getByTestId("balances")).toContainText("$250", CHAIN);
+    clip.mark("funded");
+    await pause(page, 3.5);
+    clip.mark("review");
+    await tap(page, button(phone, "Review and approve"));
+    const sheet = phone.getByTestId("approval-sheet");
+    await expect(sheet).toBeVisible();
+    await pause(page, 4);
+    await tap(page, button(sheet, /^Approve with /));
+    const receipt = phone.getByTestId("receipt").first();
+    await expect(receipt).toContainText("Held $200", CHAIN);
+    approve = await receipt.getByTestId("tx-link").getAttribute("href", CHAIN);
+    await lightGuest(page, true);
+    clip.mark("approved");
+    await showBalances(page, phone.getByTestId("balances"));
+    await expect(phone.getByTestId("balances")).toContainText("$50 free", CHAIN);
+    await pause(page, 1);
+    clip.mark("held");
+    await pause(page, 6);
+
+    // --- The guest tries to spend $51 of the $50 that is free.
+    clip.mark("send");
+    await tap(page, button(phone, "Send USDC"));
+    await phone
+      .getByLabel("Send to (Stellar address)", { exact: true })
+      .fill(merchant ?? "", { timeout: 10_000 });
+    const amount = phone.getByLabel("Send amount ($, test USDC)", { exact: true });
+    await tap(page, amount);
+    await amount.pressSequentially("51", { delay: 160 });
+    await pause(page, 0.6);
+    await tap(page, button(phone, "Send"));
+    const refused = phone.getByTestId("send-refused");
+    await expect(refused).toContainText("You can send up to $50", CHAIN);
+    await refused.scrollIntoViewIfNeeded();
+    await stayPut(page);
+    clip.mark("sendRefused");
+    await pause(page, 4);
+    await tap(page, button(phone, "Close"));
+    await showBalances(page, phone.getByTestId("balances"));
+  }
+
+  await lightGuest(page, false);
+
+  // --- The desk: $201 is refused, then $140 is charged and $60 goes back.
+  const box = page.getByTestId("demo-box");
+  const over = button(box, "Try to overcharge ($201)");
+  await expect(over).toBeEnabled({ timeout: PHONE_GUEST ? 15 * 60_000 : 180_000 });
+  await expect(page.getByTestId("story-approved")).toBeVisible(CHAIN);
+  clip.mark("deskSees");
+  await pause(page, 3);
+  clip.mark("over");
+  const confirm = page.getByTestId("confirm-action");
+  await tap(page, over);
+  await pause(page, 0.8);
+  await tap(page, button(page, "Charge $201"));
+  await expect(confirm).toBeVisible();
+  await pause(page, 2);
+  await tap(page, button(confirm, "Charge $201"));
+  await expect(page.getByTestId("story-refused")).toContainText(
+    "The network said no. Nothing moved.",
+    CHAIN,
+  );
+  clip.mark("overRefused");
+  await pause(page, 4);
+  clip.mark("charge");
+  await tap(page, button(page, "Charge $140 instead"));
+  await expect(confirm).toContainText("Charge $140 and release $60 to the guest?");
+  await pause(page, 2.5);
+  await tap(page, button(confirm, "Charge $140"));
+  await expect(page.getByTestId("story-charged")).toContainText(
+    "$140 charged. $60 went back to the guest.",
+    CHAIN,
+  );
+  clip.mark("charged");
+  await pause(page, 4);
+
+  // --- The guest's side of it.
+  if (!PHONE_GUEST) {
+    await expect(phone.getByTestId("hold-result")).toContainText("$60 back", CHAIN);
+    await expect(phone.getByTestId("balances")).toContainText("$110", CHAIN);
+    await lightGuest(page, true);
+    clip.mark("back");
+    await pause(page, 6);
+  }
+  const markers = await save(clip, "story");
+
+  await page.context().close();
+  return { markers, wallet, merchant, approve, charge: await chargeOf(wallet, merchant) };
+}
+
+/** The $140 transfer of this run, read from Horizon and not from the app being shown. */
+async function chargeOf(wallet: string | null, merchant: string | null): Promise<string | null> {
+  if (!merchant) return null;
+  const res = await fetch(`${HORIZON}/accounts/${merchant}/operations?order=desc&limit=20`);
+  const body = (await res.json()) as {
+    _embedded: {
+      records: {
+        transaction_hash: string;
+        asset_balance_changes?: { from?: string; to?: string; amount: string }[];
+      }[];
+    };
+  };
+  const hit = body._embedded.records.find((op) =>
+    op.asset_balance_changes?.some(
+      (c) =>
+        c.to === merchant && Number(c.amount) === 140 && (wallet === null || c.from === wallet),
+    ),
+  );
+  return hit ? `https://stellar.expert/explorer/testnet/tx/${hit.transaction_hash}` : null;
+}
+
+/** The charge on a public explorer that knows nothing of this app. */
+async function recordExplorer(browser: Browser, tx: string): Promise<Record<string, number>> {
+  const page = await newPage(browser);
+  await page.goto(tx, { waitUntil: "load", timeout: 120_000 });
+  // The contract call as it is on chain: 140 USDC in units of seven decimals.
+  await expect(page.locator("body")).toContainText("1400000000", { timeout: 90_000 });
+  await page.evaluate(() => {
+    document.body.style.setProperty("zoom", "1.2");
+  });
+  await pause(page, 3);
+  const clip = await film(page, join(CLIPS, "tmp-explorer"));
+  await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
+  clip.mark("charge");
+  await pause(page, 14);
+  const markers = await save(clip, "explorer");
+  await page.context().close();
+  return markers;
+}
 
 async function main(): Promise<void> {
-  mkdirSync(join(CLIPS, "tmp"), { recursive: true });
+  mkdirSync(CLIPS, { recursive: true });
   const runFile = join(CLIPS, "run.json");
-
-  if (args.only === "landing") {
-    if (!existsSync(runFile)) throw new Error("--only landing needs an earlier clips/run.json");
-    const run = JSON.parse(readFileSync(runFile, "utf8")) as {
-      markers: Record<string, unknown>;
-      landing?: unknown;
-    };
-    const browser = await chromium.launch();
+  // On the phone route the window is on screen, so the QR code can be scanned.
+  const browser = await chromium.launch({
+    channel: "chrome",
+    headless: !PHONE_GUEST,
+    args: CHROME_ARGS,
+  });
+  try {
+    if (args.only) {
+      if (!existsSync(runFile)) throw new Error("--only needs an earlier clips/run.json");
+      const run = JSON.parse(readFileSync(runFile, "utf8")) as {
+        charge: string | null;
+        markers: Record<string, unknown>;
+      };
+      run.markers[args.only] =
+        args.only === "landing"
+          ? await recordLanding(browser)
+          : await recordExplorer(browser, run.charge ?? "");
+      writeFileSync(runFile, `${JSON.stringify(run, null, 2)}\n`);
+      return;
+    }
     const landing = await recordLanding(browser);
+    const { markers: story, ...run } = await recordStory(browser);
+    const markers: Record<string, Record<string, number>> = { landing, story };
+    const write = () => {
+      const data = {
+        mode: PHONE_GUEST ? "phone" : "virtual",
+        base: BASE,
+        recordedAt: new Date().toISOString(),
+        ...run,
+        markers,
+      };
+      writeFileSync(runFile, `${JSON.stringify(data, null, 2)}\n`);
+    };
+    // Written before the explorer too: the testnet run is the part that must not be lost.
+    write();
+    console.log(`[record] wallet ${String(run.wallet)}, merchant ${String(run.merchant)}`);
+    console.log(`[record] approve ${String(run.approve)}\n[record] charge ${String(run.charge)}`);
+    if (!run.charge) throw new Error("no transaction link for the charge");
+    markers.explorer = await recordExplorer(browser, run.charge);
+    write();
+  } finally {
     await browser.close();
-    run.markers.landing = landing.markers;
-    run.landing = landing.used;
-    writeFileSync(runFile, `${JSON.stringify(run, null, 2)}\n`);
-    console.log(`[record] landing taken again, run.json updated`);
-    return;
   }
-
-  const desk = await betaPass();
-  // In phone mode the window is on screen, so the owner can scan the request's QR with the iPhone.
-  const browser = await chromium.launch({ headless: !PHONE_GUEST });
-  const run: Record<string, unknown> = {
-    mode: PHONE_GUEST ? "phone" : "virtual",
-    base: BASE,
-    recordedAt: new Date().toISOString(),
-  };
-  const txs: Record<string, string | null> = {};
-  const markers: Record<string, Record<string, number>> = {};
-  const started = Date.now();
-
-  // --- Merchant: fresh testnet account, then a 20 USDC hold request for Room 204.
-  const m = await recorder(browser, false, desk);
-  await m.page.goto(`${BASE}/merchant`);
-  const setup = m.page.getByRole("button", { name: "Set up the front desk", exact: true });
-  await expect(setup).toBeEnabled({ timeout: 30_000 });
-  await pause(m.page, 1.5);
-  m.mark("setupStart");
-  await setup.click();
-  const deskAddress = m.page.getByTestId("desk-address").locator(".address code");
-  await expect(deskAddress).toBeVisible(CHAIN);
-  m.mark("setupDone");
-  await pause(m.page, 1.5);
-  const merchant = await deskAddress.getAttribute("title");
-  run.merchant = merchant;
-  m.mark("requestStart");
-  await type(m.page.getByLabel("Reference", { exact: true }), "Room 204");
-  await type(m.page.getByLabel("Amount (USDC)", { exact: true }), "20");
-  await m.page.getByRole("combobox").selectOption({ label: "1 hour (demo)" });
-  await pause(m.page, 0.6);
-  await m.page.getByRole("button", { name: "Create hold request", exact: true }).click();
-  // The link waits for its beta guest pass (none when the gate is off).
-  await expect(m.page.getByTestId("share-link")).toHaveValue(/\/wallet\?/, { timeout: 30_000 });
-  const link = await m.page.getByTestId("share-link").inputValue();
-  m.mark("requestCreated");
-  await centre(m.page.getByTestId("share-link"));
-  await pause(m.page, 3);
-
-  let g: Recorder | null = null;
-  if (PHONE_GUEST) {
-    console.log(
-      `\n[record] Scan the QR in the browser window with the iPhone, or open:\n  ${link}\n`,
-    );
-    console.log("[record] Create the wallet, approve the hold with Face ID. Waiting up to 15 min.");
-  } else {
-    // --- Guest (scripted): opens the link, passkey wallet, faucet, approve, guard refuses.
-    // No beta cookie: like the iPhone, the guest gets in with the link's own guest pass.
-    const guest = await recorder(browser, true);
-    g = guest;
-    await virtualPasskey(g.page);
-    await g.page.goto(link);
-    const preview = g.page.getByTestId("wallet-request").first();
-    await expect(preview).toContainText("20.00 USDC", { timeout: 30_000 });
-    g.mark("open");
-    await pause(g.page, 2.5);
-    g.mark("createStart");
-    await g.page.getByRole("button", { name: "Create wallet with passkey", exact: true }).click();
-    await expect(g.page.getByText("Passkey · testnet", { exact: true })).toBeVisible(CHAIN);
-    g.mark("created");
-    run.wallet = await g.page.locator(".account .address code").first().getAttribute("title");
-    await expect(g.page.getByText(/50 test USDC are on the way/)).toBeVisible(CHAIN);
-    await expect
-      .poll(async () => (await guest.page.reload(), (await balances(guest.page)).total), {
-        timeout: 120_000,
-        intervals: [3_000],
-      })
-      .toBe("50.00");
-    await centre(g.page.getByTestId("balances"));
-    g.mark("funded");
-    await pause(g.page, 3.5);
-    const request = g.page.getByTestId("wallet-request").first();
-    await centre(request);
-    await pause(g.page, 2);
-    g.mark("approveStart");
-    await request.getByRole("button", { name: "Approve hold", exact: true }).click();
-    const receipt = g.page.getByTestId("receipt").first();
-    await expect(receipt).toContainText("Held 20.00 USDC", CHAIN);
-    await expect(receipt.getByTestId("tx-link")).toHaveCount(1, CHAIN);
-    txs.approve = await href(receipt.getByTestId("tx-link"));
-    await expect(
-      g.page.getByRole("heading", { name: "Active holds (1)", exact: true }),
-    ).toBeVisible(CHAIN);
-    g.mark("approved");
-    await centre(g.page.getByTestId("balances"));
-    await pause(g.page, 5);
-    g.mark("sendStart");
-    await g.page.getByRole("button", { name: "Send USDC", exact: true }).click();
-    const to = g.page.getByLabel("Send to (Stellar address)", { exact: true });
-    await centre(to);
-    await to.fill(merchant ?? "");
-    await type(g.page.getByLabel("Send amount (USDC)", { exact: true }), "31");
-    await g.page.getByRole("button", { name: "Send", exact: true }).click();
-    const refused = g.page.getByTestId("send-refused");
-    await expect(refused).toContainText("You can send up to 30.00 USDC.", CHAIN);
-    await centre(refused);
-    g.mark("sendRefused");
-    await pause(g.page, 4.5);
-  }
-
-  // --- Merchant: the hold arrives and is verified on chain.
-  const hold = m.page.getByTestId("merchant-hold").filter({ hasText: "Room 204" }).first();
-  await expect
-    .poll(
-      async () => {
-        await m.page.reload();
-        // The holds list loads after the page; give it a moment before reading.
-        await hold.waitFor({ timeout: 15_000 }).catch(() => undefined);
-        return ((await hold.count()) > 0 && (await hold.textContent())?.includes("Held")) ?? false;
-      },
-      { timeout: PHONE_GUEST ? 15 * 60_000 : 120_000, intervals: [5_000] },
-    )
-    .toBe(true);
-  await centre(hold);
-  m.mark("holdSeen");
-  await expect(hold.getByTestId("verification")).toContainText("Verified on chain", CHAIN);
-  m.mark("holdVerified");
-  await pause(m.page, 5);
-
-  // Partial capture: 5 of 20, the rest stays held.
-  m.mark("captureStart");
-  await type(hold.getByLabel("Capture amount (USDC)", { exact: true }), "5");
-  await hold.getByRole("checkbox", { name: "Release the rest" }).uncheck();
-  await hold.getByRole("button", { name: "Capture", exact: true }).click();
-  await expect(hold.getByTestId("confirm-action")).toContainText("15.00 stays held");
-  await pause(m.page, 1.2);
-  await hold.getByRole("button", { name: "Capture 5.00", exact: true }).click();
-  await expect(hold).toContainText("captured 5.00 of 20.00", CHAIN);
-  m.mark("captured");
-  const captureTx = hold.getByTestId("receipt").getByRole("link", { name: /^Transaction / });
-  await expect(captureTx).toHaveCount(1, CHAIN);
-  txs.capture = await href(captureTx);
-  await pause(m.page, 2);
-
-  // Over-capture: 16 of the 15 left. The network refuses it, nothing moves.
-  await expect(hold.getByTestId("verification")).toContainText("Verified on chain", CHAIN);
-  m.mark("overStart");
-  await type(hold.getByLabel("Capture amount (USDC)", { exact: true }), "16");
-  await hold.getByRole("button", { name: "Try anyway (will be refused)", exact: true }).click();
-  await expect(hold.getByTestId("confirm-action")).toContainText("more than the 15.00 left");
-  await pause(m.page, 1.2);
-  await hold.getByRole("button", { name: "Capture 16.00", exact: true }).click();
-  const over = hold.getByTestId("chain-progress");
-  await expect(over).toContainText("larger than what is left of the hold", CHAIN);
-  await centre(over);
-  m.mark("overRefused");
-  await pause(m.page, 3);
-  await hold.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(hold).toContainText("captured 5.00 of 20.00");
-
-  // Release the other 15.
-  m.mark("releaseStart");
-  await hold.getByRole("button", { name: "Release all", exact: true }).click();
-  await pause(m.page, 1);
-  await hold.getByRole("button", { name: "Release 15.00", exact: true }).click();
-  const closed = m.page
-    .getByTestId("merchant-hold")
-    .filter({ hasText: "Captured 5.00 · released 15.00" })
-    .first();
-  await expect(closed.getByTestId("outcome")).toBeVisible(CHAIN);
-  await centre(closed);
-  m.mark("released");
-  const releaseTx = closed.getByTestId("receipt").getByRole("link", { name: /^Transaction / });
-  await expect(releaseTx).toHaveCount(1, CHAIN);
-  txs.release = await href(releaseTx);
-  await pause(m.page, 3);
-  await save(m, "merchant");
-  markers.merchant = m.markers;
-
-  // --- Guest: 50 - 5 captured = 45, nothing held.
-  if (g) {
-    const guest = g;
-    g.mark("finalStart");
-    await expect
-      .poll(async () => (await guest.page.reload(), await balances(guest.page)), {
-        timeout: 90_000,
-        intervals: [3_000],
-      })
-      .toEqual({ available: "45.00", held: "0.00", total: "45.00" });
-    await centre(g.page.getByTestId("balances"));
-    g.mark("finalBalances");
-    await pause(g.page, 4.5);
-    await save(g, "guest");
-    markers.guest = g.markers;
-  }
-  run.liveSeconds = Math.round((Date.now() - started) / 1000);
-
-  // --- stellar.expert: the guest wallet's calls (deploy, faucet, hold, capture), then the
-  // release, which is a call on the policy contract and so has its own transaction page. The
-  // explorer's index trails the ledger, so give it time first.
-  const wallet = (run.wallet as string | null | undefined) ?? args.wallet ?? null;
-  run.wallet = wallet;
-  run.txs = txs;
-  await new Promise((r) => setTimeout(r, 45_000));
-  const x = await recorder(browser, false);
-  await x.page.goto(
-    wallet
-      ? `https://stellar.expert/explorer/testnet/contract/${wallet}`
-      : `https://stellar.expert/explorer/testnet/account/${merchant ?? ""}`,
-  );
-  await pause(x.page, 4);
-  x.mark("wallet");
-  await pause(x.page, 4);
-  await x.page.mouse.move(DESKTOP.width / 2, DESKTOP.height / 2);
-  await x.page.mouse.wheel(0, 380);
-  await pause(x.page, 5);
-  if (txs.release) {
-    await x.page.goto(txs.release);
-    await pause(x.page, 3);
-    x.mark("release");
-    await pause(x.page, 5);
-  }
-  await save(x, "explorer");
-  markers.explorer = x.markers;
-
-  const landing = await recordLanding(browser);
-  markers.landing = landing.markers;
-  run.landing = landing.used;
-
-  await browser.close();
-  run.markers = markers;
-  writeFileSync(runFile, `${JSON.stringify(run, null, 2)}\n`);
-  console.log(`[record] wallet ${String(wallet)}, merchant ${String(merchant)}`);
-  for (const [step, url] of Object.entries(txs)) console.log(`[record] ${step} ${String(url)}`);
-  console.log(`[record] clips and run.json in ${CLIPS}`);
 }
 
 await main();

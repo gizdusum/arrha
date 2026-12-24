@@ -252,8 +252,8 @@ systemctl list-timers arrha-ttl-extend.timer --no-pager
 Each run sends at most 100 XLM (`--send --policy-days 180 --max-xlm 100`). Raising the policy from 29
 to 180 days cost at most 37 XLM on 25 Dec 2026; a normal day is far below that. When the total would be
 higher it sends nothing, logs one line starting `ttl-extend: refused:` and exits 1. After a failure the
-unit tries 3 more times, 15 minutes apart, and then shows as failed, which the public alarm reports
-([`docs/OPERATIONS.md`](../../docs/OPERATIONS.md)). A refusal means that testnet rent rose sharply; the contracts are
+unit tries 3 more times, 15 minutes apart, and then waits for the next night; the public alarm
+reports a week without a success ([`docs/OPERATIONS.md`](../../docs/OPERATIONS.md)). A refusal means that testnet rent rose sharply; the contracts are
 kept about 180 days ahead, so it can wait. After a testnet reset it logs
 `ttl-extend: testnet was reset, run testnet:recover` and exits 3, with no more tries
 ([`docs/RUNBOOK.md`](../../docs/RUNBOOK.md)). Run it once by hand with a higher

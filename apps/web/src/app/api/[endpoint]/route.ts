@@ -7,7 +7,7 @@
  * and that record lives in the relay's state (in process, or in SQLite when ARRHA_RELAY_DB is
  * set), which two separately bundled route modules would not share in memory.
  */
-import { handleFaucet, handleRelay, relayRateLimitStore } from "@arrha/relay";
+import { handleFaucet, handleHealth, handleRelay, relayRateLimitStore } from "@arrha/relay";
 import { spendGuestBudget, type GuestApi } from "@/lib/beta/guest-budget.ts";
 import { isUnlimited, labelOf, type Pass } from "@/lib/beta/gate.ts";
 import { apiAccess, currentGate, json } from "@/lib/beta/server.ts";
@@ -17,6 +17,18 @@ import { msg } from "@/lib/i18n/translate.ts";
 // node:fs for the secrets file; never cached.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/**
+ * `GET /api/health`: can the fee sponsor serve? In this module because it must ask the very relay
+ * that serves visitors. Open (no pass, spends nothing, cached), but nginx passes only POST here.
+ */
+export async function GET(
+  _req: Request,
+  ctx: { params: Promise<{ endpoint: string }> },
+): Promise<Response> {
+  if ((await ctx.params).endpoint === "health") return handleHealth();
+  return new Response(null, { status: 405, headers: { allow: "POST" } });
+}
 
 export async function POST(
   req: Request,

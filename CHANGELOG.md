@@ -12,6 +12,17 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   after a real reset ([`docs/RUNBOOK.md`](docs/RUNBOOK.md)).
 - The testnet deploy data and the exact wasm are in [`deploy/testnet`](deploy/testnet/README.md), and
   a copy of every cited testnet transaction is in [`docs/evidence`](docs/evidence/README.md).
+- A [STRIDE threat model](docs/threat-model-stride.md) with a data-flow diagram, a
+  [monitoring plan](docs/monitoring-plan.md) and a triaged [static scan](docs/static-scan.md) of the
+  contracts.
+- Four property tests for the policy, one for each promise of a hold. The contracts did not change.
+- The server checks every 15 minutes, without spending, that its fee sponsor could still pay for a new
+  wallet (`/api/health`, not open to the internet), and the public alarm reports it when it cannot.
+- A weekly scan for known advisories in the contracts' and the server's dependencies, which mails the
+  owner ([`docs/OPERATIONS.md`](docs/OPERATIONS.md)).
+- A public watch over the holds themselves, every 6 hours on testnet: is the held money there, is every
+  guard on, was each charge of the last 7 days paid, within its amount and in time
+  ([`docs/OPERATIONS.md`](docs/OPERATIONS.md#the-hold-watch)).
 
 ### Security
 
@@ -23,9 +34,14 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 
 ### Fixed
 
+- The public alarm stops once Arrha is back after a testnet reset, a reset no longer hides trouble with
+  the site, the certificate or the server, and one failed night of the TTL job sends no mail.
 - When the network's answer to a sent transaction is lost, the fee sponsor follows it by its hash and
   says it is pending. It no longer forgets a wallet it made, which the faucet then refused for good,
   and cannot pay for the same rule removal twice.
+- A Stellar server that takes a request and never answers no longer holds up everyone: the fee sponsor
+  gives each call 10 seconds and each request about 40 seconds of its single queue at most. The SDK's
+  RPC clients give up after 30 seconds (`timeoutMs`), the pages' after 20.
 - The wallet asks for the same wallet once more after every kind of lost answer, instead of calling
   it failed, which could lead to a second wallet.
 - Public statements checked against the code and the chain: the safety page says the reviews were
@@ -48,7 +64,16 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   web manifest are there, and the app stays out of search engines.
 - On phones, the picture on the "How it works" page leaves together with the last step's words.
 - The guided demo's waiting desk reads the network less often after the first minute.
+- Right after signing in on a phone, the first tap on "Decline" or "Review and approve" always counts: the
+  buttons no longer appear at one place and jump a moment later.
 - The site's Menu opens at once on a slow connection, before the page's scripts have arrived.
+- The guest wallet no longer nests a proof link's block inside a paragraph (React's hydration error).
+- A charge no longer stops at the first unreliable read of the network: the check before it looks again for
+  a few seconds. The SDK's merchant client does the same.
+- After a testnet reset the beta home no longer lists old holds as held, and a network answer without a ledger
+  number is never taken for a reset.
+- `pnpm demo` tops up its own testnet fee sponsor when it runs low, so a machine that ran the demo many
+  times can still give a new guest 250 test USDC.
 
 ## 24 Dec 2026
 

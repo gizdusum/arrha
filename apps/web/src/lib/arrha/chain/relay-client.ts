@@ -59,6 +59,12 @@ export type WalletDeployResult =
   | { status: "IN_FLIGHT"; account: string }
   | { status: "SUCCESS" | "PENDING"; hash: string; account: string; registered: boolean };
 
+/**
+ * The relay answers within about 55 s and nginx cuts at 60 s, so silence past this is a lost
+ * answer (`NETWORK`): it may have been sent, and the page looks on chain.
+ */
+const ANSWER_TIMEOUT_MS = 75_000;
+
 async function post(url: string, body: unknown): Promise<unknown> {
   let res: Response;
   try {
@@ -66,6 +72,7 @@ async function post(url: string, body: unknown): Promise<unknown> {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
     });
   } catch {
     throw new RelayRefusal(msg("Could not reach the fee sponsor"), "NETWORK", "NETWORK");

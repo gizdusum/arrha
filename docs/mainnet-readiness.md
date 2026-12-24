@@ -33,7 +33,7 @@ each needs its evidence linked here first.
 | 7   | [Fee sponsorship cost](#7-fee-sponsorship-cost)             | Partly           | first user             |
 | 8   | [Rent and TTL upkeep](#8-rent-and-ttl-upkeep)               | Partly           | first user             |
 | 9   | [Passkey recovery](#9-passkey-recovery-and-domain-loss)     | Open             | first user             |
-| 10  | [Monitoring and incidents](#10-monitoring-and-incidents)    | Open             | first user             |
+| 10  | [Monitoring and incidents](#10-monitoring-and-incidents)    | Partly           | first user             |
 | 11  | [Backups](#11-backups)                                      | Open             | first user             |
 | 12  | [Supply chain](#12-dependency-supply-chain)                 | Partly           | deployment             |
 | 13  | [Data protection](#13-data-protection)                      | Partly           | first user             |
@@ -160,7 +160,7 @@ each needs its evidence linked here first.
 | `packages/relay/src/config.ts:340`, `:341`                                               | Default RPC and Horizon. Any URL is accepted; a wrong one cannot sign for another network                                                                                                                                       |
 | `packages/relay/src/faucet.ts`                                                           | A test-USDC faucet that buys on the testnet DEX. Must not exist on mainnet                                                                                                                                                      |
 | `apps/web/src/lib/arrha/config.ts:13`, `:67`, `:68`, `:83`, `:85`                        | Network name, policy, USDC, RPC and passphrase defaults                                                                                                                                                                         |
-| `apps/web/src/lib/arrha/chain/reader.ts:101`, `:110`                                     | Refuses any other passphrase                                                                                                                                                                                                    |
+| `apps/web/src/lib/arrha/chain/reader.ts:121`, `:130`                                     | Refuses any other passphrase                                                                                                                                                                                                    |
 | `apps/web/src/lib/arrha/chain/merchant.ts:206`                                           | Friendbot funds the merchant's account                                                                                                                                                                                          |
 | `apps/web/src/lib/csp.ts:20` to `:22`                                                    | The browser may only reach testnet RPC, friendbot and a testnet indexer                                                                                                                                                         |
 | `apps/web/src/lib/passkey/smart-account.ts:118`                                          | Passkeys are named "Arrha (testnet)"                                                                                                                                                                                            |
@@ -225,11 +225,12 @@ each needs its evidence linked here first.
 
 ## 10. Monitoring and incidents
 
-- **State:** open.
-- **Evidence:** the refill job checks the sponsor's balance every 10 minutes and logs `ALARM`
-  (`deploy/app/sponsor-refill.mjs`), and `deploy/app/smoke.sh` runs at each deploy. Neither unit
-  file has an `OnFailure=` that would tell a person. No uptime check is recorded in the repository.
-  `SECURITY.md` promises an answer to a report "within a few days".
+- **State:** partly, for testnet only. A public check of the service runs every 3 hours and a watch
+  over the holds themselves every 6 hours; both mail one person ([`OPERATIONS.md`](OPERATIONS.md)).
+  Nobody is on call. The watch sees events of about the last 7 days.
+- **Evidence:** `.github/workflows/live-check.yml`, `.github/workflows/hold-watch.yml`; what is watched, what is not and in which order to
+  build it: [`monitoring-plan.md`](monitoring-plan.md). `SECURITY.md` promises an answer to a report
+  "within a few days".
 - **Done means:** alerts that reach a phone for: site and relay down, sponsor balance, budget at
   80 %, TTL, refusals by reason, RPC lag, a hold whose wallet balance is under its held total, a
   change of the USDC issuer's flags. A written runbook for a contract flaw, a leaked sponsor key, a
@@ -241,7 +242,8 @@ each needs its evidence linked here first.
 
 - **State:** open.
 - **Evidence:** holds and money are on chain and need no backup from Arrha. Off chain, the relay's
-  limits, budgets and wallet record are one SQLite file; the merchant's list of requests lives in
+  limits, budgets and wallet record are one SQLite file, copied daily since 25 Dec 2026 onto the same
+  disk ([`OPERATIONS.md`](OPERATIONS.md), "Backups"); the merchant's list of requests lives in
   one browser; the waitlist has no backups on purpose (`deploy/README.md`).
 - **Done means:** a decision per store, written down: what is copied, how often, encrypted where,
   for how long, and how a deletion request reaches the copies. A timed restore on a clean server.
@@ -254,17 +256,19 @@ each needs its evidence linked here first.
 - **State:** partly.
 - **Evidence:** both lockfiles are committed and CI installs with `--frozen-lockfile` and
   `--locked`; every GitHub Action is pinned to a commit; only `better-sqlite3` may run an install
-  script (`pnpm-workspace.yaml`). CI runs no vulnerability check. `pnpm audit` on 25 Dec 2026 reports
+  script (`pnpm-workspace.yaml`). A workflow of its own runs `cargo deny` and `pnpm audit` (production,
+  high or worse) every week and when a lockfile changes; it does not block a merge. `pnpm audit` on 25 Dec 2026 reports
   nothing. `@stellar/stellar-sdk` pins `axios@1.20.0` and `typedoc` (SDK docs only) asks for
   `minimatch` 10, both with known advisories, so `pnpm-workspace.yaml` overrides them with
   `axios` 1.22.0 and `minimatch` 11.0.13, and a test keeps older ones out of the lockfile. The
   `axios` faults could not be reached here: the SDK's default build uses `feaxios` (fetch), and no
   file imports its `./axios` entry points.
-  `cargo audit` is not installed, so the Rust side was not checked.
-- **Done means:** both audits in CI, failing on a high advisory without a written exception; signed
+  `cargo audit` and `cargo deny` ran on the contracts on 25 Dec 2026: two advisories, both in the test
+  host only ([`static-scan.md`](static-scan.md)).
+- **Done means:** both audits blocking a release on a high advisory without a written exception; signed
   or attested releases; the Smart Account Kit, OpenZeppelin and WebAuthn verifier code in the audit
   scope, as wallets trust them fully; the mainnet verifier contract checked against its source.
-- **Depends on:** nothing. This can start now. **Decides:** the owner.
+- **Depends on:** nothing. The rest can start now. **Decides:** the owner.
 
 ## 13. Data protection
 

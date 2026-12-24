@@ -23,7 +23,13 @@ import { assembleCall, signAssembled, type Assembled } from "./assemble.ts";
 import { isArrhaAccount, runChainChecks } from "./chain.ts";
 import { MIN_AUTH_MARGIN_LEDGERS, type RelayConfig } from "./config.ts";
 import { deny, isDenied, type Denied, type DenyReason } from "./errors.ts";
-import { POLL_ATTEMPTS, type SendResult, type StellarNetwork } from "./network.ts";
+import {
+  POLL_ATTEMPTS,
+  POLL_STEP_MS,
+  RPC_TIMEOUT_MS,
+  type SendResult,
+  type StellarNetwork,
+} from "./network.ts";
 import { failureCounter } from "./failures.ts";
 import {
   DAY_MS,
@@ -66,7 +72,8 @@ export class SerialQueue {
 
   /**
    * Like {@link SerialQueue.run}, but a task whose turn has not come within `waitMs` never
-   * starts: its caller gets `late()` at that moment. A task that has started always finishes.
+   * starts: its caller gets `late()` at that moment (at once if there is no time left). A task
+   * that has started always finishes.
    *
    * @example
    * ```ts
@@ -74,15 +81,13 @@ export class SerialQueue {
    * ```
    */
   runWithin<T>(waitMs: number, task: () => Promise<T>, late: () => T): Promise<T> {
+    if (waitMs <= 0) return Promise.resolve(late());
     return new Promise<T>((resolve, reject) => {
       let gone = false;
-      const timer = setTimeout(
-        () => {
-          gone = true;
-          resolve(late());
-        },
-        Math.max(0, waitMs),
-      );
+      const timer = setTimeout(() => {
+        gone = true;
+        resolve(late());
+      }, waitMs);
       void this.run(async () => {
         if (gone) return;
         clearTimeout(timer);
@@ -112,12 +117,28 @@ export const BUSY_RETRY_MS = 1_000;
  */
 export const ANSWER_WITHIN_MS = 52_000;
 
-/** One confirmation attempt: a second's pause and the lookup itself. */
-const POLL_STEP_MS = 1_250;
+/**
+ * How long one request may work in the lane. Each call has its own limit
+ * ({@link RPC_TIMEOUT_MS}), but answers that are only slow add up: past this no new step starts
+ * and nothing more is signed. With the last call's own limit, the lane is free again after about
+ * 40 s at the very worst; an endpoint that does not answer at all frees it after one limit.
+ */
+export const LANE_HOLD_MS = 30_000;
 
-/** Confirmation attempts that still fit, for a request that arrived at `arrived`. */
-export function pollAttempts(arrived: number, now: number): number {
-  const fit = Math.floor((arrived + ANSWER_WITHIN_MS - now) / POLL_STEP_MS);
+/**
+ * Until when a request that arrived at `arrived` and got its turn at `started` may begin another
+ * step: {@link LANE_HOLD_MS}, or earlier so that its answer still fits {@link ANSWER_WITHIN_MS}.
+ */
+export function laneUntil(arrived: number, started: number): number {
+  return Math.min(started + LANE_HOLD_MS, arrived + ANSWER_WITHIN_MS - RPC_TIMEOUT_MS);
+}
+
+/**
+ * Confirmation attempts that still fit, for a request that arrived at `arrived`. One that
+ * confirms in the lane passes `leave`, when its time there is over ({@link laneUntil}).
+ */
+export function pollAttempts(arrived: number, now: number, leave = Infinity): number {
+  const fit = Math.floor((Math.min(arrived + ANSWER_WITHIN_MS, leave) - now) / POLL_STEP_MS);
   return Math.min(POLL_ATTEMPTS, Math.max(1, fit));
 }
 
@@ -421,7 +442,8 @@ export function matchesCheckedCall(
 /**
  * Rebuild the allowed call with the sponsor as source, simulate with the given auth
  * enforced, cap the fee, check nothing changed, sign and send. Runs inside the queue.
- * Waits for the network no later than `until`. A transaction refused for its sequence number
+ * Waits for the network no later than `until`, and signs nothing after `leave`, when its time in
+ * the lane is over ({@link laneUntil}). A transaction refused for its sequence number
  * (never accepted) is built again through all the same checks ({@link buildAgain}); `tries`
  * counts those.
  *
@@ -434,6 +456,7 @@ async function prepareAndSend(
   deps: SponsorDeps,
   lane: SponsorLane,
   until: number,
+  leave: number,
   tries = 0,
 ): Promise<{ ok: true; hash: string; fee: string } | Denied> {
   const { config: cfg, network: net, sponsor } = deps;
@@ -447,6 +470,7 @@ async function prepareAndSend(
       .addOperation(Operation.invokeHostFunction({ func: allowed.func, auth: [...allowed.auth] }))
       .setTimeout(TX_TIMEOUT_S)
       .build();
+    if (clock() >= leave) return deny("NETWORK_BUSY");
     sim = await net.simulate(tx, "enforce");
   } catch {
     return deny("NETWORK_UNAVAILABLE");
@@ -472,6 +496,7 @@ async function prepareAndSend(
 
   if (!matchesCheckedCall(prepared, allowed)) return deny("ASSEMBLY_MISMATCH");
 
+  if (clock() >= leave) return deny("NETWORK_BUSY");
   const charged = await chargeFee(deps, fee, now);
   if (isDenied(charged)) return charged;
   const refund = (): Promise<void> => deps.limits.undo(charged.receipt);
@@ -497,7 +522,7 @@ async function prepareAndSend(
   if (sent.status === "ERROR") {
     await refund();
     if (sent.error === "txBadSeq" && (await buildAgain(deps, lane, tries, until)))
-      return prepareAndSend(allowed, deps, lane, until, tries + 1);
+      return prepareAndSend(allowed, deps, lane, until, leave, tries + 1);
     lane.resync();
     return deny("SUBMIT_REJECTED", sent.error);
   }
@@ -658,7 +683,7 @@ export async function sponsorCall(
   const until = now + submitWaitMs(allowed.auth, latestLedger);
   const submitted = await lane.runWithin<Awaited<ReturnType<typeof prepareAndSend>>>(
     until - clock(),
-    () => prepareAndSend(allowed, deps, lane, until),
+    () => prepareAndSend(allowed, deps, lane, until, laneUntil(now, clock())),
     () => deny("NETWORK_BUSY"),
   );
   if (!submitted.ok) {

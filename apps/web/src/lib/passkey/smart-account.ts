@@ -42,6 +42,7 @@ import { Address, hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import type { AssembledTransaction, SmartAccountKit } from "smart-account-kit";
 import { z } from "zod";
 import { config } from "@/lib/arrha/config";
+import { READ_TIMEOUT_MS } from "@/lib/arrha/chain/reader";
 import { DeployAddressMismatch, deployThroughRelay } from "./deploy";
 import { readTwice } from "./network-trouble";
 import { plainRegistration } from "./passkey-name";
@@ -118,6 +119,8 @@ async function getKit(): Promise<SmartAccountKit> {
       rpName: "Arrha (testnet)",
       ...(config.webauthnRpId ? { rpId: config.webauthnRpId } : {}),
     });
+    // The kit has no setting for it: its own RPC client would wait minutes on a silent server.
+    kit.rpc.httpClient.defaults.timeout = READ_TIMEOUT_MS;
     // The passkey sheet shows "Arrha test wallet, 22 Dec 02:14", not the kit's em dash and date.
     const web = internals(kit).webAuthn;
     const start = web.startRegistration.bind(web) as (a: unknown) => Promise<unknown>;
@@ -332,6 +335,9 @@ async function attach(
   }
   remember(w.credentialId, w.contractId, known.publicKey);
   internals(kit).setConnectedState(w.contractId, w.credentialId);
+  // The kit just made a contract client for this wallet, with an RPC client of its own.
+  const own = kit.wallet?.options.server;
+  if (own) own.httpClient.defaults.timeout = READ_TIMEOUT_MS;
   return kit;
 }
 

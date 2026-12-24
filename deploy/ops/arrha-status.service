@@ -8,19 +8,22 @@ Type=oneshot
 User=arrha
 Group=arrha
 ExecStart=/usr/bin/node --no-warnings /srv/arrha/apps/ops/status.mjs
-TimeoutStartSec=1min
+TimeoutStartSec=2min
 
-# Files: writes one folder of the arrha.app web root. The local socket is for systemctl.
+# Files: writes one folder of the arrha.app web root, and its relay success mark. The local socket
+# is for systemctl. Network: this machine only (it asks the app on port 8791 for its health).
 UMask=0022
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/var/www/arrha.app/ops
+ReadWritePaths=/var/www/arrha.app/ops /srv/arrha/ops
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
 PrivateUsers=yes
-PrivateNetwork=yes
-RestrictAddressFamilies=AF_UNIX
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+SocketBindDeny=any
 CapabilityBoundingSet=
 AmbientCapabilities=
 ProtectKernelTunables=yes

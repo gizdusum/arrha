@@ -67,9 +67,26 @@ const PathRecordsSchema = z.object({
   ),
 });
 
+/**
+ * No single RPC or Horizon call takes longer than this. Calls made in the sponsor's lane keep
+ * everyone else waiting, so an endpoint that accepts a request and never answers must not hold it
+ * (the platform's own limit is 5 minutes).
+ */
+export const RPC_TIMEOUT_MS = 10_000;
+
+/** Settings of {@link RpcNetwork}; the defaults are for the live relay. */
+export interface RpcNetworkOptions {
+  /** Default {@link RPC_TIMEOUT_MS}. */
+  readonly timeoutMs?: number;
+  /** Allow `http://` URLs (a local server in tests). */
+  readonly allowHttp?: boolean;
+}
+
 /** Poll for up to ~30 s, once a second. */
 export const POLL_ATTEMPTS = 30;
 const POLL_INTERVAL_MS = 1_000;
+/** One confirmation attempt: a second's pause and the lookup itself. */
+export const POLL_STEP_MS = 1_250;
 
 /**
  * Soroban RPC + Horizon implementation.
@@ -91,9 +108,16 @@ export class RpcNetwork implements StellarNetwork {
    * new RpcNetwork("https://soroban-testnet.stellar.org", "https://horizon-testnet.stellar.org", Networks.TESTNET);
    * ```
    */
-  constructor(rpcUrl: string, horizonUrl: string, passphrase: string) {
-    this.server = new rpc.Server(rpcUrl);
-    this.horizon = new Horizon.Server(horizonUrl);
+  constructor(
+    rpcUrl: string,
+    horizonUrl: string,
+    passphrase: string,
+    { timeoutMs = RPC_TIMEOUT_MS, allowHttp = false }: RpcNetworkOptions = {},
+  ) {
+    this.server = new rpc.Server(rpcUrl, { timeout: timeoutMs, allowHttp });
+    this.horizon = new Horizon.Server(horizonUrl, { allowHttp });
+    // Horizon.Server takes no timeout option (stellar-sdk 17.5.0 ignores one without a word).
+    this.horizon.httpClient.defaults.timeout = timeoutMs;
     this.passphrase = passphrase;
   }
 
@@ -129,11 +153,25 @@ export class RpcNetwork implements StellarNetwork {
 
   /** @example `(await network.poll(hash)).status // "SUCCESS"` */
   async poll(hash: string, attempts = POLL_ATTEMPTS): Promise<PollResult> {
-    const r = await this.server.pollTransaction(hash, {
-      attempts,
-      sleepStrategy: () => POLL_INTERVAL_MS,
+    const end = Date.now() + attempts * POLL_STEP_MS;
+    const look = async (): Promise<PollResult> => {
+      for (let left = attempts; ; left -= 1) {
+        const { status } = await this.server.getTransaction(hash);
+        if (status !== rpc.Api.GetTransactionStatus.NOT_FOUND || left <= 1 || Date.now() >= end)
+          return { status };
+        await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
+      }
+    };
+    // The caller planned with POLL_STEP_MS a look, however slowly the lookups are answered.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const over = new Promise<PollResult>((r) => {
+      timer = setTimeout(() => {
+        r({ status: "NOT_FOUND" });
+      }, attempts * POLL_STEP_MS);
     });
-    return { status: r.status };
+    return Promise.race([look(), over]).finally(() => {
+      clearTimeout(timer);
+    });
   }
 
   /** @example `await network.contractWasmHash("C…") // "c514d35e…" or null` */

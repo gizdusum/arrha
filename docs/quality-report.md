@@ -2,20 +2,25 @@
 
 Re-run every gate with `pnpm check`.
 
-## Current status (`main` at `5a54bf6`, 24 Dec 2026)
+## Current status (`docs/security-evidence`, 25 Dec 2026)
 
-- Every CI job passed on that commit
-  ([run 51648256429](https://github.com/gizdusum/arrha/actions/runs/51648256429)), and the counts
-  below are from its log. No em dashes in tracked files.
-- The ESLint baseline holds only the frozen `scripts/spike-e2e` (12). Web, relay, sdk,
-  holding and waitlist have no suppressed errors.
-- The Prettier baseline is empty: every tracked file is formatted (20 Dec 2026).
-- Contracts: the workspace lint set covers `arrha-policy` and `arrha-factory`; 154 tests of the
-  two production contracts pass (143 and 11), and the 30 of the frozen design spike.
-- The deployed policy and factory wasm match a fresh build byte for byte (24 Dec 2026,
-  [`DEPLOYMENT.md`](../DEPLOYMENT.md)).
-- TypeScript unit tests: 1,090 (relay 312, web 516, sdk 230, waitlist 21, holding 11);
-  Playwright on the mock backend, the beta gate and the Fystack mock adapter: 445.
+Counted on a Mac on that branch, which holds everything of 25 Dec up to `6e42d22`; not yet a CI run.
+
+- Contracts: 158 tests of the two production contracts pass (147 of `arrha-policy`, 11 of
+  `arrha-factory`), and the 30 of the frozen design spike. Clippy is clean.
+- The wasm hashes of that build are the ones of the deployed policy and factory
+  ([`DEPLOYMENT.md`](../DEPLOYMENT.md)).
+- TypeScript unit tests: 1,148 pass (relay 350, web 523, sdk 230, waitlist 21, live check 13,
+  holding 11).
+- Playwright: 470 tests are **listed** (450 on the mock backend, 12 for the beta gate, 8 for the
+  Fystack mock adapter). They were not run for this count.
+- Dependencies of the contracts: `cargo audit` and `cargo deny`, triaged in
+  [`static-scan.md`](static-scan.md).
+- The ESLint baseline holds only the frozen `scripts/spike-e2e` (12). The Prettier baseline is
+  empty. No em dashes in tracked files.
+- The last CI run whose log was counted: `main` at `5a54bf6`, 24 Dec 2026
+  ([run 51648256429](https://github.com/gizdusum/arrha/actions/runs/51648256429)), every job passed,
+  with 184 contract, 1,090 unit and 445 Playwright tests.
 
 The sections below are the first run, against `main` at `72976de` (17 Dec 2026, morning),
 kept as the record of what the baseline started from. The advisory runs there predate the

@@ -16,6 +16,7 @@ import { decodeRelayBody } from "./allowlist.ts";
 import { allowedOrigins, loadConfig, loadSponsor, readEnv, type RelayEnv } from "./config.ts";
 import { deny, isDenied, type Denied, type DenyCode } from "./errors.ts";
 import { FaucetBodySchema, dripUsdc, type FaucetDeps } from "./faucet.ts";
+import { sponsorHealth, type RelayHealth } from "./health.ts";
 import { RpcNetwork } from "./network.ts";
 import { MemoryRateLimitStore, type RateLimitStore } from "./rate-limit.ts";
 import { MemoryWalletRegistry, type WalletRegistry } from "./registry.ts";
@@ -323,6 +324,7 @@ export function createFaucetHandler(deps: FaucetDeps, opts: HandlerOptions = {})
 // ---------- default singletons from env / ~/.arrha/testnet.env (lazy: importing has no side effects)
 
 interface Defaults {
+  readonly health: () => Promise<RelayHealth>;
   readonly relay: Handler;
   readonly faucet: Handler;
 }
@@ -390,7 +392,11 @@ function getDefaults(): Defaults {
       network: new RpcNetwork(config.rpcUrl, config.horizonUrl, config.networkPassphrase),
       ...stateStores(env),
     };
-    defaults = { relay: createRelayHandler(deps, opts), faucet: createFaucetHandler(deps, opts) };
+    defaults = {
+      relay: createRelayHandler(deps, opts),
+      faucet: createFaucetHandler(deps, opts),
+      health: () => sponsorHealth(deps),
+    };
   }
   return defaults;
 }
@@ -430,3 +436,31 @@ export const handleRelay: Handler = withDefaults((d) => d.relay);
  * ```
  */
 export const handleFaucet: Handler = withDefaults((d) => d.faucet);
+
+/** How long one health answer serves everybody, so that asking often costs no extra network calls. */
+export const HEALTH_CACHE_MS = 5 * 60_000;
+let health: { readonly at: number; readonly answer: Promise<RelayHealth> } | null = null;
+
+/**
+ * Health of this server's fee sponsor (see {@link sponsorHealth}): 200 `{ok: true}`, else 503 with
+ * the reason. It holds no secret, and nginx does not pass it on: the server's status job asks it.
+ *
+ * @example
+ * ```ts
+ * export const GET = () => handleHealth();
+ * ```
+ */
+export async function handleHealth(): Promise<Response> {
+  const now = Date.now();
+  if (health === null || now - health.at >= HEALTH_CACHE_MS) {
+    let ask: () => Promise<RelayHealth>;
+    try {
+      ask = getDefaults().health;
+    } catch {
+      ask = () => Promise.resolve({ ok: false, reason: "NOT_CONFIGURED" });
+    }
+    health = { at: now, answer: ask() };
+  }
+  const answer = await health.answer;
+  return json(answer.ok ? 200 : 503, answer);
+}

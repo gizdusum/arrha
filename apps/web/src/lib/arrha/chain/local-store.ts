@@ -122,9 +122,11 @@ export class LocalStore {
   /**
    * Forgets what the chain said before a testnet reset. Without this the scan would start at
    * the newest ledger for months and miss new approvals, and holds that are gone would still
-   * count as held. Open and closed requests stay: they never were on the chain.
+   * count as held. Open and closed requests stay: they never were on the chain. An answer
+   * without a real ledger number (0, or none) says nothing about a reset.
    */
   forgetOldNetwork(latest: number): void {
+    if (!Number.isSafeInteger(latest) || latest < 1) return;
     this.merge();
     const { requests, scans } = this.state;
     if (!Object.values(scans).some((s) => s.fromLedger > latest + RESET_GAP_LEDGERS)) return;

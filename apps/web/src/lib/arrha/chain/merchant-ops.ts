@@ -19,7 +19,7 @@ import type { ChainSession } from "./chain-session.ts";
 import type { GuardedSender } from "./guarded-send.ts";
 import { type ChainHold, chainHoldStatus } from "./reader.ts";
 import { chainId } from "./records.ts";
-import { verifyErrorCode, verifyMessage } from "./verify.ts";
+import { verifyBeforeCapture, verifyErrorCode, verifyMessage } from "./verify.ts";
 import { holdStateKey, mayReuseCheck, VerificationCache } from "./verify-cache.ts";
 import { fill, msg } from "../../i18n/translate.ts";
 
@@ -70,12 +70,16 @@ export class MerchantOps {
     if (request && this.now() >= request.expiresAt) {
       throw new HoldError("EXPIRED", msg("This hold's expiry time has passed"));
     }
-    const check = await this.d.verifier.verifyHold({
-      account,
-      ruleId,
-      merchant: merchant.address,
-      ...(request ? { amount: request.amount } : {}),
-    });
+    const check = await verifyBeforeCapture(
+      this.d.verifier,
+      {
+        account,
+        ruleId,
+        merchant: merchant.address,
+        ...(request ? { amount: request.amount } : {}),
+      },
+      this.d.sleep,
+    );
     if (!check.ok) {
       throw new HoldError(
         verifyErrorCode(check.reason),

@@ -43,4 +43,6 @@ export interface BackendDeps {
   sender: CallSender;
   store: KeyValueStore | null;
   now?: () => Date;
+  /** Tests replace it. */
+  sleep?: (ms: number) => Promise<void>;
 }

@@ -17,4 +17,5 @@ export * from "./sqlite.ts";
 export * from "./network.ts";
 export * from "./sponsor.ts";
 export * from "./faucet.ts";
+export * from "./health.ts";
 export * from "./handlers.ts";

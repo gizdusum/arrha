@@ -16,7 +16,9 @@ if (existsSync(file) && /^ARRHA_SPONSOR_SECRET=/m.test(readFileSync(file, "utf8"
   process.exit(0);
 }
 const kp = Keypair.random();
-const res = await fetch(`https://friendbot.stellar.org?addr=${kp.publicKey()}`);
+const res = await fetch(`https://friendbot.stellar.org?addr=${kp.publicKey()}`, {
+  signal: AbortSignal.timeout(60_000),
+});
 if (!res.ok) throw new Error(`friendbot failed: ${String(res.status)}`);
 appendFileSync(
   file,
