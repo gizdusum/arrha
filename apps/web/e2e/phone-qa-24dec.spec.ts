@@ -177,27 +177,37 @@ test.describe("the pause control on a phone", () => {
       for (const lang of LANGS) {
         await page.goto(`${path}?lang=${lang}`);
         const pause = page.getByTestId("motion-switch");
-        for (const width of [320, 375, 412]) {
-          await page.setViewportSize({ width, height: 667 });
-          await expect(pause).toBeInViewport();
-          const covered = await pause.evaluate((el) => {
-            const b = el.getBoundingClientRect();
-            const main = document.querySelector("main");
-            const hit: string[] = [];
-            const walk = document.createTreeWalker(main ?? document.body, NodeFilter.SHOW_TEXT);
-            for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-              const p = n.parentElement;
-              if (!n.textContent?.trim() || !p || p.closest(".sr-only, svg")) continue;
-              const r = document.createRange();
-              r.selectNodeContents(n);
-              for (const t of r.getClientRects()) {
-                if (t.width === 0 || t.right <= b.left || t.left >= b.right) continue;
-                if (t.bottom > b.top && t.top < b.bottom) hit.push(n.textContent.trim());
+        for (const text of ["as it is", "wide"]) {
+          // A phone or a computer with a wider font (Linux in CI) sets the same words wider.
+          if (text === "wide") {
+            await page.evaluate(() => {
+              const wide = new CSSStyleSheet();
+              wide.replaceSync("body * { letter-spacing: 0.1em !important; }");
+              document.adoptedStyleSheets.push(wide);
+            });
+          }
+          for (const width of [320, 375, 412]) {
+            await page.setViewportSize({ width, height: 667 });
+            await expect(pause).toBeInViewport();
+            const covered = await pause.evaluate((el) => {
+              const b = el.getBoundingClientRect();
+              const main = document.querySelector("main");
+              const hit: string[] = [];
+              const walk = document.createTreeWalker(main ?? document.body, NodeFilter.SHOW_TEXT);
+              for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+                const p = n.parentElement;
+                if (!n.textContent?.trim() || !p || p.closest(".sr-only, svg")) continue;
+                const r = document.createRange();
+                r.selectNodeContents(n);
+                for (const t of r.getClientRects()) {
+                  if (t.width === 0 || t.right <= b.left || t.left >= b.right) continue;
+                  if (t.bottom > b.top && t.top < b.bottom) hit.push(n.textContent.trim());
+                }
               }
-            }
-            return hit;
-          });
-          expect(covered, `${lang} at ${width}`).toEqual([]);
+              return hit;
+            });
+            expect(covered, `${lang} at ${width}, ${text}`).toEqual([]);
+          }
         }
         await page.evaluate(() => window.scrollTo({ top: 500, behavior: "instant" }));
         await expect(pause).not.toBeInViewport();

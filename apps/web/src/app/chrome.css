@@ -11,6 +11,14 @@
   /* The docked pause under it: its place and its height, a full tap target on touch screens. */
   --pause-top: calc(3.9rem + env(safe-area-inset-top, 0px));
   --pause-h: 36px;
+  /* The most it may be wide: a label too wide for that takes two lines (the first line of the
+     page beside it leaves exactly this much free). */
+  --pause-w: 9.5rem;
+}
+@media (max-width: 350px) {
+  :root {
+    --pause-w: var(--tap);
+  }
 }
 @media (any-pointer: coarse) {
   :root {
@@ -488,9 +496,17 @@ body:has(.site-page) .page {
   .site-pause-dock {
     position: absolute;
   }
+  /* The first line of a page stands beside it: it breaks before the button, however wide the
+     reader's font is (docs/sealed-fixes.md). */
+  .page :is(.doc-head, .lost-copy) > :first-child {
+    max-width: calc(100% - var(--pause-w) - var(--sp-1));
+  }
 }
 .site-pause-dock .btn.motion-switch {
+  max-width: var(--pause-w);
   min-height: var(--pause-h);
+  line-height: 1.2;
+  white-space: normal;
   padding: 0 0.8rem;
   gap: 0.4rem;
   border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
