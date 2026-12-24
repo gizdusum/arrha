@@ -20,6 +20,10 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   and cannot pay for the same rule removal twice.
 - The wallet asks for the same wallet once more after every kind of lost answer, instead of calling
   it failed, which could lead to a second wallet.
+- Public statements checked against the code and the chain: the safety page says the reviews were
+  internal and that Circle's USDC can be frozen but has clawback off today; the developers page lists
+  all seven checks of `verifyHold` and starts with `ArrhaMerchant`; the SDK's examples use the port
+  `pnpm demo` serves (3100); test counts, devices tried and testnet fees are current in the documents.
 
 ## 24 Dec 2026
 

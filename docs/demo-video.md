@@ -6,6 +6,14 @@ Plan and tooling for the DoraHacks demo video: silent, English subtitles burned 
 Everything shown is Stellar testnet with test USDC. Nothing in the video may suggest real funds, an
 audit, or more than the repository delivers (`docs/LIMITATIONS.md`).
 
+> **The amounts below are from the first cut (17 to 19 Dec 2026) and are out of date.** The demo today
+> is a hotel stay with **$200 held, $140 charged and $60 back**, from a wallet the faucet fills with
+> **250 test USDC** ($50 free while $200 is held, $110 after checkout). The story, the storyboard, the
+> phone steps and the scripts in `scripts/demo-video` still say 20, 5, 15 and 50. `storyboard.ts` and
+> `record.ts` must be moved to today's amounts before the final recording, and this page after them.
+> The runs at the end also used contracts that have since been replaced
+> ([`DEPLOYMENT.md`](../DEPLOYMENT.md)).
+
 ## Story
 
 1. The problem: some payments only know their final amount at the end.

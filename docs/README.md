@@ -45,11 +45,11 @@ Start with the [README](../README.md); this page lists everything else.
 
 ## Brand and submissions
 
-| Document                                                         | What it covers                              |
-| ---------------------------------------------------------------- | ------------------------------------------- |
-| [Brand: Bosphorus night](brand.md)                               | Name, colours, type, Arri and wording rules |
-| [Demo video](demo-video.md)                                      | Plan and tooling for the submission video   |
-| [Build Your Bridge submission](submissions/build-your-bridge.md) | The draft submission text                   |
+| Document                                                         | What it covers                                         |
+| ---------------------------------------------------------------- | ------------------------------------------------------ |
+| [Brand: Bosphorus night](brand.md)                               | Name, colours, type, Arri and wording rules            |
+| [Demo video](demo-video.md)                                      | Plan and tooling for the submission video              |
+| [Build Your Bridge submission](submissions/build-your-bridge.md) | The text as submitted on 20 Dec 2026, kept as a record |
 
 Project-wide files: [Security](../SECURITY.md) · [Roadmap](../ROADMAP.md) ·
 [Changelog](../CHANGELOG.md) · [License](../LICENSE).

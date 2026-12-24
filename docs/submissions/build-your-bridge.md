@@ -1,6 +1,19 @@
-# Build Your Bridge submission (draft)
+# Build Your Bridge submission (record)
 
-Draft of 20 Dec 2026. Not submitted. Each section is one form field, ready to paste. The submission form itself is only visible after sign-in, so the field names below follow the project cards on the public Projects tab ("What does it do?", track, team) and are **not confirmed against the real form**. Placeholders in angle brackets are filled in by the owner in the form; no login is stored in this repository. The BYB beta code is added by the owner in the form's description only (label `byb`); it is never written in this repository.
+**Submitted on 20 Dec 2026** to the "Stellar Payments with Fystack & Gaian" challenge; the form takes
+one challenge. This page is the longer text prepared for it, kept as a record and not kept current.
+What has changed since:
+
+- **Contracts:** the IDs below are the first two deployments. Both were replaced after findings of our
+  own reviews, the second on 24 Dec 2026, and must not be used. Current IDs:
+  [`DEPLOYMENT.md`](../../DEPLOYMENT.md).
+- **Amounts:** the demo today holds $200, charges $140 and gives $60 back, from 250 test USDC.
+- **Slogan:** "Secure the promise, not the money." since 23 Dec 2026.
+- **Team:** two people in Türkiye, not one builder as written below.
+- **Test counts:** [`docs/quality-report.md`](../quality-report.md).
+
+Placeholders in angle brackets were filled in the form only. No login or beta code is written in this
+repository.
 
 ## Project name
 

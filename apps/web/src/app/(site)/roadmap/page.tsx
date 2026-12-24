@@ -25,7 +25,9 @@ const ITEMS: readonly { state: State; title: string; text: string }[] = [
   {
     state: "done",
     title: msg("Merchant SDK"),
-    text: msg("verifyHold, capture and release builders, tested against testnet."),
+    text: msg(
+      "ArrhaMerchant handles holds by the merchant's own booking id. Under it: verifyHold, capture and release builders and an event feed. All have run on testnet.",
+    ),
   },
   {
     state: "done",
