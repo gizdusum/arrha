@@ -38,6 +38,7 @@ export interface StoryView {
   screen:
     | "intro"
     | "ask"
+    | "loading"
     | "waiting"
     | "charge"
     | "charged"
@@ -66,12 +67,21 @@ function unansweredRequest(hold: StoryHold, now: number): boolean {
   return hold.status === "requested" && !hold.pending && Date.parse(hold.expiresAt) <= now;
 }
 
-/** The front desk's screen, from the story and the live hold (null: not loaded). */
-export function deskView(story: StoryState | null, hold: StoryHold | null, now: number): StoryView {
+/**
+ * The front desk's screen, from the story and the live hold (null: not loaded). `unread`: the
+ * page was opened on a story whose hold it has not read yet, so it says nothing about it.
+ */
+export function deskView(
+  story: StoryState | null,
+  hold: StoryHold | null,
+  now: number,
+  unread = false,
+): StoryView {
   const status = hold?.status ?? null;
   if (!story) return { step: 0, role: null, screen: "intro" };
   if (story.finished) return { step: 5, role: null, screen: "done" };
   if (!story.holdId) return { step: 1, role: "desk", screen: "ask" };
+  if (!hold && unread) return { step: 0, role: null, screen: "loading" };
   if (status === "declined" || status === "cancelled") {
     return { step: 2, role: null, screen: "declined" };
   }

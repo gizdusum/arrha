@@ -11,7 +11,7 @@ import { config } from "@/lib/arrha/config";
 import { useHoldList } from "@/lib/arrha/react";
 import { useT } from "@/lib/i18n/client";
 import { FYSTACK_ON } from "@/lib/fystack/settlements";
-import { isOpen, mergeDeskHolds } from "@/lib/merchant/desk";
+import { isOpen, mergeDeskHolds, movedPast } from "@/lib/merchant/desk";
 import { type MerchantState, useMerchant } from "@/lib/merchant/use-merchant";
 import { useHoldBackend } from "@/lib/arrha/react";
 import styles from "./desk.module.css";
@@ -76,6 +76,10 @@ export function MerchantConsole() {
     setReceipts((all) => ({ ...all, [id]: r }));
     setFocusReceipt(id);
   }, []);
+  const receiptOf = (h: HoldRecord) => {
+    const r = receipts[h.id];
+    return r && !movedPast(r.of, h) ? r : null;
+  };
   const dismissReceipt = useCallback((id: string) => {
     setReceipts((all) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== id)));
   }, []);
@@ -158,7 +162,7 @@ export function MerchantConsole() {
                 readAt={chain.error ? null : chain.updatedAt}
                 signer={merchant.signer}
                 onShare={() => setShared(h)}
-                receipt={receipts[h.id] ?? null}
+                receipt={receiptOf(h)}
                 focusReceipt={focusReceipt === h.id}
                 onReceipt={(r) => addReceipt(h.id, r)}
                 onDismiss={() => dismissReceipt(h.id)}
@@ -181,7 +185,7 @@ export function MerchantConsole() {
                 key={h.id}
                 hold={h}
                 isMock={isMock}
-                receipt={receipts[h.id] ?? null}
+                receipt={receiptOf(h)}
                 focusReceipt={focusReceipt === h.id}
                 onDismiss={() => dismissReceipt(h.id)}
               />

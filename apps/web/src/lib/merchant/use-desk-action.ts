@@ -10,7 +10,7 @@ import { errorText } from "@/lib/arrha/action";
 import { useHoldBackend } from "@/lib/arrha/react";
 import { mayHaveBeenSent } from "@/lib/arrha/sent";
 import { msg } from "@/lib/i18n/translate";
-import { SETTLED_NO, tryFate, type MoneyAction } from "./desk";
+import { SETTLED_NO, questionOver, tryFate, type MoneyAction } from "./desk";
 
 export type DeskAction = MoneyAction | { kind: "cancel" };
 
@@ -80,11 +80,14 @@ export function useDeskAction({
 }) {
   const backend = useHoldBackend();
   const [phase, setPhase] = useState<DeskPhase>({ kind: "idle" });
-  const [changed, setChanged] = useState(false);
+  // The captured figure the hold had changed to: the note goes once the hold moves past it.
+  const [changedTo, setChangedTo] = useState<bigint | null>(null);
+  const changed = changedTo !== null && hold.captured <= changedTo;
 
-  if (phase.kind === "confirm" && phase.action.kind !== "cancel" && phase.seen !== hold.captured) {
+  if (phase.kind === "confirm" && questionOver(phase.action, phase.seen, hold)) {
     setPhase({ kind: "idle" });
-    setChanged(true);
+    // An approved request needs no note: the row turns into the hold.
+    if (phase.action.kind !== "cancel") setChangedTo(hold.captured);
   }
 
   const run = (action: DeskAction) => {
@@ -96,7 +99,7 @@ export function useDeskAction({
     // The desk key signs in this browser at once, then the backend sends and waits for the
     // ledger in one call; the desk can only see that call, so it shows "submitted" for it
     // (docs/LIMITATIONS.md). Mock: one "prepare" step.
-    setChanged(false);
+    setChangedTo(null);
     setPhase({ kind: "running", action, seen, step: isMock ? "signing" : "submitted" });
     const arri = beginArriWork(ARRI[action.kind], say ? { say: true } : undefined);
     void (async () => {
@@ -124,8 +127,9 @@ export function useDeskAction({
         arri.fail();
         const code = e instanceof Error && "code" in e ? (e.code as HoldErrorCode) : null;
         if (code === "CHANGED") {
+          const fresh = b ? await b.getHold(hold.id).catch(() => null) : null;
           setPhase({ kind: "idle" });
-          setChanged(true);
+          setChangedTo(fresh?.captured ?? seen);
           return;
         }
         // What the chain shows moved during the attempt, read again after the failure.
@@ -162,7 +166,7 @@ export function useDeskAction({
     phase,
     run,
     ask: (action: DeskAction) => {
-      setChanged(false);
+      setChangedTo(null);
       setPhase({ kind: "confirm", action, seen: hold.captured });
     },
     back: useCallback(() => setPhase({ kind: "idle" }), []),

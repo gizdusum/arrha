@@ -229,6 +229,38 @@ export interface FailureCopy {
 /** A charge or release of unknown fate that the chain, read late enough, does not show. */
 export const SETTLED_NO = msg("It did not go through: the test network has no trace of it.");
 
+/** Whether an open question about `hold` is out of date: the hold is no longer what it asks about. */
+export function questionOver(
+  action: MoneyAction | { kind: "cancel" },
+  seen: Amount,
+  hold: HoldRecord,
+): boolean {
+  if (action.kind === "cancel") return hold.status !== "requested";
+  return hold.status !== "active" || hold.captured !== seen;
+}
+
+/** The states of a hold in the order it goes through them. */
+const STAGE: Record<HoldRecord["status"], number> = {
+  requested: 0,
+  cancelled: 1,
+  declined: 1,
+  active: 2,
+  captured: 3,
+  released: 3,
+  expired: 3,
+};
+
+/**
+ * Whether `hold` moved past the state a row's receipt was written for. A row read before that
+ * state is only late, so its receipt stays.
+ */
+export function movedPast(
+  of: Pick<HoldRecord, "status" | "captured">,
+  hold: Pick<HoldRecord, "status" | "captured">,
+): boolean {
+  return STAGE[hold.status] > STAGE[of.status] || hold.captured > of.captured;
+}
+
 /**
  * What became of an action that failed on this screen, by the hold as read now:
  * - `landed`: its answer was lost, and the hold shows it.
@@ -252,6 +284,8 @@ export function tryFate(
   if (tried.lostAt === null) return "failed";
   const kind = tried.action.kind;
   if (kind === "capture" ? hold.captured > tried.seen : hold.status === "released") return "landed";
+  // Approved meanwhile: there is no request left to withdraw.
+  if (kind === "cancel" && hold.status !== "requested") return "gone";
   if (hold.pending || !settledBy(tried.lostAt, readAt)) return "checking";
   // A withdrawal is never sent; it only waits for the guest's approval.
   return kind === "cancel" || tried.error === EARLIER_TRY ? "gone" : "not-sent";

@@ -1769,7 +1769,9 @@ test("a lost send is not settled by a charge or a top-up that moves the balance 
   await assert.rejects(send(b), pending);
   chain.balance += 100n * USDC;
   const after = new SmartAccountHoldBackend(chain.deps(store));
-  assert.equal(after.pendingSend(PAYER)?.kind, "send");
+  // Enough for the reloaded page to say "Sent" when it lands, and never for the first one.
+  const waiting = after.pendingSend(PAYER);
+  assert.deepEqual(waiting?.send, { to: OTHER, amount: USDC, known: ["spend-1"] });
   await assert.rejects(send(after), pending);
   await chain.land();
   await after.listTransfers(PAYER, TOKEN);

@@ -162,6 +162,8 @@ export interface WalletLive {
   transfers: Live<TransferRecord[] | null>;
   /** A send from this browser that may still land; read after the sends, which settle it. */
   sending: PendingAction | null;
+  /** The last send seen on its way, kept once settled: the page can say that it landed. */
+  lastSend: PendingAction | null;
 }
 
 const notLoaded = <T>(value: T): Live<T> => ({
@@ -182,6 +184,7 @@ export function useWalletLive(account: string | null, token: string): WalletLive
   const [snapshot, setSnapshot] = useState(() => notLoaded<PayerSnapshot | null>(null));
   const [transfers, setTransfers] = useState(() => notLoaded<TransferRecord[] | null>(null));
   const [sending, setSending] = useState<PendingAction | null>(null);
+  const [lastSend, setLastSend] = useState<PendingAction | null>(null);
   const seq = useRef(0);
   // One sends scan at a time: a cold scan takes seconds on testnet, and dropping it for every
   // newer change could starve it. A change during a scan runs one more scan after it.
@@ -197,6 +200,10 @@ export function useWalletLive(account: string | null, token: string): WalletLive
     void (async () => {
       do {
         scan.current.again = false;
+        // Before the read too: the read settles it, and the page says so then.
+        const before = backend.pendingSend(account);
+        setSending(before);
+        if (before?.send) setLastSend(before);
         try {
           const value = await backend.listTransfers(account, token);
           setTransfers({ value, error: null, loaded: true, updatedAt: Date.now() });
@@ -212,6 +219,7 @@ export function useWalletLive(account: string | null, token: string): WalletLive
   const refresh = useCallback(() => {
     if (!backend || account === null) return;
     const mine = ++seq.current;
+    readTransfers();
     Promise.all([
       backend.listHolds({ payer: account }),
       backend.getBalances(account, token),
@@ -232,8 +240,7 @@ export function useWalletLive(account: string | null, token: string): WalletLive
         }
       },
     );
-    readTransfers();
   }, [backend, account, token, readTransfers]);
   usePolling(account === null ? null : backend, refresh);
-  return { snapshot, transfers, sending };
+  return { snapshot, transfers, sending, lastSend };
 }

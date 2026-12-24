@@ -379,7 +379,12 @@ export class MockHoldBackend implements HoldBackend {
   }
 
   pendingSend(account: string): PendingAction | null {
-    return this.pendingAt(account);
+    const pending = this.pendingAt(account);
+    const act = this.state.lost[account]?.act;
+    if (!pending || act?.kind !== "send") return pending;
+    // It has not landed, so every send there now was there before it.
+    const known = (this.state.transfers[spentKey(account, act.token)] ?? []).map((s) => s.txHash);
+    return { ...pending, send: { to: act.to, amount: act.amount, known } };
   }
 
   async listTransfers(account: string, token: string): Promise<TransferRecord[]> {

@@ -75,6 +75,8 @@ export const demo: Dictionary = {
   "Release the rest and it is the guest's again right away.":
     "Kalanı serbest bırakın, hemen yeniden misafirin olur.",
   "Release {amount} to the guest": "{amount} tutarını misafire serbest bırak",
+  "Your demo": "Demonuz",
+  "Reading where the hold stands…": "Ön provizyonun durumu okunuyor…",
   "The guest said no": "Misafir reddetti",
   "Nothing was held and nothing moved.": "Para bloke edilmedi, hareket de etmedi.",
   "A guest can always decline. The hotel would ask again or take another payment.":

@@ -273,7 +273,10 @@ export class SmartAccountHoldBackend implements HoldBackend {
 
   pendingSend(account: string): PendingAction | null {
     const mark = this.local.pending(sendKey(account), "");
-    return mark && { kind: "send", at: mark.at };
+    if (!mark) return null;
+    const { at, to, amount, known } = mark;
+    if (to === undefined || amount === undefined || !known) return { kind: "send", at };
+    return { kind: "send", at, send: { to, amount: BigInt(amount), known } };
   }
 
   /** Settles a send whose answer was lost once the chain lists one like it that is new. */

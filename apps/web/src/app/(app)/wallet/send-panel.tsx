@@ -64,6 +64,7 @@ export function SendPanel({
   active,
   transfers,
   sending,
+  lastSend,
   demoRecipient = null,
 }: {
   signer: () => Promise<PayerSigner | null>;
@@ -74,6 +75,8 @@ export function SendPanel({
   transfers: Live<TransferRecord[] | null>;
   /** A send from this browser that may still land, also from before a reload. */
   sending: PendingAction | null;
+  /** The last such send, also once it is settled. */
+  lastSend: PendingAction | null;
   /** Arrha's own test account behind "Send to a demo hotel"; null hides the chip. */
   demoRecipient?: string | null;
 }) {
@@ -92,6 +95,8 @@ export function SendPanel({
   const [refused, setRefused] = useState<bigint | null>(null);
   // The last try, with the sends known before it.
   const [tried, setTried] = useState<TriedSend | null>(null);
+  /** The send from before a reload whose receipt was shown. */
+  const [told, setTold] = useState<number | null>(null);
   const [sent, setSent] = useState<{ amount: bigint; to: string; tx: string | null } | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const { state, run, reset } = useChainAction();
@@ -110,6 +115,16 @@ export function SendPanel({
     setAmount("");
     setTried(null);
     reset();
+  }
+  // A send from before a reload: this page did not make it, but it says when it lands.
+  if (lastSend?.send && tried === null && told !== lastSend.at) {
+    const { to: target, amount: value, known } = lastSend.send;
+    const before = { to: target, amount: value, at: lastSend.at, known: new Set(known) };
+    const found = landedSend(before, transfers.value ?? []);
+    if (found) {
+      setTold(lastSend.at);
+      setSent({ amount: value, to: target, tx: mock ? null : found.txHash });
+    }
   }
   const chain = settled ? settledState(state, t) : state;
   const failure = chain.failure;

@@ -63,3 +63,9 @@ test("a request nobody answered in time ends the wait, unless an approval may st
   assert.equal(show(at("expired", { ...late, ruleId: null })), "unanswered");
   assert.equal(show(at("expired", late)), "expired");
 });
+
+test("after a reload the desk says nothing about a hold it has not read yet", () => {
+  assert.deepEqual(deskView(asked, null, NOW, true), { step: 0, role: null, screen: "loading" });
+  assert.equal(deskView(asked, at("active"), NOW, true).screen, "charge");
+  assert.equal(deskView(newStory(), null, NOW, true).screen, "ask");
+});
