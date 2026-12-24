@@ -231,6 +231,22 @@ describe("acceptHold", () => {
     assert.equal((await merchant.acceptHold(link))?.reference, REF);
   });
 
+  it("looks again when a read fails, or nodes answer from ledgers too far apart", async () => {
+    for (const fault of ["fails", "lags"]) {
+      const { merchant, link, chain } = await ask();
+      const w = chain.wallet(link.account);
+      let reads = 0;
+      chain.fault = (what) => {
+        if (what !== "get_holds") return;
+        reads += 1;
+        if (fault === "fails" && reads <= 2) throw new Error("503");
+        if (fault === "lags") w.readLedger.set("get_holds", w.latest - (reads <= 2 ? 9 : 0));
+      };
+      assert.equal((await merchant.acceptHold(link))?.reference, REF, fault);
+      assert.equal(reads, 3, fault);
+    }
+  });
+
   it("reports a failed read as retryable, not as a bad hold", async () => {
     const { merchant, link, chain } = await ask();
     chain.fault = (what) => {

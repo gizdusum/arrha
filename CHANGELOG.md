@@ -50,6 +50,8 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 - The guided demo's waiting desk reads the network less often after the first minute.
 - The site's Menu opens at once on a slow connection, before the page's scripts have arrived.
 - The guest wallet no longer nests a proof link's block inside a paragraph (React's hydration error).
+- A charge no longer stops at the first unreliable read of the network: the check before it looks again for
+  a few seconds. The SDK's merchant client does the same.
 
 ## 24 Dec 2026
 

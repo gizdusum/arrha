@@ -250,8 +250,10 @@ const STORE_ATTEMPTS = 8;
 
 const RELEASE_ID = "release";
 
-/** Refusals that reads from slightly different ledgers can cause, and how often to look again. */
+/** What a failed read or reads from different ledgers can cause, and how often to look again. */
 const MAYBE_STALE: ReadonlySet<VerifyReason> = new Set<VerifyReason>([
+  "READ_FAILED",
+  "INCONSISTENT_READS",
   "HOLD_NOT_FOUND",
   "RULE_NOT_FOUND",
   "UNEXPECTED_RULE",
@@ -722,8 +724,8 @@ export class ArrhaMerchant {
   }
 
   /**
-   * `verifyHold`, throwing: a failed read is retryable, a failed check is not. A refusal that a
-   * lagging RPC node or a ledger closing between two reads can cause is checked again first, so
+   * `verifyHold`, throwing: a failed read is retryable, a failed check is not. A failed read, or
+   * a refusal that a lagging RPC node or a ledger closing between two reads can cause is checked again first, so
    * a fresh approval is not turned away for good.
    */
   private async verified(link: HoldLink, minLedgersLeft: number): Promise<VerifiedHold> {
