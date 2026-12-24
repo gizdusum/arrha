@@ -1,4 +1,4 @@
-import { devices, expect, test, type Page } from "@playwright/test";
+import { devices, expect, test, type Locator, type Page } from "@playwright/test";
 import { LOCALE_COOKIE } from "../src/lib/i18n/locale";
 import { openApprovalSheet } from "./helpers/wallet";
 
@@ -178,4 +178,12 @@ test("an error and a filled-in amount follow a change of language", async ({ pag
   await page.getByRole("button", { name: "Türkçeye geç" }).click();
   await expect(error).toHaveText(/G ya da C ile başlar/);
   await expect(amount).toHaveValue(max.replace(".", ","));
+});
+
+test("the desk's openers are underlined, as the app's others are", async ({ page }) => {
+  await createRequest(page, "20");
+  const underlined = (l: Locator) => expect(l).toHaveCSS("text-decoration-line", "underline");
+  await underlined(page.getByTestId("merchant-hold").first().locator("summary").first());
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await underlined(page.locator("summary", { hasText: "Name shown to the guest" }));
 });
