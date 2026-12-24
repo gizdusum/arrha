@@ -25,11 +25,13 @@ import { MemoryRateLimitStore } from "../src/rate-limit.ts";
 import { MemoryWalletRegistry } from "../src/registry.ts";
 import {
   FEE_BUDGET_KEY,
+  LEDGER_CACHE_MS,
   SUBMIT_WAIT_MS,
   SponsorLane,
   TX_TIMEOUT_S,
   sponsorCall,
   type SponsorDeps,
+  type SponsorResult,
 } from "../src/sponsor.ts";
 import {
   FakeNetwork,
@@ -449,6 +451,7 @@ describe("sponsorCall", () => {
     net.latest = LATEST + 800; // entry signed for LATEST + 720 is now expired
     let r = await sponsorCall(dec(net.removal(account)), meta, deps);
     assert.equal(r.ok ? "ALLOWED" : r.reason, "AUTH_EXPIRED");
+    deps = { ...deps, now: () => 1 + LEDGER_CACHE_MS };
     net.latest = LATEST - 500; // the same entry is now valid for 1220 ledgers
     r = await sponsorCall(dec(net.removal(account)), meta, deps);
     assert.equal(r.ok ? "ALLOWED" : r.reason, "AUTH_TOO_LONG");
@@ -799,5 +802,73 @@ describe("wallet deployments the relay already knows about", () => {
     const r = await sponsorCall(dec(createWallet(c)), meta, d);
     assert.equal(r.ok ? "ALLOWED" : r.reason, "FACTORY_UNTRUSTED");
     assert.equal(n.sent.length, 0);
+  });
+});
+
+/** What a caller is told: the reason, or the status. */
+const said = (r: SponsorResult) => (r.ok ? r.status : r.reason);
+
+describe("sealed: contract merchants (S1)", () => {
+  it("are refused before anything is looked up on the hold, unless the operator allows them", async () => {
+    const account = net.wallet();
+    const merchant = net.wallet(); // any C… address with code of its own
+    net.hold(account, 3, merchant);
+    const call = dec(capture(cfg, account, merchant));
+    assert.equal(said(await sponsorCall(call, meta, deps)), "CONTRACT_SIGNER_NOT_SPONSORED");
+    assert.deepEqual([net.reads.length, net.sent.length], [0, 0]);
+    const on = { ...deps, config: { ...cfg, contractSigners: true } };
+    assert.equal(said(await sponsorCall(call, meta, on)), "SUCCESS");
+    const g = gAddress();
+    net.hold(account, 3, g);
+    assert.equal(said(await sponsorCall(dec(capture(cfg, account, g)), meta, deps)), "SUCCESS");
+  });
+});
+
+describe("sealed: junk does not become RPC calls (S2)", () => {
+  let t: number;
+  let reads: number;
+  let wallet: string;
+  beforeEach(() => {
+    t = 1_000;
+    reads = 0;
+    wallet = contract();
+    deps = { ...deps, now: () => t };
+    const latestLedger = net.latestLedger.bind(net);
+    net.latestLedger = () => {
+      reads += 1;
+      return latestLedger();
+    };
+  });
+  /** Refused by the allowlist itself. */
+  const junk = () => sponsorCall(dec(removeRule(wallet, 0)), meta, deps);
+
+  it("a client over its failure limit causes no lookup", async () => {
+    const stranger = dec(removeRule(wallet, 1));
+    for (let i = 0; i < cfg.relayLimits.failuresPerMinute; i++)
+      assert.equal(said(await sponsorCall(stranger, meta, deps)), "NOT_ARRHA_WALLET");
+    t += LEDGER_CACHE_MS;
+    const before = reads;
+    assert.equal(said(await sponsorCall(stranger, meta, deps)), "RATE_LIMIT_FAILURES");
+    assert.equal(reads, before);
+  });
+
+  it("calls in the same second share one ledger read, and nothing is counted for them", async () => {
+    const all = await Promise.all(Array.from({ length: 20 }, junk));
+    assert.ok(all.every((r) => said(r) === "RULE_PROTECTED"));
+    t += LEDGER_CACHE_MS - 1;
+    await junk();
+    assert.equal(reads, 1);
+    t += 1;
+    await junk();
+    assert.equal(reads, 2, "read again after a second");
+    for (const key of ["relay:global", `relay:ip:${meta.ip}`, `relay:fail:${meta.ip}`])
+      assert.equal(await deps.limits.count(key, t), 0, key);
+  });
+
+  it("a failed read is not kept", async () => {
+    net.latestFails = true;
+    assert.equal(said(await junk()), "NETWORK_UNAVAILABLE");
+    net.latestFails = false;
+    assert.equal(said(await junk()), "RULE_PROTECTED");
   });
 });

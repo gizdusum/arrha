@@ -64,6 +64,10 @@ export const DENY_REASONS = {
     code: "INVALID_AUTH",
     message: "An authorization entry expires too soon to land on chain. Sign again.",
   },
+  CONTRACT_SIGNER_NOT_SPONSORED: {
+    code: "UNAUTHORIZED",
+    message: "Fees are not covered for a merchant whose address is a contract (C…).",
+  },
   AUTH_NOT_FOR_CALL: {
     code: "UNAUTHORIZED",
     message: "An authorization entry does not match this call.",

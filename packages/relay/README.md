@@ -49,10 +49,17 @@ source-account auth), never for the sponsor, signature expiry in `(latest + 5, l
 simulation and inclusion, which would cost the fee for nothing), at most 4 entries, and each entry authorizes exactly the call
 (or is a signer's `__check_auth` entry for the wallet).
 
+**Contract merchants are not sponsored.** A call that needs the signature of a contract other than
+the wallet (a `C…` merchant's capture or release, a contract as co-signer) is refused with
+`CONTRACT_SIGNER_NOT_SPONSORED`: that contract's `__check_auth` is code we do not know, and it could
+spend the sponsor's XLM up to the fee ceiling on every call. `ARRHA_RELAY_CONTRACT_SIGNERS=on`
+allows them (default `off`). Such a merchant can always pay its own fee.
+
 Then:
 
 1. **Failure window.** A client with 30 rejected requests in the last minute
-   (`RATE_LIMIT_FAILURES`) is refused here, before any lookup.
+   (`RATE_LIMIT_FAILURES`) is refused first of all, before any lookup. For the others one read of
+   the latest ledger serves every request of the same second.
 2. **Limits**, all-or-none, global ones first so a flood of fresh IPs or wallets is stopped
    before it creates per-client keys: sponsored calls per hour (default 120), wallet
    deployments per hour (20), per IP per hour (60), per wallet per hour (30).
@@ -60,15 +67,17 @@ Then:
 4. **Submit** in the sponsor lane: rebuild with the sponsor as source, simulate in **enforce**
    auth mode, refuse a fee over the action's per-transaction ceiling, refuse if the
    assembled transaction differs from what was checked, charge the daily fee budget (default
-   50 XLM), sign, submit, poll.
+   50 XLM), sign, submit, poll. The hash is known before the send, so when the network's answer
+   to it is lost the relay looks that hash up and answers `PENDING` if it still cannot tell.
 
 **Only a submitted transaction uses up quota.** Any refusal after step 2 (not an Arrha
 wallet, simulation error, fee over the ceiling, assembly mismatch, rejected submission) gives
-every slot back, except the fee of a send that got no answer: the network may have taken it, so
-it stays in the daily budget (each hit carries a receipt for the window it was counted in, and a counter
+every slot back (each hit carries a receipt for the window it was counted in, and a counter
 given back to zero is deleted) and counts once in the client's one-minute failure window
 instead. Refusals that are our doing (network down, budget used up) give slots back without
-counting against the client. A wallet deployment is recorded as the relay's own
+counting against the client. A send that got no answer counts as submitted: the network may have
+taken it, so its fee and its slots stay counted, and its claim (a deployment, a rule removal) stays
+until it settles or can no longer land. A wallet deployment is recorded as the relay's own
 (`registered: true`) only once it is confirmed on chain.
 
 The lane serializes submissions and remembers the sequence number of the last transaction it
@@ -147,6 +156,8 @@ gives every allowance back, except when the transfer was sent and its answer was
 | A forged `X-Forwarded-For` cannot dodge per-IP limits                                       | handlers "a spoofed X-Forwarded-For does not dodge the per-IP limit" (no proxy, one proxy), "trusts only the X-Forwarded-For entries our own proxies appended"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Global caps bound new keys, so a flood cannot lock out real users                           | matrix `RATE_LIMIT_GLOBAL`, `RATE_LIMIT_WALLET_CREATION`; sponsor "a flood of fresh wallets is stopped by the global limit before it creates keys", "refused wallets give back global slots…"; store "keeps serving existing keys when the table is full"                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | The faucet pays a bounded price from a bounded budget, only to relay-made wallets           | matrix `FAUCET_PRICE_TOO_HIGH`, `FAUCET_XLM_BUDGET`, `FAUCET_WALLET_NOT_SPONSORED`; faucet "sendMax never exceeds the price cap…", "refills count against the daily XLM budget", "refuses unverified wallets without sending, but counts the IP attempt"                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| A lost answer never makes the relay forget what it sent                                     | `lost-answer.test.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| No contract but the wallet signs at the sponsor's cost, unless the operator allows it       | matrix `CONTRACT_SIGNER_NOT_SPONSORED`; allowlist "capture, release or a co-signature by a contract…"; sponsor "sealed: contract merchants (S1)"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Failed requests use up no allowance                                                         | faucet "a failed drip uses up no allowance"; sponsor "a refused rate limit does not consume…"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Bodies are capped while streaming; details stay server-side                                 | handlers "stops reading a body without Content-Length…", "logs refusal details on the server and never sends them to the client"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Misconfiguration refuses everything; secrets are never echoed                               | config "is fail-closed…", "never echoes a bad sponsor secret"; matrix `NOT_CONFIGURED`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |

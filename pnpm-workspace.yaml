@@ -5,3 +5,11 @@ packages:
 
 onlyBuiltDependencies:
   - better-sqlite3
+
+# Security fixes our direct dependencies do not carry yet (pnpm audit, 25 Dec 2026).
+# Remove a line once its parent asks for a fixed version itself.
+overrides:
+  # stellar-sdk 17.5.0 pins axios 1.20.0: GHSA-6746-99mh-37fc, GHSA-26pv-57r2-4g6r.
+  "@stellar/stellar-sdk>axios": 1.22.0
+  # typedoc (SDK docs only): GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4. No fixed 10.x exists.
+  "typedoc>minimatch": 11.0.13
