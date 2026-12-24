@@ -263,7 +263,7 @@ describe("the sponsor's daily fee budget under random network answers", () => {
       const { net, deps, removal } = setup();
       unanswered(net, 1, taken);
       const r = await sponsorCall(removal(), ip, deps);
-      assert.equal(r.ok ? "ok" : r.reason, "NETWORK_UNAVAILABLE");
+      assert.ok(r.ok);
       assert.equal(await budget(deps), FEE, `taken: ${String(taken)}`);
     }
   });
@@ -288,7 +288,7 @@ describe("the sponsor's daily fee budget under random network answers", () => {
       lost.net.send = (tx) =>
         lost.net.sent.length < script.length ? send(tx) : Promise.reject(new Error("timeout"));
       const again = await sponsorCall(lost.removal(), ip, lost.deps);
-      assert.equal(again.ok ? "ok" : again.reason, "NETWORK_UNAVAILABLE");
+      assert.ok(again.ok);
       assert.equal(await budget(lost.deps), FEE, `${script.join()}, then lost`);
     }
   });
@@ -317,7 +317,7 @@ describe("the sponsor's daily fee budget under random network answers", () => {
         reasons.push(r.ok ? "ok" : r.reason);
         now += day / 24 - 1; // the last one is lost moments before the window ends
       }
-      assert.equal(reasons.filter((x) => x === "NETWORK_UNAVAILABLE").length, 6);
+      assert.equal(reasons.filter((x) => x === "ok").length, 6);
       assert.ok(reasons.slice(6).every((x) => x === "FEE_BUDGET_EXHAUSTED"));
       assert.ok((await budget(deps)) <= LIMIT);
 

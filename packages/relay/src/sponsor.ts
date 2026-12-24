@@ -35,7 +35,7 @@ import {
   type RateLimitStore,
 } from "./rate-limit.ts";
 import type { WalletRegistry } from "./registry.ts";
-import { addressCredentials, sameXdr } from "./xdr.ts";
+import { addressCredentials, hex, sameXdr } from "./xdr.ts";
 
 /**
  * Runs tasks one after another. The relay and faucet share one so the sponsor's
@@ -313,7 +313,10 @@ export interface Sponsored {
   readonly action: Action;
   readonly account: string;
   readonly hash: string;
-  /** `PENDING` if the network had not confirmed it within the poll window. */
+  /**
+   * `PENDING` if the network had not confirmed it within the poll window. Also when the answer
+   * to the send itself was lost: then nobody knows yet whether the network took it.
+   */
   readonly status: "SUCCESS" | "PENDING";
   readonly feeStroops: string;
   /**
@@ -397,6 +400,10 @@ export function matchesCheckedCall(
  * Waits for the network no later than `until`. A transaction refused for its sequence number
  * (never accepted) is built again through all the same checks ({@link buildAgain}); `tries`
  * counts those.
+ *
+ * When the network's answer to the send is lost, the transaction may have been taken, so this
+ * still returns its hash (known before the send): the caller follows it like any sent one. A
+ * refusal from here means that nothing was accepted.
  */
 async function prepareAndSend(
   allowed: Allowed,
@@ -404,7 +411,7 @@ async function prepareAndSend(
   lane: SponsorLane,
   until: number,
   tries = 0,
-): Promise<{ ok: true; sent: SendResult; fee: string } | Denied> {
+): Promise<{ ok: true; hash: string; fee: string } | Denied> {
   const { config: cfg, network: net, sponsor } = deps;
   const clock = deps.now ?? Date.now;
   const now = clock();
@@ -452,13 +459,16 @@ async function prepareAndSend(
     await refund(); // nothing left this process
     return deny("ASSEMBLY_MISMATCH");
   }
+  const hash = hex(signed.hash());
   let sent: SendResult;
   try {
     sent = await sendWhenFree(deps, signed, until);
   } catch {
     // No answer is not a refusal: the network may have the transaction, and then the sponsor
-    // pays. The fee stays reserved until the budget's window ends (fail closed).
-    return deny("NETWORK_UNAVAILABLE");
+    // pays. The fee stays reserved until the budget's window ends (fail closed), and the lane
+    // counts the sequence number as used (`buildAgain` corrects it if it was not).
+    lane.sent(prepared, clock());
+    return { ok: true, hash, fee };
   }
   if (sent.status === "ERROR") {
     await refund();
@@ -472,7 +482,7 @@ async function prepareAndSend(
     return deny("NETWORK_BUSY");
   }
   lane.sent(prepared, clock());
-  return { ok: true, sent, fee };
+  return { ok: true, hash, fee };
 }
 
 /**
@@ -627,29 +637,31 @@ export async function sponsorCall(
     () => deny("NETWORK_BUSY"),
   );
   if (!submitted.ok) {
+    // Certainly not accepted by the network: the claims may go at once.
     if (deploying) await registry.release(allowed.account);
     await unclaim();
     return refuse(submitted);
   }
   if (deploying) {
     const sentAt = clock();
-    await registry.submitted(allowed.account, submitted.sent.hash, sentAt + TX_TIMEOUT_S * 1000);
+    await registry.submitted(allowed.account, submitted.hash, sentAt + TX_TIMEOUT_S * 1000);
   }
 
+  // Not found, or no answer: it may still land, so the claims stay until its time bound passes.
   const polled = await net
-    .poll(submitted.sent.hash, pollAttempts(now, clock()))
+    .poll(submitted.hash, pollAttempts(now, clock()))
     .catch(() => ({ status: "NOT_FOUND" as const }));
   if (polled.status === "FAILED") {
     if (deploying) await registry.release(allowed.account);
     await unclaim();
-    return deny("TX_FAILED", submitted.sent.hash);
+    return deny("TX_FAILED", submitted.hash);
   }
   const confirmed = polled.status === "SUCCESS";
   const base = {
     ok: true,
     action: allowed.action,
     account: allowed.account,
-    hash: submitted.sent.hash,
+    hash: submitted.hash,
     status: confirmed ? "SUCCESS" : "PENDING",
     feeStroops: submitted.fee,
   } as const;
