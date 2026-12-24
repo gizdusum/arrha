@@ -132,3 +132,86 @@ test.describe("How it works, on the real screens", () => {
     });
   }
 });
+
+test.describe("the pause control on a phone", () => {
+  for (const paused of [false, true]) {
+    test(`the landing's first still is clear of the bar and the pause (${paused ? "paused" : "reduced motion"})`, async ({
+      page,
+    }) => {
+      if (paused) await page.addInitScript(() => localStorage.setItem("arrha-motion", "paused"));
+      else await page.emulateMedia({ reducedMotion: "reduce" });
+      for (const lang of LANGS) {
+        await page.goto(`/?lang=${lang}`);
+        const frame = page.locator(".st-still-frame").first();
+        await expect(frame).toBeVisible();
+        for (const width of WIDTHS) {
+          await page.setViewportSize({ width, height: 667 });
+          const top = (await frame.boundingBox())?.y ?? 0;
+          const bar = await page.locator(".topbar").boundingBox();
+          const pause = await page.getByTestId("motion-switch").boundingBox();
+          expect(top, `under the bar at ${width}`).toBeGreaterThan(
+            (bar?.y ?? 0) + (bar?.height ?? 999),
+          );
+          expect(top, `under the pause at ${width}`).toBeGreaterThan(
+            (pause?.y ?? 0) + (pause?.height ?? 999),
+          );
+        }
+      }
+    });
+  }
+
+  for (const path of [
+    "/",
+    "/how-it-works",
+    "/use-cases",
+    "/safety",
+    "/ledger",
+    "/developers",
+    "/faq",
+    "/brand",
+    "/roadmap",
+    "/privacy",
+    "/terms",
+    "/no-such-page",
+  ]) {
+    test(`${path}: it covers no text, scrolls away, and stays in the menu`, async ({ page }) => {
+      for (const lang of LANGS) {
+        await page.goto(`${path}?lang=${lang}`);
+        const pause = page.getByTestId("motion-switch");
+        for (const width of [320, 375, 412]) {
+          await page.setViewportSize({ width, height: 667 });
+          await expect(pause).toBeInViewport();
+          const covered = await pause.evaluate((el) => {
+            const b = el.getBoundingClientRect();
+            const main = document.querySelector("main");
+            const hit: string[] = [];
+            const walk = document.createTreeWalker(main ?? document.body, NodeFilter.SHOW_TEXT);
+            for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+              const p = n.parentElement;
+              if (!n.textContent?.trim() || !p || p.closest(".sr-only, svg")) continue;
+              const r = document.createRange();
+              r.selectNodeContents(n);
+              for (const t of r.getClientRects()) {
+                if (t.width === 0 || t.right <= b.left || t.left >= b.right) continue;
+                if (t.bottom > b.top && t.top < b.bottom) hit.push(n.textContent.trim());
+              }
+            }
+            return hit;
+          });
+          expect(covered, `${lang} at ${width}`).toEqual([]);
+        }
+        await page.evaluate(() => window.scrollTo({ top: 500, behavior: "instant" }));
+        await expect(pause).not.toBeInViewport();
+      }
+      // Still one tap from anywhere: the menu in the bar has the same control.
+      await page.getByTestId("menu-button").click();
+      const inMenu = page.getByTestId("menu-motion-switch");
+      await expect(inMenu).toHaveAccessibleName("Hareketi duraklat");
+      await inMenu.click();
+      await expect(inMenu).toHaveAttribute("aria-pressed", "true");
+      await expect(page.locator("html")).toHaveAttribute("data-motion", "paused");
+      await inMenu.click();
+      await expect(page.locator("html")).not.toHaveAttribute("data-motion", "paused");
+    });
+  }
+});

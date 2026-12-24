@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { useT } from "@/lib/i18n/client.tsx";
 import { LangToggle } from "./lang-toggle";
 import { PRIMARY_LINKS } from "./links";
+import { MotionSwitch } from "./motion-switch";
 import { ThemeToggle } from "./theme-toggle";
 import { SocialLinks } from "./x-link";
 
@@ -116,6 +117,10 @@ export function SiteMenu() {
           <div className="menu-theme">
             <span>{t("Theme")}</span>
             <ThemeToggle />
+          </div>
+          <div className="menu-theme">
+            <span>{t("Motion")}</span>
+            <MotionSwitch testId="menu-motion-switch" />
           </div>
           <div className="menu-theme">
             <span>{t("Follow")}</span>
