@@ -44,6 +44,9 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 - Found by a second retest: a question or a note on the desk goes once its hold has moved on, a send
   that lands after a reload shows its receipt, and the demo waits for its first read of the hold
   before it says where it stands.
+- Found by the final Android check: the guided demo's desk now sees an approval made on a second
+  phone, or one whose answer was lost, also after a reload; a demo reload no longer flashes its start
+  screen; a hold given back after a cancelled request says so.
 - The first line of a page keeps clear of the pause control on a phone, however wide its font is.
 - The error under Send's amount stays above the phone's keyboard, and the sky fills the screen while
   Android's address bar folds.

@@ -25,7 +25,9 @@ export function toEvent(e: StoredEvent): HoldEvent {
 /** A request not (or no longer) backed by a hold this browser reads. */
 export function requestRecord(s: StoredRequest): HoldRecord {
   const r = s.request;
-  const status: HoldStatus = s.status === "approved" ? "active" : s.status;
+  // Cancelled while the guest approved it: once the desk gave that hold back, it was a hold.
+  const givenBack = s.status === "cancelled" && s.events.some((e) => e.kind === "released");
+  const status: HoldStatus = s.status === "approved" ? "active" : givenBack ? "released" : s.status;
   return {
     id: r.id,
     merchant: r.merchant,

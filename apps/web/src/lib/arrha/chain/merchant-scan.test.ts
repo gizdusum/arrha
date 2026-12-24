@@ -186,3 +186,24 @@ test("a read that stops at the page cap reports where it stopped, not the latest
   const r = await reader.holdCreatedEvents({ merchant: MERCHANT }, 1);
   assert.equal(r.latestLedger, 510_000);
 });
+
+test("a rule made just now that the asked node does not have yet is read again", async () => {
+  const chain = new FakeEvents();
+  const desk = tab(memoryStore());
+  const reads: ScanReads & { latest: number } = {
+    latest: T0,
+    contextRule: (a, id) => chain.contextRule(a, id),
+    holdCreatedEvents: async (f, start) => {
+      const r = await chain.holdCreatedEvents(f, start);
+      return { ...r, events: r.events.map((e) => ({ ...e, ledger: T0 })) };
+    },
+  };
+  chain.created.push({ ruleId: 6, ledger: T0 });
+  chain.nameError = new ChainError("READ_FAILED", "get_context_rule failed: ContextRuleNotFound");
+  assert.notEqual((await scan(reads, desk)).error, null);
+  chain.nameError = null;
+  chain.latest += 1;
+  const next = await scan(reads, desk);
+  assert.equal(next.error, null);
+  assert.equal(next.holds[0]?.requestId, "request6");
+});
