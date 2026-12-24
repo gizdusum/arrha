@@ -49,6 +49,8 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 - On phones, the picture on the "How it works" page leaves together with the last step's words.
 - The guided demo's waiting desk reads the network less often after the first minute.
 - The site's Menu opens at once on a slow connection, before the page's scripts have arrived.
+- `pnpm demo` tops up its own testnet fee sponsor when it runs low, so a machine that ran the demo many
+  times can still give a new guest 250 test USDC.
 
 ## 24 Dec 2026
 
