@@ -29,7 +29,17 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { SHOTS, cues, timeline, type ClipName, type Shot } from "./storyboard.ts";
+import { BT709, SCALE, VIEW } from "./screen.ts";
+import {
+  SHOTS,
+  VIEWS,
+  captions,
+  cues,
+  timeline,
+  type ClipName,
+  type Shot,
+  type View,
+} from "./storyboard.ts";
 
 const { values: flags } = parseArgs({ options: { final: { type: "boolean", default: false } } });
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -41,7 +51,11 @@ const H = 1080;
 const FPS = 30;
 /** The picture sits between a line for the tag and a line for the subtitle, so neither covers it. */
 const TOP = 48;
-const PICTURE = { width: 1664, height: 936 };
+const PICTURE = { width: W, height: 918 };
+/** How long the camera takes from one view to the next. */
+const MOVE = 1.4;
+/** The page with room around it, in CSS pixels, so that a view may look past its edge. */
+const STAGE = { width: 2 * PICTURE.width, height: 2 * PICTURE.height };
 /** Above this speed-up the frame says "sped up". */
 const SPEED_LABEL = 1.5;
 
@@ -71,9 +85,9 @@ function ffmpeg(args: string[]): void {
   });
 }
 
-/** "approved+2" → the approved marker plus two seconds. */
+/** "approved+2" → the approved marker plus two seconds; "approved-1" → one second before it. */
 function at(markers: Record<string, number> | undefined, ref: string): number | null {
-  const [name, offset] = ref.split("+");
+  const [, name, offset] = /^(\w+)([+-][\d.]+)?$/.exec(ref) ?? [];
   const base = markers?.[name ?? ""];
   return base === undefined ? null : base + Number(offset ?? 0);
 }
@@ -100,12 +114,12 @@ const page = (body: string, background = "transparent") => `<!doctype html><html
 
 const captionHtml = (text: string) =>
   page(`<div style="position:absolute;left:0;right:0;bottom:0;height:${String(H - TOP - PICTURE.height)}px;
-    display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;
+    display:flex;align-items:center;justify-content:center;font-size:56px;font-weight:700;white-space:nowrap;
     letter-spacing:-.01em;">${esc(text)}</div>`);
 
 const tagHtml = (text: string) =>
-  page(`<div style="position:absolute;left:${String((W - PICTURE.width) / 2)}px;top:0;height:${String(TOP)}px;
-    display:flex;align-items:center;font:600 21px ${MONO};letter-spacing:.04em;color:${YELLOW};
+  page(`<div style="position:absolute;left:28px;top:0;height:${String(TOP)}px;
+    display:flex;align-items:center;font:600 26px ${MONO};letter-spacing:.04em;color:${YELLOW};
     text-transform:uppercase;">${esc(text)}</div>`);
 
 const wordmark = (size: number) =>
@@ -172,11 +186,12 @@ async function png(p: Page, html: string, file: string, opaque = false): Promise
 // ---------- one shot → one segment ----------
 
 interface Plan {
-  /** ffmpeg input arguments for the picture. */
-  input: string[];
-  /** Filter chain from [0:v] to a 1920x1080 picture of exactly the shot's length. */
-  picture: string;
-  tag: string | null;
+  /** ffmpeg input arguments, one set for each piece of the picture. */
+  inputs: string[][];
+  /** For each input the filter chain to a 1920x1080 picture; the pieces play one after another. */
+  pictures: string[];
+  /** The line above the picture, with the piece of the shot it belongs to. */
+  tags: { text: string | null; start: number; end: number }[];
 }
 
 function tagFor(clip: ClipName | "iphone", speed: number): string | null {
@@ -196,36 +211,69 @@ function tagFor(clip: ClipName | "iphone", speed: number): string | null {
   return [label, fast].filter(Boolean).join(" · ") || null;
 }
 
-/** Trim [from, to] of a file and fit it to `seconds`, centred between the tag and the subtitle. */
-function clipPlan(
-  file: string,
-  from: number,
-  to: number,
-  seconds: number,
-  clip: ClipName | "iphone",
-): Plan {
-  const span = Math.max(0.1, to - from);
-  const speed = span / seconds;
-  const timing =
-    speed > 1 ? `setpts=${(1 / speed).toFixed(5)}*(PTS-STARTPTS)` : "setpts=PTS-STARTPTS";
+/** Plays `span` seconds of an input in `frames` frames: faster if longer, held at the end if not. */
+function timing(span: number, frames: number): string {
+  const speed = Math.max(1, span / (frames / FPS));
+  return (
+    `setpts=${(1 / speed).toFixed(5)}*(PTS-STARTPTS),fps=${String(FPS)},` +
+    `tpad=stop_mode=clone:stop_duration=${String(frames / FPS)},trim=end_frame=${String(frames)}`
+  );
+}
+
+const onGround = `pad=${String(W)}:${String(H)}:(ow-iw)/2:${String(TOP)}:color=0x0a0a0a,setsar=1`;
+
+/** The whole picture, as large as fits. */
+function whole(span: number, frames: number): string {
   const { width, height } = PICTURE;
-  const frame =
-    `scale=${String(width)}:${String(height)}:force_original_aspect_ratio=decrease:flags=lanczos,` +
-    `pad=${String(W)}:${String(H)}:(ow-iw)/2:${String(TOP)}:color=0x0a0a0a`;
-  return {
-    input: ["-ss", from.toFixed(3), "-t", span.toFixed(3), "-i", file],
-    picture: `${timing},fps=${String(FPS)},${frame},tpad=stop_mode=clone:stop_duration=${String(seconds)},trim=duration=${String(seconds)},setsar=1`,
-    tag: tagFor(clip, speed),
-  };
+  return (
+    `${timing(span, frames)},scale=${String(width)}:${String(height)}:` +
+    `force_original_aspect_ratio=decrease:flags=lanczos,${onGround}`
+  );
+}
+
+/** The landing fills the width; a strip above and below it is cut. */
+function fullWidth(span: number, frames: number): string {
+  const { width, height } = PICTURE;
+  return `${timing(span, frames)},scale=${String(width)}:-2,crop=${String(width)}:${String(height)},${onGround}`;
+}
+
+/** The camera: gliding from one view of the page to another, then standing still. */
+function camera(clip: ClipName, span: number, frames: number, from: View, to: View): string {
+  const scale = SCALE[clip];
+  const stage = [STAGE.width * scale, STAGE.height * scale];
+  const [padX, padY] = [(STAGE.width - VIEW.width) / 2, (STAGE.height - VIEW.height) / 2];
+  for (const { width } of [from, to]) {
+    if (PICTURE.width / width > scale)
+      throw new Error(`a view of ${String(width)} px is not sharp`);
+  }
+  const ease = `(1-pow(1-min(on/${String(MOVE * FPS)},1),2)*(1+2*min(on/${String(MOVE * FPS)},1)))`;
+  const mix = (a: number, b: number) =>
+    a === b ? String(a) : `(${String(a)}+(${String(b - a)})*${ease})`;
+  const width = mix(from.width, to.width);
+  const zoom = `${String(STAGE.width)}/${width}`;
+  // zoompan's x and y are the top left corner, in pixels of the filmed page.
+  const x = `(${mix(from.x, to.x)}+${String(padX)})*${String(scale)}-iw/zoom/2`;
+  const y = `(${mix(from.y, to.y)}+${String(padY)})*${String(scale)}-ih/zoom/2`;
+  return (
+    `${timing(span, frames)},` +
+    `pad=${String(stage[0])}:${String(stage[1])}:${String(padX * scale)}:${String(padY * scale)}:color=0x0a0a0a,` +
+    `zoompan=z='${zoom}':x='${x}':y='${y}':d=1:s=${String(PICTURE.width)}x${String(PICTURE.height)}:fps=${String(FPS)},` +
+    onGround
+  );
 }
 
 function stillPlan(file: string, seconds: number): Plan {
   return {
-    input: ["-loop", "1", "-framerate", String(FPS), "-t", String(seconds), "-i", file],
-    picture: `scale=${String(W)}:${String(H)},setsar=1`,
-    tag: null,
+    inputs: [["-loop", "1", "-framerate", String(FPS), "-t", String(seconds), "-i", file]],
+    pictures: [
+      `scale=${String(W)}:${String(H)}:out_range=tv:out_color_matrix=bt709:flags=bicubic+accurate_rnd+full_chroma_int,format=yuv420p,setsar=1`,
+    ],
+    tags: [],
   };
 }
+
+/** Where the camera was left, so that the next beat of the same clip starts from there. */
+let last: { clip: ClipName; view: View } | null = null;
 
 async function planShot(shot: Shot, index: number, p: Page): Promise<Plan> {
   const still = (card: Parameters<typeof cardHtml>[0], detail = "") =>
@@ -235,70 +283,77 @@ async function planShot(shot: Shot, index: number, p: Page): Promise<Plan> {
 
   const phoneShot = iphone?.shots[shot.id];
   if (iphone && phoneShot && existsSync(join(CLIPS, iphone.file))) {
-    return clipPlan(join(CLIPS, iphone.file), phoneShot[0], phoneShot[1], shot.seconds, "iphone");
+    const [from, to] = phoneShot;
+    const span = to - from;
+    const file = join(CLIPS, iphone.file);
+    return {
+      inputs: [["-ss", String(from), "-t", String(span), "-i", file]],
+      pictures: [whole(span, Math.round(shot.seconds * FPS))],
+      tags: [{ text: tagFor("iphone", span / shot.seconds), start: 0, end: shot.seconds }],
+    };
   }
   if (shot.source.kind === "card") return still(shot.source.card);
 
-  const { clip, from, to } = shot.source;
+  const { clip, beats } = shot.source;
+  if (!hasClip(shot)) {
+    return still("missing", `${shot.onScreen}\n${shot.id}: ${clip}`);
+  }
   const file = join(CLIPS, `${clip}.mp4`);
   const markers = run?.markers[clip];
-  const a = at(markers, from);
-  const b = at(markers, to);
-  if (!existsSync(file) || a === null || b === null) {
-    return still("missing", `${shot.onScreen}\n${shot.id}: ${clip} ${from} to ${to}`);
+  const plan: Plan = { inputs: [], pictures: [], tags: [] };
+  let start = 0;
+  for (const b of beats) {
+    const from = at(markers, b.from) ?? 0;
+    const span = Math.max(0.1, (at(markers, b.to) ?? 0) - from);
+    const frames = Math.round(b.seconds * FPS);
+    const view = VIEWS[b.view];
+    const before = last?.clip === clip ? last.view : view;
+    if (before !== view && b.seconds < MOVE) {
+      throw new Error(`${shot.id}: a beat of ${String(b.seconds)} s is too short to move in`);
+    }
+    plan.inputs.push(["-ss", from.toFixed(3), "-t", span.toFixed(3), "-i", file]);
+    plan.pictures.push(
+      clip === "landing" ? fullWidth(span, frames) : camera(clip, span, frames, before, view),
+    );
+    last = { clip, view };
+    plan.tags.push({ text: tagFor(clip, span / b.seconds), start, end: start + b.seconds });
+    start += b.seconds;
+    console.log(
+      `[render]   ${shot.id}: ${span.toFixed(1)} s in ${String(b.seconds)} s (${(span / b.seconds).toFixed(1)}x), ${b.view}`,
+    );
   }
-  const plan = clipPlan(file, a, b, shot.seconds, clip);
-  console.log(
-    `[render]   ${shot.id}: ${(b - a).toFixed(1)} s of ${clip} in ${String(shot.seconds)} s (${((b - a) / shot.seconds).toFixed(1)}x)`,
-  );
   return plan;
 }
 
 async function renderShot(shot: Shot, index: number, p: Page): Promise<string> {
   const plan = await planShot(shot, index, p);
   const overlays: { file: string; start: number; end: number }[] = [];
-  if (plan.tag) {
-    overlays.push({
-      file: await png(p, tagHtml(plan.tag), join(WORK, `tag-${String(index)}.png`)),
-      start: 0,
-      end: shot.seconds,
-    });
+  for (const [i, { text, start, end }] of plan.tags.entries()) {
+    if (!text) continue;
+    const file = join(WORK, `tag-${String(index)}-${String(i)}.png`);
+    overlays.push({ file: await png(p, tagHtml(text), file), start, end });
   }
-  const part = shot.seconds / shot.subtitles.length;
-  for (const [i, text] of shot.subtitles.entries()) {
-    overlays.push({
-      file: await png(p, captionHtml(text), join(WORK, `cap-${String(index)}-${String(i)}.png`)),
-      start: i * part,
-      end: (i + 1) * part,
-    });
+  for (const [i, { text, start, end }] of captions(shot).entries()) {
+    const file = join(WORK, `cap-${String(index)}-${String(i)}.png`);
+    overlays.push({ file: await png(p, captionHtml(text), file), start, end });
   }
 
-  const inputs = [...plan.input, ...overlays.flatMap((o) => ["-i", o.file])];
-  let graph = `[0:v]${plan.picture}[v0]`;
+  const pieces = plan.pictures.length;
+  const inputs = [...plan.inputs.flat(), ...overlays.flatMap((o) => ["-i", o.file])];
+  let graph = plan.pictures.map((f, i) => `[${String(i)}:v]${f}[p${String(i)}];`).join("");
+  graph += `${plan.pictures.map((_, i) => `[p${String(i)}]`).join("")}concat=n=${String(pieces)}:v=1:a=0[v0]`;
   overlays.forEach((o, i) => {
-    graph += `;[v${String(i)}][${String(i + 1)}:v]overlay=0:0:enable='gte(t,${o.start.toFixed(2)})*lt(t,${o.end.toFixed(2)})'[v${String(i + 1)}]`;
+    graph +=
+      `;[${String(i + pieces)}:v]scale=out_range=tv:out_color_matrix=bt709:flags=bicubic+accurate_rnd+full_chroma_int,format=yuva420p[o${String(i)}]` +
+      `;[v${String(i)}][o${String(i)}]overlay=0:0:enable='gte(t,${o.start.toFixed(2)})*lt(t,${o.end.toFixed(2)})'[v${String(i + 1)}]`;
   });
+  graph += `;[v${String(overlays.length)}]${BT709}[out]`;
   const out = join(WORK, `seg-${String(index).padStart(2, "0")}.mp4`);
   ffmpeg([
     ...inputs,
-    "-filter_complex",
-    graph,
-    "-map",
-    `[v${String(overlays.length)}]`,
-    "-t",
-    String(shot.seconds),
-    "-r",
-    String(FPS),
-    "-c:v",
-    "libx264",
-    "-preset",
-    "medium",
-    "-crf",
-    "20",
-    "-pix_fmt",
-    "yuv420p",
-    "-an",
-    out,
+    ...["-filter_complex", graph, "-map", "[out]"],
+    ...["-t", String(shot.seconds), "-r", String(FPS), "-c:v", "libx264", "-preset", "medium"],
+    ...["-crf", "18", "-pix_fmt", "yuv420p", "-an", out],
   ]);
   console.log(`[render] ${String(index + 1)}/${String(ACTIVE.length)} ${shot.id}`);
   return out;
@@ -317,10 +372,11 @@ function hasClip(shot: Shot): boolean {
   if (shot.source.kind === "card") return true;
   const phoneShot = iphone?.shots[shot.id];
   if (iphone && phoneShot && existsSync(join(CLIPS, iphone.file))) return true;
-  const { clip, from, to } = shot.source;
+  const { clip, beats } = shot.source;
   const markers = run?.markers[clip];
   return (
-    existsSync(join(CLIPS, `${clip}.mp4`)) && at(markers, from) !== null && at(markers, to) !== null
+    existsSync(join(CLIPS, `${clip}.mp4`)) &&
+    beats.every((b) => at(markers, b.from) !== null && at(markers, b.to) !== null)
   );
 }
 
