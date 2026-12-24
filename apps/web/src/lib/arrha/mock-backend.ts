@@ -112,21 +112,26 @@ export class MockHoldBackend implements HoldBackend {
 
   private state: State = emptyState();
   private listeners = new Set<() => void>();
+  /** The approval being sent now: listed as pending, as the chain backend's records are. */
+  private sending: { readonly id: string; readonly at: number } | null = null;
   private readonly store: KeyValueStore | null;
   private readonly now: Clock;
   private readonly latency: Latency;
   private readonly lostAnswer: () => MockLoss | null;
+  private readonly readLatency: Latency;
 
   constructor(
     store: KeyValueStore | null = null,
     now: Clock = () => new Date(),
     latency: Latency = () => Promise.resolve(),
     lostAnswer: () => MockLoss | null = () => null,
+    readLatency: Latency = () => Promise.resolve(),
   ) {
     this.store = store;
     this.now = now;
     this.latency = latency;
     this.lostAnswer = lostAnswer;
+    this.readLatency = readLatency;
     this.load();
   }
 
@@ -272,7 +277,13 @@ export class MockHoldBackend implements HoldBackend {
   }
 
   async approveHold(holdId: string, payer: PayerSigner): Promise<HoldRecord> {
-    await this.latency();
+    this.sending = { id: holdId, at: this.now().getTime() };
+    this.emit();
+    try {
+      await this.latency();
+    } finally {
+      this.sending = null;
+    }
     const h = this.mustGet(holdId);
     if (h.status !== "requested") throw new HoldError("BAD_STATE", `Hold is ${h.status}`);
     this.refuseWhilePending(holdId);
@@ -335,6 +346,7 @@ export class MockHoldBackend implements HoldBackend {
   }
 
   async listHolds(filter: ListHoldsFilter = {}): Promise<HoldRecord[]> {
+    await this.readLatency();
     this.sweep();
     return Object.values(this.state.holds)
       .filter((h) => (filter.payer ? h.payer === filter.payer && !this.state.removed[h.id] : true))
@@ -456,7 +468,9 @@ export class MockHoldBackend implements HoldBackend {
 
   /** The record as listed: with an action on it that may still land. */
   private view(h: HoldRecord): HoldRecord {
-    const pending = this.pendingAt(h.id);
+    const pending =
+      this.pendingAt(h.id) ??
+      (this.sending?.id === h.id ? { kind: "approve" as const, at: this.sending.at } : null);
     return pending ? { ...clone(h), pending } : clone(h);
   }
 

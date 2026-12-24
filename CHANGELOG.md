@@ -34,6 +34,7 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 
 ### Fixed
 
+- One tap on × puts the guest's receipt away after an approval; it took two.
 - The public alarm stops once Arrha is back after a testnet reset, a reset no longer hides trouble with
   the site, the certificate or the server, and one failed night of the TTL job sends no mail.
 - When the network's answer to a sent transaction is lost, the fee sponsor follows it by its hash and
