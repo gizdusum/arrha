@@ -34,6 +34,7 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 
 ### Fixed
 
+- The guided demo's demo-only box keeps its top line under the charge question.
 - The empty front desk says that a desk opened in another tab stays in that tab.
 - The desk's "Details" and "Name shown to the guest" are underlined, so they look like something to open.
 - An error in Send and an amount the page filled in follow a change of language.

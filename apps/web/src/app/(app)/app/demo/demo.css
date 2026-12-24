@@ -533,8 +533,10 @@
     position: sticky;
     bottom: calc(var(--sp-3) + var(--safe-b));
     z-index: 2;
-    /* Nothing of the page under it shows between it and the edge of the screen. */
+    /* Nothing of the page under it shows between it and the edge of the screen. The box after it
+       starts below that edge (--sp-5 + --sp-2, with the screen's own gap), so its top line shows. */
     box-shadow: 0 var(--sp-5) 0 var(--sp-2) var(--bg);
+    margin-bottom: var(--sp-3);
   }
 }
 

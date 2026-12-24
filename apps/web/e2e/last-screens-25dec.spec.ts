@@ -1,6 +1,6 @@
 import { devices, expect, test, type Locator, type Page } from "@playwright/test";
 import { LOCALE_COOKIE } from "../src/lib/i18n/locale";
-import { openApprovalSheet } from "./helpers/wallet";
+import { openApprovalSheet, settled } from "./helpers/wallet";
 
 /** The last look at the phone screens, 25 Dec 2026 (docs/sealed-fixes.md). */
 test.use({
@@ -43,6 +43,22 @@ test("one tap on the approval receipt's × puts it away", async ({ page }) => {
   await expect(receipt).toHaveCount(0);
 });
 
+/** The guided demo up to the desk's charge screen, with $200 held. */
+async function demoCharge(page: Page): Promise<void> {
+  await page.goto("/app/demo");
+  await page.getByRole("button", { name: "Start at the front desk", exact: true }).click();
+  await page.getByRole("button", { name: "Ask to hold $200", exact: true }).click();
+  await page.getByTestId("switch-to-guest").click();
+  await page.getByRole("button", { name: /demo wallet/ }).click();
+  const sheet = await openApprovalSheet(page);
+  await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
+  await page
+    .getByTestId("story-foot")
+    .getByRole("link", { name: /Back to the front desk/ })
+    .click();
+  await expect(page.getByTestId("story-approved")).toBeVisible();
+}
+
 /**
  * Everything the page ever showed that matches `wrong`, from now on: a line that stands for a
  * second between two steps is what this is about, and a plain look could miss it.
@@ -75,18 +91,7 @@ for (const lang of ["en", "tr"] as const) {
   test(`the demo's desk never offers the rest while the final charge runs, ${lang}`, async ({
     page,
   }) => {
-    await page.goto("/app/demo");
-    await page.getByRole("button", { name: "Start at the front desk", exact: true }).click();
-    await page.getByRole("button", { name: "Ask to hold $200", exact: true }).click();
-    await page.getByTestId("switch-to-guest").click();
-    await page.getByRole("button", { name: /demo wallet/ }).click();
-    const sheet = await openApprovalSheet(page);
-    await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
-    await page
-      .getByTestId("story-foot")
-      .getByRole("link", { name: /Back to the front desk/ })
-      .click();
-    await expect(page.getByTestId("story-approved")).toBeVisible();
+    await demoCharge(page);
     if (lang === "tr") {
       await page.context().addCookies([{ name: LOCALE_COOKIE, value: "tr", url: page.url() }]);
       await page.reload();
@@ -186,4 +191,30 @@ test("the desk's openers are underlined, as the app's others are", async ({ page
   await underlined(page.getByTestId("merchant-hold").first().locator("summary").first());
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await underlined(page.locator("summary", { hasText: "Name shown to the guest" }));
+});
+
+test("the demo-only box keeps its top line under the charge question", async ({ page }) => {
+  await demoCharge(page);
+  await page.locator(".demo-money input").fill("140");
+  await page.locator(".demo-foot .gw-big-btn").click();
+  const question = page.getByTestId("confirm-action");
+  await expect(question).toBeVisible();
+  await settled(question);
+  // The question paints the page's colour this far below itself, over whatever is there.
+  const painted = await question.evaluate((el) => {
+    const px = (
+      /(-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px (-?[\d.]+)px/.exec(getComputedStyle(el).boxShadow) ??
+      []
+    )
+      .slice(1)
+      .map(Number);
+    return (px[1] ?? 0) + (px[3] ?? 0);
+  });
+  expect(painted).toBeGreaterThan(0);
+  const gap = await page.evaluate(() => {
+    const box = (s: string) => document.querySelector(s)?.getBoundingClientRect();
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    return (box(".demo-box")?.top ?? 0) - (box(".confirm-action")?.bottom ?? 0);
+  });
+  expect(gap).toBeGreaterThan(painted - 0.5);
 });
