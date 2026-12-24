@@ -58,7 +58,8 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   Arri's top point and the scene words are drawn clean; a demo reload without its scripts no longer
   stays blank.
 - Found by the retest: the picture beside "Approve, hold, release." stays through the three steps on
-  phones; the desk's step names and the held-money notice are whole in Turkish.
+  phones; the desk's step names are whole in Turkish, and the held-money notice is whole on small
+  screens in a wider font too.
 
 ## 23 Dec 2026
 

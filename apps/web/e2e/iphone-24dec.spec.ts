@@ -204,23 +204,65 @@ test("the desk's step names are whole at Safari's 150% text, in Turkish", async 
   });
 });
 
-test("the held-money notice is not cut by the sheet's buttons", async ({ page, context }) => {
-  const first = await createRequest(page, "70");
-  const guest = await context.newPage();
-  await openWallet(guest, first);
-  const sheet = await openApprovalSheet(guest);
-  await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
-  await expect(guest.getByTestId("balances")).toContainText("$180");
-  const second = new URL(await createRequest(page, "200"));
-  second.searchParams.set("lang", "tr");
-  // On chain the end and the notice are a line longer each: the same squeeze on a lower screen.
-  await guest.setViewportSize({ width: 402, height: 630 });
-  await guest.goto(second.toString());
-  await guest.getByRole("button", { name: "İncele ve onayla" }).click();
-  const notice = guest.getByTestId("sheet-shortfall");
-  await expect(notice).toBeVisible();
-  await settled(guest.getByTestId("approval-sheet"));
-  const text = await notice.boundingBox();
-  const foot = await guest.locator(".gw-sheet-foot").boundingBox();
-  expect(text && text.y + text.height).toBeLessThanOrEqual(foot?.y ?? 0);
-});
+for (const lang of ["en", "tr"]) {
+  test(`the held-money notice is not cut by the sheet's buttons (${lang})`, async ({
+    page,
+    context,
+  }) => {
+    const first = await createRequest(page, "70");
+    const guest = await context.newPage();
+    await openWallet(guest, first);
+    const sheet = await openApprovalSheet(guest);
+    await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
+    await expect(guest.getByTestId("balances")).toContainText("$180");
+    const second = new URL(await createRequest(page, "200"));
+    second.searchParams.set("lang", lang);
+    await guest.goto(second.toString());
+    await guest
+      .getByRole("button", { name: lang === "tr" ? "İncele ve onayla" : "Review and approve" })
+      .click();
+    await expect(guest.getByTestId("sheet-shortfall")).toBeVisible();
+    // Fonts differ between systems: the second round has wider letters and taller lines.
+    for (const text of ["normal", "wide"]) {
+      if (text === "wide") {
+        await guest.evaluate(() => {
+          const wide = new CSSStyleSheet();
+          wide.replaceSync(
+            "body * { letter-spacing: 0.04em !important; }" +
+              ".gw-sheet :is(p, dt, dd, button) { line-height: 1.65 !important; }",
+          );
+          document.adoptedStyleSheets.push(wide);
+        });
+      }
+      for (const [width, height] of [
+        [390, 664],
+        [402, 630],
+        [412, 732],
+        [844, 390],
+      ] as const) {
+        const at = `${width}x${height}, ${text} text`;
+        await guest.setViewportSize({ width, height });
+        // Turning the phone plays the sheet's opening slide again.
+        await settled(guest.getByTestId("approval-sheet"));
+        const seen = await guest.getByTestId("approval-sheet").evaluate((el) => {
+          const box = (of: Element | null) => of?.getBoundingClientRect() ?? new DOMRect();
+          const notice = box(el.querySelector(".sheet-shortfall"));
+          const foot = box(el.querySelector(".gw-sheet-foot"));
+          return {
+            // Above the buttons on a phone held upright, under them on one held sideways.
+            clear: notice.bottom <= foot.top || notice.top >= foot.bottom,
+            noticeEnd: notice.bottom,
+            buttonsEnd: foot.bottom,
+            buttonsTop: foot.top,
+            hidden: el.scrollHeight - el.clientHeight,
+          };
+        });
+        expect(seen.clear, `notice clear of the buttons at ${at}`).toBe(true);
+        expect(seen.noticeEnd, `notice on the screen at ${at}`).toBeLessThanOrEqual(height);
+        expect(seen.buttonsTop, `buttons on the screen at ${at}`).toBeGreaterThanOrEqual(0);
+        expect(seen.buttonsEnd, `buttons on the screen at ${at}`).toBeLessThanOrEqual(height);
+        expect(seen.hidden, `nothing left to scroll to at ${at}`).toBeLessThanOrEqual(0);
+      }
+    }
+  });
+}
