@@ -40,6 +40,7 @@ import {
   type StoryState,
   type StoryView,
 } from "@/lib/story/story";
+import { readOften } from "@/lib/story/read-often";
 import { saveStory, useStory } from "@/lib/story/story-store";
 import { Reassure, Timeline } from "@/app/(app)/wallet/hold-story";
 import { useClockPast } from "@/app/(app)/wallet/use-clock-past";
@@ -57,7 +58,7 @@ interface StoryLive {
 }
 const NOT_READ: StoryLive = { hold: null, error: null, readAt: null };
 
-/** The story's hold, read every 3 s while the page is visible, and at once on any change. */
+/** The story's hold, read often while the page is visible, and at once on any change. */
 function useStoryHoldLive(id: string | null): StoryLive {
   const backend = useHoldBackend();
   const [state, setState] = useState<StoryLive & { id: string | null }>({ id: null, ...NOT_READ });
@@ -65,7 +66,6 @@ function useStoryHoldLive(id: string | null): StoryLive {
     if (!backend || !id) return;
     let live = true;
     const load = () => {
-      if (document.hidden) return;
       const readAt = Date.now();
       backend.getHold(id).then(
         (h) => {
@@ -82,15 +82,14 @@ function useStoryHoldLive(id: string | null): StoryLive {
         },
       );
     };
-    load();
-    const timer = window.setInterval(load, 3_000);
-    const off = backend.subscribe(load);
-    document.addEventListener("visibilitychange", load);
+    const reads = readOften(load, () => document.hidden);
+    const off = backend.subscribe(reads.again);
+    document.addEventListener("visibilitychange", reads.again);
     return () => {
       live = false;
-      window.clearInterval(timer);
+      reads.stop();
       off();
-      document.removeEventListener("visibilitychange", load);
+      document.removeEventListener("visibilitychange", reads.again);
     };
   }, [backend, id]);
   return state.id === id ? state : NOT_READ;
