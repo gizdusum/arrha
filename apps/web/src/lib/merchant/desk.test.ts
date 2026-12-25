@@ -404,3 +404,11 @@ test("a release that was not confirmed says that it is safe to press again", () 
   assert.equal(tryFate(tried, hold({ id: "h", status: "active" }), 1), "failed");
   assert.equal(tryFate(tried, hold({ id: "h", status: "released" }), 1), "landed");
 });
+
+test("sealed (review, 25 Dec, M1): a try that was never sent did not land, whatever the hold shows", () => {
+  const action = { kind: "capture", amount: 140n, final: true } as const;
+  const tried = { action, seen: 0n, lostAt: 1_000, error: EARLIER_TRY };
+  const charged = hold({ id: "h", status: "active", captured: 140n });
+  assert.equal(tryFate(tried, charged, 1_001), "gone");
+  assert.equal(tryFate({ ...tried, error: LOST_ANSWER }, charged, 1_001), "landed");
+});

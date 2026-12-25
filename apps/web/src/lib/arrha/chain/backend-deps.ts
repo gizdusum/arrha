@@ -11,7 +11,7 @@ import type { HoldVerifier } from "./verify.ts";
 export interface BackendReads extends ScanReads {
   readonly cfg: { policyId: string; token: string };
   ledgerClock(): Promise<LedgerClock>;
-  confirmTransaction(hash: string): Promise<void>;
+  confirmTransaction(hash: string, timeoutMs?: number): Promise<void>;
   balance(account: string): Promise<bigint>;
   heldTotal(account: string): Promise<bigint>;
   getHolds(account: string): Promise<ChainHold[]>;

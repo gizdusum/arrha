@@ -7,7 +7,7 @@
  * `HoldRecord.pending` tells every screen (Android retest, 24 Dec: a decline was accepted over an
  * approval on its way, and the guided demo charged twice).
  */
-import { EARLIER_TRY, mayHaveBeenSent } from "../sent.ts";
+import { EARLIER_TRY, mayHaveBeenSent, RELEASE_AGAIN } from "../sent.ts";
 import { HoldError, type PendingKind, type SignedCall } from "../types.ts";
 import type { ChainSession } from "./chain-session.ts";
 import type { LocalStore, SentMark } from "./local-store.ts";
@@ -28,6 +28,8 @@ export interface GuardedAction {
    * keep the next one waiting. A charge or a send never is.
    */
   repeatable?: boolean;
+  /** False once the caller gave up on it: nothing more is sent, and no mark is touched. */
+  wanted?: () => boolean;
   /** Its hash, as soon as the relay gives one. */
   onSent?: (hash: string) => void;
 }
@@ -51,41 +53,45 @@ export class GuardedSender {
   }
 
   /**
-   * Signs, marks, sends and confirms. On success the mark stays: the caller settles it once the
-   * chain shows the result (`settle`). A refusal settles it here; an unknown fate keeps it.
+   * Signs, marks, sends and confirms. On success the mark stays: the caller settles it with `rev`
+   * once the chain shows the result (`settle`). A refusal settles it here; an unknown fate keeps
+   * it. Only the mark this call wrote is ever settled or renewed: a late answer must not clear
+   * the mark of a charge that left meanwhile (review, 25 Dec).
    */
-  async run(a: GuardedAction): Promise<{ hash: string }> {
+  async run(a: GuardedAction): Promise<{ hash: string; rev: number }> {
     const repeats = a.repeatable === true ? a.kind : null;
     this.refuse(a.key, a.figure, repeats);
-    const own = { marked: false };
+    const wanted = a.wanted ?? (() => true);
+    const own: { rev: number | null } = { rev: null };
+    const isOwn = () => own.rev !== null && this.marks.isMarked(a.key, own.rev);
     const mark = () => {
-      this.marks.mark(a.key, { before: a.figure, kind: a.kind, ...a.note });
+      own.rev = this.marks.mark(a.key, { before: a.figure, kind: a.kind, ...a.note });
     };
     try {
       const res = await this.sender.send(async () => {
         const call = await a.sign();
+        if (!wanted()) throw new HoldError("RELEASE_AGAIN", RELEASE_AGAIN);
         // Another tab may have sent one while the passkey prompt was open.
-        if (!own.marked) this.refuse(a.key, a.figure, repeats);
+        if (!isOwn()) this.refuse(a.key, a.figure, repeats);
         mark();
-        own.marked = true;
         return call;
       }, a.signer);
       a.onSent?.(res.hash);
       await this.session.confirm(res.hash, res.status);
-      return { hash: res.hash };
+      return { hash: res.hash, rev: own.rev ?? 0 };
     } catch (e) {
-      if (own.marked) {
+      if (own.rev !== null && wanted() && isOwn()) {
         // Unknown: the wait counts from now. Refused: nothing is on its way. And nothing has to
         // wait for what may be sent again.
         if (mayHaveBeenSent(e) && repeats === null) mark();
-        else this.settle(a.key);
+        else this.settle(a.key, own.rev);
       }
       throw e;
     }
   }
 
-  /** The chain shows the result, or refused it: nothing on `key` is on its way any more. */
-  settle(key: string): void {
-    this.marks.settle(key);
+  /** The chain shows the result, or refused it; `rev`: of this mark only. */
+  settle(key: string, rev?: number): void {
+    this.marks.settle(key, rev);
   }
 }

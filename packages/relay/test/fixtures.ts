@@ -20,7 +20,13 @@ import {
   RelayConfigSchema,
   type RelayConfig,
 } from "../src/config.ts";
-import type { PollResult, SendResult, SimulationAuthMode, StellarNetwork } from "../src/network.ts";
+import type {
+  PollResult,
+  SentTx,
+  SendResult,
+  SimulationAuthMode,
+  StellarNetwork,
+} from "../src/network.ts";
 import { MemoryRateLimitStore, type RateLimitResult } from "../src/rate-limit.ts";
 import { fromUnits, toUnits } from "../src/faucet.ts";
 import type { WalletRegistry } from "../src/registry.ts";
@@ -499,13 +505,23 @@ export class FakeNetwork implements StellarNetwork {
     if (this.pollGate) await this.pollGate;
     const seq = this.inFlight.get(hash);
     if (seq !== undefined && this.pollStatus !== "NOT_FOUND" && seq > this.seq) this.seq = seq;
-    return { status: this.pollStatus };
+    return this.pollStatus === "NOT_FOUND"
+      ? { status: "NOT_FOUND" }
+      : { status: this.pollStatus, ledger: this.latest };
   }
 
   /** What `overtaken` answers. */
   gone = false;
-  overtaken(): Promise<boolean> {
-    return Promise.resolve(this.gone);
+  readonly overtakenAsked: SentTx[] = [];
+  overtaken(tx: SentTx): Promise<number | null> {
+    this.overtakenAsked.push(tx);
+    return Promise.resolve(this.gone ? this.latest : null);
+  }
+
+  /** The ledger of the node that answers `contractAsOf`; null: up to date. */
+  nodeLedger: number | null = null;
+  async contractAsOf(c: string): Promise<{ wasmHash: string | null; ledger: number }> {
+    return { wasmHash: await this.contractWasmHash(c), ledger: this.nodeLedger ?? this.latest };
   }
 
   contractWasmHash(c: string): Promise<string | null> {

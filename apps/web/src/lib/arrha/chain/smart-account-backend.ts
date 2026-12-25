@@ -68,7 +68,7 @@ import {
   encodeRequest,
   newRequestId,
 } from "./requests.ts";
-import { RELEASE_WITHIN_MS, SETTLE_MS } from "../sent.ts";
+import { afterCharge, RELEASE_WITHIN_MS, SETTLE_MS } from "../sent.ts";
 import { msg } from "../../i18n/translate.ts";
 
 export type { BackendDeps, BackendReads } from "./backend-deps.ts";
@@ -101,6 +101,9 @@ interface TransferScan {
   transfers: OutgoingTransferEvent[];
   captureTxs: Set<string>;
 }
+
+/** The hold already shows the charge, so its transaction is there at once or it is another's. */
+const PROOF_WITHIN_MS = 6_000;
 
 export class SmartAccountHoldBackend implements HoldBackend {
   readonly kind = "smart-account" as const;
@@ -340,7 +343,7 @@ export class SmartAccountHoldBackend implements HoldBackend {
         !known.includes(s.txHash) &&
         Date.parse(s.at) >= mark.at - CLOCK_SKEW_MS,
     );
-    if (landed) this.guard.settle(sendKey(account));
+    if (landed) this.guard.settle(sendKey(account), mark.rev);
   }
 
   async removeClosedHold(holdId: string, payer: PayerSigner): Promise<TxResult> {
@@ -413,7 +416,11 @@ export class SmartAccountHoldBackend implements HoldBackend {
     );
     if (input.final ?? true) {
       const released = await this.telling(
-        this.merchant.releaseRest(target, merchant, input.capturedSeen + input.amount),
+        this.merchant
+          .releaseRest(target, merchant, input.capturedSeen + input.amount)
+          .catch((e: unknown) => {
+            throw afterCharge(e);
+          }),
       );
       if (released) this.log(stored, released);
     }
@@ -436,6 +443,13 @@ export class SmartAccountHoldBackend implements HoldBackend {
   async getHold(holdId: string): Promise<HoldRecord | null> {
     const h = await this.readHold(holdId, true);
     return h && this.withPending(h);
+  }
+
+  async landed(txHash: string): Promise<boolean> {
+    return this.d.reads.confirmTransaction(txHash, PROOF_WITHIN_MS).then(
+      () => true,
+      () => false,
+    );
   }
 
   /** Says on the record that an action on it from this browser may still land. */

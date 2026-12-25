@@ -9,7 +9,13 @@ import {
   type PayerSigner,
   HoldError,
 } from "../types.ts";
-import { SETTLE_MS, LOST_ANSWER, RELEASE_WITHIN_MS } from "../sent.ts";
+import {
+  chargeWasDone,
+  LOST_ANSWER,
+  mayHaveBeenSent,
+  RELEASE_WITHIN_MS,
+  SETTLE_MS,
+} from "../sent.ts";
 import { closedAt } from "../closed-at.ts";
 import { outcomeLine } from "../../merchant/desk.ts";
 import { deskView, newStory } from "../../story/story.ts";
@@ -1886,6 +1892,129 @@ test("sealed (filming, 25 Dec): a charge that was not sent is never repeated, an
     assert.equal((await charge()).status, "released");
     assert.equal(charges, 2);
   }
+});
+
+test("sealed (review, 25 Dec, M2): a late release answer never clears the mark of a charge", async () => {
+  const chain = new FakeChain();
+  const store = memoryStore();
+  const deps = chain.deps(store);
+  let answer: ((e: Error) => void) | null = null;
+  // The release leaves and is answered long after; the desk gave up on it by then.
+  const slow = new SmartAccountHoldBackend({
+    ...deps,
+    sender: {
+      send: async (sign) => {
+        await sign();
+        chain.time = new Date(chain.time.getTime() + SETTLE_MS);
+        return new Promise((_, reject) => (answer = reject));
+      },
+    },
+  });
+  const other = new SmartAccountHoldBackend(chain.deps(store));
+  const req = await requested(other);
+  await other.approveHold(req.id, chain.payer());
+  slow.reload();
+  void slow.release(req.id, merchant, 0n).catch(() => undefined);
+  await turns();
+  assert.ok(answer);
+  // Its time is over, so a charge may go; that charge's own answer is lost.
+  chain.lostInFlight = true;
+  const five = { holdId: req.id, amount: 5n * USDC, final: false, capturedSeen: 0n };
+  await assert.rejects(other.capture(five, merchant), pending);
+  (answer as (e: Error) => void)(refusal("NOT_LANDED"));
+  await turns();
+  await assert.rejects(other.capture(five, merchant), pending, "one charge is on its way");
+  assert.equal((await other.getHold(req.id))?.pending?.kind, "capture");
+});
+
+test("sealed (review, 25 Dec, M2): a release that was given up signs and sends nothing later", async () => {
+  const chain = new FakeChain();
+  const deps = chain.deps();
+  let sent = 0;
+  chain.beforeRelay = (func) => {
+    if (func.startsWith("release")) sent += 1;
+  };
+  let sign: (() => void) | null = null;
+  let reads: number | null = null;
+  const b = new SmartAccountHoldBackend({
+    ...deps,
+    reads: {
+      ...deps.reads,
+      getHold: (a, id) => {
+        // Nearly all of its time is gone once it starts.
+        if (reads !== null && ++reads === 2)
+          chain.time = new Date(chain.time.getTime() + RELEASE_WITHIN_MS - 50);
+        return deps.reads.getHold(a, id);
+      },
+    },
+    merchantCalls: {
+      ...deps.merchantCalls,
+      release: async (s, a, id) => {
+        await new Promise<void>((r) => (sign = r));
+        return deps.merchantCalls.release(s, a, id);
+      },
+    },
+  });
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  reads = 0;
+  await assert.rejects(b.release(req.id, merchant, 0n), { code: "RELEASE_AGAIN" });
+  assert.ok(sign);
+  (sign as () => void)();
+  await turns();
+  assert.equal(sent, 0);
+  assert.equal(chain.holds.get(1)?.released, false);
+});
+
+test("sealed (review, 25 Dec, L5): a repeated release refused because the hold is closed is a success", async () => {
+  const { chain, charge } = await finalCharge();
+  let releases = 0;
+  chain.beforeRelay = (func) => {
+    if (!func.startsWith("release")) return;
+    releases += 1;
+    const h = chain.holds.get(1);
+    assert.ok(h);
+    if (releases === 1) throw new HoldError("PENDING", LOST_ANSWER);
+    // The first one lands between this one's read and its simulation.
+    h.released = true;
+    throw refusal("SIMULATION_ERROR");
+  };
+  assert.equal((await charge()).status, "released");
+  assert.equal(releases, 2);
+  // Refused for another reason, with the hold still open: a failure.
+  const open = await finalCharge();
+  open.chain.beforeRelay = (func) => {
+    if (func.startsWith("release")) throw refusal("SIMULATION_ERROR");
+  };
+  await assert.rejects(open.charge(), (e) => chargeWasDone(e) && !mayHaveBeenSent(e));
+});
+
+test("sealed (review, 25 Dec, M1): a lost charge says its transaction when it is known", async () => {
+  const chain = new FakeChain();
+  const deps = chain.deps();
+  const b = new SmartAccountHoldBackend({
+    ...deps,
+    sender: {
+      send: async (sign, who) => {
+        const call = await sign();
+        if (!call.func.startsWith("capture"))
+          return deps.sender.send(() => Promise.resolve(call), who);
+        chain.unconfirmed.add("tx-ours");
+        return { hash: "tx-ours", status: "PENDING" };
+      },
+    },
+  });
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  const charge = { holdId: req.id, amount: 5n * USDC, final: true, capturedSeen: 0n };
+  await assert.rejects(b.capture(charge, merchant), (e) => {
+    assert.ok(e instanceof HoldError && e.txHash === "tx-ours");
+    assert.equal(chargeWasDone(e), false);
+    return true;
+  });
+  assert.equal(await b.landed("tx-ours"), false);
+  chain.unconfirmed.delete("tx-ours");
+  assert.equal(await b.landed("tx-ours"), true);
 });
 
 test("a release never goes over a charge that may still land", async () => {
