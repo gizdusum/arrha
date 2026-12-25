@@ -90,8 +90,10 @@ It needs Google Chrome and ffmpeg (Homebrew's build is enough). The results are
   this demo process has spent its faucet's daily budget, which it keeps in memory. For several takes in a
   row, start the local demo with a larger one: `ARRHA_FAUCET_XLM_BUDGET_PER_DAY=5000 pnpm demo` (test XLM
   of the demo's own sponsor; the setting is in `.env.example`).
-- Testnet itself can drop or delay a transaction: two of the last three takes stopped at the $140 charge or
-  the release after it. Record again.
+- Record while nothing else uses the same testnet sponsor (`~/.arrha/testnet.env`): no second `pnpm demo`,
+  no testnet tests. Two of the last three takes stopped at the $140 charge or the release after it. In one of
+  them another process was sending from that sponsor at the same moment; in the other the relay could not
+  reach testnet. Record again.
 - The app dims the side whose turn it is not; the recorder lights the side the picture is close on.
 - Nothing is enlarged past what was filmed: the render stops if a view is narrower than 640 page pixels.
   The figures ($200, $50, $201, $140, $60) are to be readable with the video 640 pixels wide; check that
