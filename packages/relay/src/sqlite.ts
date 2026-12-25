@@ -229,6 +229,7 @@ export class SqliteWalletRegistry implements WalletRegistry {
   private readonly sentStmt: Database.Statement<[string, string], { one: number }>;
   private readonly submittedStmt: Database.Statement<[string, number, string]>;
   private readonly releaseStmt: Database.Statement<[string]>;
+  private readonly settledStmt: Database.Statement<[string]>;
 
   /**
    * @example
@@ -274,6 +275,7 @@ export class SqliteWalletRegistry implements WalletRegistry {
       "UPDATE pending_deploys SET hash = ?, until = MAX(until, ?) WHERE account = ?",
     );
     this.releaseStmt = dropPending;
+    this.settledStmt = db.prepare("UPDATE pending_deploys SET until = 0 WHERE account = ?");
     this.sentStmt = db.prepare(
       "SELECT 1 AS one FROM wallets WHERE account = ? " +
         "UNION ALL SELECT 1 FROM pending_deploys WHERE account = ? LIMIT 1",
@@ -329,6 +331,17 @@ export class SqliteWalletRegistry implements WalletRegistry {
    */
   release(account: string): Promise<void> {
     this.releaseStmt.run(account);
+    return Promise.resolve();
+  }
+
+  /**
+   * @example
+   * ```ts
+   * await registry.settled(account); // still sentByRelay, no longer in flight
+   * ```
+   */
+  settled(account: string): Promise<void> {
+    this.settledStmt.run(account);
     return Promise.resolve();
   }
 

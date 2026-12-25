@@ -231,6 +231,14 @@ for (const [name, make] of stores) {
       assert.deepEqual(await registry.claim(w, 151, 251), { kind: "claimed" }, "time bound passed");
       assert.ok(await registry.add(w));
       assert.ok(await registry.has(w));
+      const seen = contract();
+      await registry.claim(seen, 0, 100);
+      await registry.settled(seen);
+      assert.ok(await registry.sentByRelay(seen), "settled: kept");
+      assert.deepEqual(await registry.claim(seen, 1, 100), { kind: "claimed" }, "at once");
+      await registry.release(seen);
+      await registry.settled(seen);
+      assert.ok(!(await registry.sentByRelay(seen)), "settled never brings one back");
       const other = contract();
       await registry.claim(other, 0, 10);
       await registry.release(other);

@@ -38,6 +38,7 @@ import {
   SUBMIT_WAIT_MS,
   TX_TIMEOUT_S,
   buildAgain,
+  checksInTime,
   chargeFee,
   laneUntil,
   pollAttempts,
@@ -256,6 +257,7 @@ async function submitClassic(
   const { network: net, sponsor, config: cfg } = deps;
   const l = lane(deps);
   const clock = deps.now ?? Date.now;
+  if (clock() >= leave) return failed(deny("NETWORK_BUSY"), false);
   const builder = new TransactionBuilder(await l.account(net, sponsor.publicKey(), clock()), {
     fee: String(CLASSIC_FEE_PER_OP),
     networkPassphrase: cfg.networkPassphrase,
@@ -316,6 +318,8 @@ export async function ensureSponsorUsdc(
   const usdc = new Asset("USDC", cfg.usdcIssuer);
   const balance = await net.classicBalance(sponsor.publicKey(), usdc);
   if (balance !== null && toUnits(balance) >= need) return { ok: true };
+  const clock = deps.now ?? Date.now;
+  if (clock() >= leave) return deny("NETWORK_BUSY");
 
   const budget = toUnits(cfg.faucet.xlmBudgetPerDay);
   const left = budget - BigInt(await deps.limits.count(XLM_BUDGET_KEY, now));
@@ -403,6 +407,7 @@ async function transfer(
   const { config: cfg, network: net, sponsor } = deps;
   const l = lane(deps);
   const clock = deps.now ?? Date.now;
+  if (clock() >= leave) return deny("NETWORK_BUSY");
   let sending = false;
   try {
     const acc = await l.account(net, sponsor.publicKey(), clock());
@@ -510,11 +515,14 @@ export async function dripUsdc(
   const recorded = await deps.registry.has(address);
   if (!recorded && !(await deps.registry.sentByRelay(address)))
     return refuse(deny("FAUCET_WALLET_NOT_SPONSORED"));
-  const notWallet = await runChainChecks([{ kind: "arrhaWallet", account: address }], {
-    config: deps.config,
-    network: deps.network,
-    reader: deps.sponsor.publicKey(),
-  });
+  const inTime = checksInTime(deps.now ?? Date.now, now);
+  const notWallet = await inTime(() =>
+    runChainChecks([{ kind: "arrhaWallet", account: address }], {
+      config: deps.config,
+      network: deps.network,
+      reader: deps.sponsor.publicKey(),
+    }),
+  );
   if (notWallet) return refuse(notWallet);
   if (!recorded && !(await deps.registry.add(address)))
     return refuse(deny("FAUCET_WALLET_NOT_SPONSORED"));
@@ -547,8 +555,10 @@ async function topUp(
   deps: FaucetDeps,
   now: number,
 ): Promise<FaucetResult> {
-  const balance = await walletUsdc(deps, address);
+  const inTime = checksInTime(deps.now ?? Date.now, now);
+  const balance = await inTime(() => walletUsdc(deps, address));
   if (balance === null) return deny("NETWORK_UNAVAILABLE");
+  if (typeof balance !== "bigint") return balance;
   const amount = topUpAmount(deps.config, balance);
   // Enough left for the demo: the first drip stands as the wallet's one gift.
   if (amount === null) return deny("FAUCET_ALREADY_GIVEN");

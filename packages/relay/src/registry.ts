@@ -32,6 +32,11 @@ export interface WalletRegistry {
   submitted(account: string, hash: string, until: number): Promise<void>;
   /** The claimed deployment did not and will not land (rejected or failed): forget it. */
   release(account: string): Promise<void>;
+  /**
+   * The claimed deployment is not on its way any more, but whether the wallet exists could not be
+   * read: keep the record and let the next try claim it at once.
+   */
+  settled(account: string): Promise<void>;
   /** Whether the relay submitted a deployment for `account` (landed or not). */
   sentByRelay(account: string): Promise<boolean>;
 }
@@ -137,6 +142,18 @@ export class MemoryWalletRegistry implements WalletRegistry {
    */
   release(account: string): Promise<void> {
     this.pending.delete(account);
+    return Promise.resolve();
+  }
+
+  /**
+   * @example
+   * ```ts
+   * await registry.settled(account); // still sentByRelay, no longer in flight
+   * ```
+   */
+  settled(account: string): Promise<void> {
+    const p = this.pending.get(account);
+    if (p !== undefined) p.until = 0;
     return Promise.resolve();
   }
 
