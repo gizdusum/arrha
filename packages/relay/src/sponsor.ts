@@ -27,6 +27,7 @@ import {
   POLL_ATTEMPTS,
   POLL_STEP_MS,
   RPC_TIMEOUT_MS,
+  type PollResult,
   type SendResult,
   type StellarNetwork,
 } from "./network.ts";
@@ -140,6 +141,62 @@ export function laneUntil(arrived: number, started: number): number {
 export function pollAttempts(arrived: number, now: number, leave = Infinity): number {
   const fit = Math.floor((Math.min(arrived + ANSWER_WITHIN_MS, leave) - now) / POLL_STEP_MS);
   return Math.min(POLL_ATTEMPTS, Math.max(1, fit));
+}
+
+/** `p`, or `otherwise` when it takes longer than `ms`. `p` must not reject. */
+async function soonOr<T>(p: Promise<T>, ms: number, otherwise: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<T>((r) => {
+    timer = setTimeout(() => {
+      r(otherwise);
+    }, ms);
+  });
+  return Promise.race([p, late]).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
+/** How long a failed deployment's wallet is looked for; the faucet looks again on its own. */
+const LOOK_MS = 5_000;
+
+/** Confirmation attempts before the relay asks whether the transaction can still land at all. */
+export const CHECK_AFTER_POLLS = 4;
+/** Attempts' worth of time that question may take, so the answer still fits {@link ANSWER_WITHIN_MS}. */
+const CHECK_COSTS = 2;
+
+/**
+ * Looks for a sent transaction, up to `attempts` times. Another process may send from the sponsor
+ * account too (the daily TTL upkeep; a second relay on a developer's machine) and use the same
+ * sequence number: then this one can never land, and waiting for it only leaves people in doubt
+ * (while filming, 25 Dec: a release was "maybe sent" for minutes). `GONE` says so as soon as the
+ * network proves it.
+ */
+async function follow(
+  net: StellarNetwork,
+  sent: { readonly hash: string; readonly source: string; readonly sequence: string },
+  attempts: number,
+): Promise<PollResult["status"] | "GONE"> {
+  const gone = (): Promise<boolean> =>
+    soonOr(
+      net.overtaken(sent.hash, sent.source, sent.sequence).catch(() => false),
+      CHECK_COSTS * POLL_STEP_MS,
+      false,
+    );
+  for (let left = attempts; left > 0; left -= CHECK_AFTER_POLLS + CHECK_COSTS) {
+    const { status } = await net
+      .poll(sent.hash, Math.min(left, CHECK_AFTER_POLLS))
+      .catch(() => ({ status: "NOT_FOUND" as const }));
+    if (status !== "NOT_FOUND") return status;
+    if (left > CHECK_AFTER_POLLS && (await gone())) return "GONE";
+  }
+  return "NOT_FOUND";
+}
+
+/** What went wrong with a read, for the server's log: no URL, no more than a line. */
+export function readFailure(step: string, e: unknown, ms: number): string {
+  const said = e instanceof Error ? e.message : String(e);
+  const line = (said.split("\n")[0] ?? "").replace(/https?:\/\/\S+/g, "<url>").slice(0, 120);
+  return `${step} failed after ${String(ms)} ms: ${line}`;
 }
 
 /** How long one ledger read serves every request: a ledger takes about 5 s. */
@@ -458,12 +515,13 @@ async function prepareAndSend(
   until: number,
   leave: number,
   tries = 0,
-): Promise<{ ok: true; hash: string; fee: string } | Denied> {
+): Promise<{ ok: true; hash: string; fee: string; sequence: string } | Denied> {
   const { config: cfg, network: net, sponsor } = deps;
   const clock = deps.now ?? Date.now;
   const now = clock();
   let tx: Transaction;
   let sim: rpc.Api.SimulateTransactionResponse;
+  let step = "getAccount";
   try {
     const source = await lane.account(net, sponsor.publicKey(), now);
     tx = new TransactionBuilder(source, { fee: "100", networkPassphrase: cfg.networkPassphrase })
@@ -471,9 +529,10 @@ async function prepareAndSend(
       .setTimeout(TX_TIMEOUT_S)
       .build();
     if (clock() >= leave) return deny("NETWORK_BUSY");
+    step = "simulate";
     sim = await net.simulate(tx, "enforce");
-  } catch {
-    return deny("NETWORK_UNAVAILABLE");
+  } catch (e) {
+    return deny("NETWORK_UNAVAILABLE", readFailure(step, e, clock() - now));
   }
   if (rpc.Api.isSimulationError(sim)) return deny("SIMULATION_ERROR", sim.error.split("\n")[0]);
   if (rpc.Api.isSimulationRestore(sim)) return deny("SIMULATION_NEEDS_RESTORE");
@@ -517,7 +576,7 @@ async function prepareAndSend(
     // pays. The fee stays reserved until the budget's window ends (fail closed), and the lane
     // counts the sequence number as used (`buildAgain` corrects it if it was not).
     lane.sent(prepared, clock());
-    return { ok: true, hash, fee };
+    return { ok: true, hash, fee, sequence: prepared.sequence };
   }
   if (sent.status === "ERROR") {
     await refund();
@@ -531,7 +590,7 @@ async function prepareAndSend(
     return deny("NETWORK_BUSY");
   }
   lane.sent(prepared, clock());
-  return { ok: true, hash, fee };
+  return { ok: true, hash, fee, sequence: prepared.sequence };
 }
 
 /**
@@ -606,8 +665,9 @@ export async function sponsorCall(
   let latestLedger: number;
   try {
     latestLedger = await sharedLatestLedger(net, now);
-  } catch {
-    return deny("NETWORK_UNAVAILABLE");
+  } catch (e) {
+    const ms = (deps.now?.() ?? Date.now()) - now;
+    return deny("NETWORK_UNAVAILABLE", readFailure("getLatestLedger", e, ms));
   }
   const allowed = checkRelayCall(call, cfg, { latestLedger, sponsor: sponsor.publicKey() });
   if (!allowed.ok) return allowed;
@@ -649,15 +709,36 @@ export async function sponsorCall(
 
   const deploying = allowed.action === "createWallet";
   const { registry } = deps;
+  // Answered from records, with no transaction: give back the shared slots but keep the
+  // client's own IP hit, so repeated lookups stay bounded by the per-IP limit.
+  const ipKey = `relay:ip:${meta.ip}`;
+  const answered = (): Promise<void> =>
+    undoAll(
+      deps.limits,
+      counted.receipts.filter((r) => r.key !== ipKey),
+    );
+  /**
+   * After a deployment of ours that did not land: is the wallet there all the same (somebody sent
+   * the same one first, or an earlier try of ours landed)? Then it is recorded and answered like
+   * any wallet that exists. If it is surely not ours, it is forgotten. If the look fails nothing
+   * is granted: the pending record stays, and the faucet makes the same checks before it serves.
+   */
+  const settleDeployment = async (): Promise<AlreadyDeployed | null> => {
+    const account = allowed.account;
+    const bad = await soonOr(
+      runChainChecks([{ kind: "arrhaWallet", account }], chain),
+      LOOK_MS,
+      deny("CHAIN_STATE_UNAVAILABLE"),
+    );
+    if (bad === null) {
+      const registered = await registry.add(account);
+      return { ok: true, action: "createWallet", account, status: "EXISTS", registered };
+    }
+    if (bad.reason === "NOT_ARRHA_WALLET") await registry.release(account);
+    return null;
+  };
+  let sentBefore = false;
   if (deploying) {
-    // Answered from records, with no transaction: give back the shared slots but keep the
-    // client's own IP hit, so repeated lookups stay bounded by the per-IP limit.
-    const ipKey = `relay:ip:${meta.ip}`;
-    const answered = (): Promise<void> =>
-      undoAll(
-        deps.limits,
-        counted.receipts.filter((r) => r.key !== ipKey),
-      );
     const account = allowed.account;
     // A repeated deploy fails on chain; the wallet is already there with these signers.
     const exists = await isArrhaAccount(account, chain);
@@ -670,6 +751,7 @@ export async function sponsorCall(
         ((await registry.sentByRelay(account)) && (await registry.add(account)));
       return { ok: true, action: "createWallet", account, status: "EXISTS", registered };
     }
+    sentBefore = await registry.sentByRelay(account);
     const claim = await registry.claim(account, now, now + SUBMIT_WAIT_MS + TX_TIMEOUT_S * 1000);
     if (claim.kind === "full") return refuse(deny("INTERNAL"));
     if (claim.kind === "inFlight") {
@@ -687,8 +769,16 @@ export async function sponsorCall(
     () => deny("NETWORK_BUSY"),
   );
   if (!submitted.ok) {
-    // Certainly not accepted by the network: the claims may go at once.
-    if (deploying) await registry.release(allowed.account);
+    // Certainly not accepted by the network: the claims may go at once. Not the record of an
+    // earlier try, which may have landed.
+    if (deploying) {
+      const there = sentBefore ? await settleDeployment() : null;
+      if (there) {
+        await answered();
+        return there;
+      }
+      if (!sentBefore) await registry.release(allowed.account);
+    }
     await unclaim();
     return refuse(submitted);
   }
@@ -698,15 +788,18 @@ export async function sponsorCall(
   }
 
   // Not found, or no answer: it may still land, so the claims stay until its time bound passes.
-  const polled = await net
-    .poll(submitted.hash, pollAttempts(now, clock()))
-    .catch(() => ({ status: "NOT_FOUND" as const }));
-  if (polled.status === "FAILED") {
-    if (deploying) await registry.release(allowed.account);
+  const status = await follow(
+    net,
+    { hash: submitted.hash, source: sponsor.publicKey(), sequence: submitted.sequence },
+    pollAttempts(now, clock()),
+  );
+  if (status === "FAILED" || status === "GONE") {
+    const there = deploying ? await settleDeployment() : null;
+    if (there) return there;
     await unclaim();
-    return deny("TX_FAILED", submitted.hash);
+    return deny(status === "GONE" ? "NOT_LANDED" : "TX_FAILED", submitted.hash);
   }
-  const confirmed = polled.status === "SUCCESS";
+  const confirmed = status === "SUCCESS";
   const base = {
     ok: true,
     action: allowed.action,

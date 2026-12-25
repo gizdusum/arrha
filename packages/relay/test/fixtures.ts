@@ -502,6 +502,12 @@ export class FakeNetwork implements StellarNetwork {
     return { status: this.pollStatus };
   }
 
+  /** What `overtaken` answers. */
+  gone = false;
+  overtaken(): Promise<boolean> {
+    return Promise.resolve(this.gone);
+  }
+
   contractWasmHash(c: string): Promise<string | null> {
     return Promise.resolve(this.wasm.get(c) ?? null);
   }

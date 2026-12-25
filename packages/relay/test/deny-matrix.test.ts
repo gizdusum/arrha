@@ -496,6 +496,14 @@ const CASES = {
         net.pollStatus = "FAILED";
       },
     ),
+  NOT_LANDED: () =>
+    pipeline(
+      () => createWallet(cfg),
+      (net) => {
+        net.pollStatus = "NOT_FOUND";
+        net.gone = true;
+      },
+    ),
   NETWORK_UNAVAILABLE: () =>
     pipeline(
       () => createWallet(cfg),

@@ -358,7 +358,9 @@ export type HoldErrorCode =
   /** Sent, but not confirmed yet (or not visible on chain yet); it may still land. */
   | "PENDING"
   /** The hold is not as the screen showed it; nothing was sent. */
-  | "CHANGED";
+  | "CHANGED"
+  /** A release that is not confirmed: it may be pressed again at once. */
+  | "RELEASE_AGAIN";
 
 export class HoldError extends Error {
   readonly code: HoldErrorCode;

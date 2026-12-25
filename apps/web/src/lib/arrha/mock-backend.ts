@@ -20,7 +20,7 @@
  * HoldBackend is async because the real backend talks to the chain. The mock keeps `async` on
  * every method so a validation failure arrives as a rejected promise, exactly as it will from
  * the real backend, instead of a synchronous throw. */
-import { EARLIER_TRY, HOLD_CHANGED, LOST_ANSWER, SETTLE_MS } from "./sent.ts";
+import { EARLIER_TRY, HOLD_CHANGED, LOST_ANSWER, RELEASE_AGAIN, SETTLE_MS } from "./sent.ts";
 import {
   type Amount,
   type Balances,
@@ -89,6 +89,8 @@ interface LostAct {
 export interface MockLoss {
   ms: number | null;
   partial?: boolean;
+  /** A final charge is answered and lands; the release after it is tried and not confirmed. */
+  noRelease?: boolean;
 }
 
 type Clock = () => Date;
@@ -165,6 +167,11 @@ export class MockHoldBackend implements HoldBackend {
       } else this.apply(act);
       this.commit();
       return result();
+    }
+    if (loss.noRelease === true) {
+      if (act.kind === "capture") this.apply({ ...act, final: false });
+      this.commit();
+      throw new HoldError("RELEASE_AGAIN", RELEASE_AGAIN);
     }
     const at = this.now().getTime();
     const lands = loss.ms === null ? null : at + loss.ms;

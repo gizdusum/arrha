@@ -18,6 +18,7 @@ export type FailureScope = "relay" | "faucet";
 const NOT_CLIENT_FAULT: ReadonlySet<DenyReason> = new Set<DenyReason>([
   "NETWORK_UNAVAILABLE",
   "NETWORK_BUSY",
+  "NOT_LANDED",
   "CHAIN_STATE_UNAVAILABLE",
   "FEE_BUDGET_EXHAUSTED",
   "FAUCET_XLM_BUDGET",

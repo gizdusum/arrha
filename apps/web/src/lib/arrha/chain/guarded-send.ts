@@ -23,6 +23,11 @@ export interface GuardedAction {
   note?: Pick<SentMark, "to" | "amount" | "known">;
   sign: () => Promise<SignedCall>;
   signer: "payer" | "merchant";
+  /**
+   * The chain does it at most once however often it is sent (a release): one on its way does not
+   * keep the next one waiting. A charge or a send never is.
+   */
+  repeatable?: boolean;
   /** Its hash, as soon as the relay gives one. */
   onSent?: (hash: string) => void;
 }
@@ -39,8 +44,10 @@ export class GuardedSender {
   }
 
   /** Throws while an earlier action on `key` may still land. */
-  refuse(key: string, figure: string): void {
-    if (this.marks.pending(key, figure)) throw new HoldError("PENDING", EARLIER_TRY);
+  refuse(key: string, figure: string, repeats: PendingKind | null = null): void {
+    const mark = this.marks.pending(key, figure);
+    if (mark && (repeats === null || mark.kind !== repeats))
+      throw new HoldError("PENDING", EARLIER_TRY);
   }
 
   /**
@@ -48,7 +55,8 @@ export class GuardedSender {
    * chain shows the result (`settle`). A refusal settles it here; an unknown fate keeps it.
    */
   async run(a: GuardedAction): Promise<{ hash: string }> {
-    this.refuse(a.key, a.figure);
+    const repeats = a.repeatable === true ? a.kind : null;
+    this.refuse(a.key, a.figure, repeats);
     const own = { marked: false };
     const mark = () => {
       this.marks.mark(a.key, { before: a.figure, kind: a.kind, ...a.note });
@@ -57,7 +65,7 @@ export class GuardedSender {
       const res = await this.sender.send(async () => {
         const call = await a.sign();
         // Another tab may have sent one while the passkey prompt was open.
-        if (!own.marked) this.refuse(a.key, a.figure);
+        if (!own.marked) this.refuse(a.key, a.figure, repeats);
         mark();
         own.marked = true;
         return call;
@@ -67,8 +75,9 @@ export class GuardedSender {
       return { hash: res.hash };
     } catch (e) {
       if (own.marked) {
-        // Unknown: the wait counts from now. Refused: nothing is on its way.
-        if (mayHaveBeenSent(e)) mark();
+        // Unknown: the wait counts from now. Refused: nothing is on its way. And nothing has to
+        // wait for what may be sent again.
+        if (mayHaveBeenSent(e) && repeats === null) mark();
         else this.settle(a.key);
       }
       throw e;

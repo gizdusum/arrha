@@ -14,7 +14,7 @@
  *   address follows from the passkey, so asking twice can never make a second wallet.
  */
 import type { WalletDeployResult } from "@/lib/arrha/chain/relay-client";
-import { unanswered } from "../arrha/sent.ts";
+import { notSent, unanswered } from "../arrha/sent.ts";
 import { msg } from "../i18n/translate.ts";
 
 export interface DeployDeps {
@@ -39,7 +39,7 @@ export class DeployAddressMismatch extends Error {
 export async function deployThroughRelay(d: DeployDeps): Promise<{ registered: boolean }> {
   const first = await sendChecked(d)
     .catch((e: unknown) => {
-      if (unanswered(e)) return sendChecked(d);
+      if (unanswered(e) || (notSent(e) && !isBusy(e))) return sendChecked(d);
       throw e;
     })
     .catch(async (e: unknown) => {
@@ -60,6 +60,9 @@ export async function deployThroughRelay(d: DeployDeps): Promise<{ registered: b
   }
   return { registered: false };
 }
+
+/** The sponsor's queue was full for as long as the relay waits: asking at once changes nothing. */
+const isBusy = (e: unknown) => e instanceof Error && "reason" in e && e.reason === "NETWORK_BUSY";
 
 async function sendChecked(d: DeployDeps): Promise<WalletDeployResult> {
   const r = await d.send();

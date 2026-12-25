@@ -303,6 +303,12 @@ export const desk: Dictionary = {
   "Sent, but not confirmed yet.": "Gönderildi ama ağ henüz doğrulamadı.",
   "The answer was lost on the way, so it may have been sent.":
     "Yanıt yolda kayboldu, işlem gönderilmiş olabilir.",
+  "The test network has not confirmed the release yet.":
+    "Test ağı serbest bırakmayı henüz doğrulamadı.",
+  "You can release it again now. That is safe: the rest can only go back once.":
+    "Şimdi yeniden serbest bırakabilirsiniz. Bu güvenlidir: kalan tutar yalnızca bir kez geri döner.",
+  "A release never charges the guest.": "Serbest bırakmak misafirden para çekmez.",
+  "The rest is on its way back to the guest.": "Kalan tutar misafire geri dönüyor.",
   "It may still land within a minute.": "İşlem bir dakika içinde yine de tamamlanabilir.",
   "Wait for this row to update before you try again.":
     "Tekrar denemeden önce bu satırın güncellenmesini bekleyin.",

@@ -4,7 +4,13 @@
  */
 import { formatMoney } from "../arrha/amount.ts";
 import type { Amount, HoldEvent, HoldRecord } from "../arrha/types.ts";
-import { EARLIER_TRY, LOST_ANSWER, settledBy } from "../arrha/sent.ts";
+import {
+  EARLIER_TRY,
+  LOST_ANSWER,
+  RELEASE_AGAIN,
+  RELEASE_AGAIN_NEXT,
+  settledBy,
+} from "../arrha/sent.ts";
 import { en, msg, type T } from "../i18n/translate.ts";
 
 /**
@@ -281,7 +287,9 @@ export function tryFate(
   hold: HoldRecord,
   readAt: number | null,
 ): Fate {
-  if (tried.lostAt === null) return "failed";
+  // A release that was not confirmed in time may still have ended the hold.
+  if (tried.lostAt === null)
+    return tried.error === RELEASE_AGAIN && hold.status !== "active" ? "landed" : "failed";
   const kind = tried.action.kind;
   if (kind === "capture" ? hold.captured > tried.seen : hold.status === "released") return "landed";
   // Approved meanwhile: there is no request left to withdraw.
@@ -289,6 +297,21 @@ export function tryFate(
   if (hold.pending || !settledBy(tried.lostAt, readAt)) return "checking";
   // A withdrawal is never sent; it only waits for the guest's approval.
   return kind === "cancel" || tried.error === EARLIER_TRY ? "gone" : "not-sent";
+}
+
+/**
+ * The release a final charge still owes: the charge is on chain exactly as agreed ("Charge $140
+ * and release $60") and the rest is still held. Null when the hold shows anything else.
+ */
+export function owedRelease(
+  action: MoneyAction | { kind: "cancel" },
+  seen: Amount,
+  hold: Pick<HoldRecord, "status" | "captured"> | null,
+): { kind: "release" } | null {
+  if (action.kind !== "capture" || !action.final) return null;
+  return hold?.status === "active" && hold.captured === seen + action.amount
+    ? { kind: "release" }
+    : null;
 }
 
 /** `message` is the English one: it is matched on here, and shown in the reader's language. */
@@ -335,6 +358,13 @@ export function failureCopy(
       title: said,
       moved: t("The request was not cancelled."),
       next: t("Try again in a moment."),
+    };
+  }
+  if (message === RELEASE_AGAIN) {
+    return {
+      title: said,
+      moved: t("A release never charges the guest."),
+      next: t(RELEASE_AGAIN_NEXT),
     };
   }
   if (message === SETTLED_NO) {
