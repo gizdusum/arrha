@@ -7,12 +7,12 @@ looks for flaws in Arrha's own logic**; that is the work of the tests
 
 ## Tools
 
-| Tool               | Version      | Result                                                                                                   |
-| ------------------ | ------------ | -------------------------------------------------------------------------------------------------------- |
-| `cargo audit`      | 0.23.0       | 2 vulnerabilities, 11 warnings, triaged below. Advisory database `bc59f0e1a`, 24 Dec 2026                |
-| `cargo deny`       | 0.22.3       | Passes with `contracts/deny.toml`: 12 advisories ignored by name, five licences allowed, crates.io only  |
-| `cargo clippy`     | Rust 1.100.1 | Clean with the project's lints: no `unwrap`, `expect` or `panic`, no unchecked arithmetic, no `unsafe`   |
-| Scout (CoinFabrik) | 0.3.19       | **Not run.** It did not install on the development Mac: its build script could not install `dylint-link` |
+| Tool               | Version      | Result                                                                                                                     |
+| ------------------ | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `cargo audit`      | 0.23.0       | 2 vulnerabilities, 11 warnings, triaged below. Advisory database `bc59f0e1a`, 24 Dec 2026                                  |
+| `cargo deny`       | 0.22.3       | Passes with `contracts/deny.toml`: 12 advisories ignored by name, five licences allowed, crates.io only                    |
+| `cargo clippy`     | Rust 1.100.1 | Clean with the project's lints: no `unwrap`, `expect` or `panic`, no unchecked arithmetic, no `unsafe`                     |
+| Scout (CoinFabrik) | 0.3.19       | **No result yet.** It stopped before it looked at the contracts, on the development Mac and on GitHub, [see below](#scout) |
 
 ```bash
 cargo install --locked cargo-audit cargo-deny
@@ -42,11 +42,30 @@ The question asked of each: is it in the contract that runs on the network? The 
 "Not reachable" for `heapless` rests on reading how the two crates use it, not on a proof about the
 compiled wasm.
 
+## Scout
+
+The first run on GitHub (25 Dec 2026, run 51690233676) ended after a minute with
+`Failed to build detector-helper`. It says nothing about Arrha's contracts: Scout had not read them.
+
+Scout installs `dylint-link` at every start without a version or a lockfile, with the Rust 1.92 nightly
+it is tied to. The image hides the error. The same step on the development Mac shows it:
+
+```text
+rustc 1.92.0-nightly is not supported by the following package:
+  cargo-platform@0.3.5 requires rustc 1.97
+```
+
+`cargo-platform` 0.3.5 was published on 24 Dec 2026, after the image. The job now installs
+`dylint-link` 6.3.0 with its own lockfile and tells cargo to choose crates that Rust 1.92 can build,
+which the next tool Scout builds (the Dylint driver) needs too. Both steps fail without the correction
+and pass with it on the Mac; the whole image has not been run with it. If that run fails for another
+reason, Scout stays an open point for the audit, and no copy of it is maintained here.
+
 ## Plan
 
-| What                                                                                                                                                                                                                    | When                                                 |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| No version is changed now: `soroban-sdk` 28 and `stellar-accounts` 0.8.0 are the ones the deployed wallet code was built with, and another `heapless` would change the deployed wasm for a fault that cannot be reached | decided                                              |
-| Look again at `heapless`, `crypto-bigint` and `curve25519-dalek` when `soroban-sdk` moves                                                                                                                               | at the next contract version                         |
-| `cargo deny` every week and when a lockfile changes, with `pnpm audit` for production packages, so that a new advisory is seen without a commit                                                                         | done 25 Dec 2026, `.github/workflows/scans.yml`      |
-| Scout on Linux, findings added here: GitHub, Actions, Dependency scans, Run workflow (vendor's image 0.3.19, pinned by digest)                                                                                          | job ready, not run yet; before an audit is asked for |
+| What                                                                                                                                                                                                                    | When                                                                                 |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| No version is changed now: `soroban-sdk` 28 and `stellar-accounts` 0.8.0 are the ones the deployed wallet code was built with, and another `heapless` would change the deployed wasm for a fault that cannot be reached | decided                                                                              |
+| Look again at `heapless`, `crypto-bigint` and `curve25519-dalek` when `soroban-sdk` moves                                                                                                                               | at the next contract version                                                         |
+| `cargo deny` every week and when a lockfile changes, with `pnpm audit` for production packages, so that a new advisory is seen without a commit                                                                         | done 25 Dec 2026, `.github/workflows/scans.yml`                                      |
+| Scout on Linux, findings added here: GitHub, Actions, Dependency scans, Run workflow (vendor's image 0.3.19, pinned by digest)                                                                                          | open: corrected after the first run, not run again yet; before an audit is asked for |
