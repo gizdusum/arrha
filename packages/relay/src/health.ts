@@ -60,7 +60,8 @@ function withoutSending(net: StellarNetwork, reached: () => void): StellarNetwor
       return Promise.resolve({ hash: "", status: "ERROR", error: "HEALTH_CHECK" });
     },
     poll: () => Promise.resolve({ status: "NOT_FOUND" }),
-    overtaken: () => Promise.resolve(false),
+    overtaken: () => Promise.resolve(null),
+    contractAsOf: (c) => net.contractAsOf(c),
     contractWasmHash: (c) => net.contractWasmHash(c),
     read: (source, c, fn, args) => net.read(source, c, fn, args),
     classicBalance: (a, asset) => net.classicBalance(a, asset),

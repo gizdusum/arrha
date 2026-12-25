@@ -269,7 +269,8 @@ export function movedPast(
 
 /**
  * What became of an action that failed on this screen, by the hold as read now:
- * - `landed`: its answer was lost, and the hold shows it.
+ * - `landed`: its answer was lost, and the hold shows it. Not a proof that it is ours: another
+ *   tab may have charged as much (`HoldBackend.landed` proves it by its transaction).
  * - `checking`: it may still land.
  * - `not-sent`: read late enough, the chain does not have it.
  * - `gone`: it was never sent, because an earlier one was on its way, and that is settled now.
@@ -291,7 +292,10 @@ export function tryFate(
   if (tried.lostAt === null)
     return tried.error === RELEASE_AGAIN && hold.status !== "active" ? "landed" : "failed";
   const kind = tried.action.kind;
-  if (kind === "capture" ? hold.captured > tried.seen : hold.status === "released") return "landed";
+  // Never sent: whatever the hold shows now is somebody else's (another tab's charge).
+  const never = tried.error === EARLIER_TRY;
+  if (kind === "capture" ? hold.captured > tried.seen : hold.status === "released")
+    return never ? "gone" : "landed";
   // Approved meanwhile: there is no request left to withdraw.
   if (kind === "cancel" && hold.status !== "requested") return "gone";
   if (hold.pending || !settledBy(tried.lostAt, readAt)) return "checking";
@@ -301,7 +305,8 @@ export function tryFate(
 
 /**
  * The release a final charge still owes: the charge is on chain exactly as agreed ("Charge $140
- * and release $60") and the rest is still held. Null when the hold shows anything else.
+ * and release $60") and the rest is still held. Null when the hold shows anything else. Only for
+ * a charge known to be this one: an equal charge from another tab looks the same.
  */
 export function owedRelease(
   action: MoneyAction | { kind: "cancel" },

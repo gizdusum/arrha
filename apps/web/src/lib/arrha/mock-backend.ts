@@ -20,7 +20,14 @@
  * HoldBackend is async because the real backend talks to the chain. The mock keeps `async` on
  * every method so a validation failure arrives as a rejected promise, exactly as it will from
  * the real backend, instead of a synchronous throw. */
-import { EARLIER_TRY, HOLD_CHANGED, LOST_ANSWER, RELEASE_AGAIN, SETTLE_MS } from "./sent.ts";
+import {
+  afterCharge,
+  EARLIER_TRY,
+  HOLD_CHANGED,
+  LOST_ANSWER,
+  RELEASE_AGAIN,
+  SETTLE_MS,
+} from "./sent.ts";
 import {
   type Amount,
   type Balances,
@@ -71,7 +78,7 @@ interface State {
 /** MOCK: what an action does once it "lands". Plain data, so it can land after a reload. */
 type Act =
   | { kind: "approve"; holdId: string; payer: string }
-  | { kind: "capture"; holdId: string; amount: Amount; final: boolean }
+  | { kind: "capture"; holdId: string; amount: Amount; final: boolean; txHash?: string }
   | { kind: "release"; holdId: string }
   | { kind: "send"; account: string; token: string; to: string; amount: Amount };
 
@@ -89,8 +96,12 @@ interface LostAct {
 export interface MockLoss {
   ms: number | null;
   partial?: boolean;
+  /** With `partial`: the page learns the lost charge's transaction hash. */
+  hash?: string;
   /** A final charge is answered and lands; the release after it is tried and not confirmed. */
   noRelease?: boolean;
+  /** Another tab charges as much and keeps the rest held; this charge is refused outright. */
+  beaten?: boolean;
 }
 
 type Clock = () => Date;
@@ -168,22 +179,35 @@ export class MockHoldBackend implements HoldBackend {
       this.commit();
       return result();
     }
+    if (loss.beaten === true && act.kind === "capture") {
+      this.apply({ ...act, final: false });
+      this.commit();
+      throw new HoldError("BAD_STATE", msg("The capture failed"));
+    }
     if (loss.noRelease === true) {
       if (act.kind === "capture") this.apply({ ...act, final: false });
       this.commit();
-      throw new HoldError("RELEASE_AGAIN", RELEASE_AGAIN);
+      throw afterCharge(new HoldError("RELEASE_AGAIN", RELEASE_AGAIN));
     }
     const at = this.now().getTime();
     const lands = loss.ms === null ? null : at + loss.ms;
     this.state.lost[key] = {
-      act: act.kind === "capture" && loss.partial ? { ...act, final: false } : act,
+      act:
+        act.kind === "capture" && loss.partial
+          ? { ...act, final: false, ...(loss.hash === undefined ? {} : { txHash: loss.hash }) }
+          : act,
       at,
       lands,
     };
     this.commit();
     // The open page hears of it at once; after a reload the next read applies it.
     if (loss.ms !== null) setTimeout(() => this.sweep(), loss.ms + 1);
-    throw new HoldError("PENDING", LOST_ANSWER);
+    throw new HoldError("PENDING", LOST_ANSWER, loss.hash);
+  }
+
+  async landed(txHash: string): Promise<boolean> {
+    this.sweep();
+    return Object.values(this.state.holds).some((h) => h.events.some((e) => e.txHash === txHash));
   }
 
   /** MOCK: what the chain would do. The checks were made when the action was started. */
@@ -216,7 +240,8 @@ export class MockHoldBackend implements HoldBackend {
       // has the merchant sign with contextRuleIds [h.ruleId], and submits it.
       h.captured += act.amount;
       this.addSpent(h.payer ?? "", h.token, act.amount);
-      this.log(h, { kind: "captured", amount: act.amount });
+      const txHash = act.txHash === undefined ? {} : { txHash: act.txHash };
+      this.log(h, { kind: "captured", amount: act.amount, ...txHash });
       if (act.final || h.captured === h.authorized) {
         // MOCK: on chain, a non-zero remainder is freed with policy.release(account, ruleId).
         h.status = "captured";

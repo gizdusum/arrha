@@ -253,19 +253,33 @@ export class LocalStore {
     if (this.addStep(stepsKey(account, ruleId), { kind: "expired", at })) this.commit();
   }
 
-  /** An action on `key` is about to be sent, or its answer was just lost. */
-  mark(key: string, mark: Omit<SentMark, "at" | "rev" | "settled">): void {
+  /**
+   * An action on `key` is about to be sent, or its answer was just lost. Returns the revision of
+   * this mark, for `settle` and `isMarked`.
+   */
+  mark(key: string, mark: Omit<SentMark, "at" | "rev" | "settled">): number {
     this.merge();
     const rev = (this.state.sent[key]?.rev ?? 0) + 1;
     this.state.sent[key] = { ...mark, at: this.now().getTime(), rev };
     this.commit();
+    return rev;
   }
 
-  /** The chain settled the action on `key`. */
-  settle(key: string): void {
+  /** Whether the open mark on `key` is still the one of revision `rev`. */
+  isMarked(key: string, rev: number): boolean {
     this.merge();
     const mark = this.state.sent[key];
-    if (!mark || mark.settled) return;
+    return mark !== undefined && !mark.settled && mark.rev === rev;
+  }
+
+  /**
+   * The chain settled the action on `key`: with `rev`, only that mark, never one that another
+   * action wrote since.
+   */
+  settle(key: string, rev?: number): void {
+    this.merge();
+    const mark = this.state.sent[key];
+    if (!mark || mark.settled || (rev !== undefined && mark.rev !== rev)) return;
     this.state.sent[key] = { ...mark, rev: (mark.rev ?? 0) + 1, settled: true };
     this.commit();
   }

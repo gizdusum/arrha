@@ -28,6 +28,7 @@ import {
   POLL_STEP_MS,
   RPC_TIMEOUT_MS,
   type PollResult,
+  type SentTx,
   type SendResult,
   type StellarNetwork,
 } from "./network.ts";
@@ -156,7 +157,10 @@ async function soonOr<T>(p: Promise<T>, ms: number, otherwise: T): Promise<T> {
   });
 }
 
-/** How long a failed deployment's wallet is looked for; the faucet looks again on its own. */
+/**
+ * How long a failed deployment's wallet is looked for, inside {@link ANSWER_WITHIN_MS}: a
+ * deployment is followed for that much less. The faucet looks again on its own.
+ */
 const LOOK_MS = 5_000;
 
 /** Confirmation attempts before the relay asks whether the transaction can still land at all. */
@@ -173,23 +177,25 @@ const CHECK_COSTS = 2;
  */
 async function follow(
   net: StellarNetwork,
-  sent: { readonly hash: string; readonly source: string; readonly sequence: string },
+  hash: string,
+  sent: SentTx,
   attempts: number,
-): Promise<PollResult["status"] | "GONE"> {
-  const gone = (): Promise<boolean> =>
-    soonOr(
-      net.overtaken(sent.hash, sent.source, sent.sequence).catch(() => false),
-      CHECK_COSTS * POLL_STEP_MS,
-      false,
-    );
-  for (let left = attempts; left > 0; left -= CHECK_AFTER_POLLS + CHECK_COSTS) {
-    const { status } = await net
-      .poll(sent.hash, Math.min(left, CHECK_AFTER_POLLS))
+): Promise<PollResult | { readonly status: "GONE"; readonly ledger: number }> {
+  const round = CHECK_AFTER_POLLS + CHECK_COSTS;
+  for (let left = attempts; left > 0; left -= round) {
+    const found = await net
+      .poll(hash, left >= round ? CHECK_AFTER_POLLS : left)
       .catch(() => ({ status: "NOT_FOUND" as const }));
-    if (status !== "NOT_FOUND") return status;
-    if (left > CHECK_AFTER_POLLS && (await gone())) return "GONE";
+    if (found.status !== "NOT_FOUND") return found;
+    if (left < round) break;
+    const ledger = await soonOr(
+      net.overtaken(sent).catch(() => null),
+      CHECK_COSTS * POLL_STEP_MS,
+      null,
+    );
+    if (ledger !== null) return { status: "GONE", ledger };
   }
-  return "NOT_FOUND";
+  return { status: "NOT_FOUND" };
 }
 
 /** What went wrong with a read, for the server's log: no URL, no more than a line. */
@@ -515,7 +521,7 @@ async function prepareAndSend(
   until: number,
   leave: number,
   tries = 0,
-): Promise<{ ok: true; hash: string; fee: string; sequence: string } | Denied> {
+): Promise<{ ok: true; hash: string; fee: string; sequence: string; inner: string } | Denied> {
   const { config: cfg, network: net, sponsor } = deps;
   const clock = deps.now ?? Date.now;
   const now = clock();
@@ -568,6 +574,7 @@ async function prepareAndSend(
     return deny("ASSEMBLY_MISMATCH");
   }
   const hash = hex(signed.hash());
+  const inner = hex(prepared.hash());
   let sent: SendResult;
   try {
     sent = await sendWhenFree(deps, signed, until);
@@ -576,7 +583,7 @@ async function prepareAndSend(
     // pays. The fee stays reserved until the budget's window ends (fail closed), and the lane
     // counts the sequence number as used (`buildAgain` corrects it if it was not).
     lane.sent(prepared, clock());
-    return { ok: true, hash, fee, sequence: prepared.sequence };
+    return { ok: true, hash, fee, sequence: prepared.sequence, inner };
   }
   if (sent.status === "ERROR") {
     await refund();
@@ -590,7 +597,7 @@ async function prepareAndSend(
     return deny("NETWORK_BUSY");
   }
   lane.sent(prepared, clock());
-  return { ok: true, hash, fee, sequence: prepared.sequence };
+  return { ok: true, hash, fee, sequence: prepared.sequence, inner };
 }
 
 /**
@@ -722,21 +729,33 @@ export async function sponsorCall(
    * the same one first, or an earlier try of ours landed)? Then it is recorded and answered like
    * any wallet that exists. If it is surely not ours, it is forgotten. If the look fails nothing
    * is granted: the pending record stays, and the faucet makes the same checks before it serves.
+   * "Surely" needs a node at `since` or later, the ledger by which the wallet would be there: one
+   * that is behind does not know it yet.
    */
-  const settleDeployment = async (): Promise<AlreadyDeployed | null> => {
+  const settleDeployment = async (since: number): Promise<AlreadyDeployed | null> => {
     const account = allowed.account;
+    const end = Math.min(clock() + LOOK_MS, now + ANSWER_WITHIN_MS);
+    const left = () => Math.max(0, end - clock());
     const bad = await soonOr(
       runChainChecks([{ kind: "arrhaWallet", account }], chain),
-      LOOK_MS,
+      left(),
       deny("CHAIN_STATE_UNAVAILABLE"),
     );
     if (bad === null) {
       const registered = await registry.add(account);
       return { ok: true, action: "createWallet", account, status: "EXISTS", registered };
     }
-    if (bad.reason === "NOT_ARRHA_WALLET") await registry.release(account);
+    if (bad.reason !== "NOT_ARRHA_WALLET") return null;
+    const seen = await soonOr(
+      net.contractAsOf(account).catch(() => null),
+      left(),
+      null,
+    );
+    if (seen && seen.ledger >= since && seen.wasmHash !== cfg.accountWasmHash)
+      await registry.release(account);
     return null;
   };
+  const clock = deps.now ?? Date.now;
   let sentBefore = false;
   if (deploying) {
     const account = allowed.account;
@@ -761,7 +780,6 @@ export async function sponsorCall(
   }
 
   const lane = deps.queue ?? sponsorQueue;
-  const clock = deps.now ?? Date.now;
   const until = now + submitWaitMs(allowed.auth, latestLedger);
   const submitted = await lane.runWithin<Awaited<ReturnType<typeof prepareAndSend>>>(
     until - clock(),
@@ -772,7 +790,7 @@ export async function sponsorCall(
     // Certainly not accepted by the network: the claims may go at once. Not the record of an
     // earlier try, which may have landed.
     if (deploying) {
-      const there = sentBefore ? await settleDeployment() : null;
+      const there = sentBefore ? await settleDeployment(latestLedger) : null;
       if (there) {
         await answered();
         return there;
@@ -788,13 +806,20 @@ export async function sponsorCall(
   }
 
   // Not found, or no answer: it may still land, so the claims stay until its time bound passes.
-  const status = await follow(
+  const followUntil = now + ANSWER_WITHIN_MS - (deploying ? LOOK_MS : 0);
+  const { status, ledger } = await follow(
     net,
-    { hash: submitted.hash, source: sponsor.publicKey(), sequence: submitted.sequence },
-    pollAttempts(now, clock()),
+    submitted.hash,
+    {
+      hashes: [...new Set([submitted.hash, submitted.inner])],
+      source: sponsor.publicKey(),
+      sequence: submitted.sequence,
+      ledger: latestLedger,
+    },
+    clock() + POLL_STEP_MS > followUntil ? 0 : pollAttempts(now, clock(), followUntil),
   );
   if (status === "FAILED" || status === "GONE") {
-    const there = deploying ? await settleDeployment() : null;
+    const there = deploying ? await settleDeployment(ledger ?? Infinity) : null;
     if (there) return there;
     await unclaim();
     return deny(status === "GONE" ? "NOT_LANDED" : "TX_FAILED", submitted.hash);

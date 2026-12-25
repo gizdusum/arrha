@@ -49,13 +49,16 @@ export interface MerchantEvent {
 
 const RELEASE_TRIES = 5;
 const RELEASE_PAUSE_MS = 1_000;
+/** The one read after a refusal that asks whether the hold is over. */
+const LAST_LOOK_MS = 3_000;
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** `p`, or `RELEASE_AGAIN` after `ms`: a fee sponsor that does not answer is not waited for. */
-async function within<T>(p: Promise<T>, ms: number): Promise<T> {
+async function within<T>(p: Promise<T>, ms: number, onLate?: () => void): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
+      onLate?.();
       reject(new HoldError("RELEASE_AGAIN", RELEASE_AGAIN));
     }, ms);
   });
@@ -135,7 +138,7 @@ export class MerchantOps {
     if (before !== seen) throw new HoldError("CHANGED", HOLD_CHANGED);
     const key = chainId(account, ruleId);
 
-    let res: { hash: string };
+    let res: { hash: string; rev: number };
     try {
       res = await this.guard.run({
         key,
@@ -159,9 +162,10 @@ export class MerchantOps {
           ),
           { hash: res.hash },
         ),
+        res.hash,
       );
     }
-    this.guard.settle(key);
+    this.guard.settle(key, res.rev);
     return { kind: "captured", amount, txHash: res.hash };
   }
 
@@ -206,6 +210,8 @@ export class MerchantOps {
   ): Promise<MerchantEvent | null> {
     const until = this.now().getTime() + RELEASE_WITHIN_MS;
     const left = () => until - this.now().getTime();
+    // Over: a try that is still running sends nothing more and leaves every mark alone.
+    const over = { cut: false };
     const once = async (): Promise<MerchantEvent | null> => {
       const hold = await this.d.reads.getHold(account, ruleId);
       const { latest } = await this.session.clock(true);
@@ -213,18 +219,35 @@ export class MerchantOps {
       // A smaller figure is a node that is behind: read again.
       if (hold.captured < seen) throw new HoldError("RELEASE_AGAIN", RELEASE_AGAIN);
       if (hold.captured !== seen) throw new HoldError("CHANGED", HOLD_CHANGED);
-      return this.submitRelease(merchant, account, ruleId, hold.captured);
+      return this.submitRelease(merchant, account, ruleId, hold.captured, () => !over.cut);
     };
     for (let tries = 1; ; tries += 1) {
       try {
-        return await within(once(), left());
+        return await within(once(), left(), () => {
+          over.cut = true;
+        });
       } catch (e) {
-        if (!mayReleaseAgain(e)) throw e;
-        if (tries >= RELEASE_TRIES || left() <= RELEASE_PAUSE_MS)
+        if (!mayReleaseAgain(e)) {
+          // Refused because it is over already: an earlier try landed without its answer.
+          if (!(e instanceof HoldError) && (await this.isOver(account, ruleId))) return null;
+          throw e;
+        }
+        if (over.cut || tries >= RELEASE_TRIES || left() <= RELEASE_PAUSE_MS) {
+          over.cut = true;
           throw new HoldError("RELEASE_AGAIN", RELEASE_AGAIN);
+        }
       }
       await (this.d.sleep ?? pause)(RELEASE_PAUSE_MS);
     }
+  }
+
+  /** Whether the chain shows the hold as closed; false when it cannot be read soon. */
+  private async isOver(account: string, ruleId: number): Promise<boolean> {
+    const look = async () => {
+      const hold = await this.d.reads.getHold(account, ruleId);
+      return hold !== null && (hold.released || hold.captured >= hold.authorized);
+    };
+    return within(look(), LAST_LOOK_MS).catch(() => false);
   }
 
   /**
@@ -263,6 +286,7 @@ export class MerchantOps {
     account: string,
     ruleId: number,
     captured: bigint,
+    wanted: () => boolean,
   ): Promise<MerchantEvent> {
     const key = chainId(account, ruleId);
     const res = await this.guard.run({
@@ -270,6 +294,7 @@ export class MerchantOps {
       figure: captured.toString(),
       kind: "release",
       repeatable: true,
+      wanted,
       sign: () => this.d.merchantCalls.release(merchant, account, ruleId),
       signer: "merchant",
     });
@@ -286,7 +311,7 @@ export class MerchantOps {
         ),
       );
     }
-    this.guard.settle(key);
+    if (wanted()) this.guard.settle(key, res.rev);
     return { kind: "released", amount: after.authorized - after.captured, txHash: res.hash };
   }
 
