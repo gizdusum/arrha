@@ -3,6 +3,8 @@
 //! `arrha-policy/src/test/factory.rs` with that crate's auth harness.
 extern crate std;
 
+mod signers;
+
 use soroban_sdk::{
     testutils::{storage::Persistent as _, Address as _, BytesN as _, Events as _},
     vec, Address, BytesN, Env, Event, IntoVal, Val, Vec,

@@ -4,9 +4,14 @@ extern crate std;
 
 use soroban_sdk::{
     auth::{Context, ContractContext},
-    testutils::{storage::Persistent as _, Address as _, Ledger},
+    testutils::{
+        storage::{Persistent as _, Temporary as _},
+        Address as _, Ledger,
+    },
     token::StellarAssetClient,
-    vec, Address, Bytes, Env, Error, Event, IntoVal, InvokeError, Map, String, Symbol, Val, Vec,
+    vec,
+    xdr::{ScErrorCode, ScErrorType},
+    Address, Bytes, Env, Error, Event, IntoVal, InvokeError, Map, String, Symbol, Val, Vec,
 };
 use stellar_accounts::smart_account::{ContextRule, ContextRuleType, Signer};
 
@@ -670,6 +675,73 @@ fn enforce_on_unknown_rule() {
             .unwrap_err(),
         err(ArrhaError::NotInstalled)
     );
+}
+
+// ------------------------------------------------------------------ strangers
+
+impl U {
+    /// Everything the policy has stored, for every account.
+    fn stored(&self) -> (Map<Val, Val>, Map<Val, Val>) {
+        self.e.as_contract(&self.policy, || {
+            let s = self.e.storage();
+            (s.persistent().all(), s.temporary().all())
+        })
+    }
+
+    /// `call` is refused while nobody has authorized anything, leaves the policy's storage as it
+    /// was, and goes through with the account's authorization: that alone was missing.
+    fn needs_the_account<T: core::fmt::Debug>(
+        &self,
+        call: impl Fn() -> Result<T, Result<Error, InvokeError>>,
+    ) {
+        let before = self.stored();
+        self.e.set_auths(&[]);
+        // The host's refusal, not one of the policy's own errors.
+        let no_auth = Error::from_type_and_code(ScErrorType::Context, ScErrorCode::InvalidAction);
+        assert_eq!(call().unwrap_err(), Ok(no_auth));
+        assert_eq!(self.stored(), before);
+        self.e.mock_all_auths();
+        call().unwrap();
+        let asked: std::vec::Vec<Address> = self.e.auths().into_iter().map(|a| a.0).collect();
+        assert_eq!(asked, std::slice::from_ref(&self.account));
+        assert_ne!(self.stored(), before);
+    }
+}
+
+#[test]
+fn stranger_cannot_install() {
+    let u = U::new();
+    u.hold(1, 200);
+    u.needs_the_account(|| {
+        let rule = u.hold_rule(2, Some(NOW + 1));
+        u.pol()
+            .try_install(&u.hold_params(10), &rule, &u.account)
+            .map(|_| ())
+    });
+    let bare = U::bare();
+    bare.needs_the_account(|| {
+        bare.pol()
+            .try_install(&bare.guard_params(), &bare.guard_rule(), &bare.account)
+            .map(|_| ())
+    });
+}
+
+#[test]
+fn stranger_cannot_uninstall() {
+    let u = U::new();
+    u.hold(1, 200);
+    for rule in [u.hold_rule(1, Some(NOW + 100)), u.guard_rule()] {
+        u.needs_the_account(|| u.pol().try_uninstall(&rule, &u.account).map(|_| ()));
+    }
+}
+
+#[test]
+fn stranger_cannot_enforce() {
+    // The arguments claim the right signers: only the account's authorization makes them true.
+    let u = U::new();
+    u.hold(1, 200);
+    u.needs_the_account(|| u.capture(1, 50));
+    u.needs_the_account(|| u.exec_transfer(10));
 }
 
 // ------------------------------------------------------------------ release
