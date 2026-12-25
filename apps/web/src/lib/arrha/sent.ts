@@ -38,16 +38,20 @@ export const RELEASE_AGAIN_NEXT = msg(
   "You can release it again now. That is safe: the rest can only go back once.",
 );
 
-const charged = new WeakSet();
+const charged = new WeakMap<Error, string | null>();
 
 /**
  * Marks an error of a final charge as one of its release: the charge itself is on chain. Without
- * the mark, a rise of the hold's charged figure may be somebody else's charge.
+ * the mark, a rise of the hold's charged figure may be somebody else's charge. `hash`: the
+ * charge's own transaction, when known.
  */
-export function afterCharge(e: unknown): unknown {
-  if (e instanceof Error) charged.add(e);
+export function afterCharge(e: unknown, hash: string | null = null): unknown {
+  if (e instanceof Error) charged.set(e, hash);
   return e;
 }
+/** The transaction of the charge that was done before `e`; null when it is not known. */
+export const chargeHash = (e: unknown): string | null =>
+  e instanceof Error ? (charged.get(e) ?? null) : null;
 export const chargeWasDone = (e: unknown): boolean => e instanceof Error && charged.has(e);
 
 /** True for an action of unknown fate: sent, or maybe sent, and not seen on chain yet. */

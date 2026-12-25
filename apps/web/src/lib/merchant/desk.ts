@@ -319,6 +319,65 @@ export function owedRelease(
     : null;
 }
 
+/**
+ * What a final charge of ours left when its release did not go through: the charge is on chain,
+ * so its receipt always shows, whatever the release met (review, 25 Dec: another tab's charge on
+ * its way, or landed first). `before` and `after` are for that receipt, with our amount alone;
+ * `rest` is the release to offer now, null when it has to wait, nothing is left or the hold has
+ * moved on. The charge's event is found by its transaction alone, never by a time: `since` lets
+ * the receipt take it whatever this browser's clock says.
+ */
+export function afterOwnCharge(
+  action: { amount: Amount } & MoneyAction,
+  seen: Amount,
+  before: HoldRecord,
+  /** The hold as read after the failure; null when it could not be. */
+  fresh: HoldRecord | null,
+  /** The charge's own transaction; null when it is not known. */
+  txHash: string | null,
+  mayRelease: boolean,
+): {
+  before: HoldRecord;
+  after: HoldRecord;
+  since: string;
+  rest: { kind: "release" } | null;
+} {
+  const captured = seen + action.amount;
+  // A read from before our charge is behind: the backend saw the charge already.
+  const read: HoldRecord =
+    fresh && fresh.captured >= captured
+      ? fresh
+      : // Fully charged is closed: there is no rest to release.
+        { ...before, captured, status: captured < before.authorized ? before.status : "captured" };
+  const after: HoldRecord = {
+    ...read,
+    // No match: the receipt has no link rather than another desk's.
+    events: read.events.filter(
+      (e) => e.kind !== "captured" || (txHash !== null && e.txHash === txHash),
+    ),
+  };
+  return {
+    before: { ...before, captured: after.captured - action.amount },
+    after,
+    since: "",
+    rest: mayRelease ? owedRelease(action, seen, after) : null,
+  };
+}
+
+/**
+ * Whether the release a proven charge owes may go now: the charge is ours, and the screen is free
+ * and still shows that very hold.
+ */
+export async function mayReleaseNow(
+  landed: Promise<boolean>,
+  charged: Pick<HoldRecord, "id" | "payer">,
+  screen: () => { free: boolean; hold: Pick<HoldRecord, "id" | "payer"> } | null,
+): Promise<boolean> {
+  if (!(await landed)) return false;
+  const now = screen();
+  return now?.free === true && now.hold.id === charged.id && now.hold.payer === charged.payer;
+}
+
 /** `message` is the English one: it is matched on here, and shown in the reader's language. */
 export function failureCopy(
   action: MoneyAction | { kind: "cancel" } | { kind: "create" },

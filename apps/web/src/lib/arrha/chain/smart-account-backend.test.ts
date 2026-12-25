@@ -10,6 +10,7 @@ import {
   HoldError,
 } from "../types.ts";
 import {
+  chargeHash,
   chargeWasDone,
   LOST_ANSWER,
   mayHaveBeenSent,
@@ -1986,7 +1987,15 @@ test("sealed (review, 25 Dec, L5): a repeated release refused because the hold i
   open.chain.beforeRelay = (func) => {
     if (func.startsWith("release")) throw refusal("SIMULATION_ERROR");
   };
-  await assert.rejects(open.charge(), (e) => chargeWasDone(e) && !mayHaveBeenSent(e));
+  const failure: unknown = await open.charge().then(
+    () => null,
+    (e: unknown) => e,
+  );
+  assert.ok(chargeWasDone(failure) && !mayHaveBeenSent(failure));
+  // The error says which transaction the charge was, as the hold's own record does.
+  const event = (await open.b.getHold(open.id))?.events.find((e) => e.kind === "captured");
+  assert.ok(event?.txHash);
+  assert.equal(chargeHash(failure), event.txHash);
 });
 
 test("sealed (review, 25 Dec, M1): a lost charge says its transaction when it is known", async () => {

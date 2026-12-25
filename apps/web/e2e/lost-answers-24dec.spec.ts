@@ -324,6 +324,39 @@ test("two tabs: one keeps the rest held, so the other never releases it by itsel
   await expect(other.getByTestId("desk-receipt")).toHaveCount(0);
 });
 
+for (const [name, how, shown] of [
+  ["is on its way", "20000", "$60 held"],
+  ["landed first", null, "$40 held"],
+] as const) {
+  test(`our final charge keeps its receipt when another tab's charge ${name}`, async ({ page }) => {
+    const row = await deskHold(page);
+    const other = await page.context().newPage();
+    await other.goto("/merchant");
+    const latency = (ms: string) =>
+      other.evaluate((v) => {
+        window.localStorage.setItem("arrha.mock-latency", v);
+      }, ms);
+    await page.bringToFront();
+    const both = await askCharge(page, "140", "released");
+    await latency("5000");
+    await both.click();
+    // Between our charge and its release.
+    await other.bringToFront();
+    const theirs = other.getByTestId("merchant-hold").first();
+    await expect(theirs).toContainText("charged $140 of $200", { timeout: 15_000 });
+    await latency("0");
+    const more = await askCharge(other, "20", "held");
+    if (how !== null) await loseNextAnswer(other, how);
+    await more.click();
+    await page.bringToFront();
+    const receipt = row.getByTestId("desk-receipt");
+    await expect(receipt).toContainText("$140", { timeout: 15_000 });
+    await expect(row).toContainText(shown);
+    if (how !== null) await expect(row.getByTestId("hold-waiting")).toBeVisible();
+    await expect(row.getByTestId("confirm-action")).toHaveCount(0);
+  });
+}
+
 test("a final charge refused outright is not called done because another tab charged as much", async ({
   page,
 }) => {

@@ -11,6 +11,8 @@ import {
   failureCopy,
   isOpen,
   mergeDeskHolds,
+  afterOwnCharge,
+  mayReleaseNow,
   movedPast,
   outcomeLine,
   overCaptureWarning,
@@ -411,4 +413,82 @@ test("sealed (review, 25 Dec, M1): a try that was never sent did not land, whate
   const charged = hold({ id: "h", status: "active", captured: 140n });
   assert.equal(tryFate(tried, charged, 1_001), "gone");
   assert.equal(tryFate({ ...tried, error: LOST_ANSWER }, charged, 1_001), "landed");
+});
+
+test("sealed (review, 25 Dec): our charge keeps its receipt whatever its release met", () => {
+  const action = { kind: "capture", amount: 140n, final: true } as const;
+  const captured = (amount: bigint, s: number, txHash: string) =>
+    ({ kind: "captured", amount, at: `2026-12-25T10:00:0${String(s)}.000Z`, txHash }) as const;
+  const before = hold({ id: "h", status: "active", authorized: 200n, captured: 0n });
+  const ours = { ...before, captured: 140n, events: [captured(140n, 1, "ours")] };
+  const receipt = (r: ReturnType<typeof afterOwnCharge>) =>
+    receiptInput(r.before, r.after, action, r.since);
+  const base = { kind: "capture", amount: 140n };
+
+  // Another tab's charge is on its way: nothing to press yet.
+  const waits = afterOwnCharge(action, 0n, before, ours, "ours", false);
+  assert.equal(waits.rest, null);
+  assert.deepEqual(receipt(waits), { ...base, remaining: 60n, txHash: "ours" });
+  // It landed first: our amount and our transaction, not its.
+  const both = [...ours.events, captured(20n, 2, "theirs")];
+  const past = afterOwnCharge(
+    action,
+    0n,
+    before,
+    { ...ours, captured: 160n, events: both },
+    "ours",
+    true,
+  );
+  assert.equal(past.rest, null, "the merchant agreed to free $60, not $40");
+  assert.deepEqual(receipt(past), { ...base, remaining: 40n, txHash: "ours" });
+  // Read from a node that is behind, or not read at all: the charge is on chain all the same.
+  for (const fresh of [before, null]) {
+    const r = afterOwnCharge(action, 0n, before, fresh, "ours", true);
+    assert.deepEqual(r.rest, { kind: "release" });
+    assert.deepEqual(receipt(r), { ...base, remaining: 60n, txHash: null });
+  }
+});
+
+test("sealed (third review, 25 Dec): the receipt links our own charge, whatever the clock says", () => {
+  const action = { kind: "capture", amount: 20n, final: true } as const;
+  const at = (s: number) => new Date(Date.UTC(2026, 11, 25, 10, 0, s)).toISOString();
+  const charge = (amount: bigint, s: number, txHash: string) =>
+    ({ kind: "captured", amount, at: at(s), txHash }) as const;
+  const before = hold({ id: "h", status: "active", authorized: 200n, captured: 50n });
+  // Another desk charged $50 just before ours, and $10 just after.
+  const events = [charge(50n, -30, "earlier"), charge(20n, 0, "ours"), charge(10n, 5, "later")];
+  const fresh = { ...before, captured: 80n, events };
+  const link = (hash: string | null) => {
+    const r = afterOwnCharge(action, 50n, before, fresh, hash, false);
+    return receiptInput(r.before, r.after, action, r.since).txHash;
+  };
+  // A clock 60 s slow took "earlier", one 15 s fast took nothing (or a later charge).
+  assert.equal(link("ours"), "ours");
+  assert.equal(link("unread"), null, "no link rather than another desk's");
+  assert.equal(link(null), null);
+});
+
+test("sealed (third review, 25 Dec): a hold charged in full offers no $0 release, unread or not", () => {
+  const action = { kind: "capture", amount: 200n, final: true } as const;
+  const before = hold({ id: "h", status: "active", authorized: 200n, captured: 0n });
+  for (const fresh of [null, before]) {
+    const r = afterOwnCharge(action, 0n, before, fresh, "ours", true);
+    assert.equal(r.rest, null);
+    assert.notEqual(r.after.status, "active");
+    assert.equal(receiptInput(r.before, r.after, action, r.since).amount, 200n);
+  }
+});
+
+test("sealed (review, 25 Dec): a proven charge frees the rest of its own hold only", async () => {
+  const charged = { id: "h1", payer: "CA" };
+  const may = (
+    screen: { free: boolean; hold: { id: string; payer: string } } | null,
+    ours = true,
+  ) => mayReleaseNow(Promise.resolve(ours), charged, () => screen);
+  assert.equal(await may({ free: true, hold: charged }), true);
+  assert.equal(await may({ free: true, hold: { ...charged, id: "h2" } }), false);
+  assert.equal(await may({ free: true, hold: { ...charged, payer: "CB" } }), false);
+  assert.equal(await may({ free: false, hold: charged }), false);
+  assert.equal(await may(null), false, "the screen is gone");
+  assert.equal(await may({ free: true, hold: charged }, false), false, "not ours");
 });

@@ -144,10 +144,10 @@ export function pollAttempts(arrived: number, now: number, leave = Infinity): nu
   return Math.min(POLL_ATTEMPTS, Math.max(1, fit));
 }
 
-/** `p`, or `otherwise` when it takes longer than `ms`. `p` must not reject. */
-async function soonOr<T>(p: Promise<T>, ms: number, otherwise: T): Promise<T> {
+/** `p`, or `otherwise` when it takes longer than `ms`. */
+async function soonOr<T, U = T>(p: Promise<T>, ms: number, otherwise: U): Promise<T | U> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<T>((r) => {
+  const late = new Promise<U>((r) => {
     timer = setTimeout(() => {
       r(otherwise);
     }, ms);
@@ -155,6 +155,37 @@ async function soonOr<T>(p: Promise<T>, ms: number, otherwise: T): Promise<T> {
   return Promise.race([p, late]).finally(() => {
     clearTimeout(timer);
   });
+}
+
+/**
+ * All checks before the sponsor's lane together take no longer than this, counted from the
+ * request's arrival: each has its own limit ({@link RPC_TIMEOUT_MS}), but up to six in a row add
+ * up to more than nginx waits. After {@link SUBMIT_WAIT_MS} nothing could be sent anyway.
+ */
+export const CHECKS_WITHIN_MS = SUBMIT_WAIT_MS;
+
+/**
+ * Runs the checks of a request that arrived at `arrived` under their one limit; past it a check
+ * is not started, and the answer is a refusal: nothing was signed or sent.
+ *
+ * @example
+ * ```ts
+ * const inTime = checksInTime(clock, now);
+ * const bad = await inTime(() => runChainChecks(checks, chain));
+ * ```
+ */
+export function checksInTime(
+  clock: () => number,
+  arrived: number,
+): <T>(check: () => Promise<T>) => Promise<T | Denied> {
+  return async (check) => {
+    const left = arrived + CHECKS_WITHIN_MS - clock();
+    const late = deny(
+      "NETWORK_UNAVAILABLE",
+      `the checks took more than ${String(CHECKS_WITHIN_MS)} ms`,
+    );
+    return left <= 0 ? late : soonOr(check(), left, late);
+  };
 }
 
 /**
@@ -657,7 +688,9 @@ export async function sponsorCall(
   deps: SponsorDeps,
 ): Promise<SponsorResult> {
   const { config: cfg, network: net, sponsor } = deps;
-  const now = deps.now?.() ?? Date.now();
+  const clock = deps.now ?? Date.now;
+  const now = clock();
+  const inTime = checksInTime(clock, now);
 
   // Before any lookup: a client that keeps sending junk costs no RPC call at all.
   const fails = failureCounter(
@@ -671,10 +704,11 @@ export async function sponsorCall(
 
   let latestLedger: number;
   try {
-    latestLedger = await sharedLatestLedger(net, now);
+    const read = await inTime(() => sharedLatestLedger(net, now));
+    if (typeof read !== "number") return read;
+    latestLedger = read;
   } catch (e) {
-    const ms = (deps.now?.() ?? Date.now()) - now;
-    return deny("NETWORK_UNAVAILABLE", readFailure("getLatestLedger", e, ms));
+    return deny("NETWORK_UNAVAILABLE", readFailure("getLatestLedger", e, clock() - now));
   }
   const allowed = checkRelayCall(call, cfg, { latestLedger, sponsor: sponsor.publicKey() });
   if (!allowed.ok) return allowed;
@@ -692,7 +726,7 @@ export async function sponsorCall(
   };
 
   const chain = { config: cfg, network: net, reader: sponsor.publicKey(), latestLedger };
-  const bad = await runChainChecks(allowed.checks, chain);
+  const bad = await inTime(() => runChainChecks(allowed.checks, chain));
   if (bad) return refuse(bad);
 
   // One removal per rule in flight: a second one (a retry after a timeout, another tab)
@@ -729,6 +763,7 @@ export async function sponsorCall(
    * the same one first, or an earlier try of ours landed)? Then it is recorded and answered like
    * any wallet that exists. If it is surely not ours, it is forgotten. If the look fails nothing
    * is granted: the pending record stays, and the faucet makes the same checks before it serves.
+   * But nothing of ours is on its way any more, so the next try does not wait for it.
    * "Surely" needs a node at `since` or later, the ledger by which the wallet would be there: one
    * that is behind does not know it yet.
    */
@@ -745,22 +780,24 @@ export async function sponsorCall(
       const registered = await registry.add(account);
       return { ok: true, action: "createWallet", account, status: "EXISTS", registered };
     }
-    if (bad.reason !== "NOT_ARRHA_WALLET") return null;
-    const seen = await soonOr(
-      net.contractAsOf(account).catch(() => null),
-      left(),
-      null,
-    );
+    const seen =
+      bad.reason === "NOT_ARRHA_WALLET"
+        ? await soonOr(
+            net.contractAsOf(account).catch(() => null),
+            left(),
+            null,
+          )
+        : null;
     if (seen && seen.ledger >= since && seen.wasmHash !== cfg.accountWasmHash)
       await registry.release(account);
+    else await registry.settled(account);
     return null;
   };
-  const clock = deps.now ?? Date.now;
   let sentBefore = false;
   if (deploying) {
     const account = allowed.account;
     // A repeated deploy fails on chain; the wallet is already there with these signers.
-    const exists = await isArrhaAccount(account, chain);
+    const exists = await inTime(() => isArrhaAccount(account, chain));
     if (!exists.ok) return refuse(exists);
     if (exists.value) {
       await answered();

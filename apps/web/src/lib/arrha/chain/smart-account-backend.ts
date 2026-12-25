@@ -410,16 +410,16 @@ export class SmartAccountHoldBackend implements HoldBackend {
     const { target, stored } = await this.locate(input.holdId);
     // Each step is logged as soon as the chain shows it, so a failed release never hides the
     // capture before it.
-    this.log(
-      stored,
-      await this.telling(this.merchant.capture(target, input.amount, input.capturedSeen, merchant)),
+    const charge = await this.telling(
+      this.merchant.capture(target, input.amount, input.capturedSeen, merchant),
     );
+    this.log(stored, charge);
     if (input.final ?? true) {
       const released = await this.telling(
         this.merchant
           .releaseRest(target, merchant, input.capturedSeen + input.amount)
           .catch((e: unknown) => {
-            throw afterCharge(e);
+            throw afterCharge(e, charge.txHash);
           }),
       );
       if (released) this.log(stored, released);
