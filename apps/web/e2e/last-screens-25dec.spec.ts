@@ -268,3 +268,60 @@ test("dawn: the quay in a page's head is a faint shade, not a white block", asyn
   expect(await fill(".hs-skyline")).toMatch(/\/ 0\.\d+\)$/);
   expect(await fill(".hs-water rect")).toBe("rgba(0, 0, 0, 0)");
 });
+
+for (const press of ["mouse", "finger"] as const) {
+  test(`Send with a bad address: the first tap on Max and on Send counts (${press})`, async ({
+    page,
+  }) => {
+    await page.goto("/wallet");
+    await page.getByRole("button", { name: /demo wallet/ }).click();
+    await expect(page.getByTestId("balances")).toBeVisible();
+    const panel = page.getByTestId("send-panel");
+    await panel.locator("button[aria-expanded]").click();
+    const to = page.getByLabel("Send to (Stellar address)");
+    const error = page.getByTestId("send-to-error");
+    // Where the button is when the finger comes down; no waiting for it to stand still.
+    const tap = async (l: Locator) => {
+      await l.scrollIntoViewIfNeeded();
+      const b = await l.boundingBox();
+      if (!b) throw new Error("not on the page");
+      const at = [b.x + b.width / 2, b.y + b.height / 2] as const;
+      if (press === "finger") return page.touchscreen.tap(...at);
+      await page.mouse.move(...at);
+      await page.mouse.down();
+      // A slow press: nothing may move until it is over.
+      await page.waitForTimeout(600);
+      await expect(error).toHaveCount(0);
+      await page.mouse.up();
+    };
+    await to.fill("X");
+    await tap(panel.getByRole("button", { name: "Max", exact: true }));
+    await expect(panel.locator("input[inputmode=decimal]")).toHaveValue(/^\d/);
+    await expect(error).toBeVisible();
+
+    await to.fill("XY");
+    await expect(error).toHaveCount(0);
+    await tap(panel.locator("button[type=submit]"));
+    // Send itself takes the focus back to the address; leaving the field does not.
+    await expect(to).toBeFocused();
+    await expect(error).toBeVisible();
+  });
+}
+
+test("a failed decline's message follows a change of language", async ({ page }) => {
+  await openRequest(page);
+  await page.getByRole("button", { name: "Türkçeye geç" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "tr");
+  await page.evaluate(() => {
+    // The language is kept in a cookie, so refusing every save touches only the decline.
+    Storage.prototype.setItem = () => {
+      throw new Error("Hold not found");
+    };
+  });
+  await page.getByRole("button", { name: "Reddet", exact: true }).click();
+  await page.getByRole("button", { name: "İsteği reddet", exact: true }).click();
+  await expect(page.getByText("Ön provizyon bulunamadı. İstek hâlâ açık.")).toBeVisible();
+  await page.getByRole("button", { name: "Switch to English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByText("Hold not found. The request is still open.")).toBeVisible();
+});
