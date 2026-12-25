@@ -41,7 +41,8 @@ and runs on Stellar testnet only. Dates are Istanbul time.
   proven on chain, never because another tab charged as much.
 - The fee sponsor asks a broken or slow read or simulation again (never a send), logs which step failed,
   and says within seconds when a transaction can never land because another process used its number.
-- A charge keeps its receipt when another tab's charge gets in before its release.
+- A charge keeps its receipt when another tab's charge gets in before its release, and links only its own
+  transaction.
 - The fee sponsor and the faucet give all their checks 25 seconds together, so slow network reads end in a
   plain refusal instead of a cut connection. A wallet whose creation failed can be tried again at once.
 - A new wallet somebody else deployed a moment earlier stays known to the relay, so the faucet serves it.
