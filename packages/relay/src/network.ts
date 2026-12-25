@@ -5,6 +5,7 @@
 import {
   Address,
   Horizon,
+  Keypair,
   Operation,
   TransactionBuilder,
   rpc,
@@ -28,6 +29,18 @@ export interface SendResult {
 /** Final state of a submitted transaction. */
 export interface PollResult {
   readonly status: "SUCCESS" | "FAILED" | "NOT_FOUND";
+  /** The ledger it is in, once found. */
+  readonly ledger?: number;
+}
+
+/** A transaction this relay sent, as {@link StellarNetwork.overtaken} needs it. */
+export interface SentTx {
+  /** Its hash, and for a fee bump the inner transaction's too: that one can land without ours. */
+  readonly hashes: readonly string[];
+  readonly source: string;
+  readonly sequence: string;
+  /** A ledger read before it was sent: it cannot be in an earlier one. */
+  readonly ledger: number;
 }
 
 /** How simulation treats auth entries. */
@@ -44,6 +57,14 @@ export interface StellarNetwork {
   simulate(tx: Transaction, mode: SimulationAuthMode): Promise<rpc.Api.SimulateTransactionResponse>;
   send(tx: Transaction | FeeBumpTransaction): Promise<SendResult>;
   poll(hash: string, attempts?: number): Promise<PollResult>;
+  /**
+   * The ledger at which it is proven that `tx` can never land any more, or null when unsure: that
+   * ledger shows its sequence number used, and a node that is as new, and that still has every
+   * ledger since the send, knows none of its hashes.
+   */
+  overtaken(tx: SentTx): Promise<number | null>;
+  /** A contract's code hash (null: no such contract) and the ledger that was read. */
+  contractAsOf(contract: string): Promise<{ wasmHash: string | null; ledger: number }>;
   /** Hex wasm hash of a deployed contract, or null if it is not a wasm contract or not found. */
   contractWasmHash(contract: string): Promise<string | null>;
   /** Read-only contract call (simulation). Throws if the call fails. */
@@ -74,6 +95,66 @@ const PathRecordsSchema = z.object({
  */
 export const RPC_TIMEOUT_MS = 10_000;
 
+/** A read without an answer after this long is asked a second time beside the first. */
+export const READ_AGAIN_MS = 3_000;
+const READ_TRIES = 3;
+const READ_PAUSE_MS = 250;
+
+/**
+ * A read or a simulation, asked up to three times: again soon after it failed, and beside one that
+ * is slow, whose answer still counts. All tries together take no longer than `limitMs`, so nothing
+ * that plans with {@link RPC_TIMEOUT_MS} changes. Never for a send.
+ *
+ * @example
+ * ```ts
+ * await readAgain(() => server.getLatestLedger(), RPC_TIMEOUT_MS);
+ * ```
+ */
+export function readAgain<T>(call: () => Promise<T>, limitMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let asked = 0;
+    let open = 0;
+    let last = new Error(`no answer within ${String(limitMs)} ms`);
+    let next: ReturnType<typeof setTimeout> | undefined;
+    const end = (settle: () => void) => {
+      clearTimeout(next);
+      clearTimeout(limit);
+      asked = READ_TRIES;
+      settle();
+    };
+    const limit = setTimeout(() => {
+      end(() => {
+        reject(last);
+      });
+    }, limitMs);
+    const ask = () => {
+      asked += 1;
+      open += 1;
+      clearTimeout(next);
+      if (asked < READ_TRIES) next = setTimeout(ask, READ_AGAIN_MS);
+      call().then(
+        (value) => {
+          end(() => {
+            resolve(value);
+          });
+        },
+        (e: unknown) => {
+          last = e instanceof Error ? e : new Error(String(e));
+          open -= 1;
+          if (asked < READ_TRIES) {
+            clearTimeout(next);
+            next = setTimeout(ask, READ_PAUSE_MS * asked);
+          } else if (open === 0)
+            end(() => {
+              reject(last);
+            });
+        },
+      );
+    };
+    ask();
+  });
+}
+
 /** Settings of {@link RpcNetwork}; the defaults are for the live relay. */
 export interface RpcNetworkOptions {
   /** Default {@link RPC_TIMEOUT_MS}. */
@@ -101,6 +182,7 @@ export class RpcNetwork implements StellarNetwork {
   readonly server: rpc.Server;
   readonly horizon: Horizon.Server;
   private readonly passphrase: string;
+  private readonly timeoutMs: number;
 
   /**
    * @example
@@ -119,16 +201,21 @@ export class RpcNetwork implements StellarNetwork {
     // Horizon.Server takes no timeout option (stellar-sdk 17.5.0 ignores one without a word).
     this.horizon.httpClient.defaults.timeout = timeoutMs;
     this.passphrase = passphrase;
+    this.timeoutMs = timeoutMs;
+  }
+
+  private again<T>(call: () => Promise<T>): Promise<T> {
+    return readAgain(call, this.timeoutMs);
   }
 
   /** @example `await network.latestLedger()` */
   async latestLedger(): Promise<number> {
-    return (await this.server.getLatestLedger()).sequence;
+    return (await this.again(() => this.server.getLatestLedger())).sequence;
   }
 
   /** @example `await network.getAccount(sponsor.publicKey())` */
   getAccount(address: string): Promise<Account> {
-    return this.server.getAccount(address);
+    return this.again(() => this.server.getAccount(address));
   }
 
   /** @example `await network.simulate(tx, "enforce")` */
@@ -136,7 +223,7 @@ export class RpcNetwork implements StellarNetwork {
     tx: Transaction,
     mode: SimulationAuthMode,
   ): Promise<rpc.Api.SimulateTransactionResponse> {
-    return this.server.simulateTransaction(tx, undefined, mode);
+    return this.again(() => this.server.simulateTransaction(tx, undefined, mode));
   }
 
   /** @example `const { hash, status } = await network.send(signedTx)` */
@@ -156,9 +243,10 @@ export class RpcNetwork implements StellarNetwork {
     const end = Date.now() + attempts * POLL_STEP_MS;
     const look = async (): Promise<PollResult> => {
       for (let left = attempts; ; left -= 1) {
-        const { status } = await this.server.getTransaction(hash);
-        if (status !== rpc.Api.GetTransactionStatus.NOT_FOUND || left <= 1 || Date.now() >= end)
-          return { status };
+        const tx = await this.server.getTransaction(hash);
+        if (tx.status !== rpc.Api.GetTransactionStatus.NOT_FOUND)
+          return { status: tx.status, ledger: tx.ledger };
+        if (left <= 1 || Date.now() >= end) return { status: tx.status };
         await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
       }
     };
@@ -174,8 +262,30 @@ export class RpcNetwork implements StellarNetwork {
     });
   }
 
+  /** @example `await network.overtaken({ hashes: [hash], source, sequence, ledger })` */
+  async overtaken({ hashes, source, sequence, ledger }: SentTx): Promise<number | null> {
+    const key = xdr.LedgerKey.account(
+      new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(source).xdrAccountId() }),
+    );
+    // The account first: the lookup must be at least as new as the ledger that used the number.
+    const { entries, latestLedger } = await this.server.getLedgerEntries(key);
+    const val = entries[0]?.val;
+    if (val?.type !== "account" || val.account.seqNum < BigInt(sequence)) return null;
+    for (const hash of hashes) {
+      const tx = await this.server.getTransaction(hash);
+      if (tx.status !== rpc.Api.GetTransactionStatus.NOT_FOUND) return null;
+      if (tx.latestLedger < latestLedger || !(tx.oldestLedger <= ledger)) return null;
+    }
+    return latestLedger;
+  }
+
   /** @example `await network.contractWasmHash("C…") // "c514d35e…" or null` */
   async contractWasmHash(contract: string): Promise<string | null> {
+    return (await this.contractAsOf(contract)).wasmHash;
+  }
+
+  /** @example `(await network.contractAsOf("C…")).ledger // 6321974` */
+  async contractAsOf(contract: string): Promise<{ wasmHash: string | null; ledger: number }> {
     const key = xdr.LedgerKey.contractData(
       new xdr.LedgerKeyContractData({
         contract: Address.fromString(contract).toScAddress(),
@@ -183,12 +293,14 @@ export class RpcNetwork implements StellarNetwork {
         durability: xdr.ContractDataDurability.persistent,
       }),
     );
-    const [entry] = (await this.server.getLedgerEntries(key)).entries;
-    if (entry?.val.type !== "contractData") return null;
-    const val = entry.val.contractData.val;
-    if (val.type !== "scvContractInstance") return null;
-    const exe = val.instance.executable;
-    return exe.type === "contractExecutableWasm" ? hex(exe.wasmHash) : null;
+    const { entries, latestLedger } = await this.again(() => this.server.getLedgerEntries(key));
+    const none = { wasmHash: null, ledger: latestLedger };
+    const val = entries[0]?.val;
+    if (val?.type !== "contractData") return none;
+    const instance = val.contractData.val;
+    if (instance.type !== "scvContractInstance") return none;
+    const exe = instance.instance.executable;
+    return exe.type === "contractExecutableWasm" ? { ...none, wasmHash: hex(exe.wasmHash) } : none;
   }
 
   /** @example `await network.read(sponsor.publicKey(), policyId, "held_total", [account])` */
@@ -198,7 +310,7 @@ export class RpcNetwork implements StellarNetwork {
       .addOperation(Operation.invokeContractFunction({ contract, function: fn, args }))
       .setTimeout(30)
       .build();
-    const sim = await this.server.simulateTransaction(tx);
+    const sim = await this.again(() => this.server.simulateTransaction(tx));
     if (rpc.Api.isSimulationError(sim)) throw new Error(sim.error);
     if (!rpc.Api.isSimulationSuccess(sim) || sim.result === undefined)
       throw new Error("no simulation result");

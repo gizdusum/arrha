@@ -28,7 +28,7 @@ export class ChainSession {
       await this.reads.confirmTransaction(hash);
     } catch (e) {
       if (e instanceof ChainError && e.code === "NOT_CONFIRMED") {
-        throw new HoldError("PENDING", e.message);
+        throw new HoldError("PENDING", e.message, hash);
       }
       throw e;
     }

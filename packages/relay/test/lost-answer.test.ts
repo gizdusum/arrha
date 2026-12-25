@@ -5,17 +5,22 @@
  * faucet refused that wallet for good.
  */
 import assert from "node:assert/strict";
-import { beforeEach, describe, it } from "node:test";
-import { Keypair, type FeeBumpTransaction, type Transaction } from "@stellar/stellar-sdk";
+import { beforeEach, describe, it, mock } from "node:test";
+import { FeeBumpTransaction, Keypair, type Transaction } from "@stellar/stellar-sdk";
 import { checkRelayCall, decodeRelayBody, type DecodedCall } from "../src/allowlist.ts";
+import { MAX_FEE_CEILING_STROOPS } from "../src/config.ts";
 import { dripUsdc } from "../src/faucet.ts";
-import type { PollResult, SendResult } from "../src/network.ts";
+import { POLL_STEP_MS, RpcNetwork, type PollResult, type SendResult } from "../src/network.ts";
 import { MemoryRateLimitStore } from "../src/rate-limit.ts";
 import { MemoryWalletRegistry } from "../src/registry.ts";
 import {
+  ANSWER_WITHIN_MS,
+  CHECK_AFTER_POLLS,
   SUBMIT_WAIT_MS,
   SponsorLane,
   TX_TIMEOUT_S,
+  pollAttempts,
+  readFailure,
   sponsorCall,
   type SponsorDeps,
 } from "../src/sponsor.ts";
@@ -202,6 +207,111 @@ describe("sealed: a deployment whose answer is lost stays the relay's own (L1)",
   });
 });
 
+describe("sealed: a deployment that fails because the wallet is there already (25 Dec)", () => {
+  /** Somebody sends the same deployment first: ours fails on chain, and the wallet exists. */
+  const beaten = () => {
+    net.fate = { lands: true, loses: [] };
+    net.pollStatus = "FAILED";
+  };
+
+  it("the wallet is kept, and the faucet serves it", async () => {
+    beaten();
+    const r = await ask();
+    assert.ok(r.ok && r.status === "EXISTS", said(r));
+    assert.equal(r.registered, true);
+    net.fate = null;
+    net.pollStatus = "SUCCESS";
+    assert.equal(await drip(), "ok");
+    assert.equal(net.sent.length, 2, "one deployment, one drip");
+  });
+
+  it("the look fails: nothing granted, and the faucet looks again later", async () => {
+    beaten();
+    const poll = net.poll.bind(net);
+    net.poll = (hash: string) => {
+      net.readFails = true;
+      return poll(hash);
+    };
+    assert.equal(said(await ask()), "TX_FAILED");
+    assert.equal(await deps.registry.has(net.account), false);
+    assert.equal(await drip(), "CHAIN_STATE_UNAVAILABLE");
+    net.readFails = false;
+    net.poll = poll;
+    net.fate = null;
+    net.pollStatus = "SUCCESS";
+    assert.equal(await drip(), "ok");
+  });
+
+  it("other code at that address is forgotten; one the factory does not know is never served", async () => {
+    for (const [spoil, answer] of [
+      [() => net.wasm.set(net.account, "ab".repeat(32)), "FAUCET_WALLET_NOT_SPONSORED"],
+      [() => net.arrha.delete(net.account), "NOT_ARRHA_WALLET"],
+    ] as const) {
+      beaten();
+      const poll = net.poll.bind(net);
+      net.poll = (hash: string) => {
+        spoil();
+        return poll(hash);
+      };
+      assert.equal(said(await ask()), "TX_FAILED");
+      assert.equal(await deps.registry.has(net.account), false);
+      assert.equal(await drip(), answer);
+      await deps.registry.release(net.account);
+      net.poll = poll;
+      net.wasm.delete(net.account);
+      net.arrha.delete(net.account);
+    }
+  });
+
+  for (const [behind, kept] of [
+    [1, true],
+    [0, false],
+  ] as const) {
+    it(`not there, says a node ${behind ? "behind" : "as new as"} the failure: ${kept ? "kept, then served" : "forgotten"}`, async () => {
+      net.fate = { lands: true, loses: [] };
+      net.wallet = () => ""; // this node shows no wallet
+      net.pollStatus = "FAILED";
+      net.nodeLedger = LATEST - behind;
+      assert.equal(said(await ask()), "TX_FAILED");
+      assert.equal(await deps.registry.sentByRelay(net.account), kept);
+      assert.equal(await deps.registry.has(net.account), false, "nothing granted");
+      FakeNetwork.prototype.wallet.call(net, net.account);
+      net.fate = null;
+      net.pollStatus = "SUCCESS";
+      assert.equal(await drip(), kept ? "ok" : "FAUCET_WALLET_NOT_SPONSORED");
+    });
+  }
+
+  it("an earlier deployment of ours is not forgotten when a later try is refused", async () => {
+    net.fate = { lands: false, loses: ["send"] };
+    assert.equal(said(await ask()), "PENDING");
+    net.fate = null;
+    t += SETTLED_MS;
+    // It landed after all, but shows only after this try looked for it.
+    net.simError = "ExistingValue";
+    const simulate = net.simulate.bind(net);
+    net.simulate = (...a: Parameters<typeof simulate>) => {
+      net.wallet(net.account);
+      return simulate(...a);
+    };
+    const r = await ask();
+    assert.ok(r.ok && r.status === "EXISTS" && r.registered, said(r));
+    net.simError = null;
+    assert.equal(await drip(), "ok");
+  });
+
+  it("a wallet the relay never sent stays unknown when its own try is refused", async () => {
+    net.simError = "ExistingValue";
+    const simulate = net.simulate.bind(net);
+    net.simulate = (...a: Parameters<typeof simulate>) => {
+      net.wallet(net.account);
+      return simulate(...a);
+    };
+    assert.equal(said(await ask()), "SIMULATION_ERROR");
+    assert.equal(await drip(), "FAUCET_WALLET_NOT_SPONSORED");
+  });
+});
+
 describe("sealed: a rule removal whose answer is lost is not paid for twice (L1)", () => {
   it("stays claimed until its time bound passes", async () => {
     const account = net.wallet();
@@ -224,5 +334,169 @@ describe("sealed: a rule removal whose answer is lost is not paid for twice (L1)
     assert.equal(said(await remove()), "SUBMIT_REJECTED");
     net.sendStatus = "PENDING";
     assert.equal(said(await remove()), "SUCCESS");
+  });
+});
+
+describe("sealed: an answer comes within 52 s, however slow every step was", () => {
+  const cases = [0, 20_000, 41_000, 50_900].flatMap((sendMs) =>
+    [0, 30_000, 46_000, 50_500].map((failsAt) => [sendMs, failsAt] as const),
+  );
+  for (const [sendMs, failsAt] of cases) {
+    it(`a send of ${String(sendMs / 1000)} s, found failed after ${String(failsAt / 1000)} s, a look that never ends`, async () => {
+      mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+      try {
+        const slow = new FakeNetwork(cfg);
+        const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+        const send = slow.send.bind(slow);
+        slow.send = async (tx) => {
+          await wait(sendMs);
+          return send(tx);
+        };
+        let looks = 0;
+        slow.poll = async (_hash: string, attempts = 0) => {
+          looks += attempts;
+          await wait(attempts * POLL_STEP_MS);
+          // Failed as late as a look can say so: then the wallet is looked for.
+          return Date.now() - from >= failsAt
+            ? { status: "FAILED", ledger: LATEST }
+            : { status: "NOT_FOUND" };
+        };
+        slow.overtaken = () => new Promise(() => undefined);
+        const read = slow.contractWasmHash.bind(slow);
+        slow.contractWasmHash = (c) => (looks > 0 ? new Promise(() => undefined) : read(c));
+        const { now: _now, sleep: _sleep, ...rest } = deps;
+        const from = Date.now();
+        const ends: number[] = [];
+        void sponsorCall(wallet, meta, { ...rest, network: slow }).then(() => {
+          ends.push(Date.now() - from);
+        });
+        for (let i = 0; i < 700; i++) {
+          for (let k = 0; k < 40; k++) await Promise.resolve();
+          mock.timers.tick(100);
+        }
+        const [took = Infinity] = ends;
+        assert.ok(took <= ANSWER_WITHIN_MS, `${String(took)} ms`);
+        assert.equal(await deps.registry.has(net.account), false);
+      } finally {
+        mock.timers.reset();
+      }
+    });
+  }
+});
+
+describe("sealed: another process used the sequence number (filming, 25 Dec)", () => {
+  const setup = () => {
+    const net = new FakeNetwork(cfg);
+    const polls: number[] = [];
+    const poll = net.poll.bind(net);
+    net.poll = (hash: string, attempts?: number) => {
+      polls.push(attempts ?? 0);
+      return poll(hash);
+    };
+    const deps: SponsorDeps = {
+      config: cfg,
+      sponsor,
+      network: net,
+      limits: new MemoryRateLimitStore(),
+      registry: new MemoryWalletRegistry(),
+      queue: new SponsorLane(),
+    };
+    return { net, deps, polls };
+  };
+
+  it("it can never land: said after a few looks, with the wallet's claim given back", async () => {
+    const { net, deps, polls } = setup();
+    net.pollStatus = "NOT_FOUND";
+    net.gone = true;
+    const call = dec(createWallet(cfg));
+    const r = await sponsorCall(call, meta, deps);
+    assert.ok(!r.ok);
+    assert.equal(r.reason, "NOT_LANDED");
+    assert.deepEqual(polls, [CHECK_AFTER_POLLS]);
+    net.pollStatus = "SUCCESS";
+    net.gone = false;
+    const again = await sponsorCall(call, meta, deps);
+    assert.ok(again.ok && again.status === "SUCCESS");
+  });
+
+  it("without that proof it stays PENDING, within the attempts planned", async () => {
+    const { net, deps, polls } = setup();
+    net.pollStatus = "NOT_FOUND";
+    net.overtaken = () => Promise.reject(new Error("rpc down"));
+    const r = await sponsorCall(dec(createWallet(cfg)), meta, deps);
+    assert.ok(r.ok && r.status === "PENDING");
+    assert.ok(polls.length > 1);
+    const planned = polls.reduce((a, b) => a + b, 0);
+    assert.ok(planned <= pollAttempts(0, 0));
+  });
+
+  it("proof: the number is used, and a node as new as that does not know the transaction", async () => {
+    const net = new RpcNetwork("https://rpc.invalid", "https://horizon.invalid", "test");
+    const inner = "cd".repeat(32);
+    const answers = {
+      seq: 7n,
+      seenAt: 100,
+      status: "NOT_FOUND",
+      inner: "NOT_FOUND",
+      askedAt: 100,
+      oldest: 90,
+    };
+    const server = {
+      getLedgerEntries: () =>
+        Promise.resolve({
+          latestLedger: answers.seenAt,
+          entries: [{ val: { type: "account", account: { seqNum: answers.seq } } }],
+        }),
+      getTransaction: (hash: string) =>
+        Promise.resolve({
+          status: hash === inner ? answers.inner : answers.status,
+          latestLedger: answers.askedAt,
+          oldestLedger: answers.oldest,
+        }),
+    };
+    Object.assign(net, { server });
+    const source = sponsor.publicKey();
+    const gone = () =>
+      net.overtaken({ hashes: ["ab".repeat(32), inner], source, sequence: "7", ledger: 95 });
+    assert.equal(await gone(), 100);
+    for (const [doubt, why] of [
+      [{ askedAt: 99 }, "a node that is behind"],
+      [{ status: "SUCCESS" }, "it landed"],
+      [{ inner: "SUCCESS" }, "the fee bump's inner transaction landed without it"],
+      [{ seq: 6n }, "the number is still free"],
+      [{ oldest: 96 }, "the node forgot the ledgers since the send"],
+      [{ oldest: undefined }, "the node does not say how far back it knows"],
+    ] as const) {
+      const before = { ...answers };
+      Object.assign(answers, doubt);
+      assert.equal(await gone(), null, why);
+      Object.assign(answers, before);
+    }
+  });
+
+  it("a fee bump is looked up by both hashes, from the ledger read before the send", async () => {
+    const { net, deps } = setup();
+    net.pollStatus = "NOT_FOUND";
+    net.gone = true;
+    net.minResourceFee = "9000000000";
+    const top = MAX_FEE_CEILING_STROOPS;
+    const rich = {
+      ...cfg,
+      feeCeilings: { ...cfg.feeCeilings, createWallet: top },
+      relayLimits: { ...cfg.relayLimits, feeBudgetStroopsPerDay: 100 * top },
+    };
+    await sponsorCall(dec(createWallet(cfg)), meta, { ...deps, config: rich });
+    const [tx] = net.sent;
+    const [asked] = net.overtakenAsked;
+    assert.ok(asked);
+    const all = tx instanceof FeeBumpTransaction ? [tx, tx.innerTransaction] : [tx];
+    assert.deepEqual(asked.hashes, all.map(hashOf));
+    assert.equal(all.length, 2, "this call goes out as a fee bump");
+    assert.equal(asked.ledger, LATEST);
+  });
+
+  it("a refused read says in the log which one it was, without the server's address", () => {
+    const line = readFailure("simulate", new Error("connect https://secret.host/key failed"), 12);
+    assert.equal(line, "simulate failed after 12 ms: connect <url> failed");
   });
 });

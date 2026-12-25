@@ -284,6 +284,11 @@ export interface HoldBackend {
    * on chain, since the guest may approve on another device. Meant to be polled.
    */
   getHold(holdId: string): Promise<HoldRecord | null>;
+  /**
+   * Whether transaction `txHash` is on chain and succeeded: the only proof that a charge whose
+   * answer was lost is this desk's own (`HoldError.txHash`). False when it cannot be read.
+   */
+  landed(txHash: string): Promise<boolean>;
   /** Off-chain: merchant withdraws a request the payer has not answered. */
   cancelRequest(holdId: string): Promise<HoldRecord>;
 
@@ -358,13 +363,18 @@ export type HoldErrorCode =
   /** Sent, but not confirmed yet (or not visible on chain yet); it may still land. */
   | "PENDING"
   /** The hold is not as the screen showed it; nothing was sent. */
-  | "CHANGED";
+  | "CHANGED"
+  /** A release that is not confirmed: it may be pressed again at once. */
+  | "RELEASE_AGAIN";
 
 export class HoldError extends Error {
   readonly code: HoldErrorCode;
-  constructor(code: HoldErrorCode, message: string) {
+  /** PENDING: the transaction that may still land, when its hash is known. */
+  readonly txHash: string | null;
+  constructor(code: HoldErrorCode, message: string, txHash: string | null = null) {
     super(message);
     this.code = code;
+    this.txHash = txHash;
     this.name = "HoldError";
   }
 }

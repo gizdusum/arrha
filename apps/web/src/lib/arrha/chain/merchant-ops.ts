@@ -9,10 +9,19 @@
  *   from the policy's own error (`decodeArrhaError`) or, failing that, from the hold as read.
  * - A capture counts only once confirmed **and** visible in `hold.captured`; the final release
  *   is sent only after that, and counts only once `hold.released` shows it.
+ * - A release is tried again by itself for {@link RELEASE_WITHIN_MS}: the policy frees the rest at
+ *   most once, so a repeat can do no harm. A charge is never repeated.
  */
 import { decodeArrhaError } from "@arrha/sdk";
 import { formatUsdc } from "../amount.ts";
-import { HOLD_CHANGED, mayHaveBeenSent } from "../sent.ts";
+import {
+  EARLIER_TRY,
+  HOLD_CHANGED,
+  mayHaveBeenSent,
+  notSent,
+  RELEASE_AGAIN,
+  RELEASE_WITHIN_MS,
+} from "../sent.ts";
 import { HoldError, type HoldVerification, type MerchantSigner } from "../types.ts";
 import type { BackendDeps } from "./backend-deps.ts";
 import type { ChainSession } from "./chain-session.ts";
@@ -36,6 +45,44 @@ export interface MerchantEvent {
   kind: "captured" | "released";
   amount: bigint;
   txHash: string;
+}
+
+const RELEASE_TRIES = 5;
+const RELEASE_PAUSE_MS = 1_000;
+/** The one read after a refusal that asks whether the hold is over. */
+const LAST_LOOK_MS = 3_000;
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** `p`, or `RELEASE_AGAIN` after `ms`: a fee sponsor that does not answer is not waited for. */
+async function within<T>(p: Promise<T>, ms: number, onLate?: () => void): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      onLate?.();
+      reject(new HoldError("RELEASE_AGAIN", RELEASE_AGAIN));
+    }, ms);
+  });
+  return Promise.race([p, late]).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
+/**
+ * No answer, or a refusal of the moment. A contract's or the relay's real refusal is final, and so
+ * is a charge that may still land (`EARLIER_TRY`): a release waits for it.
+ */
+function mayReleaseAgain(e: unknown): boolean {
+  if (e instanceof HoldError)
+    return e.code === "RELEASE_AGAIN" || (mayHaveBeenSent(e) && e.message !== EARLIER_TRY);
+  return notSent(e) || isNoConnection(e);
+}
+
+/** A read before the release that got no answer: the SDK's HTTP client, or `fetch`. */
+function isNoConnection(e: unknown): boolean {
+  if (!(e instanceof Error)) return false;
+  return (
+    e instanceof TypeError || "isAxiosError" in e || /timeout|network error|fetch/i.test(e.message)
+  );
 }
 
 export class MerchantOps {
@@ -91,7 +138,7 @@ export class MerchantOps {
     if (before !== seen) throw new HoldError("CHANGED", HOLD_CHANGED);
     const key = chainId(account, ruleId);
 
-    let res: { hash: string };
+    let res: { hash: string; rev: number };
     try {
       res = await this.guard.run({
         key,
@@ -115,19 +162,20 @@ export class MerchantOps {
           ),
           { hash: res.hash },
         ),
+        res.hash,
       );
     }
-    this.guard.settle(key);
+    this.guard.settle(key, res.rev);
     return { kind: "captured", amount, txHash: res.hash };
   }
 
   /** After a final capture: releases what is left, if the hold is still active. */
-  async releaseRest(target: HoldTarget, merchant: MerchantSigner): Promise<MerchantEvent | null> {
-    const { account, ruleId } = target;
-    const hold = await this.d.reads.getHold(account, ruleId);
-    const { latest } = await this.session.clock(true);
-    if (!hold || chainHoldStatus(hold, latest) !== "active") return null;
-    return this.submitRelease(merchant, account, ruleId, hold.captured);
+  async releaseRest(
+    target: HoldTarget,
+    merchant: MerchantSigner,
+    captured: bigint,
+  ): Promise<MerchantEvent | null> {
+    return this.releaseUntilShown(merchant, target.account, target.ruleId, captured);
   }
 
   /** Frees what is left; `seen` as in {@link capture}: the merchant agreed to free that much. */
@@ -135,7 +183,7 @@ export class MerchantOps {
     target: HoldTarget,
     merchant: MerchantSigner,
     seen: bigint,
-  ): Promise<MerchantEvent> {
+  ): Promise<MerchantEvent | null> {
     const { account, ruleId } = target;
     const hold = await this.d.reads.getHold(account, ruleId);
     if (!hold) throw new HoldError("NOT_FOUND", msg("Hold not found on chain"));
@@ -145,7 +193,61 @@ export class MerchantOps {
     const status = chainHoldStatus(hold, (await this.session.clock(true)).latest);
     if (status !== "active") throw new HoldError("BAD_STATE", `Hold is ${status}`);
     if (hold.captured !== seen) throw new HoldError("CHANGED", HOLD_CHANGED);
-    return this.submitRelease(merchant, account, ruleId, hold.captured);
+    return this.releaseUntilShown(merchant, account, ruleId, seen);
+  }
+
+  /**
+   * Sends the release until the hold shows its end, however it ended; null when it was over without
+   * an answer to this call (the history gets its transaction from the chain's events). A real
+   * refusal is thrown at once; anything else ends in `RELEASE_AGAIN` after {@link RELEASE_WITHIN_MS}.
+   * `seen`: the captured figure the merchant agreed to.
+   */
+  private async releaseUntilShown(
+    merchant: MerchantSigner,
+    account: string,
+    ruleId: number,
+    seen: bigint,
+  ): Promise<MerchantEvent | null> {
+    const until = this.now().getTime() + RELEASE_WITHIN_MS;
+    const left = () => until - this.now().getTime();
+    // Over: a try that is still running sends nothing more and leaves every mark alone.
+    const over = { cut: false };
+    const once = async (): Promise<MerchantEvent | null> => {
+      const hold = await this.d.reads.getHold(account, ruleId);
+      const { latest } = await this.session.clock(true);
+      if (!hold || chainHoldStatus(hold, latest) !== "active") return null;
+      // A smaller figure is a node that is behind: read again.
+      if (hold.captured < seen) throw new HoldError("RELEASE_AGAIN", RELEASE_AGAIN);
+      if (hold.captured !== seen) throw new HoldError("CHANGED", HOLD_CHANGED);
+      return this.submitRelease(merchant, account, ruleId, hold.captured, () => !over.cut);
+    };
+    for (let tries = 1; ; tries += 1) {
+      try {
+        return await within(once(), left(), () => {
+          over.cut = true;
+        });
+      } catch (e) {
+        if (!mayReleaseAgain(e)) {
+          // Refused because it is over already: an earlier try landed without its answer.
+          if (!(e instanceof HoldError) && (await this.isOver(account, ruleId))) return null;
+          throw e;
+        }
+        if (over.cut || tries >= RELEASE_TRIES || left() <= RELEASE_PAUSE_MS) {
+          over.cut = true;
+          throw new HoldError("RELEASE_AGAIN", RELEASE_AGAIN);
+        }
+      }
+      await (this.d.sleep ?? pause)(RELEASE_PAUSE_MS);
+    }
+  }
+
+  /** Whether the chain shows the hold as closed; false when it cannot be read soon. */
+  private async isOver(account: string, ruleId: number): Promise<boolean> {
+    const look = async () => {
+      const hold = await this.d.reads.getHold(account, ruleId);
+      return hold !== null && (hold.released || hold.captured >= hold.authorized);
+    };
+    return within(look(), LAST_LOOK_MS).catch(() => false);
   }
 
   /**
@@ -184,12 +286,15 @@ export class MerchantOps {
     account: string,
     ruleId: number,
     captured: bigint,
+    wanted: () => boolean,
   ): Promise<MerchantEvent> {
     const key = chainId(account, ruleId);
     const res = await this.guard.run({
       key,
       figure: captured.toString(),
       kind: "release",
+      repeatable: true,
+      wanted,
       sign: () => this.d.merchantCalls.release(merchant, account, ruleId),
       signer: "merchant",
     });
@@ -206,7 +311,7 @@ export class MerchantOps {
         ),
       );
     }
-    this.guard.settle(key);
+    if (wanted()) this.guard.settle(key, res.rev);
     return { kind: "released", amount: after.authorized - after.captured, txHash: res.hash };
   }
 

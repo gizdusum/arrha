@@ -95,23 +95,67 @@ test.describe("the guided demo: a charge whose answer was lost", () => {
     });
   });
 
-  test("Turkish: charged, but the rest not released: says so and offers only the release", async ({
+  test("Turkish: a final charge that lands late releases the rest by itself", async ({
     page,
     context,
   }) => {
     await demoCharge(page);
     await context.addCookies([{ url: page.url(), name: "arrha-lang", value: "tr" }]);
     await page.reload();
-    await loseNextAnswer(page, "4000 partial");
+    await loseNextAnswer(page, "4000 partial mock-ours");
     await tapCharge(page, "140");
     await expect(page.getByTestId("story-checking")).toContainText("gönderilmiş olabilir");
-    const rest = page.getByTestId("story-rest-held");
-    await expect(rest).toContainText("140 $ bir kez tahsil edildi. 60 $ hâlâ blokede.");
-    await expect(page.getByTestId("story")).not.toContainText("tahsil edilmedi");
-    await expect(amountField(page)).toHaveCount(0);
-    await page.getByRole("button", { name: "60 $ tutarını misafire serbest bırak" }).click();
     await expect(page.getByTestId("story-charged")).toContainText("140 $ tahsil edildi.");
   });
+
+  test("a lost charge that cannot be proven ours: the release waits for a person", async ({
+    page,
+  }) => {
+    await demoCharge(page);
+    await loseNextAnswer(page, "2000 partial");
+    await tapCharge(page, "140");
+    await expect(page.getByTestId("story-rest-held")).toContainText("$60 is still held.");
+    const release = page.getByRole("button", { name: "Release $60 to the guest" });
+    await expect(release).toBeEnabled();
+    await page.waitForTimeout(2500);
+    await expect(release).toBeEnabled();
+    await release.click();
+    await expect(page.getByTestId("story-charged")).toContainText("$140 charged.");
+  });
+
+  for (const lang of ["en", "tr"] as const) {
+    test(`charged, but the release not confirmed: only the release, at once (${lang})`, async ({
+      page,
+      context,
+    }) => {
+      const en = lang === "en";
+      await demoCharge(page);
+      await context.addCookies([{ url: page.url(), name: "arrha-lang", value: lang }]);
+      await page.reload();
+      await loseNextAnswer(page, "no-release");
+      await tapCharge(page, "140");
+      const story = page.getByTestId("story");
+      await expect(page.getByTestId("story-rest-held")).toContainText(
+        en
+          ? "$140 was charged once. $60 is still held."
+          : "140 $ bir kez tahsil edildi. 60 $ hâlâ blokede.",
+      );
+      await expect(story).toContainText(
+        en ? "You can release it again now. That is safe" : "Bu güvenlidir",
+      );
+      await expect(page.getByTestId("story-checking")).toHaveCount(0);
+      await expect(amountField(page)).toHaveCount(0);
+      const release = page.getByRole("button", {
+        name: en ? "Release $60 to the guest" : "60 $ tutarını misafire serbest bırak",
+      });
+      await expect(release).toBeEnabled();
+      await expect(release).toBeInViewport({ ratio: 1 });
+      await release.click();
+      await expect(page.getByTestId("story-charged")).toContainText(
+        en ? "$140 charged. $60 went back to the guest." : "140 $ tahsil edildi.",
+      );
+    });
+  }
 
   test("never landed: says so once it is known, and it may be charged again", async ({ page }) => {
     await page.clock.install();
@@ -200,6 +244,97 @@ test("the front desk after a reload: a charge on its way keeps every button wait
   await expect(row.getByTestId("hold-waiting")).toHaveCount(0, { timeout: 20_000 });
   await expect(row).toContainText("$5");
   await expect(row.getByRole("button", { name: "Release all", exact: true })).toBeEnabled();
+});
+
+test("the front desk: charged, release not confirmed: the row offers the release at once", async ({
+  page,
+  context,
+}) => {
+  const link = await createRequest(page, "20");
+  const guest = await context.newPage();
+  await openWallet(guest, link);
+  const sheet = await openApprovalSheet(guest);
+  await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
+  await expect(guest.getByTestId("wallet-receipt")).toBeVisible();
+
+  await page.bringToFront();
+  const row = page.getByTestId("merchant-hold").first();
+  await row.getByLabel("Amount to charge ($, test USDC)", { exact: true }).fill("14");
+  await row.getByRole("button", { name: "Charge", exact: true }).click();
+  await loseNextAnswer(page, "no-release");
+  await row.getByTestId("confirm-action").locator(".btn-primary").click();
+  await expect(row).toContainText("has not confirmed the release yet");
+  await expect(row).toContainText("charged $14 of $20");
+  const again = row.getByTestId("confirm-action").locator(".btn-primary");
+  await expect(again).toContainText("Release $6");
+  await expect(again).toBeEnabled();
+  await again.click();
+  await expect(page.getByTestId("desk-receipt")).toContainText("$6");
+});
+
+/** A $200 hold on the front desk, and its row. */
+async function deskHold(page: Page) {
+  const link = await createRequest(page, "200");
+  const guest = await page.context().newPage();
+  await openWallet(guest, link);
+  const sheet = await openApprovalSheet(guest);
+  await sheet.getByRole("button", { name: "Approve hold", exact: true }).click();
+  await expect(guest.getByTestId("wallet-receipt")).toBeVisible();
+  await guest.close();
+  await page.bringToFront();
+  return page.getByTestId("merchant-hold").first();
+}
+const askCharge = async (page: Page, amount: string, rest: "released" | "held") => {
+  const row = page.getByTestId("merchant-hold").first();
+  await row.getByLabel("Amount to charge ($, test USDC)", { exact: true }).fill(amount);
+  await row.getByRole("checkbox").setChecked(rest === "released");
+  await row.getByRole("button", { name: "Charge", exact: true }).click();
+  return row.getByTestId("confirm-action").locator(".btn-primary");
+};
+
+test("two tabs: one keeps the rest held, so the other never releases it by itself", async ({
+  page,
+}) => {
+  await deskHold(page);
+  const other = await page.context().newPage();
+  await other.goto("/merchant");
+  const both = await askCharge(other, "140", "released");
+  await page.bringToFront();
+  const keep = await askCharge(page, "140", "held");
+  // The other tab is pressed first and is slow to leave; this one overtakes it.
+  const latency = (ms: string) =>
+    page.evaluate((v) => {
+      window.localStorage.setItem("arrha.mock-latency", v);
+    }, ms);
+  await latency("3000");
+  await other.bringToFront();
+  await both.click();
+  await page.bringToFront();
+  await latency("0");
+  await loseNextAnswer(page, "6000");
+  await keep.click();
+  await expect(page.getByTestId("merchant-hold").first()).toContainText("it may have been sent");
+  await other.bringToFront();
+  const row = other.getByTestId("merchant-hold").first();
+  await expect(row).toContainText("may still land");
+  await expect(row).toContainText("charged $140 of $200", { timeout: 15_000 });
+  await other.waitForTimeout(3000);
+  await expect(row).toContainText("$60 held");
+  await expect(row.getByRole("button", { name: "Release all", exact: true })).toBeEnabled();
+  await expect(other.getByTestId("desk-receipt")).toHaveCount(0);
+});
+
+test("a final charge refused outright is not called done because another tab charged as much", async ({
+  page,
+}) => {
+  const row = await deskHold(page);
+  const charge = await askCharge(page, "140", "released");
+  await loseNextAnswer(page, "beaten");
+  await charge.click();
+  await expect(row).toContainText("The capture failed");
+  await expect(row).toContainText("charged $140 of $200");
+  await expect(row.getByTestId("confirm-action")).not.toContainText("Release $60");
+  await expect(page.getByTestId("desk-receipt")).toHaveCount(0);
 });
 
 test("Send after a reload: a send on its way keeps the next one waiting", async ({ page }) => {

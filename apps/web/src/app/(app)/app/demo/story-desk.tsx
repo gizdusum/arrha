@@ -21,7 +21,13 @@ import {
 import { requireBackend } from "@/components/use-action";
 import { HOLD_TOKEN, formatMoney, parseTyped, parseUsdc, type HoldRecord } from "@/lib/arrha";
 import { config } from "@/lib/arrha/config";
-import { HOLD_CHANGED, LOST_ANSWER, WAIT_LINE } from "@/lib/arrha/sent";
+import {
+  HOLD_CHANGED,
+  LOST_ANSWER,
+  RELEASE_AGAIN,
+  RELEASE_AGAIN_NEXT,
+  WAIT_LINE,
+} from "@/lib/arrha/sent";
 import { useHoldBackend } from "@/lib/arrha/react";
 import { useGuestLinkPass, withGuestPass } from "@/lib/beta/use-guest-link-pass";
 import { useT } from "@/lib/i18n/client";
@@ -1068,7 +1074,7 @@ function ChargeScreen({
   ) : phase.kind === "failed" && error !== null ? (
     <div ref={resultRef} tabIndex={-1}>
       <ActionError
-        message={`${t.message(error)} ${phase.moved === 0n ? t("Nothing moved.") : phase.moved === null ? t("Check the hold before trying again.") : ""}`.trim()}
+        message={`${t.message(error)} ${error === RELEASE_AGAIN ? t(RELEASE_AGAIN_NEXT) : phase.moved === 0n ? t("Nothing moved.") : phase.moved === null ? t("Check the hold before trying again.") : ""}`.trim()}
       />
     </div>
   ) : null;
@@ -1085,7 +1091,11 @@ function ChargeScreen({
             charged: formatMoney(hold.captured),
             left: formatMoney(left),
           })}
-          sub={t("Release the rest and it is the guest's again right away.")}
+          sub={
+            running === "release"
+              ? t("The rest is on its way back to the guest.")
+              : t("Release the rest and it is the guest's again right away.")
+          }
           testId="story-rest-held"
         />
         <div className="gw-panel">

@@ -28,6 +28,28 @@ export const HOLD_CHANGED = msg(
   "This hold changed since this page last showed it, so nothing new was sent. Look at it again.",
 );
 
+/**
+ * How long a release is tried before the desk is asked to press again. The rest can only go back
+ * once, so a release is safe to repeat, unlike a charge, which never is.
+ */
+export const RELEASE_WITHIN_MS = 25_000;
+export const RELEASE_AGAIN = msg("The test network has not confirmed the release yet.");
+export const RELEASE_AGAIN_NEXT = msg(
+  "You can release it again now. That is safe: the rest can only go back once.",
+);
+
+const charged = new WeakSet();
+
+/**
+ * Marks an error of a final charge as one of its release: the charge itself is on chain. Without
+ * the mark, a rise of the hold's charged figure may be somebody else's charge.
+ */
+export function afterCharge(e: unknown): unknown {
+  if (e instanceof Error) charged.add(e);
+  return e;
+}
+export const chargeWasDone = (e: unknown): boolean => e instanceof Error && charged.has(e);
+
 /** True for an action of unknown fate: sent, or maybe sent, and not seen on chain yet. */
 export function mayHaveBeenSent(e: unknown): e is HoldError {
   return e instanceof HoldError && e.code === "PENDING";
@@ -35,13 +57,29 @@ export function mayHaveBeenSent(e: unknown): e is HoldError {
 
 /**
  * Relay outcomes that do not say whether anything was sent: the line or the answer broke on the
- * way here, or between the relay and the network after it signed (packages/relay sponsor.ts).
+ * way here. When the relay itself gets no answer to a send, it says PENDING with the hash; its
+ * NETWORK_UNAVAILABLE always comes before anything is signed (packages/relay sponsor.ts).
  */
-const NO_ANSWER = new Set(["NETWORK", "BAD_RESPONSE", "NETWORK_UNAVAILABLE", "INTERNAL"]);
+const NO_ANSWER = new Set(["NETWORK", "BAD_RESPONSE", "INTERNAL"]);
+/** Relay refusals of the moment: certainly nothing was sent, or what was sent can never land. */
+const NOT_SENT = new Set([
+  "NETWORK_UNAVAILABLE",
+  "NETWORK_BUSY",
+  "CHAIN_STATE_UNAVAILABLE",
+  "NOT_LANDED",
+]);
+
+const reasonOf = (e: unknown): string | null =>
+  e instanceof Error && "reason" in e ? String(e.reason) : null;
+
+/** True for a relay refusal after which the same action may simply be tried again. */
+export function notSent(e: unknown): boolean {
+  return NOT_SENT.has(reasonOf(e) ?? "");
+}
 
 /** True for a relay refusal (`RelayRefusal`, by its `reason`) that is no answer at all. */
 export function unanswered(e: unknown): boolean {
-  return e instanceof Error && "reason" in e && NO_ANSWER.has(String(e.reason));
+  return NO_ANSWER.has(reasonOf(e) ?? "");
 }
 
 /** Whether a read of the chain at `readAt` is late enough to settle an action lost at `lostAt`. */

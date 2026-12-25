@@ -35,6 +35,14 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 ### Fixed
 
 - The message of a decline that failed follows a change of language.
+- A final charge no longer stops half way. Its release is tried again by itself for up to 25 seconds, and
+  if the network still has not confirmed it, the desk offers "Release $60 to the guest" at once. A charge
+  is never repeated. After a lost answer the rest is released by itself only when that very charge is
+  proven on chain, never because another tab charged as much.
+- The fee sponsor asks a broken or slow read or simulation again (never a send), logs which step failed,
+  and says within seconds when a transaction can never land because another process used its number.
+- A new wallet somebody else deployed a moment earlier stays known to the relay, so the faucet serves it.
+- "The network did not answer" before anything was sent is a plain refusal, not a two-minute wait.
 - The first tap on Max or Send counts when the address is wrong; the error used to move the button away.
 - The quay in the pages' heads is a soft shade in the light theme, not a white block.
 - In the light theme the landing's Arri covers no letter on a phone and his reflection no longer cuts the slogan.

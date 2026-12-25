@@ -8,7 +8,7 @@ Audit of 18 Dec 2026 against the project rules in `docs/ENGINEERING.md`, the pro
 - **batch**: `contracts/arrha-policy/src/test/batch.rs`, several spends or holds in one transaction.
 - **factory (policy)**: `contracts/arrha-policy/src/test/factory.rs`, holds on wallets made by `arrha-factory`.
 - **model**: `contracts/arrha-policy/tests/lifecycle_model.rs`, random sequences and batches against a small model.
-- **factory**: `contracts/arrha-factory/src/test/mod.rs`.
+- **factory**: `contracts/arrha-factory/src/test/mod.rs` and `signers.rs`.
 - **sdk**: `packages/sdk/test/verify.test.ts` (unit) and `packages/sdk/test/testnet.e2e.ts` (opt-in testnet).
 
 Run them with `cd contracts && cargo test` and `pnpm --filter @arrha/sdk test`.
@@ -48,16 +48,20 @@ Run them with `cd contracts && cargo test` and `pnpm --filter @arrha/sdk test`.
 
 ## Late guard and factory (`docs/threat-model.md`)
 
-| Case                                                                                      | Tests                                                                                                                                                                                                                                           |
-| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Guard only on rule 0                                                                      | unit `guard_install_requires_default_rule`, `guard_install_only_on_rule_zero`, `guard_install_twice_rejected`                                                                                                                                   |
-| Late guard drains a hold the policy accepted; the factory does not vouch for that account | factory (policy) `late_guard_account_drains_a_valid_hold_and_is_not_vouched_for`; sdk testnet "refuses the reviewer's late-guard account"                                                                                                       |
-| Factory wallet: guard from the constructor, only rule 0, holds work                       | factory (policy) `factory_wallet_holds_capture_and_guard`, `factory_wallet_has_only_the_guard_rule`; factory `deploy_creates_a_guarded_kit_wallet_and_records_it`, `guard_params_match_policy_encoding`                                         |
-| Factory records only its own deployments                                                  | factory `other_addresses_are_not_arrha_accounts`, `accounts_of_another_factory_are_not_vouched_for`, `deploy_with_wasm_that_is_not_uploaded_fails_and_records_nothing`                                                                          |
-| Factory config is fixed; address bound to salt and signers                                | factory `config_is_pinned`, `address_is_bound_to_salt_and_signers`, `deploy_without_signers_is_refused`, `missing_config_is_a_named_error`                                                                                                      |
-| Records outlive idle periods                                                              | factory `record_ttl_is_maxed_on_deploy_and_read`                                                                                                                                                                                                |
-| Merchant check: not from the factory, fake factory, extra rule                            | sdk `verify.test.ts` "step 1, factory and account code" (`NOT_FACTORY_ACCOUNT`, `FACTORY_NOT_ARRHA`, `FACTORY_MISMATCH`), "step 3, no other rules" (`UNEXPECTED_RULE`); sdk testnet "rejects a fake factory"                                    |
-| Fake holds from self-authorizing contracts                                                | integration `payer_cannot_fake_capture_by_calling_policy_directly`, `payer_cannot_fake_capture_through_execute`, `payer_cannot_pick_hold_rule_for_self_calls`; unit `guard_direct_policy_call_forbidden`, `guard_execute_into_policy_forbidden` |
+| Case                                                                                                         | Tests                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Guard only on rule 0                                                                                         | unit `guard_install_requires_default_rule`, `guard_install_only_on_rule_zero`, `guard_install_twice_rejected`                                                                                                                                   |
+| Late guard drains a hold the policy accepted; the factory does not vouch for that account                    | factory (policy) `late_guard_account_drains_a_valid_hold_and_is_not_vouched_for`; sdk testnet "refuses the reviewer's late-guard account"                                                                                                       |
+| Factory wallet: guard from the constructor, only rule 0, holds work                                          | factory (policy) `factory_wallet_holds_capture_and_guard`, `factory_wallet_has_only_the_guard_rule`; factory `deploy_creates_a_guarded_kit_wallet_and_records_it`, `guard_params_match_policy_encoding`                                         |
+| Factory records only its own deployments                                                                     | factory `other_addresses_are_not_arrha_accounts`, `accounts_of_another_factory_are_not_vouched_for`, `deploy_with_wasm_that_is_not_uploaded_fails_and_records_nothing`                                                                          |
+| Factory config is fixed; address bound to salt and signers                                                   | factory `config_is_pinned`, `address_is_bound_to_salt_and_signers`, `deploy_without_signers_is_refused`, `missing_config_is_a_named_error`                                                                                                      |
+| Signers the wallet's own code refuses: duplicates, 16, a key of 257 bytes, a verifier that is not a contract | factory `duplicate_signers_refused`, `sixteen_signers_refused`, `key_of_257_bytes_refused`, `verifier_that_is_not_a_contract_refused`, `no_signers_refused_and_not_recorded` (the factory's own check)                                          |
+| Somebody else sends the deployment first                                                                     | factory `deploying_first_for_someone_else_gives_their_wallet`                                                                                                                                                                                   |
+| Known behaviour: a verifier Arrha does not know is accepted (`docs/static-scan.md`)                          | factory `known_behaviour_foreign_verifier_is_accepted_and_vouched_for`                                                                                                                                                                          |
+| Policy called without the account's authorization                                                            | unit `stranger_cannot_install`, `stranger_cannot_uninstall`, `stranger_cannot_enforce` (nothing stored changes)                                                                                                                                 |
+| Records outlive idle periods                                                                                 | factory `record_ttl_is_maxed_on_deploy_and_read`                                                                                                                                                                                                |
+| Merchant check: not from the factory, fake factory, extra rule                                               | sdk `verify.test.ts` "step 1, factory and account code" (`NOT_FACTORY_ACCOUNT`, `FACTORY_NOT_ARRHA`, `FACTORY_MISMATCH`), "step 3, no other rules" (`UNEXPECTED_RULE`); sdk testnet "rejects a fake factory"                                    |
+| Fake holds from self-authorizing contracts                                                                   | integration `payer_cannot_fake_capture_by_calling_policy_directly`, `payer_cannot_fake_capture_through_execute`, `payer_cannot_pick_hold_rule_for_self_calls`; unit `guard_direct_policy_call_forbidden`, `guard_execute_into_policy_forbidden` |
 
 ## Gaps found and filled in this audit
 
@@ -113,11 +117,13 @@ Each was checked by planting the fault it is meant to catch and seeing it fail.
 | Spending one unit below the held total; spends of the same ledger not counted (M6); `approve` allowed; `burn` not watched | `open_holds_are_never_spendable`            |
 | Capture to any address; release without the merchant's signature                                                          | `each_merchant_reaches_only_their_own_hold` |
 
+`stranger_cannot_*` in `unit.rs` and `contracts/arrha-factory/src/test/signers.rs`, after the static scan. Each `require_auth()` taken out of `install`, `uninstall` and `enforce` fails its own test; the factory's empty-list check or the signers taken out of the address fail theirs. The other signer limits are in the wallet's wasm, not in our code, so no fault was planted there: each of those tests also deploys the nearest list that is allowed.
+
 ## Counts (25 Dec 2026)
 
-- `contracts`, `cargo test`: 188 passed, 0 failed.
-  - `arrha-factory`: 11.
-  - `arrha-policy`: 147 (139 in `src/test`, 8 in `tests/lifecycle_model.rs` and its `invariants` module).
+- `contracts`, `cargo test`: 198 passed, 0 failed.
+  - `arrha-factory`: 18.
+  - `arrha-policy`: 150 (142 in `src/test`, 8 in `tests/lifecycle_model.rs` and its `invariants` module).
   - `spike`: 30.
 - `fourteen_holds_budget_with_release_wasm` and `back_door_is_refused_by_the_release_wasm` run the release wasm and fail when it has not been built. CI and `pnpm contracts:test` build it first. (Until 24 Dec 2026 the budget test passed without running when the wasm was missing.)
 - New on 24 Dec 2026, after audit 4: `contracts/arrha-policy/src/test/same_entry.rs`, rule changes in the auth entry that creates the rule.

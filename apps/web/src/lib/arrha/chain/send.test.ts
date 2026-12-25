@@ -150,9 +150,16 @@ test("Android test, 24 Dec: a lost answer is told as maybe sent and never retrie
     assert.equal(count(), 1, reason);
     return mayHaveBeenSent(e);
   };
-  // The relay answers NETWORK_UNAVAILABLE also when the network took the transaction in silence.
-  for (const reason of ["NETWORK", "BAD_RESPONSE", "NETWORK_UNAVAILABLE", "INTERNAL"])
+  for (const reason of ["NETWORK", "BAD_RESPONSE", "INTERNAL"])
     assert.equal(await outcome(reason, "UNAVAILABLE"), true, reason);
-  for (const reason of ["RATE_LIMIT_WALLET", "NETWORK_BUSY", "CHAIN_STATE_UNAVAILABLE"])
+  // The relay says NETWORK_UNAVAILABLE only before it signs, and PENDING when a send gets no
+  // answer (packages/relay test/silent-network.test.ts), so the first is a plain refusal.
+  for (const reason of [
+    "RATE_LIMIT_WALLET",
+    "NETWORK_BUSY",
+    "NETWORK_UNAVAILABLE",
+    "NOT_LANDED",
+    "CHAIN_STATE_UNAVAILABLE",
+  ])
     assert.equal(await outcome(reason, "UNAVAILABLE"), false, reason);
 });

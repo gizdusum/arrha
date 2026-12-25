@@ -1,9 +1,11 @@
 /**
- * Films a page at 1920x1080 through Chrome's own screencast.
+ * Films a 1440x810 page through Chrome's own screencast, sharper than the video needs.
  *
  * Playwright's recordVideo writes a low-bitrate VP8 at CSS size, which is soft at 1080p. Here
- * Chrome runs at 4/3 device pixels per CSS pixel, so a 1440x810 page gives 1920x1080 frames, and
- * every frame is kept as a JPEG with its own time. ffmpeg joins them with those times.
+ * Chrome draws several device pixels for each CSS pixel: 3 for the app and the explorer, whose
+ * frames (4320x2430) stay sharp when the render moves in close, and 4/3 (1920x1080) for the
+ * landing, which is shown whole. Every frame is kept as a JPEG with its own time and ffmpeg joins
+ * them with those times.
  */
 import type { CDPSession, Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -11,9 +13,15 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const VIEW = { width: 1440, height: 810 };
-export const SCALE = 4 / 3;
+/** Device pixels for each CSS pixel. The render never shows a clip larger than it was filmed. */
+export const SCALE = { landing: 4 / 3, story: 3, explorer: 3 } as const;
 /** The device scale must come from the browser: a context's own is not in the screencast. */
-export const CHROME_ARGS = [`--force-device-scale-factor=${String(SCALE)}`, "--hide-scrollbars"];
+export const chromeArgs = (scale: number): string[] => [
+  `--force-device-scale-factor=${String(scale)}`,
+  "--hide-scrollbars",
+];
+/** The colours of every clip and of the video, named in the file so that no player guesses. */
+export const BT709 = "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709";
 /** Closest two frames are kept: 30 a second is what the video shows. */
 const MIN_GAP = 1 / 32;
 
@@ -39,7 +47,11 @@ export async function sizeWindow(page: Page): Promise<void> {
   }
 }
 
-export async function film(page: Page, work: string): Promise<Film> {
+export async function film(page: Page, work: string, scale: number): Promise<Film> {
+  const size = {
+    maxWidth: Math.round(VIEW.width * scale),
+    maxHeight: Math.round(VIEW.height * scale),
+  };
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
   const cdp: CDPSession = await page.context().newCDPSession(page);
@@ -51,7 +63,12 @@ export async function film(page: Page, work: string): Promise<Film> {
     cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => undefined);
     const at = f.metadata.timestamp ?? Date.now() / 1000;
     const last = frames.at(-1);
-    if (last && at - last.at < MIN_GAP) return;
+    if (last && at - last.at < MIN_GAP) {
+      // Too close to be a frame of its own, but it may be the last one of an animation: it takes
+      // the place of the one before, or a half-faded picture would stand until the next change.
+      writeFileSync(last.file, Buffer.from(f.data, "base64"));
+      return;
+    }
     const file = join(work, `${String(frames.length).padStart(6, "0")}.jpg`);
     writeFileSync(file, Buffer.from(f.data, "base64"));
     frames.push({ file, at });
@@ -61,8 +78,7 @@ export async function film(page: Page, work: string): Promise<Film> {
   await cdp.send("Page.startScreencast", {
     format: "jpeg",
     quality: 92,
-    maxWidth: 1920,
-    maxHeight: 1080,
+    ...size,
   });
   return {
     markers,
@@ -97,7 +113,17 @@ export async function film(page: Page, work: string): Promise<Film> {
         "ffmpeg",
         [
           ...["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", list],
-          ...["-vf", "fps=30,scale=1920:1080,setsar=1", "-c:v", "libx264", "-preset", "veryfast"],
+          ...[
+            "-vf",
+            // The frames are full-range JPEG; a video is not. Without this the greys change with
+            // the player, and without the exact rounding they turn a shade green.
+            `fps=30,scale=${String(size.maxWidth)}:${String(size.maxHeight)}:in_range=pc:out_range=tv:` +
+              `in_color_matrix=bt601:out_color_matrix=bt709:flags=bicubic+accurate_rnd+full_chroma_int,format=yuv420p,${BT709},setsar=1`,
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+          ],
           ...["-crf", "14", "-pix_fmt", "yuv420p", file],
         ],
         { stdio: "inherit" },

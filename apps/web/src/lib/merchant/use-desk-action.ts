@@ -1,16 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ArriWorkKind } from "@/components/arri/arri-lines";
 import { beginArriWork } from "@/components/arri/arri-work";
 import type { ChainStep } from "@/components/ui";
 import { requireBackend } from "@/components/use-action";
-import type { HoldBackend, HoldErrorCode, HoldRecord, MerchantSigner } from "@/lib/arrha";
+import {
+  HoldError,
+  type HoldBackend,
+  type HoldErrorCode,
+  type HoldRecord,
+  type MerchantSigner,
+} from "@/lib/arrha";
 import { errorText } from "@/lib/arrha/action";
 import { useHoldBackend } from "@/lib/arrha/react";
-import { mayHaveBeenSent } from "@/lib/arrha/sent";
+import { chargeWasDone, mayHaveBeenSent } from "@/lib/arrha/sent";
 import { msg } from "@/lib/i18n/translate";
-import { SETTLED_NO, questionOver, tryFate, type MoneyAction } from "./desk";
+import { SETTLED_NO, owedRelease, questionOver, tryFate, type MoneyAction } from "./desk";
 
 export type DeskAction = MoneyAction | { kind: "cancel" };
 
@@ -36,6 +42,8 @@ export type DeskPhase =
       moved: bigint | null;
       /** Its answer was lost, at this time (ms): the hold itself says later what became of it. */
       lostAt: number | null;
+      /** Its transaction, when known. */
+      txHash: string | null;
       before: HoldRecord;
       since: string;
     };
@@ -79,6 +87,10 @@ function needSigner(s: MerchantSigner | null): MerchantSigner {
  * - A final charge is two transactions. Until the hold shows the end of both, `shown` is the hold
  *   as it was and the action goes on running: the rest is on its way to the guest, so no screen
  *   may offer it as held (while filming, 25 Dec: "$60 is held for you").
+ * - A final charge whose answer was lost goes on with the release it owes only once its own
+ *   transaction is proven on chain; an equal amount proves nothing, since another tab may have
+ *   charged it to keep the rest held (review, 25 Dec). Otherwise a person presses the release.
+ * - One whose release failed leaves only that release to press, at once: it can only happen once.
  */
 export function useDeskAction({
   hold,
@@ -114,10 +126,10 @@ export function useDeskAction({
   )
     setPhase({ kind: "idle" });
 
-  const run = (action: DeskAction) => {
+  const run = (action: DeskAction, owedAt: bigint | null = null) => {
     const before = hold;
     // As it was when the question was asked, also for a second try after a failure.
-    const seen = phase.kind === "idle" ? hold.captured : phase.seen;
+    const seen = owedAt ?? (phase.kind === "idle" ? hold.captured : phase.seen);
     const since = new Date(Date.now() - 1000).toISOString();
     const isMock = backend?.isMock === true;
     // The desk key signs in this browser at once, then the backend sends and waits for the
@@ -165,30 +177,56 @@ export function useDeskAction({
         }
         // What the chain shows moved during the attempt, read again after the failure.
         let moved: bigint | null = null;
+        let fresh: HoldRecord | null = null;
         try {
-          const fresh = b ? await b.getHold(hold.id) : null;
+          fresh = b ? await b.getHold(hold.id) : null;
           if (fresh) moved = fresh.captured > seen ? fresh.captured - seen : 0n;
         } catch {
           // Unknown: the copy says so instead of claiming nothing moved.
         }
         const lostAt = mayHaveBeenSent(e) ? Date.now() : null;
         const error = errorText(e);
-        setPhase({ kind: "failed", action, seen, error, code, moved, lostAt, before, since });
+        // The charge is done and only its release failed: that is what may be tried again.
+        const rest = lostAt === null && chargeWasDone(e) ? owedRelease(action, seen, fresh) : null;
+        const txHash = e instanceof HoldError ? e.txHash : null;
+        if (fresh && rest) {
+          const at = { action: rest, seen: fresh.captured, before: fresh, since };
+          onDone({ action, before, after: fresh, since });
+          setPhase({ kind: "failed", ...at, error, code, moved: 0n, lostAt, txHash });
+          return;
+        }
+        const at = { action, seen, before, since };
+        setPhase({ kind: "failed", ...at, error, code, moved, lostAt, txHash });
       }
     })();
   };
+
+  // For what goes on after a wait: the screen as it is by then; null once it is gone.
+  const now = useRef<{ free: boolean; run: typeof run } | null>(null);
+  useEffect(() => {
+    now.current = { free: phase.kind === "idle" || phase.kind === "failed", run };
+    return () => {
+      now.current = null;
+    };
+  });
 
   const fate = phase.kind === "failed" ? tryFate(phase, hold, readAt) : null;
   // It landed although its answer was lost: the screen goes on as after any other.
   useEffect(() => {
     if (phase.kind !== "failed" || (fate !== "landed" && fate !== "gone")) return;
-    const { action, before, since } = phase;
+    const { action, before, since, seen, txHash } = phase;
     const show = window.setTimeout(() => {
       setPhase({ kind: "idle" });
-      if (fate === "landed") onDone({ action, before, after: hold, since });
+      if (fate !== "landed") return;
+      onDone({ action, before, after: hold, since });
+      const rest = owedRelease(action, seen, hold);
+      if (!rest || txHash === null || !backend) return;
+      void backend.landed(txHash).then((ours) => {
+        if (ours && now.current?.free) now.current.run(rest, hold.captured);
+      });
     }, 0);
     return () => window.clearTimeout(show);
-  }, [fate, phase, hold, onDone]);
+  }, [fate, phase, hold, onDone, backend]);
 
   const waiting =
     phase.kind !== "running" && fate !== "landed" && (fate === "checking" || !!hold.pending);
@@ -197,7 +235,9 @@ export function useDeskAction({
     phase,
     /** The hold to show: as it was, while an action that ends it is under way. */
     shown: phase.kind === "running" && ends(phase.action) ? phase.before : hold,
-    run,
+    run: (action: DeskAction) => {
+      run(action);
+    },
     ask: (action: DeskAction) => {
       setChangedTo(null);
       setPhase({ kind: "confirm", action, seen: hold.captured });

@@ -39,14 +39,22 @@ function mockWait(key: string): Promise<void> {
 /**
  * MOCK: the next action's answer gets lost if this browser asks for it ("arrha.mock-lost"): the
  * action lands that many ms later, or "never"; "4000 partial" lands a charge without the release
- * after it. The e2e tests look at what the page says meanwhile, also after a reload.
+ * after it, and "4000 partial <hash>" also tells the page the charge's hash; "no-release" answers
+ * the charge and leaves its release unconfirmed; "beaten" refuses a charge after another tab made
+ * an equal one. The e2e tests look at what the page says meanwhile, also after a reload.
  */
 function mockLostAnswer(): MockLoss | null {
   const v = window.localStorage.getItem("arrha.mock-lost");
   window.localStorage.removeItem("arrha.mock-lost");
   if (v === null) return null;
-  const [ms = "", partial] = v.split(" ");
-  return { ms: ms === "never" ? null : Number(ms), partial: partial === "partial" };
+  if (v === "beaten") return { ms: null, beaten: true };
+  if (v === "no-release") return { ms: null, noRelease: true };
+  const [ms = "", partial, hash] = v.split(" ");
+  return {
+    ms: ms === "never" ? null : Number(ms),
+    partial: partial === "partial",
+    ...(hash === undefined ? {} : { hash }),
+  };
 }
 
 function createMockBackend(): HoldBackend {

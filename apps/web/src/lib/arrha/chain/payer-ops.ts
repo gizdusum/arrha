@@ -96,17 +96,15 @@ export class PayerOps {
       policy: this.d.reads.cfg.policyId,
       ...params,
     });
-    let txHash: string;
+    let sent: { hash: string; rev: number };
     try {
-      txHash = (
-        await this.guard.run({
-          key,
-          figure: "",
-          kind: "approve",
-          sign: () => payer.signHoldRule(params, call),
-          signer: "payer",
-        })
-      ).hash;
+      sent = await this.guard.run({
+        key,
+        figure: "",
+        kind: "approve",
+        sign: () => payer.signHoldRule(params, call),
+        signer: "payer",
+      });
     } catch (e) {
       // The answer may be lost while the rule landed: adopt it rather than invite a second one.
       const landed = await this.findHoldForRequest(payer.address, request).catch(() => null);
@@ -125,8 +123,8 @@ export class PayerOps {
         ),
       );
     }
-    this.guard.settle(key);
-    return { hold, txHash };
+    this.guard.settle(key, sent.rev);
+    return { hold, txHash: sent.hash };
   }
 
   /**
@@ -158,7 +156,7 @@ export class PayerOps {
       );
     }
     const call = buildSpend({ account: payer.address, token, to, amount });
-    const { hash } = await this.guard.run({
+    const { hash, rev } = await this.guard.run({
       key,
       figure: "",
       kind: "send",
@@ -166,7 +164,7 @@ export class PayerOps {
       sign: () => payer.signSpend(token, to, amount, call),
       signer: "payer",
     });
-    this.guard.settle(key);
+    this.guard.settle(key, rev);
     return { txHash: hash };
   }
 
@@ -223,7 +221,7 @@ export class PayerOps {
         ),
       );
     }
-    this.guard.settle(mark);
+    this.guard.settle(mark, res.rev);
     return { txHash: res.hash };
   }
 

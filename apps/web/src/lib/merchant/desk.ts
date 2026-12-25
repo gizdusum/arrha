@@ -4,7 +4,13 @@
  */
 import { formatMoney } from "../arrha/amount.ts";
 import type { Amount, HoldEvent, HoldRecord } from "../arrha/types.ts";
-import { EARLIER_TRY, LOST_ANSWER, settledBy } from "../arrha/sent.ts";
+import {
+  EARLIER_TRY,
+  LOST_ANSWER,
+  RELEASE_AGAIN,
+  RELEASE_AGAIN_NEXT,
+  settledBy,
+} from "../arrha/sent.ts";
 import { en, msg, type T } from "../i18n/translate.ts";
 
 /**
@@ -263,7 +269,8 @@ export function movedPast(
 
 /**
  * What became of an action that failed on this screen, by the hold as read now:
- * - `landed`: its answer was lost, and the hold shows it.
+ * - `landed`: its answer was lost, and the hold shows it. Not a proof that it is ours: another
+ *   tab may have charged as much (`HoldBackend.landed` proves it by its transaction).
  * - `checking`: it may still land.
  * - `not-sent`: read late enough, the chain does not have it.
  * - `gone`: it was never sent, because an earlier one was on its way, and that is settled now.
@@ -281,14 +288,35 @@ export function tryFate(
   hold: HoldRecord,
   readAt: number | null,
 ): Fate {
-  if (tried.lostAt === null) return "failed";
+  // A release that was not confirmed in time may still have ended the hold.
+  if (tried.lostAt === null)
+    return tried.error === RELEASE_AGAIN && hold.status !== "active" ? "landed" : "failed";
   const kind = tried.action.kind;
-  if (kind === "capture" ? hold.captured > tried.seen : hold.status === "released") return "landed";
+  // Never sent: whatever the hold shows now is somebody else's (another tab's charge).
+  const never = tried.error === EARLIER_TRY;
+  if (kind === "capture" ? hold.captured > tried.seen : hold.status === "released")
+    return never ? "gone" : "landed";
   // Approved meanwhile: there is no request left to withdraw.
   if (kind === "cancel" && hold.status !== "requested") return "gone";
   if (hold.pending || !settledBy(tried.lostAt, readAt)) return "checking";
   // A withdrawal is never sent; it only waits for the guest's approval.
   return kind === "cancel" || tried.error === EARLIER_TRY ? "gone" : "not-sent";
+}
+
+/**
+ * The release a final charge still owes: the charge is on chain exactly as agreed ("Charge $140
+ * and release $60") and the rest is still held. Null when the hold shows anything else. Only for
+ * a charge known to be this one: an equal charge from another tab looks the same.
+ */
+export function owedRelease(
+  action: MoneyAction | { kind: "cancel" },
+  seen: Amount,
+  hold: Pick<HoldRecord, "status" | "captured"> | null,
+): { kind: "release" } | null {
+  if (action.kind !== "capture" || !action.final) return null;
+  return hold?.status === "active" && hold.captured === seen + action.amount
+    ? { kind: "release" }
+    : null;
 }
 
 /** `message` is the English one: it is matched on here, and shown in the reader's language. */
@@ -335,6 +363,13 @@ export function failureCopy(
       title: said,
       moved: t("The request was not cancelled."),
       next: t("Try again in a moment."),
+    };
+  }
+  if (message === RELEASE_AGAIN) {
+    return {
+      title: said,
+      moved: t("A release never charges the guest."),
+      next: t(RELEASE_AGAIN_NEXT),
     };
   }
   if (message === SETTLED_NO) {
