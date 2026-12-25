@@ -323,7 +323,9 @@ export function owedRelease(
  * What a final charge of ours left when its release did not go through: the charge is on chain,
  * so its receipt always shows, whatever the release met (review, 25 Dec: another tab's charge on
  * its way, or landed first). `before` and `after` are for that receipt, with our amount alone;
- * `rest` is the release to offer now, null when it has to wait or the hold has moved on.
+ * `rest` is the release to offer now, null when it has to wait, nothing is left or the hold has
+ * moved on. The charge's event is found by its transaction alone, never by a time: `since` lets
+ * the receipt take it whatever this browser's clock says.
  */
 export function afterOwnCharge(
   action: { amount: Amount } & MoneyAction,
@@ -331,21 +333,33 @@ export function afterOwnCharge(
   before: HoldRecord,
   /** The hold as read after the failure; null when it could not be. */
   fresh: HoldRecord | null,
-  since: string,
+  /** The charge's own transaction; null when it is not known. */
+  txHash: string | null,
   mayRelease: boolean,
-): { before: HoldRecord; after: HoldRecord; rest: { kind: "release" } | null } {
+): {
+  before: HoldRecord;
+  after: HoldRecord;
+  since: string;
+  rest: { kind: "release" } | null;
+} {
   const captured = seen + action.amount;
   // A read from before our charge is behind: the backend saw the charge already.
-  const read = fresh && fresh.captured >= captured ? fresh : { ...before, captured };
-  // The charge was made at exactly `seen`, so the first one since then is ours.
-  const ours = read.events.find((e) => e.kind === "captured" && e.at !== null && e.at >= since);
-  const after = {
+  const read: HoldRecord =
+    fresh && fresh.captured >= captured
+      ? fresh
+      : // Fully charged is closed: there is no rest to release.
+        { ...before, captured, status: captured < before.authorized ? before.status : "captured" };
+  const after: HoldRecord = {
     ...read,
-    events: read.events.filter((e) => e.kind !== "captured" || e === ours),
+    // No match: the receipt has no link rather than another desk's.
+    events: read.events.filter(
+      (e) => e.kind !== "captured" || (txHash !== null && e.txHash === txHash),
+    ),
   };
   return {
     before: { ...before, captured: after.captured - action.amount },
     after,
+    since: "",
     rest: mayRelease ? owedRelease(action, seen, after) : null,
   };
 }

@@ -14,7 +14,7 @@ import {
 } from "@/lib/arrha";
 import { errorText } from "@/lib/arrha/action";
 import { useHoldBackend } from "@/lib/arrha/react";
-import { chargeWasDone, mayHaveBeenSent } from "@/lib/arrha/sent";
+import { chargeHash, chargeWasDone, mayHaveBeenSent } from "@/lib/arrha/sent";
 import { msg } from "@/lib/i18n/translate";
 import {
   SETTLED_NO,
@@ -200,9 +200,9 @@ export function useDeskAction({
           // The charge is done and only its release failed: that is what may be tried again, at
           // once unless another action is on its way or the hold has changed.
           const free = lostAt === null && code !== "CHANGED";
-          const own = afterOwnCharge(charged, seen, before, fresh, since, free);
+          const own = afterOwnCharge(charged, seen, before, fresh, chargeHash(e), free);
           const { rest, after } = own;
-          onDone({ action, before: own.before, after, since });
+          onDone({ action, before: own.before, after, since: own.since });
           if (rest) {
             const at = { action: rest, seen: after.captured, before: after, since };
             setPhase({ kind: "failed", ...at, error, code, moved: 0n, lostAt, txHash });
