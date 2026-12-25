@@ -16,7 +16,15 @@ import { errorText } from "@/lib/arrha/action";
 import { useHoldBackend } from "@/lib/arrha/react";
 import { chargeWasDone, mayHaveBeenSent } from "@/lib/arrha/sent";
 import { msg } from "@/lib/i18n/translate";
-import { SETTLED_NO, owedRelease, questionOver, tryFate, type MoneyAction } from "./desk";
+import {
+  SETTLED_NO,
+  afterOwnCharge,
+  mayReleaseNow,
+  owedRelease,
+  questionOver,
+  tryFate,
+  type MoneyAction,
+} from "./desk";
 
 export type DeskAction = MoneyAction | { kind: "cancel" };
 
@@ -169,7 +177,8 @@ export function useDeskAction({
       } catch (e) {
         arri.fail();
         const code = e instanceof Error && "code" in e ? (e.code as HoldErrorCode) : null;
-        if (code === "CHANGED") {
+        const charged = action.kind === "capture" && chargeWasDone(e) ? action : null;
+        if (code === "CHANGED" && !charged) {
           const fresh = b ? await b.getHold(hold.id).catch(() => null) : null;
           setPhase({ kind: "idle" });
           setChangedTo(fresh?.captured ?? seen);
@@ -186,13 +195,21 @@ export function useDeskAction({
         }
         const lostAt = mayHaveBeenSent(e) ? Date.now() : null;
         const error = errorText(e);
-        // The charge is done and only its release failed: that is what may be tried again.
-        const rest = lostAt === null && chargeWasDone(e) ? owedRelease(action, seen, fresh) : null;
         const txHash = e instanceof HoldError ? e.txHash : null;
-        if (fresh && rest) {
-          const at = { action: rest, seen: fresh.captured, before: fresh, since };
-          onDone({ action, before, after: fresh, since });
-          setPhase({ kind: "failed", ...at, error, code, moved: 0n, lostAt, txHash });
+        if (charged) {
+          // The charge is done and only its release failed: that is what may be tried again, at
+          // once unless another action is on its way or the hold has changed.
+          const free = lostAt === null && code !== "CHANGED";
+          const own = afterOwnCharge(charged, seen, before, fresh, since, free);
+          const { rest, after } = own;
+          onDone({ action, before: own.before, after, since });
+          if (rest) {
+            const at = { action: rest, seen: after.captured, before: after, since };
+            setPhase({ kind: "failed", ...at, error, code, moved: 0n, lostAt, txHash });
+            return;
+          }
+          setPhase({ kind: "idle" });
+          if (lostAt === null && after.status === "active") setChangedTo(after.captured);
           return;
         }
         const at = { action, seen, before, since };
@@ -202,9 +219,9 @@ export function useDeskAction({
   };
 
   // For what goes on after a wait: the screen as it is by then; null once it is gone.
-  const now = useRef<{ free: boolean; run: typeof run } | null>(null);
+  const now = useRef<{ free: boolean; hold: HoldRecord; run: typeof run } | null>(null);
   useEffect(() => {
-    now.current = { free: phase.kind === "idle" || phase.kind === "failed", run };
+    now.current = { free: phase.kind === "idle" || phase.kind === "failed", hold, run };
     return () => {
       now.current = null;
     };
@@ -221,8 +238,8 @@ export function useDeskAction({
       onDone({ action, before, after: hold, since });
       const rest = owedRelease(action, seen, hold);
       if (!rest || txHash === null || !backend) return;
-      void backend.landed(txHash).then((ours) => {
-        if (ours && now.current?.free) now.current.run(rest, hold.captured);
+      void mayReleaseNow(backend.landed(txHash), before, () => now.current).then((may) => {
+        if (may) now.current?.run(rest, hold.captured);
       });
     }, 0);
     return () => window.clearTimeout(show);

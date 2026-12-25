@@ -172,8 +172,16 @@ export class MockHoldBackend implements HoldBackend {
         if (h?.status === "active") {
           this.commit();
           await this.latency();
-          this.log(h, { kind: "released", amount: h.authorized - h.captured });
-          h.status = "captured";
+          // Another tab may have charged meanwhile, as `chain/merchant-ops.ts` finds out too.
+          const now = this.mustGet(act.holdId);
+          try {
+            this.refuseWhilePending(key);
+            if (now.captured !== h.captured) throw new HoldError("CHANGED", HOLD_CHANGED);
+          } catch (e) {
+            throw afterCharge(e);
+          }
+          this.log(now, { kind: "released", amount: now.authorized - now.captured });
+          now.status = "captured";
         }
       } else this.apply(act);
       this.commit();

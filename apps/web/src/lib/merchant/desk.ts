@@ -319,6 +319,51 @@ export function owedRelease(
     : null;
 }
 
+/**
+ * What a final charge of ours left when its release did not go through: the charge is on chain,
+ * so its receipt always shows, whatever the release met (review, 25 Dec: another tab's charge on
+ * its way, or landed first). `before` and `after` are for that receipt, with our amount alone;
+ * `rest` is the release to offer now, null when it has to wait or the hold has moved on.
+ */
+export function afterOwnCharge(
+  action: { amount: Amount } & MoneyAction,
+  seen: Amount,
+  before: HoldRecord,
+  /** The hold as read after the failure; null when it could not be. */
+  fresh: HoldRecord | null,
+  since: string,
+  mayRelease: boolean,
+): { before: HoldRecord; after: HoldRecord; rest: { kind: "release" } | null } {
+  const captured = seen + action.amount;
+  // A read from before our charge is behind: the backend saw the charge already.
+  const read = fresh && fresh.captured >= captured ? fresh : { ...before, captured };
+  // The charge was made at exactly `seen`, so the first one since then is ours.
+  const ours = read.events.find((e) => e.kind === "captured" && e.at !== null && e.at >= since);
+  const after = {
+    ...read,
+    events: read.events.filter((e) => e.kind !== "captured" || e === ours),
+  };
+  return {
+    before: { ...before, captured: after.captured - action.amount },
+    after,
+    rest: mayRelease ? owedRelease(action, seen, after) : null,
+  };
+}
+
+/**
+ * Whether the release a proven charge owes may go now: the charge is ours, and the screen is free
+ * and still shows that very hold.
+ */
+export async function mayReleaseNow(
+  landed: Promise<boolean>,
+  charged: Pick<HoldRecord, "id" | "payer">,
+  screen: () => { free: boolean; hold: Pick<HoldRecord, "id" | "payer"> } | null,
+): Promise<boolean> {
+  if (!(await landed)) return false;
+  const now = screen();
+  return now?.free === true && now.hold.id === charged.id && now.hold.payer === charged.payer;
+}
+
 /** `message` is the English one: it is matched on here, and shown in the reader's language. */
 export function failureCopy(
   action: MoneyAction | { kind: "cancel" } | { kind: "create" },

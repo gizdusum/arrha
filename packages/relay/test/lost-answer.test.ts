@@ -282,6 +282,25 @@ describe("sealed: a deployment that fails because the wallet is there already (2
     });
   }
 
+  for (const [why, blind] of [
+    ["the node is behind", () => (net.nodeLedger = LATEST - 1)],
+    ["the look failed", () => (net.contractAsOf = () => Promise.reject(new Error("timeout")))],
+  ] as const) {
+    it(`kept because ${why}, but no longer in flight: the next try goes out at once`, async () => {
+      const wallet = net.wallet.bind(net);
+      net.fate = { lands: true, loses: [] };
+      net.wallet = () => ""; // this node shows no wallet
+      net.pollStatus = "FAILED";
+      blind();
+      assert.equal(said(await ask()), "TX_FAILED");
+      assert.equal(await deps.registry.sentByRelay(net.account), true, "kept");
+      net.wallet = wallet;
+      net.pollStatus = "SUCCESS";
+      assert.equal(said(await ask()), "SUCCESS");
+      assert.equal(net.sent.length, 2);
+    });
+  }
+
   it("an earlier deployment of ours is not forgotten when a later try is refused", async () => {
     net.fate = { lands: false, loses: ["send"] };
     assert.equal(said(await ask()), "PENDING");
@@ -382,6 +401,107 @@ describe("sealed: an answer comes within 52 s, however slow every step was", () 
       }
     });
   }
+});
+
+/** Runs `ask` on mock time; how long the answer took, and the answer. */
+async function timed<T>(ask: () => Promise<T>): Promise<{ took: number; answer: T | undefined }> {
+  const from = Date.now();
+  const ends: { took: number; answer: T }[] = [];
+  void ask().then((answer) => ends.push({ took: Date.now() - from, answer }));
+  for (let i = 0; i < 900; i++) {
+    for (let k = 0; k < 40; k++) await Promise.resolve();
+    mock.timers.tick(100);
+  }
+  return ends[0] ?? { took: Infinity, answer: undefined };
+}
+
+describe("sealed: the checks before the lane share one limit (review, 25 Dec)", () => {
+  /** Every read answers just inside its own limit; a contract read is two of them. */
+  const slowReads = () => {
+    const slow = new FakeNetwork(cfg);
+    slow.usdcBalance = "10000";
+    const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+    const ledger = slow.latestLedger.bind(slow);
+    slow.latestLedger = () => wait(9_900).then(ledger);
+    const code = slow.contractWasmHash.bind(slow);
+    slow.contractWasmHash = (c) => wait(9_900).then(() => code(c));
+    const read = slow.read.bind(slow);
+    slow.read = (...a) => wait(19_800).then(() => read(...a));
+    return slow;
+  };
+  // A relay that just started has not checked its factory yet.
+  const fresh = { ...cfg, rpcUrl: `${cfg.rpcUrl}/just-started` };
+
+  for (const [name, call] of [
+    ["a wallet", () => wallet],
+    ["a removal", (account: string) => dec(removeRule(account, 5))],
+  ] as const) {
+    it(`${name}: refused in time, before anything is sent or counted`, async () => {
+      mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+      try {
+        const slow = slowReads();
+        const account = slow.wallet();
+        slow.closedHold(account, 5);
+        const { now: _now, sleep: _sleep, ...rest } = deps;
+        const d = { ...rest, config: fresh, network: slow };
+        const { took, answer } = await timed(() => sponsorCall(call(account), meta, d));
+        assert.ok(took <= ANSWER_WITHIN_MS, `${String(took)} ms`);
+        assert.ok(answer);
+        assert.equal(said(answer), "NETWORK_UNAVAILABLE");
+        assert.equal(slow.sent.length, 0);
+        assert.equal(await deps.limits.count(`relay:ip:${meta.ip}`, Date.now()), 0);
+        assert.equal(await deps.registry.sentByRelay(net.account), false);
+      } finally {
+        mock.timers.reset();
+      }
+    });
+  }
+
+  it("the faucet too", async () => {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+    try {
+      const slow = slowReads();
+      const account = slow.wallet();
+      await deps.registry.add(account);
+      const { now: _now, sleep: _sleep, ...rest } = deps;
+      const d = { ...rest, config: fresh, network: slow };
+      const { took, answer } = await timed(() => dripUsdc(account, meta, d));
+      assert.ok(took <= ANSWER_WITHIN_MS, `${String(took)} ms`);
+      assert.ok(answer);
+      assert.equal(said(answer), "NETWORK_UNAVAILABLE");
+      assert.equal(slow.sent.length, 0);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  it("the faucet's own slow steps in the lane end in time as well", async () => {
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+    try {
+      const slow = new FakeNetwork(cfg);
+      const account = slow.wallet();
+      await deps.registry.add(account);
+      const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+      const code = slow.contractWasmHash.bind(slow);
+      slow.contractWasmHash = (c) => wait(12_000).then(() => code(c));
+      slow.classicBalance = () => wait(9_900).then(() => "0");
+      slow.quoteXlm = () => wait(9_900).then(() => "1");
+      const acc = slow.getAccount.bind(slow);
+      slow.getAccount = (a) => wait(9_900).then(() => acc(a));
+      const queue = new SponsorLane();
+      void queue.run(() => wait(24_000));
+      const { now: _now, sleep: _sleep, ...rest } = deps;
+      const { took, answer } = await timed(() =>
+        dripUsdc(account, meta, { ...rest, network: slow, queue }),
+      );
+      assert.ok(took <= ANSWER_WITHIN_MS, `${String(took)} ms`);
+      assert.ok(answer);
+      assert.equal(said(answer), "NETWORK_BUSY");
+      assert.equal(slow.sent.length, 0);
+    } finally {
+      mock.timers.reset();
+    }
+  });
 });
 
 describe("sealed: another process used the sequence number (filming, 25 Dec)", () => {
