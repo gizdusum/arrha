@@ -9,7 +9,7 @@ import {
   type PayerSigner,
   HoldError,
 } from "../types.ts";
-import { SETTLE_MS, LOST_ANSWER } from "../sent.ts";
+import { SETTLE_MS, LOST_ANSWER, RELEASE_WITHIN_MS } from "../sent.ts";
 import { closedAt } from "../closed-at.ts";
 import { outcomeLine } from "../../merchant/desk.ts";
 import { deskView, newStory } from "../../story/story.ts";
@@ -63,6 +63,8 @@ class FakeChain {
   /** The lost submission lands just before this many more chain reads, as testnet did. */
   landsInReads: number | null = null;
   spends = 0;
+  /** Sees every submission before the relay does; it may throw. */
+  beforeRelay: (func: string) => void = () => undefined;
 
   async landUnlessItDid(): Promise<void> {
     if (this.landsInReads === null) return;
@@ -189,6 +191,7 @@ class FakeChain {
               throw new HoldError("PENDING", LOST_ANSWER);
             }
             try {
+              this.beforeRelay(call.func);
               return await this.relay(call.func);
             } catch (e) {
               if (attempt > 0 || !String(e).includes("SameLedger")) throw e;
@@ -1642,9 +1645,7 @@ test("a charge, a release and a send of unknown fate keep the next one waiting",
   // It landed: the desk may go on at once, and the guest paid it once.
   assert.equal((await b.getHold(req.id))?.captured, 5n * USDC);
   chain.lostInFlight = true;
-  await assert.rejects(b.release(req.id, merchant, 5n * USDC), pending);
-  await assert.rejects(b.capture({ ...five, capturedSeen: 5n * USDC }, merchant), pending);
-  chain.time = new Date(NOW.getTime() + SETTLE_MS);
+  // A release is safe to repeat, so it needs no second press.
   assert.equal((await b.release(req.id, merchant, 5n * USDC)).status, "released");
 
   chain.lostInFlight = true;
@@ -1811,6 +1812,86 @@ test("a charge that lands between any two reads is never made twice from one scr
     await chain.landUnlessItDid();
     assert.equal(chain.holds.get(1)?.captured, 5n * USDC, String(reads));
   }
+});
+
+/** A relay refusal, as the relay client throws it. */
+const refusal = (reason: string) =>
+  Object.assign(new Error(reason), { reason, code: "UNAVAILABLE" });
+
+/** An active hold, a clock that moves with the pauses, and a final $5 charge of it. */
+async function finalCharge() {
+  const chain = new FakeChain();
+  const sleep = (ms: number) => {
+    chain.time = new Date(chain.time.getTime() + ms);
+    return Promise.resolve();
+  };
+  const b = new SmartAccountHoldBackend({ ...chain.deps(), sleep });
+  const req = await requested(b);
+  await b.approveHold(req.id, chain.payer());
+  const charge = () =>
+    b.capture({ holdId: req.id, amount: 5n * USDC, final: true, capturedSeen: 0n }, merchant);
+  return { chain, b, id: req.id, charge };
+}
+
+for (const reason of [
+  "NOT_LANDED",
+  "NETWORK_UNAVAILABLE",
+  "NETWORK_BUSY",
+  "CHAIN_STATE_UNAVAILABLE",
+  "lost",
+]) {
+  test(`sealed (filming, 25 Dec): a final charge ends by itself when its release meets ${reason}`, async () => {
+    const { chain, charge } = await finalCharge();
+    const error = reason === "lost" ? new HoldError("PENDING", LOST_ANSWER) : refusal(reason);
+    let releases = 0;
+    chain.beforeRelay = (func) => {
+      if (func.startsWith("release") && ++releases <= 2) throw error;
+    };
+    assert.equal((await charge()).status, "released");
+    assert.equal(releases, 3);
+    assert.deepEqual(
+      chain.submitted.map((s) => s.func),
+      [`capture:1:${5n * USDC}`, "release:1"],
+    );
+  });
+}
+
+test("sealed (filming, 25 Dec): a release that cannot be confirmed leaves the hold free to release", async () => {
+  const { chain, b, id, charge } = await finalCharge();
+  let down = true;
+  chain.beforeRelay = (func) => {
+    if (func.startsWith("release") && down) throw new HoldError("PENDING", LOST_ANSWER);
+  };
+  const from = chain.time.getTime();
+  await assert.rejects(charge(), { code: "RELEASE_AGAIN" });
+  assert.ok(chain.time.getTime() - from <= RELEASE_WITHIN_MS);
+  const h = await b.getHold(id);
+  assert.equal(h?.captured, 5n * USDC);
+  assert.equal(h.pending, undefined, "no button waits for it");
+  down = false;
+  assert.equal((await b.release(id, merchant, 5n * USDC)).status, "released");
+  assert.equal(chain.submitted.filter((s) => s.func.startsWith("capture")).length, 1);
+});
+
+test("sealed (filming, 25 Dec): a charge that was not sent is never repeated, and may be tried at once", async () => {
+  for (const reason of ["NETWORK_UNAVAILABLE", "NOT_LANDED"]) {
+    const { chain, b, id, charge } = await finalCharge();
+    let charges = 0;
+    chain.beforeRelay = (func) => {
+      if (func.startsWith("capture") && ++charges === 1) throw refusal(reason);
+    };
+    await assert.rejects(charge(), { reason });
+    assert.equal(charges, 1);
+    assert.equal((await b.getHold(id))?.pending, undefined);
+    assert.equal((await charge()).status, "released");
+    assert.equal(charges, 2);
+  }
+});
+
+test("a release never goes over a charge that may still land", async () => {
+  const { chain, id, after } = await lostCharge("lost");
+  await assert.rejects(after.release(id, merchant, 0n), pending);
+  assert.deepEqual(chain.submitted, []);
 });
 
 test("a final charge that landed without its release: the rest is released, not charged again", async () => {

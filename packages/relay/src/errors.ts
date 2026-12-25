@@ -203,6 +203,10 @@ export const DENY_REASONS = {
   },
   SUBMIT_REJECTED: { code: "ONCHAIN_FAILED", message: "The network rejected the transaction." },
   TX_FAILED: { code: "ONCHAIN_FAILED", message: "The transaction failed on chain." },
+  NOT_LANDED: {
+    code: "UNAVAILABLE",
+    message: "The network did not take this transaction and never will. Try again.",
+  },
   NETWORK_UNAVAILABLE: {
     code: "UNAVAILABLE",
     message: "The Stellar network is unavailable. Try again.",

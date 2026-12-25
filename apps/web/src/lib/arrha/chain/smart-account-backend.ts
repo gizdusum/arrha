@@ -68,7 +68,7 @@ import {
   encodeRequest,
   newRequestId,
 } from "./requests.ts";
-import { SETTLE_MS } from "../sent.ts";
+import { RELEASE_WITHIN_MS, SETTLE_MS } from "../sent.ts";
 import { msg } from "../../i18n/translate.ts";
 
 export type { BackendDeps, BackendReads } from "./backend-deps.ts";
@@ -412,7 +412,9 @@ export class SmartAccountHoldBackend implements HoldBackend {
       await this.telling(this.merchant.capture(target, input.amount, input.capturedSeen, merchant)),
     );
     if (input.final ?? true) {
-      const released = await this.telling(this.merchant.releaseRest(target, merchant));
+      const released = await this.telling(
+        this.merchant.releaseRest(target, merchant, input.capturedSeen + input.amount),
+      );
       if (released) this.log(stored, released);
     }
     return this.mustGet(input.holdId);
@@ -424,7 +426,8 @@ export class SmartAccountHoldBackend implements HoldBackend {
     capturedSeen: bigint,
   ): Promise<HoldRecord> {
     const { target, stored } = await this.locate(holdId, "release");
-    this.log(stored, await this.telling(this.merchant.release(target, merchant, capturedSeen)));
+    const released = await this.telling(this.merchant.release(target, merchant, capturedSeen));
+    if (released) this.log(stored, released);
     return this.mustGet(holdId);
   }
 
@@ -443,7 +446,9 @@ export class SmartAccountHoldBackend implements HoldBackend {
         : h.status === "active" && h.payer !== null && h.ruleId !== null
           ? this.local.pending(chainId(h.payer, h.ruleId), h.captured.toString())
           : null;
-    return mark ? { ...h, pending: { kind: mark.kind ?? "capture", at: mark.at } } : h;
+    // A release may be sent again, so it keeps the desk waiting only while it is being tried.
+    const over = mark?.kind === "release" && this.now().getTime() - mark.at >= RELEASE_WITHIN_MS;
+    return mark && !over ? { ...h, pending: { kind: mark.kind ?? "capture", at: mark.at } } : h;
   }
 
   /** `look`: an open request is searched for on chain, as the guest may approve elsewhere. */

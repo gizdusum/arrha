@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EARLIER_TRY, LOST_ANSWER, SETTLE_MS } from "../arrha/sent.ts";
+import { EARLIER_TRY, LOST_ANSWER, RELEASE_AGAIN, SETTLE_MS } from "../arrha/sent.ts";
 import type { HoldRecord } from "../arrha/types.ts";
 import {
   AnnouncedOnce,
@@ -14,6 +14,7 @@ import {
   movedPast,
   outcomeLine,
   overCaptureWarning,
+  owedRelease,
   questionOver,
   receiptInput,
   remainingOf,
@@ -376,4 +377,30 @@ test("a row's receipt goes once the hold moved past it, never because of a late 
   assert.equal(movedPast(partly, { status: "active", captured: 20n }), true);
   assert.equal(movedPast(partly, { status: "released", captured: 12n }), true);
   assert.equal(movedPast({ status: "released", captured: 12n }, partly), false);
+});
+
+test("sealed (filming, 25 Dec): a final charge without its release owes only that release", () => {
+  const charge = { kind: "capture", amount: 140n, final: true } as const;
+  const rest = { status: "active", captured: 140n } as const;
+  assert.deepEqual(owedRelease(charge, 0n, rest), { kind: "release" });
+  // Not charged, charged something else, ended, unreadable, or not a final charge: nothing owed.
+  assert.equal(owedRelease(charge, 0n, { ...rest, captured: 0n }), null);
+  assert.equal(owedRelease(charge, 0n, { ...rest, captured: 150n }), null);
+  assert.equal(owedRelease(charge, 0n, { ...rest, status: "released" }), null);
+  assert.equal(owedRelease(charge, 0n, null), null);
+  assert.equal(owedRelease({ ...charge, final: false }, 0n, rest), null);
+  assert.equal(owedRelease({ kind: "release" }, 0n, rest), null);
+});
+
+test("a release that was not confirmed says that it is safe to press again", () => {
+  const c = failureCopy({ kind: "release" }, RELEASE_AGAIN, 0n);
+  assert.match(c.next, /release it again now\. That is safe/);
+  const tried = {
+    action: { kind: "release" },
+    seen: 1n,
+    lostAt: null,
+    error: RELEASE_AGAIN,
+  } as const;
+  assert.equal(tryFate(tried, hold({ id: "h", status: "active" }), 1), "failed");
+  assert.equal(tryFate(tried, hold({ id: "h", status: "released" }), 1), "landed");
 });

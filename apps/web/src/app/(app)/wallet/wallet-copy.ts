@@ -212,6 +212,7 @@ export function actionFailure(
       case "OVER_CAPTURE":
       case "WRONG_SIGNER":
       case "CHANGED":
+      case "RELEASE_AGAIN":
         return {
           error: withStop(t.message(e.message)),
           moved: t("Nothing moved."),

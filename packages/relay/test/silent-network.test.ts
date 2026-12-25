@@ -22,7 +22,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { checkRelayCall, decodeRelayBody, type DecodedCall } from "../src/allowlist.ts";
 import { dripUsdc, type FaucetDeps } from "../src/faucet.ts";
-import { POLL_STEP_MS, RPC_TIMEOUT_MS, RpcNetwork } from "../src/network.ts";
+import { POLL_STEP_MS, RPC_TIMEOUT_MS, RpcNetwork, readAgain } from "../src/network.ts";
 import { MemoryRateLimitStore } from "../src/rate-limit.ts";
 import { MemoryWalletRegistry } from "../src/registry.ts";
 import {
@@ -44,12 +44,28 @@ const sponsor = Keypair.random();
 const meta = { ip: "203.0.113.7" };
 
 /** How the local server behaves: it never answers, or stops in the middle of an answer. */
-let behaviour: "silent" | "half" = "silent";
+let behaviour: "silent" | "half" | "flaky" = "silent";
+/** Requests the "flaky" server breaks off before it answers again, and what it was asked. */
+let broken = 0;
+const asked: string[] = [];
 let server: Server;
 let real: RpcNetwork;
 before(async () => {
-  server = createServer((_req, res) => {
+  server = createServer((req, res) => {
     if (behaviour === "silent") return;
+    if (behaviour === "flaky") {
+      let body = "";
+      req.on("data", (d: Buffer) => (body += d.toString()));
+      req.on("end", () => {
+        const { id, method } = JSON.parse(body) as { id: unknown; method: string };
+        asked.push(method);
+        if (broken-- > 0) return req.socket.destroy();
+        res.writeHead(200, { "content-type": "application/json" });
+        const result = { entries: [], latestLedger: LATEST };
+        return res.end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+      });
+      return;
+    }
     res.writeHead(200, { "content-type": "application/json" });
     res.write('{"jsonrpc":');
   });
@@ -134,6 +150,50 @@ describe("sealed: every call to the network has a time limit", () => {
       }
     }
     assert.ok(seen >= 6, "the search still finds the clients");
+  });
+});
+
+describe("sealed: a read that breaks once is asked again, a send never (filming, 25 Dec)", () => {
+  let patient: RpcNetwork;
+  beforeEach(() => {
+    behaviour = "flaky";
+    asked.length = 0;
+    const url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+    patient = new RpcNetwork(url, url, Networks.TESTNET, { timeoutMs: 5_000, allowHttp: true });
+  });
+
+  it("a read survives two broken connections, and gives up after the third", async () => {
+    broken = 2;
+    const read = () => patient.contractWasmHash(cfg.factoryId);
+    assert.equal(await read(), null);
+    assert.equal(asked.length, 3);
+    broken = 99;
+    await assert.rejects(read());
+    assert.equal(asked.length, 6);
+  });
+
+  it("a simulation survives one", async () => {
+    broken = 1;
+    await patient.simulate(someTx(), "record");
+    assert.deepEqual(asked, ["simulateTransaction", "simulateTransaction"]);
+  });
+
+  it("a send is made once", async () => {
+    broken = 1;
+    await assert.rejects(patient.send(someTx()));
+    assert.deepEqual(asked, ["sendTransaction"]);
+  });
+
+  it("a slow read is asked beside the first, and all tries stay within one limit", async () => {
+    let calls = 0;
+    const from = Date.now();
+    const answer = await readAgain(
+      () => (++calls === 1 ? new Promise<string>(() => undefined) : Promise.resolve("second")),
+      RPC_TIMEOUT_MS,
+    );
+    assert.equal(answer, "second");
+    assert.ok(Date.now() - from < RPC_TIMEOUT_MS - 2_000);
+    await assert.rejects(readAgain(() => new Promise(() => undefined), 100));
   });
 });
 

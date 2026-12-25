@@ -92,6 +92,7 @@ export const OUTSIDE_MESSAGES: readonly string[] = [
   msg("The network rejected the transaction."),
   msg("The transaction failed on chain."),
   msg("The Stellar network is unavailable. Try again."),
+  msg("The network did not take this transaction and never will. Try again."),
   msg("The network is busy. Try again."),
   msg("This service is not configured."),
   msg("The configured wallet factory does not run the Arrha factory code."),

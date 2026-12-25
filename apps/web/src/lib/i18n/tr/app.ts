@@ -400,6 +400,8 @@ export const app: Dictionary = {
   "The transaction failed on chain.": "İşlem zincir üzerinde başarısız oldu.",
   "The Stellar network is unavailable. Try again.":
     "Stellar ağına şu an ulaşılamıyor. Tekrar deneyin.",
+  "The network did not take this transaction and never will. Try again.":
+    "Ağ bu işlemi almadı ve almayacak. Tekrar deneyin.",
   "The network is busy. Try again.": "Ağ yoğun. Tekrar deneyin.",
   "This service is not configured.": "Bu servis ayarlanmamış.",
   "The configured wallet factory does not run the Arrha factory code.":
