@@ -398,6 +398,15 @@
 .hs-water rect {
   fill: color-mix(in srgb, var(--surface) 55%, var(--bg));
 }
+/* On dawn's pale water the surface colours are white blocks, with hard edges on an iPhone: Safari
+   leaves out the backdrop's mask above. So the quay is a faint shade of the ink, and its water is
+   the page's own sea. */
+:root[data-theme="dawn"] .hs-skyline {
+  fill: color-mix(in srgb, var(--text) 16%, transparent);
+}
+:root[data-theme="dawn"] .hs-water rect {
+  fill: transparent;
+}
 .hs-ripple {
   fill: none;
   stroke: color-mix(in srgb, var(--amber) 30%, transparent);

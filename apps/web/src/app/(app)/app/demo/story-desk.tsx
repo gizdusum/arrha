@@ -960,7 +960,7 @@ const DOUBLE_TAP_MS = 600;
  * network and the network refuses it.
  */
 function ChargeScreen({
-  hold,
+  hold: read,
   readAt,
   merchant,
   isMock,
@@ -983,8 +983,17 @@ function ChargeScreen({
   const confirmRef = useRef<HTMLParagraphElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const signer = merchant.signer;
-  const { phase, run, ask, back, waiting, changed, error } = useDeskAction({
-    hold,
+  const {
+    phase,
+    shown: hold,
+    run,
+    ask,
+    back,
+    waiting,
+    changed,
+    error,
+  } = useDeskAction({
+    hold: read,
     readAt,
     signer,
     say: true,

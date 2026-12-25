@@ -34,6 +34,18 @@ and runs on Stellar testnet only. Dates are Istanbul time.
 
 ### Fixed
 
+- The message of a decline that failed follows a change of language.
+- The first tap on Max or Send counts when the address is wrong; the error used to move the button away.
+- The quay in the pages' heads is a soft shade in the light theme, not a white block.
+- In the light theme the landing's Arri covers no letter on a phone and his reflection no longer cuts the slogan.
+- The step numbers of How it works can be read in the light theme.
+- The guided demo's demo-only box keeps its top line under the charge question.
+- The empty front desk says that a desk opened in another tab stays in that tab.
+- The desk's "Details" and "Name shown to the guest" are underlined, so they look like something to open.
+- An error in Send and an amount the page filled in follow a change of language.
+- The home page says "Expired" for a request nobody answered in time; it said "Waiting for the guest".
+- While the final charge runs, the desk no longer offers the hotel the rest that is on its way back to the guest.
+- One tap on × puts the guest's receipt away after an approval; it took two.
 - The public alarm stops once Arrha is back after a testnet reset, a reset no longer hides trouble with
   the site, the certificate or the server, and one failed night of the TTL job sends no mail.
 - When the network's answer to a sent transaction is lost, the fee sponsor follows it by its hash and

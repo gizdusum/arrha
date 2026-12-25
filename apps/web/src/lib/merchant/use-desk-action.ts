@@ -17,7 +17,15 @@ export type DeskAction = MoneyAction | { kind: "cancel" };
 export type DeskPhase =
   | { kind: "idle" }
   | { kind: "confirm"; action: DeskAction; seen: bigint }
-  | { kind: "running"; action: DeskAction; seen: bigint; step: ChainStep }
+  | {
+      kind: "running";
+      action: DeskAction;
+      seen: bigint;
+      step: ChainStep;
+      before: HoldRecord;
+      /** When it was done (ms), while the hold as last read does not show that yet; else null. */
+      doneAt: number | null;
+    }
   | {
       kind: "failed";
       action: DeskAction;
@@ -46,6 +54,12 @@ const ARRI: Record<DeskAction["kind"], ArriWorkKind> = {
   cancel: "remove",
 };
 
+/** A read this long after a finished action that shows it open still is right (ms). */
+const READ_LAG_MS = 10_000;
+
+/** An action that ends the hold: what is left after it goes back to the guest. */
+const ends = (a: DeskAction) => a.kind === "release" || (a.kind === "capture" && a.final);
+
 /** The desk key signs captures and releases; it loads with the page. */
 function needSigner(s: MerchantSigner | null): MerchantSigner {
   if (!s) throw new Error(msg("The desk key is still loading. Try again in a moment."));
@@ -62,6 +76,9 @@ function needSigner(s: MerchantSigner | null): MerchantSigner {
  * - After a lost answer `waiting` is true until the hold shows the action (`onDone`) or a late
  *   enough read rules it out. It is also true while the hold itself says that an action on it is
  *   on its way: after a reload, or from another tab.
+ * - A final charge is two transactions. Until the hold shows the end of both, `shown` is the hold
+ *   as it was and the action goes on running: the rest is on its way to the guest, so no screen
+ *   may offer it as held (while filming, 25 Dec: "$60 is held for you").
  */
 export function useDeskAction({
   hold,
@@ -90,6 +107,13 @@ export function useDeskAction({
     if (phase.action.kind !== "cancel") setChangedTo(hold.captured);
   }
 
+  if (
+    phase.kind === "running" &&
+    phase.doneAt !== null &&
+    (hold.status !== "active" || (readAt !== null && readAt - phase.doneAt >= READ_LAG_MS))
+  )
+    setPhase({ kind: "idle" });
+
   const run = (action: DeskAction) => {
     const before = hold;
     // As it was when the question was asked, also for a second try after a failure.
@@ -100,7 +124,14 @@ export function useDeskAction({
     // ledger in one call; the desk can only see that call, so it shows "submitted" for it
     // (docs/LIMITATIONS.md). Mock: one "prepare" step.
     setChangedTo(null);
-    setPhase({ kind: "running", action, seen, step: isMock ? "signing" : "submitted" });
+    const running = {
+      kind: "running",
+      action,
+      seen,
+      step: isMock ? "signing" : "submitted",
+      before,
+    } as const;
+    setPhase({ ...running, doneAt: null });
     const arri = beginArriWork(ARRI[action.kind], say ? { say: true } : undefined);
     void (async () => {
       let b: HoldBackend | null = null;
@@ -120,7 +151,7 @@ export function useDeskAction({
                   },
                   needSigner(signer),
                 );
-        setPhase({ kind: "idle" });
+        setPhase(ends(action) ? { ...running, doneAt: Date.now() } : { kind: "idle" });
         arri.done();
         onDone({ action, before, after, since });
       } catch (e) {
@@ -164,6 +195,8 @@ export function useDeskAction({
 
   return {
     phase,
+    /** The hold to show: as it was, while an action that ends it is under way. */
+    shown: phase.kind === "running" && ends(phase.action) ? phase.before : hold,
     run,
     ask: (action: DeskAction) => {
       setChangedTo(null);
