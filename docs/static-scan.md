@@ -66,9 +66,9 @@ Building that commit with `stellar contract build --locked` gave the two wasm fi
 
 | Finding                                                 | Where            | Verdict         | Evidence                                                                                                                                                                                                                                                                                                                                                                       |
 | ------------------------------------------------------- | ---------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Medium: vector operation without access control         | `storage.rs:181` | **False alarm** | `kept` is a new list in memory, a copy of the stored one without one id, so it only gets shorter. Reached only from `uninstall`, after `smart_account.require_auth()` (`contract.rs:67`). Test `uninstall_hold_removes_record`                                                                                                                                                 |
+| Medium: vector operation without access control         | `storage.rs:181` | **False alarm** | `kept` is a new list in memory, a copy of the stored one without one id, so it only gets shorter. Reached only from `uninstall`, after `smart_account.require_auth()` (`contract.rs:67`). Tests `uninstall_hold_removes_record`, `stranger_cannot_uninstall`                                                                                                                   |
 | Medium: dynamic type in persistent storage              | `storage.rs:206` | **Accepted**    | The list has one key per account and at most 14 ids. `set_hold_ids` is private and has two callers: `remove_hold`, which shortens the list, and `add_hold_id`, which refuses at 14 (`storage.rs:216`). Tests `hold_install_15th_rejected`, `fourteen_concurrent_holds_and_budget`, `fourteen_holds_budget_with_release_wasm`, and the random sequences of `lifecycle_model.rs` |
-| Medium: vector operation without access control         | `storage.rs:219` | **False alarm** | The line after the check for 14. Reached only from `install`, after `smart_account.require_auth()` (`contract.rs:57`), and it writes under that same account's key. A stranger can fill only a list of their own; the merchant cannot add to the payer's                                                                                                                       |
+| Medium: vector operation without access control         | `storage.rs:219` | **False alarm** | The line after the check for 14. Reached only from `install`, after `smart_account.require_auth()` (`contract.rs:57`), and it writes under that same account's key. A stranger can fill only a list of their own; the merchant cannot add to the payer's. Test `stranger_cannot_install`                                                                                       |
 | Medium: vector operation without access control         | `storage.rs:228` | **False alarm** | `out` is a list in memory that is returned or summed up, never stored. Anyone may read it through `get_holds` and `held_total`, on purpose; it is as long as the stored list, so at most 14                                                                                                                                                                                    |
 | Enhancement: `release` changes storage without an event | `contract.rs:82` | **False alarm** | It publishes `hold_released` (`hold.rs:164`), one function deeper than Scout looks. That is the only place that sets `released`. Test `release_emits_event_and_frees`. See "Can a release be missed" below                                                                                                                                                                     |
 | Enhancement: `assert` causes a panic                    | `storage.rs:16`  | **False alarm** | `const _: () = assert!(…)` is worked out by the compiler. If it were false there would be no wasm; nothing of it runs on the network                                                                                                                                                                                                                                           |
@@ -77,10 +77,11 @@ Building that commit with `stellar contract build --locked` gave the two wasm fi
 Closed holds count towards the 14 until the payer removes their rules, so a payer can fill the list
 and then open no new hold until one is removed. That limits only the payer's own account.
 
-That nobody else can write was also tried with a throwaway test (not in the repository): without the
-account's authorization `install`, `uninstall` and `enforce` are refused, without the merchant's
-`release` is, and the hold stays as it was. In the repository only `release` has such a test of its own
-(`release_needs_merchant_auth`).
+That nobody else can write is tested: without the account's authorization `install`, `uninstall` and
+`enforce` are refused and everything the policy has stored stays as it was (`stranger_cannot_install`,
+`stranger_cannot_uninstall`, `stranger_cannot_enforce`), and without the merchant's `release` is refused
+(`release_needs_merchant_auth`). The three `stranger` tests were added after this triage; each fails
+when its `require_auth()` is taken out.
 
 **Can a release be missed?** Not for want of an event. The SDK's feed (`packages/sdk/src/feed.ts`) and
 the app (`apps/web/src/lib/arrha/chain/reader.ts`) both read `hold_released`. Two other endings have no
@@ -90,14 +91,14 @@ was away longer, or that needs expiry, must read the state with `get_hold`.
 
 ### arrha-factory
 
-| Finding                                                | Where            | Verdict         | Evidence                                                                                                                                                                                                                                         |
-| ------------------------------------------------------ | ---------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Medium: `signers` not validated in `deploy`            | `contract.rs:35` | **Accepted**    | The factory refuses an empty list itself (`contract.rs:36`, test `deploy_without_signers_is_refused`). The rest is refused by the wallet's constructor, and then nothing is recorded. Which code may check a signature is not limited, see below |
-| Medium: `signers` not validated in `account_address`   | `contract.rs:64` | **False alarm** | It only works out an address: no storage, no authorization. An address for a list that `deploy` refuses is never used                                                                                                                            |
-| Enhancement: `deploy` changes storage without an event | `contract.rs:35` | **False alarm** | It publishes `account_deployed` (`contract.rs:50`). Test `deploy_emits_account_deployed`                                                                                                                                                         |
-| Enhancement: newer Soroban SDK (30.1.0)                | crate            | **Accepted**    | As for `arrha-policy`                                                                                                                                                                                                                            |
+| Finding                                                | Where            | Verdict         | Evidence                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------ | ---------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Medium: `signers` not validated in `deploy`            | `contract.rs:35` | **Accepted**    | The factory refuses an empty list itself (`contract.rs:36`, test `deploy_without_signers_is_refused`). The rest is refused by the wallet's constructor, and then nothing is recorded (tests in `src/test/signers.rs`). Which code may check a signature is not limited, see below |
+| Medium: `signers` not validated in `account_address`   | `contract.rs:64` | **False alarm** | It only works out an address: no storage, no authorization. An address for a list that `deploy` refuses is never used                                                                                                                                                             |
+| Enhancement: `deploy` changes storage without an event | `contract.rs:35` | **False alarm** | It publishes `account_deployed` (`contract.rs:50`). Test `deploy_emits_account_deployed`                                                                                                                                                                                          |
+| Enhancement: newer Soroban SDK (30.1.0)                | crate            | **Accepted**    | As for `arrha-policy`                                                                                                                                                                                                                                                             |
 
-What `deploy` does with bad signers, tried with throwaway tests (not in the repository) against the
+What `deploy` does with bad signers, tested in `contracts/arrha-factory/src/test/signers.rs` against the
 real wallet code in `contracts/fixtures` (`c514d35e…04b9e1`, the deployed one):
 
 | Signers                                       | Result                          |
@@ -113,8 +114,10 @@ real wallet code in `contracts/fixtures` (`c514d35e…04b9e1`, the deployed one)
 **A foreign verifier.** `is_arrha_account` says that the wallet runs the pinned code with the guard on
 rule 0. It does not say that the owner's signature is checked by good code. A bad verifier puts only its
 owner's free balance at risk: the guard still keeps held funds, and a capture needs the merchant's own
-signature. While a wallet is being made its verifier is called before the guard is installed; in the
-test it could neither install a policy record for the wallet nor call the factory again. Arrha's relay
+signature. The test `known_behaviour_foreign_verifier_is_accepted_and_vouched_for` pins this, so a
+change would be noticed. While a wallet is being made its verifier is called before the guard is
+installed; in a throwaway trial (not in the repository) it could neither install a policy record for the
+wallet nor call the factory again. Arrha's relay
 pays only for wallets with exactly one signer, a passkey on the pinned verifier (`WALLET_SIGNER` in
 `packages/relay/src/allowlist.ts`).
 
@@ -122,7 +125,7 @@ pays only for wallets with exactly one signer, a passkey on the pinned verifier 
 (`contract.rs:78`, test `address_is_bound_to_salt_and_signers`), so nobody can put a wallet with other
 signers there. Somebody who sees the deployment on its way can send the same one first. That makes the
 same wallet, with the same signers and the guard, at their own cost, and the owner's own deployment then
-fails. One effect is outside the contract: the relay did not make that wallet, so its faucet may refuse
+fails (test `deploying_first_for_someone_else_gives_their_wallet`). One effect is outside the contract: the relay did not make that wallet, so its faucet may refuse
 it test USDC. This follows from reading the relay's code and was not tried.
 
 ### The spike, frozen and not used
