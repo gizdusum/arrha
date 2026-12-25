@@ -9,6 +9,7 @@
     "storyboard": "node storyboard.ts",
     "record": "node record.ts",
     "render": "node render.ts",
+    "thumbnail": "node thumbnail.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

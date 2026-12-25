@@ -1,7 +1,7 @@
 # Demo video
 
 Plan and tooling for the DoraHacks demo video: silent, English subtitles burned in, 2:26 long,
-1920x1080. A draft exists on the owner's machine; the final cut is planned for 28 Dec 2026.
+1920x1080. The final cut, of 25 Dec 2026, is on the owner's machine.
 
 Everything shown is Stellar testnet with test USDC. Nothing in the video may suggest real funds, an
 audit, or more than the repository delivers (`docs/LIMITATIONS.md`).
@@ -87,7 +87,11 @@ It needs Google Chrome and ffmpeg (Homebrew's build is enough). The results are
 - If a take stops with "The network could not be read reliably just now", the app refused to charge on
   an uncertain read. It happened once in four full takes; record again.
 - If the guest's balance stays at $0 and the take times out, look for `FAUCET_XLM_BUDGET` in the app's log:
-  the demo faucet's budget is used up. Record again when it has room.
+  this demo process has spent its faucet's daily budget, which it keeps in memory. For several takes in a
+  row, start the local demo with a larger one: `ARRHA_FAUCET_XLM_BUDGET_PER_DAY=5000 pnpm demo` (test XLM
+  of the demo's own sponsor; the setting is in `.env.example`).
+- Testnet itself can drop or delay a transaction: two of the last three takes stopped at the $140 charge or
+  the release after it. Record again.
 - The app dims the side whose turn it is not; the recorder lights the side the picture is close on.
 - Nothing is enlarged past what was filmed: the render stops if a view is narrower than 640 page pixels.
   The figures ($200, $50, $201, $140, $60) are to be readable with the video 640 pixels wide; check that
@@ -127,16 +131,60 @@ Face ID is stronger. This route has **not been rehearsed since the guided demo r
 
 6. Render with `--final`.
 
-## Second draft, 25 Dec 2026
+## Final cut, 25 Dec 2026
 
-`pnpm demo` on the owner's Mac, `record`, then `render --final`. The contracts are those of 24 Dec
-([`DEPLOYMENT.md`](../DEPLOYMENT.md)).
+`pnpm demo` on the owner's Mac from the code of 25 Dec, `record`, then `render --final`. The contracts
+are those of 24 Dec ([`DEPLOYMENT.md`](../DEPLOYMENT.md)).
 
-- Wallet `CB4TDXVY2G6KS2R3VN7XWSMF544MEYWYVHPS6VGGLHR77VREP6KLNIIU`
-- Merchant `GCG3HER7HQQUGMIOYKF5ZZXYHDH4B5UVB77S4CLTRFQOXWXDROKYVUVO`
-- Approval `7e2af318750b740a485eba6b5139682675827752fa7b89fb0dbe8655d7c4a7db`
-- Charge of 140 USDC `400c8012bf9ea311eb12fc85b27f3ff11f2093fd460ca41c32b20f9ac13bf796`
+- Wallet `CDN4POIFHE4CZ3MVEXC4HSIZAZZTIM5ZGZ4OWE6MW74SS37NLF2LPKEJ`
+- Merchant `GB2AP4INMSAZLY46VCF3YLPHLEULZTS4WGHEWHM4LJFTJXJOMYHFKYOC`
+- Approval `23bee52a82c63bb204986b0793b15489fbf5656779a08cc81873d791b5322a77`
+- Charge of 140 USDC `29d2c6c2b03830c014e85f4e3713e14de143d8e38f724d0185a4aa39d2e6132e`
 
-The drafts of 17 and 19 Dec used other amounts and contracts that have since been replaced; they are not
-to be used. The first draft of 25 Dec, with the whole window in every shot, is kept beside the video as
-`arrha-demo-v1.mp4`.
+Kept beside it: `arrha-demo-v1.mp4` (the whole window in every shot) and `arrha-demo-v2.mp4` (the same
+framing, before the last screen fixes). The drafts of 17 and 19 Dec used other amounts and contracts
+that have since been replaced; they are not to be used.
+
+## For the upload page
+
+Thumbnail: `scripts/demo-video/out/thumbnail.png`, 1280x720 (`pnpm --filter @arrha/demo-video thumbnail`
+with the app running). Subtitles file: `arrha-demo.srt`; the subtitles are also in the picture, so it is
+only for search and translation. Only the owner uploads.
+
+Title:
+
+```text
+Arrha: card-style holds for USDC, built on Stellar (testnet demo)
+```
+
+Description:
+
+```text
+Some payments only know their final amount at the end: a hotel stay, a charging session, an AI agent's bill. With Arrha the payer approves a limit once, with a passkey. The money stays in their own wallet, and the merchant charges only the real amount.
+
+In this demo a hotel holds $200. The guest cannot spend the held money. The hotel tries to charge $201 and the contract refuses it. Then it charges $140, and the other $60 is free again.
+
+0:00 Secure the promise, not the money
+0:10 The idea
+0:24 The app: front desk and guest
+0:39 A wallet with a passkey
+0:50 The guest approves $200 once
+1:07 Held money cannot be spent
+1:19 Charging $201 is refused
+1:34 $140 charged, $60 back
+1:54 The charge on stellar.expert
+2:06 What is different, and what this is not
+
+Please note:
+- Stellar testnet only, with test USDC. No real money.
+- The contracts have not been audited.
+- The run is scripted, with a virtual passkey: no Face ID or Touch ID was used. Waits are shortened where the picture says so.
+- Arrha is an independent project made by two people in Türkiye. It is not affiliated with or endorsed by the Stellar Development Foundation, Circle or any hotel.
+
+App: https://arrha.app
+Code (Apache-2.0): https://github.com/gizdusum/arrha
+What is missing: https://github.com/gizdusum/arrha/blob/main/docs/LIMITATIONS.md
+The $140 charge on testnet: https://stellar.expert/explorer/testnet/tx/29d2c6c2b03830c014e85f4e3713e14de143d8e38f724d0185a4aa39d2e6132e
+
+Built on Stellar.
+```
